@@ -25,7 +25,7 @@ import {
   resolveHandCardPick, resolveFrontOfSelfCardNum,
   isImmovableArtsFromLrigDeck,
   liveEffectsOf, recordEffectSpellUse, queueEffectSpellUse, declareQueuedSpellModes,
- addVirusJust, doneFailed, dropShadowedTargets, fieldLevelOf, showOppHand, withAbilitySource, zoneAt} from './execUtils';
+ addVirusJust, doneFailed, formatCostSlot, dropShadowedTargets, fieldLevelOf, showOppHand, withAbilitySource, zoneAt} from './execUtils';
 import { withGrantedEffect } from './grantedStore';
 import { gainedStub, keySlotCardNums, bumpStack, collectForcePlaceFrontZones, cardHasAbilityIcon } from './effectEngine';
 import { swapSigniZones } from './signiZoneMove';
@@ -648,7 +648,7 @@ export function execStubPart1(
   if (stub.id === 'PER_OWN_LRIG_COLOR_SCALE') {
     const inner = stub.scaleAction;
     const color = stub.scaleColor;
-    if (!inner || !color) return done(addLog(ctx, 'PER_OWN_LRIG_COLOR_SCALE: 本体または色が無い'));
+    if (!inner || !color) return done(addLog(ctx, '本体または色が無い'));
     const nPOLCS = lrigZoneTops(ctx.ownerState.field)
       .filter(n => !!n && (cardOf(ctx.cardMap, n)?.Color ?? '').includes(color)).length;
     if (nPOLCS === 0) return done(addLog(ctx, `場に${color}のルリグがいないため何も起きない`));
@@ -873,7 +873,7 @@ export function execStubPart1(
     const costColorsOC = specOC.costColors;
     const canAffordOC = canAffordOptionalCostSpec(specOC, ctx);
     // ⚠エナ色以外の対価（自己トラッシュ等）も出す＝§6.4 O-26・続き535（4サイト共通の `optionalCostExtraLabels`）。
-    const payPartsOC = [...costColorsOC.map(c => `《${c}》`), ...optionalCostExtraLabels(specOC)];
+    const payPartsOC = [...costColorsOC.map(formatCostSlot), ...optionalCostExtraLabels(specOC)];
     const payLabelOC = payPartsOC.length > 0 ? `発動する（${payPartsOC.join('＋')}）` : '発動する';
     const payStepsOC = optionalCostPaySteps(specOC);
     // 🆕**§5.3 `O-223`（2026-09-04）＝支払ったかどうかを `self_optional_effect_taken` に残す。**
@@ -1701,14 +1701,14 @@ export function execStubPart1(
   }
   // 覚醒メカニクス（ルリグ変身）
   if (stub.id === 'AWAKEN') {
-    return done(addLog(ctx, '【覚醒】発動（BattleScreen側処理）'));
+    return done(addLog(ctx, '【覚醒】発動'));
   }
   // PLACE_REV_SIGNI: REVメカニクス（ライフクロス1枚以下時に指定シグニを場に出す）
   // PR-Di017A「白熱する黒白」のREV変身効果
   // 表示: あなたのライフクロスが1枚以下の場合、このカードを裏返して指定の《REV》のシグニを場に出す（場に出せなかった場合はトラッシュに置く）
   if (stub.id === 'PLACE_REV_SIGNI') {
     const revCardNum = typeof stub.value === 'string' ? stub.value : null;
-    if (!revCardNum) return done(addLog(ctx, 'PLACE_REV_SIGNI: カード番号なし'));
+    if (!revCardNum) return done(addLog(ctx, 'カード番号なし'));
     if (ctx.ownerState.life_cloth.length > 1) {
       return done(addLog(ctx, `ライフクロス${ctx.ownerState.life_cloth.length}枚（REV条件不成立）`));
     }
@@ -1737,7 +1737,7 @@ export function execStubPart1(
   // ACCE_BANISH_SUBSTITUTE: アクセクラフトによる場離れ代替（オンタマ等）
   // アクセされているシグニが場を離れる場合、代わりにこのアクセをゲームから除外してシグニをダウン
   if (stub.id === 'ACCE_BANISH_SUBSTITUTE') {
-    return done(addLog(ctx, 'アクセ代替バニッシュ（BattleScreen側処理）'));
+    return done(addLog(ctx, 'アクセ代替バニッシュ'));
   }
   // 🏁**§5.3 `O-60` 第60バッチ（2026-09-03）＝`BET_MECHANIC` ハンドラを撤去した。**
   //   「以下のNつからMつ選ぶ。あなたがベットしていた場合、代わりにKつ選ぶ。①…②…」は
@@ -1759,7 +1759,7 @@ export function execStubPart1(
   // ■要るもの＝**期間つきでプレイヤーが得る【起】能力**の提示（`GRANT_PLAYER_ABILITY` は
   //   `permanent:true` の AUTO 用ストア `game_granted_effects` なので流用できない）。`src/screens/` 側。
   if (stub.id === 'DEFERRED_GRANT_QUOTED_ACTIVATE_ABILITY') {
-    return done(addLog(ctx, '[未実装] 引用された【起】能力の付与（DEFERRED_GRANT_QUOTED_ACTIVATE_ABILITY）'));
+    return done(addLog(ctx, '[未実装] 引用された【起】能力の付与'));
   }
   // WD21-007型: 「以下の５つから１つを選ぶ。…対象のシグニ１体は選んだ能力を得る。あなたがベットしていた場合、この効果を１回繰り返す。」
   // 🆕**§5.3 `O-60` 第46バッチ（2026-09-03）＝専用 id に分けてカード全文 regex を撤去した。**
@@ -1867,7 +1867,7 @@ export function execStubPart1(
   //   その正面（ownerState の鏡像ゾーン 2-zone）のシグニとパワーを比較し、低ければアタッカーをバニッシュ。
   if (stub.id === 'BANISH_ATTACKER_IF_WEAKER_THAN_FRONT') {
     const attackerBAW = ctx.triggeringCardNum;
-    if (!attackerBAW) return done(addLog(ctx, 'アタッカー不明（BANISH_ATTACKER_IF_WEAKER_THAN_FRONT）'));
+    if (!attackerBAW) return done(addLog(ctx, 'アタッカー不明'));
     const ziBAW = ctx.otherState.field.signi.findIndex(s => s?.at(-1) === attackerBAW);
     if (ziBAW < 0) return done(addLog(ctx, 'アタッカーが場にいない'));
     const frontBAW = ctx.ownerState.field.signi[2 - ziBAW]?.at(-1);
@@ -1936,7 +1936,7 @@ export function execStubPart1(
     const gateColorsLG = stub.autoPayGateColors;
     if (!gateColorsLG || gateColorsLG.length === 0) return done(addLog(ctx, '[未実装] 相手【自】能力ゲート（payload なし）'));
     return lrigGains(gainedStub(gainedId, { type: 'STUB', id: 'OPP_SIGNI_AUTO_PAY_GATE', autoPayGateColors: gateColorsLG }),
-      `対戦相手のシグニの【自】能力は${gateColorsLG.map(c => `《${c}》`).join('')}を支払わないかぎり何もしない`);
+      `対戦相手のシグニの【自】能力は${gateColorsLG.map(formatCostSlot).join('')}を支払わないかぎり何もしない`);
   }
   // LRIG_GAIN_OPP_ACTIVATE_COST_UP: 対戦相手のカードの【起】能力の使用コストは《無×N》増える
   //   （`WXDi-P15-033-E2`）
@@ -2023,14 +2023,14 @@ export function execStubPart1(
 
     // 場のこのシグニをエナゾーンへ。
     if (specUC.op === 'self_to_energy') {
-      if (!srcLrig) return done(addLog(ctx, 'LRIG_UNDER_CARD_OP: 効果元不明'));
+      if (!srcLrig) return done(addLog(ctx, '効果元不明'));
       const removedUC = removeFromField(srcLrig, ctx.ownerState);
       const newOwnerUC2 = { ...removedUC, energy: [...removedUC.energy, srcLrig] };
       return done(addLog({ ...ctx, ownerState: newOwnerUC2 }, `${cardOf(ctx.cardMap, srcLrig)?.CardName ?? srcLrig}をエナゾーンへ`));
     }
 
     // このシグニの下にあるすべてのカードをトラッシュへ。
-    if (!srcLrig) return done(addLog(ctx, 'LRIG_UNDER_CARD_OP: 効果元不明'));
+    if (!srcLrig) return done(addLog(ctx, '効果元不明'));
     for (const owner of ['self', 'opponent'] as const) {
       const st = ownerState(owner, ctx);
       for (let zi = 0; zi < 3; zi++) {
@@ -2156,7 +2156,7 @@ export function execStubPart1(
   if (stub.id === 'TARGET_AND_DISCARD_HAND') {
     const oppCandsTADH = fieldCandidates(ctx.otherState, { cardType: 'シグニ' }, ctx.cardMap, ctx.effectivePowers, undefined, undefined, kwCtxFor(ctx.otherState, ctx));
     if (oppCandsTADH.length === 0 || ctx.ownerState.hand.length === 0)
-      return done(addLog(ctx, '対戦相手シグニまたは手札なし（TARGET_AND_DISCARD_HAND）'));
+      return done(addLog(ctx, '対戦相手シグニまたは手札なし'));
     // 手札を1枚自動捨て（末尾）→ 相手シグニをlastProcessedCardsへ
     const discardedTADH = ctx.ownerState.hand[ctx.ownerState.hand.length - 1];
     const newOwnerTADH: PlayerState = {
@@ -2189,7 +2189,7 @@ export function execStubPart1(
     if (!specDPM) return done(addLog(ctx, `[未実装] 2倍マイナスの寿命が未指定（DOUBLE_POWER_MINUS・${ctx.sourceCardNum ?? '?'}）`));
     // 【常】の宣言は `effectEngine` が場のカードを走査して読む（実行側は何もしない）。
     if (specDPM.duration === 'continuous') {
-      return done(addLog(ctx, '【常】対戦相手のシグニへのパワーマイナスが2倍（常在・effectEngine処理）'));
+      return done(addLog(ctx, '【常】対戦相手のシグニへのパワーマイナスが2倍'));
     }
     if (specDPM.infectedOnly) {
       return done(addLog({ ...ctx, ownerState: { ...ctx.ownerState, double_power_minus_infected_this_turn: bumpStack(ctx.ownerState.double_power_minus_infected_this_turn) } },
@@ -2219,7 +2219,7 @@ export function execStubPart1(
   if (stub.id === 'LRIG_GROW_RESTRICT') {
     // CONTINUOUS効果のため、BattleScreenのgrowCandidatesフィルタリングで色制限を適用
     // （effectTextの「このルリグは〜のルリグにしかグロウできない」をBattleScreen側で解析）
-    return done(addLog(ctx, 'グロウ色制限（BattleScreen側処理）'));
+    return done(addLog(ctx, 'グロウ色制限'));
   }
   // ライフバースト抑制：対戦相手の suppress_life_burst フラグをセット
   // 🆕**`nextCrashOnly`＝「次にクラッシュされる1枚」だけ**（§5.3 `O-522`・2026-09-16）。
@@ -2369,7 +2369,7 @@ export function execStubPart1(
     return done(ctx);
   }
   if (stub.id === 'INTERNAL_TRASH_TO_LIFE') {
-    if (ctx.ownerState.trash.length === 0) return done(addLog(ctx, 'トラッシュが空（INTERNAL_TRASH_TO_LIFE）'));
+    if (ctx.ownerState.trash.length === 0) return done(addLog(ctx, 'トラッシュが空'));
     const cardNum = ctx.ownerState.trash[ctx.ownerState.trash.length - 1];
     const newOwner = {
       ...ctx.ownerState,
@@ -2380,13 +2380,13 @@ export function execStubPart1(
   }
   // ATTACH_CHARM_FROM_TRASH: トラッシュのシグニをチャームとして付与（ログのみ近似）
   if (stub.id === 'ATTACH_CHARM_FROM_TRASH') {
-    return done(addLog(ctx, 'チャーム付与（ATTACH_CHARM_FROM_TRASH: 近似・詳細未実装）'));
+    return done(addLog(ctx, 'チャーム付与（近似・詳細未実装）'));
   }
   // TRASH_ALL_CHARMS_DRAW_CHARGE: 場の全チャームをトラッシュ→同枚数ドロー+エナチャ
   if (stub.id === 'TRASH_ALL_CHARMS_DRAW_CHARGE') {
     const charms = ctx.ownerState.field.signi_charms ?? [null, null, null];
     const charmCards = (charms as (string | null)[]).filter((c): c is string => c !== null);
-    if (charmCards.length === 0) return done(addLog(ctx, 'チャームなし（TRASH_ALL_CHARMS_DRAW_CHARGE）'));
+    if (charmCards.length === 0) return done(addLog(ctx, 'チャームなし'));
     const newCharms: (string | null)[] = [null, null, null];
     const newTrash = [...ctx.ownerState.trash, ...charmCards];
     const drawCount = Math.min(charmCards.length, ctx.ownerState.deck.length);
@@ -2409,9 +2409,9 @@ export function execStubPart1(
   // DRAW_UP_TO_SIX: 手札が6枚未満のとき、6枚になるまでカードを引く（SPK16-13E③用）
   if (stub.id === 'DRAW_UP_TO_SIX') {
     const needDraw = Math.max(0, 6 - ctx.ownerState.hand.length);
-    if (needDraw === 0) return done(addLog(ctx, '手札がすでに6枚以上（DRAW_UP_TO_SIX）'));
+    if (needDraw === 0) return done(addLog(ctx, '手札がすでに6枚以上'));
     const drawCount = Math.min(needDraw, ctx.ownerState.deck.length);
-    if (drawCount === 0) return done(addLog(ctx, 'デッキが空（DRAW_UP_TO_SIX）'));
+    if (drawCount === 0) return done(addLog(ctx, 'デッキが空'));
     const drawn = ctx.ownerState.deck.slice(0, drawCount);
     const newOwner = {
       ...ctx.ownerState,
@@ -2535,11 +2535,11 @@ export function execStubPart1(
   // 表示: この方法で対象にしたシグニと同じゾーンにある【ウィルス】1つを取り除く
   if (stub.id === 'REMOVE_VIRUS_TARGET_ZONE') {
     const targetNumRVTZ = ctx.lastProcessedCards?.[0];
-    if (!targetNumRVTZ) return done(addLog(ctx, 'REMOVE_VIRUS_TARGET_ZONE: 対象カードが不明'));
+    if (!targetNumRVTZ) return done(addLog(ctx, '対象カードが不明'));
     const virusArrRVTZ = [...(ctx.otherState.field.signi_virus ?? [0, 0, 0])];
     const zoneIdxRVTZ = ctx.otherState.field.signi.findIndex(s => s?.at(-1) === targetNumRVTZ);
-    if (zoneIdxRVTZ < 0) return done(addLog(ctx, 'REMOVE_VIRUS_TARGET_ZONE: ゾーン特定不可'));
-    if ((virusArrRVTZ[zoneIdxRVTZ] ?? 0) === 0) return done(addLog(ctx, `REMOVE_VIRUS_TARGET_ZONE: ゾーン${zoneIdxRVTZ + 1}にウィルスなし`));
+    if (zoneIdxRVTZ < 0) return done(addLog(ctx, 'ゾーン特定不可'));
+    if ((virusArrRVTZ[zoneIdxRVTZ] ?? 0) === 0) return done(addLog(ctx, `ゾーン${zoneIdxRVTZ + 1}にウィルスなし`));
     virusArrRVTZ[zoneIdxRVTZ] = (virusArrRVTZ[zoneIdxRVTZ] ?? 1) - 1;
     const newOtherRVTZ = { ...ctx.otherState, field: { ...ctx.otherState.field, signi_virus: virusArrRVTZ } };
     const newOwnerRVTZ = { ...ctx.ownerState, opp_virus_removed_just: addVirusJust(ctx.ownerState.opp_virus_removed_just, 1) };
@@ -2900,7 +2900,7 @@ export function execStubPart1(
   // ⚠**payload が無ければ何もしない**（fail-closed）＝既定値へ倒すと原文と無関係なしきい値で発火する。
   if (stub.id === 'OPP_ENERGY_EXCESS_TRASH') {
     const threshOEE = stub.oppEnergyThreshold;
-    if (threshOEE === undefined) return done(addLog(ctx, '[OPP_ENERGY_EXCESS_TRASH: しきい値なし（未指定）]'));
+    if (threshOEE === undefined) return done(addLog(ctx, 'しきい値なし（未指定）'));
     if (ctx.otherState.energy.length < threshOEE) {
       return done(addLog(ctx, `相手エナ${ctx.otherState.energy.length}枚（${threshOEE}枚未満、スキップ）`));
     }
@@ -2940,7 +2940,7 @@ export function execStubPart1(
   // ⚠**payload が無ければ何もしない**（fail-closed）。
   if (stub.id === 'DISCARD_IF_NO_CLASS_SIGNI') {
     const specDINC = stub.discardIfNoSigni;
-    if (!specDINC) return done(addLog(ctx, '[DISCARD_IF_NO_CLASS_SIGNI: 条件なし（未指定）]'));
+    if (!specDINC) return done(addLog(ctx, '条件なし（未指定）'));
     // フィールドに自分以外の該当シグニがあるかチェック
     const hasOtherClassSigni = fieldSigniStacks(ctx.ownerState).some(stack => {
       const top = stack?.at(-1);
@@ -2991,7 +2991,7 @@ export function execStubPart1(
   // ⚠**payload が無ければ何もしない**（fail-closed）。`costMax` 省略＝上限なし（原文にコスト条件が無い）。
   if (stub.id === 'VIEW_AND_DISCARD_SPELL') {
     const specVDS = stub.viewDiscardSpell;
-    if (!specVDS) return done(addLog(ctx, '[VIEW_AND_DISCARD_SPELL: 条件なし（未指定）]'));
+    if (!specVDS) return done(addLog(ctx, '条件なし（未指定）'));
     const costLimit = specVDS.costMax;
     const spellCands = ctx.otherState.hand.filter(cn => {
       const c = ctx.cardMap.get(cn);
@@ -3011,7 +3011,7 @@ export function execStubPart1(
   if (stub.id === 'SELF_TO_DECK_TOP') {
     const srcSTD = ctx.sourceCardNum;
     if (!srcSTD || !fieldSigniStacks(ctx.ownerState).some(s => s?.at(-1) === srcSTD)) {
-      return done(addLog(ctx, 'SELF_TO_DECK_TOP: フィールドにいない'));
+      return done(addLog(ctx, 'フィールドにいない'));
     }
     const removedSTD = removeFromField(srcSTD, ctx.ownerState);
     const newOwnerSTD = { ...removedSTD, deck: [srcSTD, ...removedSTD.deck] };
@@ -3055,7 +3055,7 @@ export function execStubPart1(
   // ⚠**payload が無ければ何もしない**（fail-closed）。
   if (stub.id === 'OPP_HAND_TO_DECK_TOP') {
     const maxHDT = stub.oppHandToDeckCount;
-    if (maxHDT === undefined) return done(addLog(ctx, '[OPP_HAND_TO_DECK_TOP: 枚数なし（未指定）]'));
+    if (maxHDT === undefined) return done(addLog(ctx, '枚数なし（未指定）'));
     if (ctx.otherState.hand.length === 0) return done(addLog(ctx, '相手手札なし'));
     const noopHDT: StubAction = { type: 'STUB', id: 'RULE_REMINDER_TEXT' };
     const contHDT: StubAction = { type: 'STUB', id: 'INTERNAL_OPP_HAND_TO_DECK_TOP' };
@@ -3089,7 +3089,7 @@ export function execStubPart1(
     const srcUN = ctx.sourceCardNum;
     if (!srcUN || !fieldSigniStacks(ctx.ownerState).some(s => s?.at(-1) === srcUN)) {
       const newOwner = { ...ctx.ownerState, self_optional_effect_taken: false };
-      return done(addLog({ ...ctx, ownerState: newOwner }, 'UNKNOWN_NESTED: フィールドにソースなし'));
+      return done(addLog({ ...ctx, ownerState: newOwner }, 'フィールドにソースなし'));
     }
     const trashSelf: StubAction = { type: 'STUB', id: 'INTERNAL_UNKNOWN_NESTED_TRASH' };
     const skipSelf: StubAction = { type: 'STUB', id: 'INTERNAL_UNKNOWN_NESTED_SKIP' };
@@ -3103,7 +3103,7 @@ export function execStubPart1(
   }
   if (stub.id === 'INTERNAL_UNKNOWN_NESTED_TRASH') {
     const srcIUNT = ctx.sourceCardNum;
-    if (!srcIUNT) return done(addLog(ctx, 'UNKNOWN_NESTED: ソースなし'));
+    if (!srcIUNT) return done(addLog(ctx, 'ソースなし'));
     const removed = removeFromField(srcIUNT, ctx.ownerState);
     const newOwner = { ...removed, trash: [...removed.trash, srcIUNT], self_optional_effect_taken: true };
     return done(addLog({ ...ctx, ownerState: newOwner }, `${ctx.cardMap.get(srcIUNT)?.CardName ?? srcIUNT}をトラッシュ→後続効果発動`));
@@ -3158,7 +3158,7 @@ export function execStubPart1(
   // 対戦相手が手札を1枚選んで捨てる
   if (stub.id === 'OPP_CHOOSE_YOUR_HAND_DISCARD') {
     const cands = ctx.ownerState.hand;
-    if (cands.length === 0) return done(addLog(ctx, '手札なし（OPP_CHOOSE_YOUR_HAND_DISCARD）'));
+    if (cands.length === 0) return done(addLog(ctx, '手札なし'));
     // 🆕2026-12-04＝「対戦相手はあなたの手札を１枚**見ないで**選び」＝engine の規約どおり**無作為**（`WX17-014`）。
     //   🔴旧＝相手に応答させていた（`opponentResponds`）が、画面は手札を表のまま並べる＝**見て選べていた**（`WX14-011` と同じ穴）。
     //   捨てた記録（`hand_discarded_just` ほか）は `TRASH{blind}` が積む。
@@ -3497,7 +3497,7 @@ export function execStubPart1(
       if (!reqClassOTEC) return true;
       return (ctx.cardMap.get(cn)?.CardClass ?? '').includes(reqClassOTEC);
     });
-    if (energyCandsOTEC.length === 0) return done(addLog(ctx, `エナに${reqClassOTEC || 'カード'}なし（INTERNAL_OTEC_SELECT）`));
+    if (energyCandsOTEC.length === 0) return done(addLog(ctx, `エナに${reqClassOTEC || 'カード'}なし`));
     const moveStubOTEC: StubAction = { type: 'STUB', id: 'INTERNAL_OTEC_MOVE_SELECTED', value: destOTEC };
     return needsInteraction(addLog(ctx, `エナゾーンから選択（${reqClassOTEC || 'カード'}）`), {
       type: 'SELECT_TARGET', candidates: energyCandsOTEC,
@@ -3511,7 +3511,7 @@ export function execStubPart1(
   if (stub.id === 'INTERNAL_OTEC_MOVE_SELECTED') {
     const destMOTEC = String(stub.value ?? 'trash');
     const selectedCardOTEC = ctx.lastProcessedCards?.[0];
-    if (!selectedCardOTEC) return done(addLog(ctx, 'INTERNAL_OTEC_MOVE_SELECTED: 対象なし'));
+    if (!selectedCardOTEC) return done(addLog(ctx, '対象なし'));
     const newEnergyOTEC = ctx.ownerState.energy.filter(cn => cn !== selectedCardOTEC);
     const cardNameOTEC = ctx.cardMap.get(selectedCardOTEC)?.CardName ?? selectedCardOTEC;
     // 選択後にここへ来た時点で任意支払いは実際に成立している。
@@ -3555,7 +3555,7 @@ export function execStubPart1(
     }
     return done(addLog({ ...ctx, ownerState: {
       ...ctx.ownerState, energy: newEnergyDEDUCT, trash: [...ctx.ownerState.trash, ...paidDEDUCT],
-    } }, `追加コスト消費（${colorsArr.map(c => `《${c}》`).join('')}）`));
+    } }, `追加コスト消費（${colorsArr.map(formatCostSlot).join('')}）`));
   }
   // 🆕🔴**§5.3 `O-60` 第60バッチ（2026-09-03）＝カード全文 regex を撤去して payload で決める。**
   //   旧 id は `INTERNAL_CMCLG_POWER_MOD_BY_CLASS_LEVELS` で、**カード全文**に
@@ -3605,7 +3605,7 @@ export function execStubPart1(
   //     `triggerCollect.collectPowerZeroTriggers` が発火させる（`O-92` 族の既存機構）。
   // INTERNAL_CMCLG_GRANT_LAYER_LEAVE_BOUNCE: 【レイヤー】持ちシグニに「場を離れたとき手札に戻す」を付与
   if (stub.id === 'INTERNAL_CMCLG_GRANT_LAYER_LEAVE_BOUNCE') {
-    return done(addLog(ctx, '【レイヤー】シグニに「場を離れたとき相手シグニ1体手札に戻す」を付与（effectEngine未対応・ログのみ）'));
+    return done(addLog(ctx, '【レイヤー】シグニに「場を離れたとき相手シグニ1体手札に戻す」を付与'));
   }
   // 大量トラッシュ: 相手エナ全体+相手シグニ全体、またはシグニ+キー
   // 🆕**§5.3 `O-351`（2026-09-13・第300バッチ）＝ラベルを実装に合わせた。**
@@ -3716,7 +3716,7 @@ export function execStubPart1(
   // 表示: DECK_REVEAL_UNTIL: 条件を満たすカードが公開されるまでデッキの上からカードを公開する
   if (stub.id === 'DECK_REVEAL_UNTIL' || stub.id === 'DECK_REVEAL_UNTIL_CLASS' || stub.id === 'OPP_DECK_REVEAL_UNTIL') {
     const specRU = stub.deckRevealUntil;
-    if (!specRU) return done(addLog(ctx, '[DECK_REVEAL_UNTIL: 公開条件が無いため何もしない＝未実装]'));
+    if (!specRU) return done(addLog(ctx, '公開条件が無いため何もしない＝未実装'));
     const isOpp = stub.id === 'OPP_DECK_REVEAL_UNTIL';
     const stateRU = isOpp ? ctx.otherState : ctx.ownerState;
     const needCountRU = specRU.count ?? 1;
@@ -3803,7 +3803,7 @@ export function execStubPart1(
   // INTERNAL_USE_OPP_SPELL_FREE: 公開した相手スペルをコストなし・限定条件無視で使用し、使用後は相手トラッシュへ（WX04-015）
   if (stub.id === 'INTERNAL_USE_OPP_SPELL_FREE') {
     const cnUOS = typeof stub.value === 'string' ? stub.value : ctx.lastProcessedCards?.[0];
-    if (!cnUOS) return done(addLog(ctx, '[INTERNAL_USE_OPP_SPELL_FREE: 対象スペルなし]'));
+    if (!cnUOS) return done(addLog(ctx, '対象スペルなし'));
     const cardUOS = ctx.cardMap.get(cnUOS);
     if (!stub.ownCostIncreasePaid) {
       const askUOS = askEffectUsePayment(ctx, cnUOS, [],
@@ -4126,11 +4126,11 @@ export function execStubPart1(
   if (stub.id === 'CRASH_LIFE_TO_HAND') {
     const target = stub.owner;
     if (target !== 'self' && target !== 'opponent') {
-      return done(addLog(ctx, '[CRASH_LIFE_TO_HAND: 対象プレイヤーなし（未指定）]'));
+      return done(addLog(ctx, '対象プレイヤーなし（未指定）'));
     }
     const st = ownerState(target, ctx);
     if (oppZoneMoveBlocked('life', target, ctx, 'hand')) return done({ ...addLog(ctx, 'ライフクロス保護により効果なし'), lastProcessedCards: [] });
-    if (st.life_cloth.length === 0) return done(addLog(ctx, 'ライフクロスなし（CRASH_LIFE_TO_HAND）'));
+    if (st.life_cloth.length === 0) return done(addLog(ctx, 'ライフクロスなし'));
     const top = st.life_cloth[st.life_cloth.length - 1];
     const newSt: PlayerState = {
       ...st,
@@ -4150,7 +4150,7 @@ export function execStubPart1(
     const target = stub.owner ?? 'self';
     const st = ownerState(target, ctx);
     if (oppZoneMoveBlocked('life', target, ctx, 'energy')) return done({ ...addLog(ctx, 'ライフクロス保護により効果なし'), lastProcessedCards: [] });
-    if (st.life_cloth.length === 0) return done(addLog(ctx, 'ライフクロスなし（LIFE_TO_ENERGY）'));
+    if (st.life_cloth.length === 0) return done(addLog(ctx, 'ライフクロスなし'));
     const top = st.life_cloth[st.life_cloth.length - 1];
     const newSt: PlayerState = {
       ...st,
@@ -4383,12 +4383,12 @@ export function execStubPart1(
     //   ので**別の枝や別能力の数字**を先頭一致で掴みうる形だった（外れたときの既定 5枚も原文と無関係）。
     // ⚠**payload が無ければ何も公開しない**（fail-closed）。
     if (params.revealCount === undefined) {
-      return done(addLog(ctx, '[REVEAL_PICK_HAND_SHUFFLE_BOTTOM: 公開枚数なし（未指定）]'));
+      return done(addLog(ctx, '公開枚数なし（未指定）'));
     }
     if (ctx.ownerState.reveal_count_plus_one_this_turn && stub.value === undefined) return askRevealPlusOneStub(stub, ctx);
     const revealCount = params.revealCount + (stub.value === 'plus' ? 1 : 0);
     const deckCards = ctx.ownerState.deck.slice(0, Math.min(revealCount, ctx.ownerState.deck.length));
-    if (deckCards.length === 0) return done(addLog(ctx, 'デッキなし（REVEAL_PICK）'));
+    if (deckCards.length === 0) return done(addLog(ctx, 'デッキなし'));
     const maxPick = params.pickCount === 'ALL' ? deckCards.length : (params.pickCount as number);
     // then:'energy' なら選んだカードをエナゾーンへ（既定は手札）
     const pickDestAction: EffectAction = params.then === 'energy'
@@ -4809,7 +4809,7 @@ export function execStubPart1(
   // INTERNAL: ルリグデッキからアーツをルリグトラッシュへ（CHOOSEの続き）
   if (stub.id === 'INTERNAL_DISCARD_LRIG_DECK_ARTS') {
     const cnArt = String(stub.value ?? '');
-    if (!cnArt) return done(addLog(ctx, 'INTERNAL_DISCARD_LRIG_DECK_ARTS: value なし'));
+    if (!cnArt) return done(addLog(ctx, 'value なし'));
     const lrigDeck = ctx.ownerState.lrig_deck ?? [];
     const newDeck = lrigDeck.filter(cn => cn !== cnArt);
     const newOwner = { ...ctx.ownerState, lrig_deck: newDeck, lrig_trash: [...ctx.ownerState.lrig_trash, cnArt] };
@@ -4982,7 +4982,7 @@ export function execStubPart1(
     const viewedRPC = (ctx.lastProcessedCards ?? []).length > 0
       ? ctx.lastProcessedCards!
       : specRPC.revealCount !== undefined ? ctx.ownerState.deck.slice(0, specRPC.revealCount) : [];
-    if (viewedRPC.length === 0) return done(addLog(ctx, 'デッキなし（REVEAL_PICK_CLASS_TO_ENERGY）'));
+    if (viewedRPC.length === 0) return done(addLog(ctx, 'デッキなし'));
     const toEnergyRPC = viewedRPC.filter(cn => matchesFilter(cardOf(ctx.cardMap, cn), specRPC.pickFilter));
     const restRPC = viewedRPC.filter(cn => !toEnergyRPC.includes(cn));
     let newDeckRPC = [...ctx.ownerState.deck];
@@ -5043,7 +5043,7 @@ export function execStubPart1(
     // lastProcessedCards優先、なければtrash末尾を使用
     const targetTCTE = (ctx.lastProcessedCards ?? [])[0] ?? ctx.ownerState.trash.at(-1);
     if (!targetTCTE || !ctx.ownerState.trash.includes(targetTCTE)) {
-      return done(addLog(ctx, 'トラッシュにカードなし（TRASHED_CARD_TO_HAND_OR_ENERGY）'));
+      return done(addLog(ctx, 'トラッシュにカードなし'));
     }
     const cardNameTCTE = ctx.cardMap.get(targetTCTE)?.CardName ?? targetTCTE;
     const toHandTCTE: StubAction = { type: 'STUB', id: 'INTERNAL_TRASH_TO_HAND' };
@@ -5063,7 +5063,7 @@ export function execStubPart1(
   if (stub.id === 'INTERNAL_TRASHED_TO_HAND') {
     const selected = ctx.lastProcessedCards ?? [];
     const target = selected[0];
-    if (!target) return done(addLog(ctx, 'INTERNAL_TRASHED_TO_HAND: 対象なし'));
+    if (!target) return done(addLog(ctx, '対象なし'));
     const ti = ctx.ownerState.trash.indexOf(target);
     if (ti < 0) return done(addLog(ctx, '対象がトラッシュにない'));
     const newTrash = [...ctx.ownerState.trash]; newTrash.splice(ti, 1);
@@ -5073,7 +5073,7 @@ export function execStubPart1(
   if (stub.id === 'INTERNAL_TRASHED_TO_ENERGY') {
     const selected = ctx.lastProcessedCards ?? [];
     const target = selected[0];
-    if (!target) return done(addLog(ctx, 'INTERNAL_TRASHED_TO_ENERGY: 対象なし'));
+    if (!target) return done(addLog(ctx, '対象なし'));
     const ti = ctx.ownerState.trash.indexOf(target);
     if (ti < 0) return done(addLog(ctx, '対象がトラッシュにない'));
     const newTrash = [...ctx.ownerState.trash]; newTrash.splice(ti, 1);
@@ -5131,7 +5131,7 @@ export function execStubPart1(
   // ⚠**payload が無ければ何も公開しない**（fail-closed）。
   if (stub.id === 'REVEAL_CLASS_SIGNI_FROM_HAND') {
     const pickRCS = resolveHandCardPick(stub.handCardPick, ctx);
-    if (!pickRCS) return done(addLog({ ...ctx, lastProcessedCards: [] }, '[REVEAL_CLASS_SIGNI_FROM_HAND: 公開条件なし（未指定）]'));
+    if (!pickRCS) return done(addLog({ ...ctx, lastProcessedCards: [] }, '公開条件なし（未指定）'));
     if (pickRCS.cands.length === 0) return done({
       ...ctx,   // 🔴共有ログに「無い」と書かない（手札は非公開）
       lastProcessedCards: [],
@@ -5147,7 +5147,7 @@ export function execStubPart1(
   // ⚠**payload が無ければ何もしない**（fail-closed）＝旧既定 0 へ倒すと**相手の全シグニ**が候補になる。
   if (stub.id === 'OPP_CHOOSE_OWN_SIGNI_TO_ENERGY') {
     const powerLimit = stub.oppSigniPowerMin;
-    if (powerLimit === undefined) return done(addLog(ctx, '[OPP_CHOOSE_OWN_SIGNI_TO_ENERGY: パワー下限なし（未指定）]'));
+    if (powerLimit === undefined) return done(addLog(ctx, 'パワー下限なし（未指定）'));
     const oppCands = ctx.otherState.field.signi
       .map(s => s?.at(-1))
       .filter((cn): cn is string => {
@@ -5172,7 +5172,7 @@ export function execStubPart1(
   // INTERNAL_OPP_FIELD_TO_ENERGY: lastProcessedCards[0]を相手フィールドからエナゾーンへ移動
   if (stub.id === 'INTERNAL_OPP_FIELD_TO_ENERGY') {
     const targetIOFTE = ctx.lastProcessedCards?.[0];
-    if (!targetIOFTE) return done(addLog(ctx, '対象なし（INTERNAL_OPP_FIELD_TO_ENERGY）'));
+    if (!targetIOFTE) return done(addLog(ctx, '対象なし'));
     // 🔴2026-10-24＝**場のシグニ（一番上）は `removeFromField` で離す**＝付いていた【チャーム】【アクセ】【ソウル】・下のカード・印も片づく（`R-41`）。
     //   旧＝ゾーンを手で組み直していた＝《翠魔姫　バン//ディソナ》（WXDi-P12-051-E2）で相手がシグニをエナへ置いた後、
     //   空のゾーンに【アクセ】が残った（自己対戦の `SHAPE`）。⚠一番上でなければ（下のカード）従来どおりそのカードだけ抜く。
@@ -5336,7 +5336,7 @@ export function execStubPart1(
   // 実行型の「このターン、追加で《無》N枚」。until 省略の CONTINUOUS 宣言は collector が処理する。
   if (stub.id === 'OPP_GUARD_COST_COLORLESS') {
     if (stub.until !== 'END_OF_TURN') {
-      return done(addLog(ctx, 'ガード追加《無》コスト（継続効果collector処理）'));
+      return done(addLog(ctx, 'ガード追加《無》コスト'));
     }
     const count = stub.count ?? 1;
     const total = (ctx.ownerState.opp_guard_extra_colorless_this_turn ?? 0) + count;
@@ -5418,7 +5418,7 @@ export function execStubPart1(
   // ⚠**payload が無ければ何も捨てない**（fail-closed）。
   if (stub.id === 'OPTIONAL_DISCARD_CLASS_SIGNI') {
     const pickODC = resolveHandCardPick(stub.handCardPick, ctx);
-    if (!pickODC) return done(addLog(ctx, '[OPTIONAL_DISCARD_CLASS_SIGNI: 捨てる条件なし（未指定）]'));
+    if (!pickODC) return done(addLog(ctx, '捨てる条件なし（未指定）'));
     if (pickODC.cands.length === 0) return done(ctx);   // 🔴共有ログに「無い」と書かない（手札は非公開）
     const discardActionODC: TrashAction = {
       type: 'TRASH', target: { type: 'HAND_CARD', owner: 'self', count: 1 },

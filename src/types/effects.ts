@@ -2486,6 +2486,8 @@ export interface PlaceUnderSigniAction {
    * ⚠**効果元自身は候補から外す**（自分の下に自分は置けない）＝engine 側で除外している。
    */
   source: 'deck_top' | 'trash' | 'hand' | 'energy' | 'field';
+  /** 🆕2026-12-26＝置き先が効果元ではなく**誘発元のシグニ**（「それを**そのシグニ**の下に置く」＝`WDK15-001-E1`）。 */
+  underTrigger?: boolean;
   count: number;
   upToCount?: boolean;
   filter?: TargetFilter;
@@ -3900,6 +3902,8 @@ export interface LookPickChainAction {
   stages: LookPickChainStage[];
   /** reorder は `RevealAndPickAction.remainder` と同義（§5.3 `O-51`）。 */
   remainder: { location: CardLocation; position: 'top' | 'bottom' | 'any'; shuffle?: boolean; reorder?: boolean };
+  /** 🆕2026-12-26＝true＝原文が「見る」ではなく「**公開する**」＝両者に札の名前が見える（ログに名前を出す）。 */
+  publicReveal?: boolean;
   _revealed?: string[]; // 内部用: 段間 continuation で公開済みカードを引き継ぐ（JSONには書かない）
   _picked?: string[];   // 内部用: 完了済み stages の全選択（最終 lastProcessedCards／後続条件用）
   _topReserved?: string[]; // 内部用: then:'deck_top' で確定済みの「一番上へ戻す」カード（JSONには書かない）

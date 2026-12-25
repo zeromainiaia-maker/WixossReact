@@ -139,11 +139,11 @@ export function handActivateCostLabel(effect: CardEffect): string {
   return [
     ...(energyTotal > 0 ? [`エナ${energyTotal}`] : virus > 0 ? [`ウィルス${virus}除去`] : []),
     ...(ft ? [`場の${story ? (Array.isArray(story) ? story : [story]).map(x => `＜${x}＞`).join('か') : 'シグニ'}${ft.count}体トラッシュ`] : []),
-    cost?.discardSelfFromHand ? '手から捨て' : '手札から公開',
+    handActivateVerbLabel(effect),
   ].join('・');
 }
 
-/** スタックのラベル（「手から捨て」は捨てるときだけ）。 */
+/** スタックのラベル（「手から捨て」は捨てるときだけ・🔴2026-12-26＝手札から除外する【起】も「公開」と出ていた）。 */
 export function handActivateVerbLabel(effect: CardEffect): string {
-  return effect.cost?.discardSelfFromHand ? '手から捨て' : '手札から公開';
+  return effect.cost?.discardSelfFromHand ? '手から捨て' : effect.cost?.handExileSelf ? '手札から除外' : '手札から公開';
 }

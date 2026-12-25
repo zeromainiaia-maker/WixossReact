@@ -22,7 +22,7 @@ interface MovedGroup {
 }
 
 /** これから選ぶ・できなかった、を伝える行には付けない。 */
-const NOT_DONE = /選択|選ぶ|選び|選んで|してもよい|できない|対象なし|無い|なし|スキップ|予約|ブロック/;
+const NOT_DONE = /選択|選ぶ|選び|選んで|してもよい|できない|対象なし|無い|なし|にない|いない|スキップ|予約|ブロック/;
 
 const nameOf = (id: string, cardMap: Map<string, CardData>) => (cardMap.get(id) ?? cardOf(cardMap, id))?.CardName ?? getCardNum(id);
 
@@ -77,11 +77,17 @@ export function withMovedCardNames<T extends { ownerState: PlayerState; otherSta
   ctx: { ownerState: PlayerState; otherState: PlayerState; logs: string[]; cardMap: Map<string, CardData> }, r: T,
 ): T {
   if (r.ownerState === ctx.ownerState && r.otherState === ctx.otherState) return r;
-  const groups = [...groupsOf(ctx.ownerState, r.ownerState, '自分'), ...groupsOf(ctx.otherState, r.otherState, '相手')];
-  if (groups.length === 0) return r;
   // 呼び出しの前からある行は触らない（途中で行の列を作り直す処理では、出てきた行を全部この解決のものとみなす）。
   const keep = r.logs.length >= ctx.logs.length && ctx.logs.every((l, i) => r.logs[i] === l) ? ctx.logs.length : 0;
   const fresh = r.logs.slice(keep);
+  // 🆕2026-12-26＝同じ解決でエナを支払った回は、支払いでトラッシュへ置いた札を名前の付け足しに数えない
+  //   （旧＝「デッキトップ1枚をトラッシュへ：《めくれた札》：《支払った札》」のように、関係のない行に付いていた）。
+  const paidHere = fresh.some(l => l.startsWith('コスト支払い: '));
+  const groups = [...groupsOf(ctx.ownerState, r.ownerState, '自分'), ...groupsOf(ctx.otherState, r.otherState, '相手')]
+    .map(g => (paidHere && /のトラッシュへ$/.test(g.label) && !/ルリグ/.test(g.label)
+      ? { ...g, ids: g.ids.filter(id => !(g.label.startsWith('自分') ? ctx.ownerState : ctx.otherState).energy.includes(id)) } : g))
+    .filter(g => g.ids.length > 0);
+  if (groups.length === 0) return r;
   const named = nameMoved(fresh, groups, ctx.cardMap);
   return named === fresh ? r : { ...r, logs: [...r.logs.slice(0, keep), ...named] };
 }

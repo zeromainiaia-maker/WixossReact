@@ -175,6 +175,11 @@ export interface CpuTurnDeps {
   /** 🆕2026-12-25＝**相手のアーツステップで守りの札を選ぶ直前の盤面**（計測専用＝`scripts/selfPlayInvariants.ts --use-out`）。⚠**画面は渡さない**。 */
   observeDefense?: (e: { ctx: CpuMoveCtx }) => void;
   /**
+   * 🆕2026-12-26＝**打つ手を外から指定する**（検査専用＝`scripts/selfPlayInvariants.ts --target`）。打てる手の一覧から1つ返すと、探索より先にその手を打つ
+   * （実行は人間と同じ `perform*`）。`null` なら普段どおり。⚠**画面は渡さない**。
+   */
+  pickMove?: (e: { phase: TurnPhase; moves: CpuMove[]; ctx: CpuMoveCtx }) => CpuMove | null;
+  /**
    * 🆕🔴§5.6 `C-12`（2026-09-22）＝**最新の盤面行を取り直す**（画面の `persist.fetchState`／ヘッドレスの `row()`）。
    *
    * 🔴**ピース応答窓だけが要る**＝`performCutinUse` の `kind==='piece'` 枝は
@@ -1378,7 +1383,11 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
     let cpuSearchedDeploy: Extract<CpuMove, { kind: 'deploy' }> | null = null;
     /** 🆕§5.7 `S-16`＝探索が選んだ召喚を置いたか（置いたら**その場で return**＝再入してまた探索する）。 */
     let cpuSearchDeployed = false;
-    if (cpuSearchOn) {
+    const forcedMove = d.pickMove && !cpuMainSkipped
+      ? d.pickMove({ phase: 'MAIN', moves: listCpuMoves(cpuMoveCtx(cpuSt), 'MAIN', { pendingSpell: !!bs.pending_spell }), ctx: cpuMoveCtx(cpuSt) }) : null;
+    if (forcedMove && forcedMove.kind !== 'deploy' && await doCpuSearchedMove(cpuSt, forcedMove, 'MAIN')) return;
+    if (forcedMove?.kind === 'deploy') cpuSearchedDeploy = forcedMove;
+    else if (cpuSearchOn) {
       const searched = searchCpuMove(cpuMoveCtx(cpuSt), 'MAIN', {
         width: cpuPolicy.searchWidth, depth: cpuPolicy.searchDepth, pendingSpell: !!bs.pending_spell,
         // 🆕§5.7 `S-21`＝「行動する」側への下駄（既定 0＝従来どおり）。
@@ -1675,6 +1684,8 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
 
   // ─── ATTACK_ARTSフェイズ：攻めのアーツ／《アタックフェイズアイコン》付き【起】を使ってからアタックへ ───
   if (phase === 'ATTACK_ARTS') {
+    const forcedAA = d.pickMove?.({ phase: 'ATTACK_ARTS', moves: listCpuMoves(cpuMoveCtx(cpuSt), 'ATTACK_ARTS', { pendingSpell: !!bs.pending_spell }), ctx: cpuMoveCtx(cpuSt) });
+    if (forcedAA && await doCpuSearchedMove(cpuSt, forcedAA, 'ATTACK_ARTS')) return;
     // §8／§6.4 O-1 (b)。⚠《アタックフェイズアイコン》付きの札はここでしか使えない
     //   （MAIN 窓は CSV Timing に「メインフェイズ」がある札だけを通す＝gate 側で切れる）。
     // 🆕2026-12-14（バグ報告 96576c82／fcfe38b9）＝**アーツステップの【起】も探索で比べる**（`attackArtsSearch`）。

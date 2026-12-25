@@ -22,6 +22,11 @@ export function watchCondition(cond: object, real: boolean): boolean {
   return real;
 }
 
+/** 通し対戦の記録用（`selfplay:inv --target`）＝効果の実行が始まったことを知らせるだけ（CPU の先読みも通る＝見分けるのは受け手）。 */
+let effectWatch: ((effectId: string, sourceCardNum: string | undefined) => void) | null = null;
+export function setEffectWatch(f: typeof effectWatch): void { effectWatch = f; }
+export function noteEffectRun(effectId: string, sourceCardNum: string | undefined): void { if (effectWatch) effectWatch(effectId, sourceCardNum); }
+
 const idOf = (node: unknown): number | undefined => (node as { __route?: number } | undefined)?.__route;
 
 export function probeCondition(cond: unknown, real: boolean): boolean {

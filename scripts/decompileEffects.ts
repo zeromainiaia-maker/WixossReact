@@ -3162,7 +3162,7 @@ function actionJa(a?: Action, effectType?: string): string {
         : '';
       // §6.4 O-2: `opponentResponds` を落とすと「相手のデッキを**自分が**見て選ぶ」と同じ文になる（偽陰性）。
       const pickerLPC = a.opponentResponds ? '対戦相手はその中から' : 'その中から';
-      return `${ownerJa(a.owner)}デッキの上からカードを${numJa(a.revealCount)}枚見る。${pickerLPC}${(a.stages || []).map(stageJa).join('、')}、${remJa}${supLPC}${processedScopeLPC}`;
+      return `${ownerJa(a.owner)}デッキの上からカードを${numJa(a.revealCount)}枚${a.publicReveal ? '公開する' : '見る'}。${pickerLPC}${(a.stages || []).map(stageJa).join('、')}、${remJa}${supLPC}${processedScopeLPC}`;
     }
     case 'REVEAL_AND_PICK': {
       const rapOwner = a.owner ?? a.from?.owner;
@@ -3817,6 +3817,7 @@ function actionJa(a?: Action, effectType?: string): string {
       // 🆕`field`（2026-09-02 §5.3 `O-60` 第16バッチ）＝「あなたの〈条件〉のシグニ1体を対象とし、
       //   それをこのシグニの下に置く」。⚠これを表に足さないと `fieldから` と生の英語が出る
       //   （`census:stubs` C群と同じ「逆翻訳に生の英語 ID が出る」型）。
+      const puHost = a.underTrigger ? 'そのシグニ' : 'このシグニ';
       const puLoc: Record<string, string> = { deck_top: 'あなたのデッキの上から', trash: 'あなたのトラッシュから', energy: 'あなたのエナゾーンから', hand: 'あなたの手札から', field: 'あなたの場の' };
       const puFrom = puLoc[a.source] ?? `${a.source}から`;
       const puNoun = a.filter?.cardType && !Array.isArray(a.filter.cardType) ? a.filter.cardType : 'カード';
@@ -3824,10 +3825,10 @@ function actionJa(a?: Action, effectType?: string): string {
       // 「《A》1枚と《B》1枚」＝群ごとの配分（§5.3 O-45）。cardNames の「いずれか」表記では
       // 「同名2枚でもよい」に読めてしまうので、groups があるときはそちらを優先して出す。
       if (a.selectionConstraint?.groups?.length) {
-        return `${puFrom}${selectionGroupsJa(a.selectionConstraint.groups)}をこのシグニの下に置く`;
+        return `${puFrom}${selectionGroupsJa(a.selectionConstraint.groups)}を${puHost}の下に置く`;
       }
       // 選んだ複数枚どうしの相互差異（「共通する色を持たない…２枚まで」WX21-024-E1）。段2 第42バッチ。
-      return `${puFrom}${constraintJa(a.selectionConstraint)}${a.filter ? filterJa(a.filter) : ''}${puNoun}を${puCnt}このシグニの下に置く`;
+      return `${puFrom}${constraintJa(a.selectionConstraint)}${a.filter ? filterJa(a.filter) : ''}${puNoun}を${puCnt}${puHost}の下に置く`;
     }
     case 'TAKE_FROM_UNDER_SIGNI': {
       // 🔴**枚数・`upToCount`・destination・`fromThis` を必ず出す**（PLAN §3 follow-up①・Opusタスク12 (cli)）。
@@ -6366,7 +6367,6 @@ function actionJa(a?: Action, effectType?: string): string {
         PLAY_SPELL_FROM_HAND: 'あなたの手札から選んだスペル1枚を使用する（コストは支払い済み）',
         USE_SPELL_FROM_TRASH: '対戦相手のトラッシュからスペル１枚を対象とし、それを使用する',
         ARTS_COLORLESS_MUST_PAY_CENTER_COLOR: 'このアーツの使用コストに含まれる《無》コストは、あなたのセンタールリグが持つ色でしか支払えない',
-        BLACK_RISE_PLAY_STACK_FROM_TRASH: 'あなたのトラッシュからシグニ１枚を対象とし、それをそのシグニの下に置く',
         SIGNI_GRANT_CHOSEN_ABILITY: '以下の２つから１つを選ぶ。表記されているパワーよりパワーの高いあなたの＜電機＞のシグニ１体を対象とし、ターン終了時まで、それは選んだ能力を得る。①「【常】：対戦相手の効果によってダウンしない。」②「【常】：対戦相手の効果によって手札に戻らない。」',
         BANISH_ATTACKER_IF_WEAKER_THAN_FRONT: 'そのシグニのパワーがそのシグニの正面のシグニのパワーより低い場合、アタックしたそのシグニをバニッシュする',
         CONDITIONAL_GROW_AND_KEY_DISABLE: 'あなたのセンタールリグが対戦相手のセンタールリグのレベル以下の場合、あなたのセンタールリグはグロウする。ターン終了時まで、あなたのすべてのキーは能力を失う。（グロウコストは支払う）',

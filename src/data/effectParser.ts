@@ -14995,6 +14995,26 @@ function applyBanishBattleTiming(text: string, effect: CardEffect): CardEffect {
   return visit(effect) as CardEffect;
 }
 
+/**
+ * 🆕2026-12-26＝「デッキの上からカードをN枚**公開する**。その中から…」の `LOOK_PICK_CHAIN` へ `publicReveal` を立てる
+ *   （旧＝「見る」と同じ扱い＝対戦相手に札の名前が見えなかった・9効果）。chain が1本だけのときに限る。
+ */
+function applyChainPublicReveal(text: string, effect: CardEffect): CardEffect {
+  if (!/あなたのデッキの上からカードを[^。]{0,12}?枚公開(?:する|し)/.test(text)) return effect;
+  let n = 0;
+  const visit = (node: unknown): unknown => {
+    if (!node || typeof node !== 'object') return node;
+    if (Array.isArray(node)) { const arr = node.map(visit); return arr.some((v, i) => v !== node[i]) ? arr : node; }
+    const obj = node as Record<string, unknown>;
+    if (obj.type === 'LOOK_PICK_CHAIN' && obj.owner === 'self') { n++; return { ...obj, publicReveal: true }; }
+    let out: Record<string, unknown> | undefined;
+    for (const [k, v] of Object.entries(obj)) { const nv = visit(v); if (nv !== v) (out ??= { ...obj })[k] = nv; }
+    return out ?? obj;
+  };
+  const next = visit(effect) as CardEffect;
+  return n === 1 ? next : effect;
+}
+
 function applyLookPickUpTo(text: string, parsed: EffectAction): EffectAction {
   const chains: LookPickStage[][] = [];
   const visit = (node: unknown): void => {
@@ -33136,7 +33156,7 @@ export function parseCardEffects(card: CardData): CardEffect[] {
   // 🆕2026-12-05（`O-587`）＝「バトルによって」と書いたバニッシュの【自】だけをバトル限定の timing へ（関数の注記）。
   for (let i = 0; i < effects.length; i++) {
     const srcB = currentSourceTexts.get(effects[i].effectId);
-    if (srcB) effects[i] = applyBanishBattleTiming(srcB, effects[i]);
+    if (srcB) effects[i] = applyChainPublicReveal(srcB, applyBanishBattleTiming(srcB, effects[i]));
   }
   for (const effect of effects) {
     if (/対象の[^。]*を場からトラッシュに置く。そうした場合、[^。]*トラッシュから対象の/.test(currentSourceTexts.get(effect.effectId) ?? '')) {

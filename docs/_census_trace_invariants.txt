@@ -341,7 +341,7 @@ WX24-P3-049-E1	base/accept	失敗ログ「このターン、対戦相手はシ�
 WX24-P3-090-E1	base/accept	失敗ログ「任意コストの条件を満たさない（スキップ）」・差分: 自デッキ上1: 自デッキ[0] → 自トラッシュ ; 自デッキ上2: 自デッキ[1] → 自トラッシュ ; 自デッキ上3: 自デッキ[2] → 自トラッシュ
 WX24-P4-004-E1	base/decline	辞退・差分: 自デッキ上1: 自デッキ[0] → 自手札 ; 自デッキ上2: 自デッキ[1] → 自手札 ; 自デッキ上3: 自デッキ[2] → 自手札
 WX24-P4-005-E1	base/decline	失敗ログ「任意アクションをスキップ」・差分: 自デッキの並びが変わった（残り11枚） ; 自デッキ上9: 自デッキ[8] → 自ライフ ; 自状態 deck_shuffled_count: なし → 1
-WX24-P4-048-E2	base/both	失敗ログ「任意コストの対象なし（TARGET_OPP_SIGNI_OPTIONAL_COLOR_COST）」・差分: 自トラッシュ対象: 自トラッシュ → 自デッキ[12]
+WX24-P4-048-E2	base/both	失敗ログ「任意コストの対象なし」・差分: 自トラッシュ対象: 自トラッシュ → 自デッキ[12]
 WX25-P1-061-E2	base/both	失敗ログ「この方法でトラッシュに置いたカードに該当なし」・差分: 自デッキ上1: 自デッキ[0] → 自トラッシュ ; 自デッキ上2: 自デッキ[1] → 自トラッシュ ; 自デッキ上3: 自デッキ[2] → 自トラッシュ
 WX25-P2-002-E1	base/both	失敗ログ「リコレクト条件未達（アーツ0枚 / 必要4枚以上）」・差分: 自状態 ability_clock: なし → 4 ; 自状態 entered_at: なし → {"自S甲":1,"自S乙":1,"自S丙":1,"WD01-001":1} ; 相状態 abilities_removed: なし → ["相S対象0","相S対象1","相S丙"]
 WX25-P2-004-E1	base/both	失敗ログ「リコレクト条件未達（アーツ0枚 / 必要4枚以上）」・差分: 相制限: [なし]→[シグニ付与能力x3] ; 自状態 ability_clock: なし → 2 ; 自状態 entered_at: なし → {"自S甲":1,"自S対象1":1,"自S丙":1,"WD01-001":1}
@@ -522,7 +522,7 @@ WDK08-L17-E1	empty/both	ドロー: ログ1枚／移動0件
 WDK12-001-E1	empty/both	エナチャージ: ログ1枚／移動0件
 WDK14-017-E1	empty/both	ドロー: ログ1枚／移動0件
 
-## I5（253効果）
+## I5（254効果）
 WX01-024-E1	nofield/both	相S対象0: パワー+5000
 WX01-028-E1	base/both	相状態 ability_clock: なし → 2 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}
 WX01-029-E3	base/both	相状態 ability_clock: なし → 2 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}
@@ -688,6 +688,7 @@ WXDi-P15-052-E1	base/both	相状態 ability_clock: なし → 4 ; 相状態 ente
 WXDi-P15-069-E2	base/both	相状態 ability_clock: なし → 4 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}
 WXDi-CP02-057-E2	base/both	相状態 ability_clock: なし → 2 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}
 WXDi-CP02-092-E2	base/both	相状態 ability_clock: なし → 4 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}
+WX24-P1-017-E1	nofield/both	相状態 ability_clock: なし → 2 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}
 WX24-P1-042-E2	base/both	相状態 ability_clock: なし → 2 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}
 WX24-P1-052-E1	base/both	相状態 ability_clock: なし → 2 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}
 WX24-P1-072-E1	base/both	相状態 ability_clock: なし → 2 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}

@@ -4785,7 +4785,7 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
   ],
   "WX13-019": [
     {"effectId":"WX13-019-E1","effectType":"AUTO","timing":["ON_OPP_LIFE_CRASHED"],"triggerScope":"any_ally","triggerFilter":{"cardType":"シグニ","excludeResona":true},"action":{"type":"UP","target":{"type":"SIGNI","owner":"self","count":1,"filter":{"thisCardOnly":true}}},"duration":"INSTANT","mandatory":true,"parseStatus":"MANUAL","appearanceCondition":{"rawText":"《メインフェイズアイコン》合計３枚のレゾナではない＜遊具＞のシグニをあなたの手札と場からトラッシュに置く","timings":["MAIN"],"cost":{},"combinedTrash":{"zones":["hand","field"],"count":3,"filter":{"cardType":"シグニ","story":"遊具","excludeResona":true}},"paymentShape":"REQUIRES_NEW_FLOW"}},
-    {"effectId":"WX13-019-E2","onPlayIcon":true,"effectType":"AUTO","timing":["ON_PLAY"],"action":{"type":"LOOK_PICK_CHAIN","owner":"self","revealCount":3,"stages":[{"pickCount":1,"then":"hand","pickNoun":"カード"},{"pickCount":1,"then":"energy","pickNoun":"カード"}],"remainder":{"location":"deck","position":"top"}},"duration":"INSTANT","mandatory":true,"parseStatus":"MANUAL"},
+    {"effectId":"WX13-019-E2","onPlayIcon":true,"effectType":"AUTO","timing":["ON_PLAY"],"action":{"type":"LOOK_PICK_CHAIN","owner":"self","publicReveal":true,"revealCount":3,"stages":[{"pickCount":1,"then":"hand","pickNoun":"カード"},{"pickCount":1,"then":"energy","pickNoun":"カード"}],"remainder":{"location":"deck","position":"top"}},"duration":"INSTANT","mandatory":true,"parseStatus":"MANUAL"},
   ],
   "WX13-036": [
     // 🆕**§5.3 `O-346`（2026-09-13）＝「対戦相手は自分のシグニ１体を対象とし」＝選択者の指定。**
@@ -7886,6 +7886,10 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
   ],
   // 🆕2026-12-14（PLAN §5.3 `O-589`）WX13-040＝「対戦相手のシグニ１体を対象とし、《白》を支払い、トラッシュにあるこのカードをゲームから除外してもよい。そうした場合、それを手札に戻す」
   //   ＝対象を先に宣言し、《白》と除外を**1つの任意の支払い**で払う（旧＝《白》を払ったあとで除外をもう一度聞き、断ると《白》だけ失った・対象は支払いの後に選んでいた）。
+  // 🔴2026-12-26＝「対戦相手の**他の**すべてのシグニを凍結する」＝ダウンした凍結状態のシグニを除く（もう一度凍結させない）。
+  "WX25-P2-TK06": [
+    {"effectId":"WX25-P2-TK06-E1","effectType":"AUTO","timing":["ON_ATTACK_PHASE_START"],"action":{"type":"SEQUENCE","steps":[{"type":"DOWN","target":{"type":"SIGNI","owner":"opponent","count":"ALL","filter":{"cardType":"シグニ","isFrozen":true},"upToCount":false}},{"type":"FREEZE","target":{"type":"SIGNI","owner":"opponent","count":"ALL","filter":{"cardType":"シグニ","isFrozen":false},"upToCount":false}}]},"duration":"INSTANT","mandatory":true,"parseStatus":"MANUAL","triggerScope":"self","appearanceCondition":{"rawText":"《メインフェイズアイコン》手札とエナゾーンからシグニを合計３枚トラッシュに置く","timings":["MAIN"],"cost":{},"combinedTrash":{"zones":["hand","energy"],"count":3,"filter":{"cardType":"シグニ"}},"paymentShape":"REQUIRES_NEW_FLOW"}},
+  ],
   "WX13-040": [
     {"effectId":"WX13-040-E1","effectType":"AUTO","timing":["ON_OPP_SIGNI_ATTACK_NEGATED_BY_EFFECT"],"action":{"type":"SEQUENCE","steps":[{"type":"STUB","id":"SELECT_TARGET_ONLY","selectTarget":{"type":"SIGNI","owner":"opponent","count":1,"filter":{"cardType":"シグニ"},"upToCount":false},"abortIfNoCandidate":true},{"type":"STUB","id":"STORE_LAST_PROCESSED_TARGETS"},{"type":"STUB","id":"OPTIONAL_COST","costColors":["白"],"selfExileFromTrash":true},{"type":"CONDITIONAL","condition":{"type":"SELF_OPTIONAL_EFFECT_TAKEN"},"then":{"type":"BOUNCE","target":{"type":"SIGNI","owner":"opponent","count":1,"filter":{"cardType":"シグニ"},"upToCount":false},"targetsStored":true}}]},"duration":"INSTANT","mandatory":true,"parseStatus":"MANUAL","triggerScope":"self"},
   ],
@@ -13848,7 +13852,7 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
   // PR-K065A《Ｓｔｉｒｒｅｄ　Ｈｅｒｏｉｎｅｓ》E1＝公開3枚から1枚を手札・1枚をエナ・残りをトラッシュ（旧 live はエナの1枚が落ちていた）。
   //   E2《レゾネーター》をレゾナとして出す起動（§5.3 `O-550`・`RESONATOR_SUMMON`）。🔴旧 live は「トラッシュのシグニ1枚を場に出す」＝過剰効果だった。
   "PR-K065A": [
-    {"effectId":"PR-K065A-E1","effectType":"AUTO","timing":["ON_PLAY"],"action":{"type":"LOOK_PICK_CHAIN","owner":"self","revealCount":3,"stages":[{"pickCount":1,"then":"hand","pickNoun":"カード"},{"pickCount":1,"then":"energy","pickNoun":"カード"}],"remainder":{"location":"trash","position":"bottom"}},"duration":"INSTANT","mandatory":true,"parseStatus":"MANUAL","onPlayIcon":true},
+    {"effectId":"PR-K065A-E1","effectType":"AUTO","timing":["ON_PLAY"],"action":{"type":"LOOK_PICK_CHAIN","owner":"self","publicReveal":true,"revealCount":3,"stages":[{"pickCount":1,"then":"hand","pickNoun":"カード"},{"pickCount":1,"then":"energy","pickNoun":"カード"}],"remainder":{"location":"trash","position":"bottom"}},"duration":"INSTANT","mandatory":true,"parseStatus":"MANUAL","onPlayIcon":true},
     {"effectId":"PR-K065A-E2","effectType":"ACTIVATED","timing":["MAIN"],"action":{"type":"STUB","id":"RESONATOR_SUMMON","value":"レゾネーター"},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL"},
   ],
   // PR-K065B《レゾネーター》＝除外したシグニのレベル・パワー・色・クラス・能力を写す【常】2つ（§5.3 `O-550`・読み手は `engine/resonator.ts`）。

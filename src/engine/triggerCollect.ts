@@ -1602,6 +1602,18 @@ export function delayedOnceKeyOf(dt: { trigger?: { timing?: string }; effect?: u
   return JSON.stringify([dt.trigger?.timing, dt.effect]);
 }
 
+/** 遅延トリガーの見出しに出すきっかけの言葉（内部の英語名を出さない）。 */
+const DELAYED_TIMING_JA: Record<string, string> = {
+  ON_PLAY: 'シグニが場に出たとき', ON_BANISH: 'バニッシュされたとき', ON_ATTACK_SIGNI: 'シグニがアタックしたとき', ON_BLOOM: '開花したとき',
+  ON_ATTACK_LRIG: 'ルリグがアタックしたとき', ON_LRIG_ATTACK_STEP_START: 'ルリグアタックステップ開始時', ON_ATTACK_PHASE_START: 'アタックフェイズ開始時',
+  ON_ATTACK_PHASE_END: 'アタックフェイズ終了時', ON_TURN_END: 'ターン終了時', ON_REFRESH: 'リフレッシュしたとき', ON_DRAW: 'カードを引いたとき',
+  ON_HAND_DISCARDED: '手札を捨てたとき', ON_REVEALED_FROM_HAND: '手札から公開したとき', ON_SIGNI_BANISH_OPPONENT: '相手のシグニをバニッシュしたとき',
+  ON_SIGNI_BANISH_BATTLE: 'バトルでバニッシュしたとき', ON_SIGNI_DOWN: 'シグニがダウンしたとき', ON_LEAVE_FIELD: '場を離れたとき',
+  ON_SIGNI_POWER_ZERO_OR_LESS: 'シグニのパワーが0以下になったとき', ON_PLAYER_DAMAGED: 'ダメージを受けたとき', ON_OPP_LIFE_CRASHED: '相手のライフクロスがクラッシュされたとき',
+  ON_CARD_MILLED_FROM_DECK: 'デッキからトラッシュに置かれたとき',
+};
+const delayedTimingJa = (t: string): string => DELAYED_TIMING_JA[t] ?? '条件を満たしたとき';
+
 export function collectGenericDelayedTriggers(
   ctx: TrigCtx,
   holderId: string,
@@ -1620,7 +1632,7 @@ export function collectGenericDelayedTriggers(
     }
     entries.push({
       id: ctx.genId(), playerId: holderId, cardNum: dt.sourceCardNum ?? 'DELAYED_TRIGGER', effectId: 'DELAYED_TRIGGER', ...reservedAbility(dt),
-      label: `このターンの遅延トリガー（${timing}）`,
+      label: `このターンの遅延トリガー（${delayedTimingJa(timing)}）`,
       effect: {
         effectId: 'DELAYED_TRIGGER', effectType: 'AUTO', timing: [timing as import('../types/effects').EffectTiming],
         action: dt.effect, duration: 'INSTANT', mandatory: true, parseStatus: 'MANUAL',
@@ -2008,7 +2020,7 @@ export function collectBanishTriggers(
       entries.push({
         id: ctx.genId(), playerId: banishedPlayerId,
         cardNum: dt.sourceCardNum ?? 'DELAYED_TRIGGER', effectId: 'DELAYED_TRIGGER', ...reservedAbility(dt),
-        label: 'このターンの遅延トリガー（ON_BANISH）',
+        label: 'このターンの遅延トリガー（バニッシュされたとき）',
         effect: {
           effectId: 'DELAYED_TRIGGER', effectType: 'AUTO', timing: ['ON_BANISH'],
           action: dt.effect, duration: 'INSTANT', mandatory: true, parseStatus: 'MANUAL',
@@ -5716,7 +5728,7 @@ export function collectFieldTriggers(
       && !matchesFilter(cardOf(ctx.cardMap, triggeringCardNum), dt.trigger.triggerFilter)) continue;
     delayedFieldEntries.push({
       id: ctx.genId(), playerId: ownerId, cardNum: dt.sourceCardNum ?? 'DELAYED_TRIGGER', effectId: 'DELAYED_TRIGGER', ...reservedAbility(dt),
-      label: `このターンの遅延トリガー（${event}）`,
+      label: `このターンの遅延トリガー（${delayedTimingJa(event)}）`,
       effect: {
         effectId: 'DELAYED_TRIGGER', effectType: 'AUTO', timing: [event],
         action: dt.effect, duration: 'INSTANT', mandatory: true, parseStatus: 'MANUAL',
@@ -5842,7 +5854,7 @@ export function collectFieldTriggers(
       const cardName = ctx.cardMap.get(topNum)?.CardName ?? topNum;
       entries.push({
         id: ctx.genId(), playerId: ownerId, cardNum: topNum, effectId: eff.effectId,
-        label: `${cardName} の【自】効果（他のシグニ召喚時）`, effect: eff, triggeringCardNum,
+        label: `${cardName} の【自】効果（${({ ON_PLAY: '他のシグニ召喚時', ON_BANISH: '味方のバニッシュ時', ON_ATTACK_SIGNI: '味方シグニのアタック時', ON_BLOOM: '味方の開花時' })[event]}）`, effect: eff, triggeringCardNum,
       });
     }
   }

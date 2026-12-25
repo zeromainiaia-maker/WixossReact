@@ -300,7 +300,7 @@ import { collectArtsUseForResolution, collectOppArtsUseForResolution, oppArtsAff
 import { collectEnergyPowerTriggers } from '../src/screens/battle/controller/energyPowerWatch';
 import { collectOnAcceTriggers } from '../src/screens/battle/controller/acceTriggers';
 import { clearNextTurnPlayerState } from '../src/screens/battle/nextTurnPlayer';
-import { displaySourceOf, resumeSourceCtx } from '../src/screens/battle/abilitySourceOf';
+import { abilitySourcePatch, displaySourceOf, resumeSourceCtx } from '../src/screens/battle/abilitySourceOf';
 import { CARD_SIZE } from '../src/screens/battle/cardSizes';
 import { backdropCancel } from '../src/screens/battle/modalBackdrop';
 import { effectPickKind } from '../src/screens/battle/pickStyle';
@@ -420,7 +420,7 @@ import { crashesAreLethal, crashLanesOf, zoneCanStillAttack } from '../src/scree
 import { cpuDeclaredCountForms, cpuOptionalDeclareForms, withCpuArtsDeclare } from '../src/screens/battle/cpuArtsDeclare';
 import { cardUseEffects } from '../src/screens/battle/cardUseEffects';
 import { encorePayable } from '../src/screens/battle/encoreCost';
-import { costLogLines } from '../src/engine/movedNamesLog';
+import { costLogLines, withMovedCardNames } from '../src/engine/movedNamesLog';
 import { cpuOptionalDiscard, cpuUseTimePays, withCpuUseTimePay } from '../src/screens/battle/cpuUseTimeCost';
 import { displayLogLines, stripInternalIds } from '../src/screens/battle/logText';
 import { canActivateLrigEffect, collectGrantedLrigEffects, exceedPayableCount, listActivatableAssistLrigEffects, listActivatableGrantedLrigEffects, listActivatableInheritedLrigEffects, listActivatableLrigEffects } from '../src/screens/battle/lrigActivateGate';
@@ -30323,7 +30323,7 @@ test('§5.3 O-264: 限定条件は ignoreRestrictions が無ければ効き、�
   };
   const blocked = mk(false);
   ok(blocked.done, '🔴限定が合わないスペルは候補0＝SEARCH を開かない');
-  ok(blocked.logs.join('').includes('対象なし'), '「対象なし」で終わる');
+  ok(blocked.logs.join('').includes('使用できるカードがない'), '「使用できるカードがない」で終わる');
   const allowed = mk(true);
   ok(!allowed.done && allowed.pending.type === 'SEARCH',
      '🔴「限定条件を無視して」があれば同じスペルが候補に出る');
@@ -42067,7 +42067,8 @@ test('task12(xxix)(1) wave6 WX24-P2-069: paid LRIG color limits opponent SIGNI c
     const miss = finish(resumeChoose('pay', missOffer.pending, {
       ...missCtx, ownerState: missOffer.ownerState, otherState: missOffer.otherState, logs: missOffer.logs,
     }), missCtx);
-    ok(!miss.otherState.trash.includes(offColorSigni), '不一致しかいなければ対象なし・バニッシュなし');
+    eq(miss.otherState.field.signi[0]?.at(-1), offColorSigni, '不一致しかいなければ場に残る（対象なし・バニッシュなし）');
+    eq([miss.otherState.trash.length, miss.otherState.energy.length].join(), [missCtx.otherState.trash.length, missCtx.otherState.energy.length].join(), '相手のトラッシュ・エナも動かない');
   } else {
     ok(false, '不一致盤面でもpay/skipを提示');
   }
@@ -100040,7 +100041,7 @@ test('§5.7 S-22 対象選択が効果の意味を見ている：`thenAction` �
 
   // ── ⑥ 配線＝`pickCpuTargets` は置き場つきの見立てを通る（`targetIntentOf` 直呼びに戻さない）──
   const src22 = fs.readFileSync(join(root, 'src/screens/battle/cpuInteraction.ts'), 'utf-8');
-  ok(/const intent = targetIntentFor\(inter, ctx\.policy, ctx\.followUpCost\?\.storedAction\);/.test(src22),
+  ok(/const intent = payingExact \? 'cost' : targetIntentFor\(inter, ctx\.policy, ctx\.followUpCost\?\.storedAction\);/.test(src22),
     '🔴`pickCpuTargets` が置き場を見ない見立て（`targetIntentOf` 直呼び）に戻っている＝対象宣言が乱数に落ちる');
 
   // ── ⑦ 反転の口＝`legacy-targetrandom` で旧挙動（乱数）へ戻せる ──
@@ -112951,6 +112952,127 @@ test('2026-12-26 WXEX1-35-E2「この下からカード２枚を置いてもよ�
   };
   eq([go(3, true), go(2, true), go(1, true), go(3, false)].join(' '), 'false:2 false:1 true:2 true:4', '🔴1枚だけ置いてアップした／断れない');
 }));
+
+/** 🆕2026-12-26＝**実機と同じ持ち越し**で進める（保存する列＝`abilitySourcePatch`→JSON→`resumeSourceCtx` だけを渡す）。 */
+function driveLikeScreen(r0: ExecResult, ctx: ExecCtx, pick: (p: PendingInteractionDef) => string | string[]): ExecResult {
+  let r = r0;
+  let pe = { sourceCardNum: ctx.sourceCardNum!, effectId: ctx.sourceEffectId } as Parameters<typeof resumeSourceCtx>[0];
+  for (let i = 0; !r.done; i++) {
+    if (i > 30) throw new Error('hang');
+    pe = JSON.parse(JSON.stringify({ ...pe, ...abilitySourcePatch(r) }));
+    const base = { ...ctx, lastProcessedCards: undefined, lastProcessedCount: undefined, storedTargetCards: undefined } as ExecCtx;
+    const c = { ...base, ownerState: r.ownerState, otherState: r.otherState, logs: r.logs, ...resumeSourceCtx(pe) } as ExecCtx;
+    const p = (r as { pending: PendingInteractionDef }).pending, a = pick(p);
+    r = p.type === 'CHOOSE' ? resumeChoose(a as string, p as never, c)
+      : p.type === 'SEARCH' ? resumeSearch(a as string[], p as never, c) : resumeSelectTarget(a as string[], p as never, c);
+  }
+  return r;
+}
+
+test('2026-12-26 選択をまたいでも「この方法で〜したカード」の枚数が残る（SPDi43-24-E1・実機の保存列だけで再開）', () => withSavedCursor(() => {
+  const blue = findCard(c => isSigni(c) && c.Color === '青');
+  const blue2 = findCard(c => isSigni(c) && c.Color === '青' && c.CardNum !== blue);
+  const ctx = mkCtx({ signi: [blue, blue2, null] }, {}, 'SPDi43-24');
+  const before = ctx.ownerState.hand.length;
+  const end = driveLikeScreen(executeEffect(l2Eff('SPDi43-24-E1'), ctx), ctx, p => (p.type === 'CHOOSE'
+    ? (p as unknown as { options: { id: string }[] }).options[0].id : (p as unknown as { candidates: string[] }).candidates.slice(0, 2)));
+  eq(end.ownerState.hand.length - before, 2, `🔴2体ダウンしたのに2枚引かない ${end.logs.join('/')}`);
+}));
+
+test('2026-12-26 宣言した数字ぶんのパワー修正が、対象を選んだあとでも効く（WX26-P2-095-E2 ほか）', () => withSavedCursor(() => {
+  for (const id of ['WX26-P2-095-E2', 'WX26-P2-062-E2', 'WX26-P2-042-E1']) {
+    const num = id.replace(/-E\d$/, ''), isSig = cardMap.get(num)?.Type === 'シグニ';
+    const ctx = mkCtx({ signi: [isSig ? num : SIGNI, null, null] }, {}, num);
+    ctx.ownerState = { ...ctx.ownerState, declared_number: 3 } as PlayerState;
+let pm: EffectAction | undefined;
+    JSON.stringify(l2Eff(id), (_k, v) => { if (v?.type === 'POWER_MODIFY' && v.delta?.$ref === 'declared_number') pm = v; return v; });
+    const tgt = isSig ? num : SIGNI;
+    const r = resumeSelectTarget([tgt], { type: 'SELECT_TARGET', candidates: [tgt], count: 1, optional: false, targetScope: 'self_field', thenAction: pm } as never, ctx);
+    eq((r.ownerState as PlayerState).temp_power_mods?.map(m => m.delta).join(), '3000', `🔴${id}: 宣言した数字が効かない`);
+  }
+}));
+
+test('2026-12-26 「他の〜１体につき」は自分を数えない（WXEX2-34-E1・WXDi-CP01-048-E2）', () => withSavedCursor(() => {
+  const ctx = mkCtx({ signi: ['WXEX2-34', 'WXEX2-34#b', null], energy: 0 }, {}, 'WXEX2-34');
+  const end = finish(executeEffect(l2Eff('WXEX2-34-E1'), ctx), ctx);
+  eq(end.ownerState.energy.length, 1, '🔴自分も数えてエナチャージした');
+  const v = findCard(c => isSigni(c) && c.CardClass.includes('バーチャル') && c.CardNum !== 'WXDi-CP01-048');
+  const c2 = mkCtx({ signi: ['WXDi-CP01-048', v, null] }, {}, 'WXDi-CP01-048'), d = c2.otherState.deck.length;
+  eq(d - finish(executeEffect(l2Eff('WXDi-CP01-048-E2'), c2), c2).otherState.deck.length, 1, '🔴自分も数えてトラッシュに置いた');
+}));
+
+test('2026-12-26 「このシグニの【アクセ】にする」は同名の別の1体を候補に出さない（WDK07-E11-E2）', () => withSavedCursor(() => {
+  const food = findCard(c => isSigni(c) && c.CardClass.includes('調理') && c.CardNum !== 'WDK07-E11');
+  const ctx = mkCtx({ signi: ['WDK07-E11#a', 'WDK07-E11#b', null] }, {}, 'WDK07-E11#b');
+  ctx.ownerState = { ...ctx.ownerState, trash: [food] } as PlayerState;
+  const seen: PendingInteractionDef[] = [];
+  const end = finishSeen(executeEffect(l2Eff('WDK07-E11-E2'), ctx), ctx, seen);
+  ok(!seen.some(p => (p as unknown as { candidates?: string[] }).candidates?.includes('WDK07-E11#a')), '🔴同名の別の1体を選べる');
+  eq((end.ownerState as PlayerState).field.signi_acce?.[1]?.join(), food, 'このシグニに付く');
+}));
+
+test('2026-12-26 「デッキの上からN枚公開する」は札の名前を両者に見せる・「見る」は見せない（WXEX1-12-E1 ほか9効果）', () => withSavedCursor(() => {
+  for (const id of ['PR-K065A-E1', 'WX10-041-E1', 'WX11-074-E1', 'WX12-024-BURST', 'WX13-019-E2', 'WX19-069-E1', 'WX22-026-E1', 'WXEX1-12-E1', 'WXK08-025-E3']) {
+    const e = findEffectDeep(effectsMap.get(id.replace(/-(E\w+|BURST)$/, ''))!, id);
+    ok(JSON.stringify(e).includes('"publicReveal":true'), `🔴${id}: 公開になっていない`);
+  }
+  const ctx = mkCtx({ signi: [null, null, null], deckTop: ['WD01-013', 'WD01-014'] }, {}, 'WXEX1-12');
+  const r = executeEffect(l2Eff('WXEX1-12-E1'), ctx);
+  ok(r.logs.some(l => l.includes('枚を公開') && l.includes(cardMap.get('WD01-013')!.CardName)), `🔴公開した札の名前が出ない: ${r.logs.join('/')}`);
+  ok(!JSON.stringify(l2Eff('WXEX1-15-E2')).includes('publicReveal'), '「見る」は公開しない');
+}));
+
+test('2026-12-26 支払いで置いた札の名前を、関係のない行へ付けない（WXK03-028-E3・WXK01-003-E2 のログ）', () => {
+  const A = 'WD01-013', B = 'WD01-014', st = mkCtx({}, {}, SIGNI).ownerState;
+  const before = { ...st, energy: [B], deck: [A], trash: [] } as PlayerState;
+  const after = { ...st, energy: [], deck: [], trash: [B, A] } as PlayerState;
+  const go = (logs: string[]) => withMovedCardNames({ ownerState: before, otherState: st, logs: [], cardMap: cardMap as Map<string, CardData> }, { ownerState: after, otherState: st, logs }).logs;
+  const got = go(['コスト支払い: 《黒》', '自分のデッキトップ1枚をトラッシュへ']);
+  ok(got[1].includes(cardMap.get(A)!.CardName) && !got.join().includes(cardMap.get(B)!.CardName), `🔴支払った札が別の行に付いた: ${got.join(' / ')}`);
+});
+
+test('2026-12-26 WDK15-001-E1＝トラッシュのシグニを、場に出たライズのシグニの下に置く（旧＝記録だけで何も起きない）', () => withSavedCursor(() => {
+  const ctx = mkCtx({ signi: [SIGNI, 'WX14-018', null] }, {}, 'WDK15-001');
+  ctx.ownerState = { ...ctx.ownerState, trash: ['WD01-013', 'WD01-014'] } as PlayerState;
+  const c = { ...ctx, triggeringCardNum: 'WX14-018' };
+  const end = finish(executeEffect(l2Eff('WDK15-001-E1'), c), c).ownerState as PlayerState;
+  eq(end.field.signi[1]?.length, 2, '🔴下に置かれない'); eq(end.field.signi[1]?.at(-1), 'WX14-018', '上は場に出たシグニのまま');
+  eq(end.field.signi[0]?.length, 1, '別のシグニの下には置かない'); eq(end.trash.length, 1, 'トラッシュから1枚減る');
+}));
+
+test('2026-12-26 任意コストを支払ったら「そうした場合」が動く・断れば動かない（WXK05-050-E2・WX13-040-E1）', () => withSavedCursor(() => {
+  const go = (pay: boolean) => {
+    const ctx = mkCtx({ signi: ['WXK05-050', null, null] }, {}, 'WXK05-050');
+    ctx.ownerState = { ...ctx.ownerState, field: { ...ctx.ownerState.field, signi_seeds: [null, 'WXK04-060', null] } } as PlayerState;
+    const r = driveLikeScreen(executeEffect(l2Eff('WXK05-050-E2'), ctx), ctx, p => {
+      if (p.type !== 'CHOOSE') return (p as unknown as { candidates: string[] }).candidates.slice(0, 1);
+      const o = (p as unknown as { options: { id: string }[] }).options; return (pay ? o[0] : o.find(x => x.id === 'skip') ?? o[0]).id;
+    });
+    return r.logs.some(l => l.startsWith('開花：'));
+  };
+  eq([go(true), go(false)].join(), 'true,false', '🔴支払ったのに開花しない／断ったのに開花した');
+}));
+
+test('2026-12-26 WX25-P2-TK06-E1「他のすべてのシグニを凍結」＝ダウンした凍結状態のシグニは凍結し直さない', () => {
+  const s = (l2Eff('WX25-P2-TK06-E1').action as unknown as { steps: { type: string; target: { filter: { isFrozen?: boolean } } }[] }).steps;
+  eq(s.map(x => `${x.type}:${x.target.filter.isFrozen}`).join(), 'DOWN:true,FREEZE:false', '🔴「他の」が抜けている');
+});
+
+test('2026-12-26 CPUは「合計が７」の支払いを決めたら、合計が合う組を出す（PR-K043-E1）', () => {
+  const lv = (l: string, n = 0) => [...cardMap.values()].filter(c => isSigni(c) && c.Level === l)[n].CardNum;
+  const hand = [lv('4'), lv('3'), lv('1')], me = { ...mkCtx({}, {}, SIGNI).ownerState, hand } as PlayerState, op = mkCtx({}, {}, SIGNI).ownerState;
+  const constraint = { totalLevelExact: 7 };
+  const got = pickCpuTargets({ type: 'SELECT_TARGET', candidates: hand, count: 3, optional: true, targetScope: 'self_hand', selectionConstraint: constraint,
+    thenAction: { type: 'TRASH', asCost: true, target: { type: 'HAND_CARD', owner: 'self', count: 'ALL', upToCount: true, selectionConstraint: constraint } } } as never,
+    { cardMap: cardMap as Map<string, CardData>, cpuState: me, oppState: op } as never);
+  eq(got.map(n => cardMap.get(n)!.Level).sort().join(), '3,4', '🔴払うと決めたのに1枚も選ばない');
+});
+
+test('2026-12-26 色の選べるコストは「《緑》か《白》」と表示する（「《緑|白》」のまま出さない）', () => {
+  for (const f of ['src/engine/effectExecutor.ts', 'src/engine/execStubPart1.ts', 'src/screens/battle/lifeCrashReplace.ts']) {
+    ok(!/map\(c => `《\$\{c\}》`\)/.test(fs.readFileSync(f, 'utf8')), `🔴${f}: formatCostSlot を使っていない表示がある`);
+  }
+});
 
 test('スペルは解決し終えたらチェックゾーンを離れる（トラッシュと二重に存在しない）', () => {
   const st = { ...mkCtx({}, {}, fresh()).ownerState, spell_in_check_zone: 'SP#1' };

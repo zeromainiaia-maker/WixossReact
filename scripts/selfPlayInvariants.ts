@@ -52,6 +52,9 @@ import { computeEffectiveLrigLimit } from '../src/screens/battle/lrigLimit';
 import { centerLrigAttackBlock } from '../src/screens/battle/lrigAttackGate';
 import { resolveSelfPlayDeck, listPlayableDeckNames, type SelfPlayDeck } from './selfPlayDecks';
 import { createUseProbe } from './cpuUseProbe';
+import { DRILL_BOARDS, applyDrillBoard, drillBoardNums } from './drillBoards';
+import { drillRow, makeDrillBuilder, pushRow, type Drill } from './selfPlayDrill';
+import { createFireRecorder, makePicker, rigSide, targetAnswer, type TargetSet } from './selfPlayTarget';
 import { hasIgnoreLrigRestriction } from '../src/screens/battle/artsUseGate';
 import { effectiveLrigClass, meetsRestriction } from '../src/screens/battle/growLogic';
 import { findPaths, findStrings, locate, numOf, shapeIssues } from '../src/verify/rowInvariants';
@@ -73,6 +76,16 @@ const OUT = arg('--out', '');
 const DECK_DIR = arg('--deck-dir', 'scratchpad-decks');
 /** 🆕発動した効果・場に出たカードの記録（1戦1行の JSON）＝`scripts/synthDecks.ts --covered` の入力。 */
 const COV_OUT = arg('--cov-out', '');
+/** 🆕2026-12-26＝**狙い撃ち**＝この効果（1行1つの effectId）を、育った盤面から優先して使わせる（`scripts/selfPlayTarget.ts`）。 */
+const TARGET = arg('--target', '');
+/** 🆕2026-12-26＝本当に実行された効果の記録（1行1効果・直後のログと盤面の変化つき）。`--target` があればその効果だけ。 */
+const FIRED_OUT = arg('--fired-out', '');
+const drillTarget = (d: Drill, helpers: string[] = []): TargetSet => ({ effects: new Set([d.effect.effectId]), cards: new Set([d.card.CardNum]), bursts: new Set(), helpers: new Set(helpers) });
+const targetSetArg: TargetSet | null = TARGET ? (() => {
+  const effects = new Set(fs.readFileSync(TARGET, 'utf-8').split(/\s+/).filter(Boolean));
+  const cardOfEff = (e: string) => e.replace(/-(?:BURST|E\d+|[A-Z]+\d*)(?:[-_].*)?$/, '');
+  return { effects, cards: new Set([...effects].map(cardOfEff)), bursts: new Set([...effects].filter(e => /BURST/.test(e)).map(cardOfEff)) };
+})() : null;
 /**
  * 🆕2026-10-23＝**`--weak-out <f.jsonl>`＝弱い手の候補**（バグではないがおかしい手。ユーザー要望「CPU が何で負けたのか・明らかに弱い行動」）。
  *   `GUARD_LETHAL`＝【ガード】を手札に持ったまま、とどめのルリグアタックをガードしない／
@@ -235,9 +248,11 @@ const HOST_ID = 'headless-host';
 const findings: any[] = [];
 const emit = (f: any) => { findings.push(f); if (OUT) fs.appendFileSync(OUT, JSON.stringify(f) + '\n'); console.log(`  🔴 ${f.kind} ${f.detail}`); };
 
-async function play(a0: SelfPlayDeck, b0: SelfPlayDeck, seed: number) {
+async function play(a0: SelfPlayDeck, b0: SelfPlayDeck, seed: number, drill?: { d: Drill; place: ((s: PlayerState, m: Map<string, CardData>) => PlayerState)[]; helpers: string[]; dress: ReturnType<typeof makeDrillBuilder>['dress'] }) {
+  const targetSet = drill ? drillTarget(drill.d, drill.helpers) : targetSetArg;
   const a = withAllArts(a0, allCardMap), b = withAllArts(b0, allCardMap);
   const used = new Set([...a.mainDeck, ...a.lrigDeck, ...b.mainDeck, ...b.lrigDeck].map(n => String(n).split('#')[0]));
+  if (PUSH && drill && DRILL_BOARDS[drill.d.effect.effectId]) for (const n of drillBoardNums(drill.d.effect.effectId, drill.d.card.CardNum, allCards)) used.add(n);
   const cards = cardsForMatch(allCards, used);
   const cardMap = new Map(cards.map(c => [c.CardNum, c]));
   rngState.a = seed | 0; setRng(rngNext);
@@ -250,6 +265,13 @@ async function play(a0: SelfPlayDeck, b0: SelfPlayDeck, seed: number) {
   const deps = { cards, cpuPlans: { host: a.plan, guest: b.plan }, policy: { host: pol, guest: pol } };
   const fuzz = makeAnswerFuzz(seed);
   setup.row = applyStart(setup.row);
+  const tRand = (() => { let x = (seed * 104729 + 11) | 0; return () => { x = (x + 0x6D2B79F5) | 0; let q = Math.imul(x ^ (x >>> 15), 1 | x); q = (q + Math.imul(q ^ (q >>> 7), 61 | q)) ^ q; return ((q ^ (q >>> 14)) >>> 0) / 4294967296; }; })();
+  if (drill) {
+    const [h, g] = drill.dress(drill.d, drill.place[0](setup.row.host_state, cardMap), drill.place[1](setup.row.guest_state, cardMap), cardMap);
+    setup.row = drillRow(setup.row, h, g, drill.d.variant);
+    if (PUSH) setup.row = applyDrillBoard(pushRow(setup.row, drill.d), drill.d.effect.effectId, allCards);
+  }
+  else if (targetSet) setup.row = { ...setup.row, turn_count: 2, host_state: rigSide(setup.row.host_state, targetSet, cardMap, tRand), guest_state: rigSide(setup.row.guest_state, targetSet, cardMap, tRand) };
   const probe = USE_OUT ? createUseProbe(cardMap, ctx => (ctx.actor.lrig_deck.concat(ctx.actor.lrig_trash, ctx.actor.field.lrig).some(id => hostLrigs.has(id)) ? a.name : b.name), () => m.row().turn_count) : null;
   const hostLrigs = new Set([...setup.row.host_state.lrig_deck, ...setup.row.host_state.field.lrig]);
   const showSearch: NonNullable<CpuTurnDeps['observeSearchResult']> = ({ phase, result, ctx }) => {
@@ -259,9 +281,10 @@ async function play(a0: SelfPlayDeck, b0: SelfPlayDeck, seed: number) {
     for (const r of result.roots ?? []) console.log(`    ${nm(describeCpuMove(r.move))} ${r.score === null || r.score === undefined ? '解けない' : Math.round(r.score)}${r.line?.length ? '  ' + nm(r.line.map(describeCpuMove).join(' → ')) : ''}`);
   };
   const m = createHeadlessMatch(setup.row, { ...deps, ...(probe ? { observeSearchResult: probe.onSearch, observeDefense: probe.onDefense } : {}),
-    ...(SHOW_SEARCH ? { observeSearchResult: showSearch } : {}), initialLogs: setup.logs, memo, ...(ANSWER_FUZZ > 0 ? { reviseAnswer: fuzz.revise } : {}) });
-  const tag = `${a.name} vs ${b.name} s${seed}`;
+    ...(SHOW_SEARCH ? { observeSearchResult: showSearch } : {}), initialLogs: setup.logs, memo, ...(targetSet ? { pickMove: makePicker(targetSet, tRand) } : {}), ...(targetSet || ANSWER_FUZZ > 0 ? { reviseAnswer: (pe: any, res: any) => { const r = fuzz.revise(pe, res); return targetSet && r === res ? targetAnswer(targetSet, tRand, pe, r, (pe.respondPlayerId ?? pe.sourcePlayerId) === HOST_ID ? m.row().host_state : m.row().guest_state, cardMap) as any : r; } } : {}) });
+  const tag = `${PUSH ? '[直接] ' : ''}${a.name} vs ${b.name} s${seed}`;
   const initial = new Set(locate(m.row()).loc.keys());
+  const fired = FIRED_OUT ? createFireRecorder(targetSet, tag, () => m) : null;
   const missingSince = new Map<string, number>();
   const reported = new Set<string>();
   const once = (key: string, f: any) => { if (reported.has(key)) return; reported.add(key); emit({ game: tag, ...f }); };
@@ -403,6 +426,7 @@ async function play(a0: SelfPlayDeck, b0: SelfPlayDeck, seed: number) {
     const prevRow = m.row();
     const prevJson = JSON.stringify(prevRow);
     const logLenBefore = m.logs.length;
+    fired?.before();
     // 🆕RESUME＝同じ盤面データ・同じ乱数位置から作り直した試合を先に1手進めておく（元の試合の1手と比べる）
     let fork: { row: BattleStateRow; logs: string[]; kind: string } | null = null;
     if (RESUME_EVERY > 0 && step % RESUME_EVERY === 0 && !prevRow.winner_id) {
@@ -442,6 +466,8 @@ async function play(a0: SelfPlayDeck, b0: SelfPlayDeck, seed: number) {
 `);
       }
     }
+    fired?.after();
+    if (drill && (fired?.done(drill.d.effect.effectId) && !m.row().pending_effect && !m.row().effect_stack || m.row().turn_count >= 7 || (PUSH && !m.row().pending_effect && !m.row().effect_stack))) { reason = 'finished'; break; }
     if (k === 'finished') { reason = 'finished'; if (WEAK_OUT) weakOnFinish(m.row()); break; }
     if (k === 'idle') { reason = 'idle'; once('IDLE', { kind: 'IDLE', step, turn: m.row().turn_count, detail: `phase=${m.row().turn_phase} pend=${!!m.row().pending_effect} stack=${!!m.row().effect_stack}`, logs: ctxLogs() }); break; }
     const r = m.row();
@@ -602,9 +628,12 @@ async function play(a0: SelfPlayDeck, b0: SelfPlayDeck, seed: number) {
   if (LOGS_OUT) { fs.mkdirSync(LOGS_OUT, { recursive: true }); fs.writeFileSync(join(LOGS_OUT, `${tag.replace(/[\\/:*?"<>|\s]+/g, '_')}.txt`), m.logs.flatMap((l, i) => [...logMarks.filter(x => x.at === i).map(x => x.text), l]).join(String.fromCharCode(10)), 'utf-8'); }
   if (reason === 'cap') once('CAP', { kind: 'CAP', step, turn: m.row().turn_count, detail: 'step 上限', logs: ctxLogs() });
   const r = m.row();
+  const drillDone = !!drill && !!fired?.done(drill.d.effect.effectId);
+  if (fired) fs.appendFileSync(FIRED_OUT, fired.finish().map(r => JSON.stringify(r) + '\n').join(''));
   if (COV_OUT) fs.appendFileSync(COV_OUT, JSON.stringify({ game: tag, reason, effects: [...covEffects], field: [...covField], conds: [...covConds] }) + String.fromCharCode(10));
   if (probe) fs.appendFileSync(USE_OUT, probe.rows().map(x => JSON.stringify({ game: tag, ...x }) + '\n').join(''));
   console.log(`${tag}: ${reason}${ANSWER_FUZZ > 0 ? ` fuzz=${JSON.stringify(fuzz.counts)}` : ''} steps=${step} turns=${r.turn_count} life H${r.host_state.life_cloth.length}/G${r.guest_state.life_cloth.length} winner=${r.winner_id ?? '-'}`);
+  return drillDone;
 }
 
 /** 席を入れ替えた試合を回し、ターンが変わるたびに元の試合（の鏡）と突き合わせる。最初の食い違いだけ報告する。 */
@@ -642,22 +671,46 @@ async function runPairs(from: number, to: number) {
   }
 }
 
+/** 🆕2026-12-26＝`--drill <効果IDのファイル>`＝効果1つにつき短い対戦を `--seeds` の数だけ（発動したら次の効果へ）。 */
+const DRILL = arg('--drill', '');
+/** 🆕`--drill` と一緒に付けると、きっかけを待たず効果をスタックへ直接積む（`selfPlayDrill.pushRow`）。 */
+const PUSH = argv.includes('--push');
+const drillIds = DRILL ? fs.readFileSync(DRILL, 'utf-8').split(/\s+/).filter(Boolean) : [];
+async function runDrills(from: number, to: number) {
+  const builder = makeDrillBuilder(allCards);
+  // 札の効果の種類を見るだけ＝配布データをそのまま読む（効果表を全カードぶん組むと約1分かかる）
+  const base = fs.readdirSync('public/data').filter(f => /^effects_.*\.json$/.test(f)).flatMap(f => Object.entries(JSON.parse(fs.readFileSync(join('public/data', f), 'utf-8')) as Record<string, any[]>));
+  const byEff = new Map<string, { effect: any; card: CardData }>();
+  for (const [num, effs] of base) for (const e of effs) byEff.set(e.effectId, { effect: e, card: allCardMap.get(num)! });
+  for (const id of drillIds.slice(from, to + 1)) {
+    const x = byEff.get(id);
+    if (!x?.card) { console.log(`skip ${id}`); continue; }
+    for (const s of SEEDS) {
+      let q = (s * 7919 + id.length * 31 + [...id].reduce((n, c) => n * 33 + c.charCodeAt(0) | 0, 7)) | 0;
+      const rand = () => { q = (q + 0x6D2B79F5) | 0; let z = Math.imul(q ^ (q >>> 15), 1 | q); z = (z + Math.imul(z ^ (z >>> 7), 61 | z)) ^ z; return ((z ^ (z >>> 14)) >>> 0) / 4294967296; };
+      const d: Drill = { effect: x.effect, card: x.card, variant: s };
+      const me = builder.side(d, rand), op = builder.side(null, rand);
+      try { if (await play(me.deck, op.deck, s, { d, place: [me.place, op.place], helpers: me.helpers, dress: builder.dress })) break; } catch (e) { console.log(`  🔴 CRASH ${id} s${s} ${String((e as Error).stack).split('\n').slice(0, 3).join(' ')}`); }
+    }
+  }
+}
+
 (async () => {
   if (JOBS <= 1 || argv.includes('--worker')) {
-    await runPairs(p0, p1);
+    if (DRILL) await runDrills(p0, p1); else await runPairs(p0, p1);
     console.log(`findings=${findings.length}`);
     return;
   }
   // 子プロセス並列（1戦 ≒ 10〜40秒）。⚠日本語の山名はコマンドラインに載せない＝対の番号だけ渡す。
-  const n = Math.min(p1, pairs.length - 1) - p0 + 1;
+  const n = DRILL ? drillIds.length : Math.min(p1, pairs.length - 1) - p0 + 1;
   const per = Math.ceil(n / JOBS);
   const self = fileURLToPath(import.meta.url);
   const t0 = Date.now();
   const outs = await Promise.all(Array.from({ length: JOBS }, (_, j) => {
-    const a = p0 + j * per, b = Math.min(p0 + (j + 1) * per - 1, p1);
+    const a = p0 + j * per, b = Math.min(p0 + (j + 1) * per - 1, DRILL ? n - 1 : p1);
     if (a > b) return Promise.resolve('');
     return new Promise<string>(res => {
-      const ch = spawn(process.execPath, ['--import', 'tsx', self, '--worker', '--pairs', `${a}-${b}`, '--seeds', SEEDS.join(','), '--steps', String(MAX_STEPS), '--deck-dir', DECK_DIR, ...(argv.includes('--pairs-file') ? ['--pairs-file', arg('--pairs-file', '')] : []), '--policy', POLICY, ...(POLICY_SET ? ['--policy-set', POLICY_SET] : []), '--resume-every', String(RESUME_EVERY), ...(RESUME_FRESH_MEMO ? ['--resume-fresh-memo'] : []), ...(MIRROR ? ['--mirror'] : []), '--answer-fuzz', String(ANSWER_FUZZ), ...(START.length ? ['--start', START.join(',')] : []), ...(LOGS_OUT ? ['--logs-out', LOGS_OUT] : []), ...(USE_ALL_ARTS ? ['--use-all-arts'] : []), ...(OUT ? ['--out', OUT] : []), ...(COV_OUT ? ['--cov-out', COV_OUT] : []), ...(WEAK_OUT ? ['--weak-out', WEAK_OUT] : []), ...(USE_OUT ? ['--use-out', USE_OUT] : []), ...(LINGERING_OUT ? ['--lingering-out', LINGERING_OUT] : [])], { stdio: ['ignore', 'pipe', 'inherit'] });
+      const ch = spawn(process.execPath, ['--import', 'tsx', self, '--worker', '--pairs', `${a}-${b}`, '--seeds', SEEDS.join(','), '--steps', String(MAX_STEPS), '--deck-dir', DECK_DIR, ...(TARGET ? ['--target', TARGET] : []), ...(DRILL ? ['--drill', DRILL] : []), ...(PUSH ? ['--push'] : []), ...(FIRED_OUT ? ['--fired-out', FIRED_OUT] : []), ...(argv.includes('--pairs-file') ? ['--pairs-file', arg('--pairs-file', '')] : []), '--policy', POLICY, ...(POLICY_SET ? ['--policy-set', POLICY_SET] : []), '--resume-every', String(RESUME_EVERY), ...(RESUME_FRESH_MEMO ? ['--resume-fresh-memo'] : []), ...(MIRROR ? ['--mirror'] : []), '--answer-fuzz', String(ANSWER_FUZZ), ...(START.length ? ['--start', START.join(',')] : []), ...(LOGS_OUT ? ['--logs-out', LOGS_OUT] : []), ...(USE_ALL_ARTS ? ['--use-all-arts'] : []), ...(OUT ? ['--out', OUT] : []), ...(COV_OUT ? ['--cov-out', COV_OUT] : []), ...(WEAK_OUT ? ['--weak-out', WEAK_OUT] : []), ...(USE_OUT ? ['--use-out', USE_OUT] : []), ...(LINGERING_OUT ? ['--lingering-out', LINGERING_OUT] : [])], { stdio: ['ignore', 'pipe', 'inherit'] });
       let buf = '';
       ch.stdout.on('data', d => { buf += d; });
       ch.on('close', () => res(buf));

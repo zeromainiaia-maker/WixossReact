@@ -401,7 +401,10 @@ export function pickCpuTargets(inter: Inter<'SELECT_TARGET'>, ctx: CpuInteractio
     return selected;
   }
   const count = typeof inter.count === 'number' ? inter.count : 1;
-  const intent = targetIntentFor(inter, ctx.policy, ctx.followUpCost?.storedAction);
+  // 🔴2026-12-26（`PR-K043-E1`「レベルの合計が７になるように好きな枚数捨ててもよい」）＝払うと決めたあとの「合計がちょうど」の選択はコスト扱い。
+  //   旧＝「自分の札を失う」と見て1枚も選ばず、払うと言ったのに何も起きなかった。
+  const payingExact = (inter.thenAction as { asCost?: boolean }).asCost === true && inter.selectionConstraint?.totalLevelExact !== undefined;
+  const intent = payingExact ? 'cost' : targetIntentFor(inter, ctx.policy, ctx.followUpCost?.storedAction);
   let ordered: string[];
   if (ctx.followUpCost?.storedAction?.type === 'STRIP_ATTACHED_AND_UNDER') {
     // 🆕2026-12-25（CP-25）＝剥がせる枚数が多い相手のシグニから。自分のシグニは剥がす札が無いものだけが無害。🔴旧＝両方の場から乱数。

@@ -1,6 +1,6 @@
 import type { CardData, LifeCrashReplacement, LifeCrashReplaceOptionState, PlayerState } from '../../types';
 import type { CardEffect, StubAction } from '../../types/effects';
-import { selectOptionalCostEnergy } from '../../engine/execUtils';
+import { formatCostSlot, selectOptionalCostEnergy } from '../../engine/execUtils';
 import { lrigStoreEffects } from '../../engine/grantedStore';
 
 /**
@@ -238,7 +238,7 @@ export function lifeCrashReplaceOptionLabel(repl: LifeCrashReplacement, payIndex
   const lose = repl.loseGrantedEffectId ? '（このルリグはこの能力を失う）' : '';
   if (!option) return `代わりにコストを支払う${lose}`;
   if (option.costColors && option.costColors.length > 0) {
-    return `代わりに${option.costColors.map(c => `《${c}》`).join('')}を支払う${lose}`;
+    return `代わりに${option.costColors.map(formatCostSlot).join('')}を支払う${lose}`;
   }
   if (option.handDiscard) return `代わりに手札を${option.handDiscard}枚捨てる${lose}`;
   if (option.energyTrash) return `代わりにエナゾーンからカードを${option.energyTrash}枚トラッシュに置く${lose}`;
@@ -486,7 +486,7 @@ export function applyPayCostReplacement(
       energy: paid.energy.filter(n => !energyPicked.includes(n)),
       trash: [...paid.trash, ...energyPicked],
     };
-    paidJa = (option.costColors ?? []).map(c => `《${c}》`).join('');
+    paidJa = (option.costColors ?? []).map(formatCostSlot).join('');
   } else if (option.handDiscard) {
     const spent = chosen ?? paid.hand.slice(-option.handDiscard);
     paid = { ...paid, hand: paid.hand.filter(n => !spent.includes(n)), trash: [...paid.trash, ...spent] };

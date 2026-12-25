@@ -62,6 +62,11 @@ const QUEUE = args.includes('--queue');
 // round6 意味照合（原文 × 実行結果）の入力を吐く。--ids と併用。
 // 非CONTINUOUS 効果ごとに「初期盤面・受ける／断るの2通りの実行結果」を JSON で書き出す。
 const JSON_OUT = argVal('--json-out');
+/**
+ * 🆕2026-12-26＝選択をまたいで持ち越す情報を変えて実行し、普段の結果と比べる（違う効果＝持ち越しに頼っている効果）。
+ *   既定＝実機（`abilitySourceOf.ts`）と同じ／`strip`＝直前に処理したカードを持ち越さない（2026-12-25 までの実機）／`zonestrip`＝ゾーンの選択では宣言した対象・引き金のカードを渡さない。
+ */
+const RESUME_CARRY = argVal('--resume-carry');
 // 🆕R6-0 ②（2026-09-16）＝盤面の変種。汎用盤面は失敗経路（場が満杯・手札0・デッキ切れ）を踏まないので、
 //   再現率セットの見逃しの大半がそこだった（`round6/TYPE_LEDGER.md`）。
 //   base＝汎用／full＝両者シグニ3体・エナ10／empty＝両者 手札0・デッキ1・トラッシュ0・エナ0（効果元自身は残す）。
@@ -889,9 +894,13 @@ function autopilot(first: ExecResult, baseCtx: ExecCtx, choices: string[] = []):
     if (sig === lastSig) { if (++sameN > 4) return { status: 'SKIP', detail: `autopilot loop: ${pending.type}`, result }; }
     else { lastSig = sig; sameN = 0; }
     // 🔴2026-12-04＝実機（`effectInteraction.ts`）と同じく、宣言した対象（`storedTargetCards`）を再開へ引き継ぐ。
-    //   旧は渡しておらず、「対象を宣言 → 止まる → それに〜」の効果が試験でだけ空振りしていた（`lastProcessedCards` は実機も渡さないので渡さない）。
+    //   旧は渡しておらず、「対象を宣言 → 止まる → それに〜」の効果が試験でだけ空振りしていた（`lastProcessedCards` も 2026-12-26 から実機と同じく渡す）。
     const ctx: ExecCtx = { ...baseCtx, ownerState: result.ownerState, otherState: result.otherState, logs: result.logs,
-      storedTargetCards: result.storedTargetCards ?? baseCtx.storedTargetCards };
+      storedTargetCards: result.storedTargetCards ?? baseCtx.storedTargetCards,
+      ...(RESUME_CARRY === 'strip' ? {} : { lastProcessedCards: result.lastProcessedCards, lastProcessedCount: result.lastProcessedCount,
+        lastLookTrashedCards: result.lastLookTrashedCards }),
+      ...(RESUME_CARRY === 'zonestrip' && ['SELECT_ZONE', 'SELECT_SIGNI_ZONE', 'SELECT_VIRUS_ZONE', 'REARRANGE_SIGNI', 'ALLOCATE_POWER'].includes(pending.type)
+        ? { storedTargetCards: undefined, triggeringCardNum: undefined, leftFieldUnderCards: undefined, sourceLeftZoneIdx: undefined, triggeringKeyword: undefined } : {}) };
     const zone = steps % 3;
     if (PROMPTS) recordPrompt(p, result, ctx);
     if (UI_JSON) recordPromptUi(p, result);

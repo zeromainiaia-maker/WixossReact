@@ -17,6 +17,6 @@ export function execStub(
     execStubPart1(stub, ctx, exec, transferToHandTrashCandidates, zoneTargetCandidates) ??
     execStubPart2(stub, ctx, exec) ??
     execStubPart3(stub, ctx, exec) ??
-    done(addLog(ctx, `[STUB: ${stub.id}]`))
+    done(stub.id === 'FLIP_SELF_ON_TARGETED' ? ctx : addLog(ctx, `[STUB: ${stub.id}]`))  // FLIP_SELF_ON_TARGETED＝対象になった時点で `targetDodgeFlip.ts` が処理済み
   );
 }

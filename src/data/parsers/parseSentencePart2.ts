@@ -1170,9 +1170,10 @@ export function parseSentencePart2(t: string): EffectAction | null {
     } as PowerModifyPerCharmAction;
   }
 
-  // ---- 《ライズアイコン_黒》を持つシグニが場に出たとき ----
-  if (t.match(/《ライズアイコン[_黒]*》.*持つ.*シグニ.*場に出たとき/)) {
-    return { type: 'STUB', id: 'BLACK_RISE_PLAY_STACK_FROM_TRASH' } as StubAction;
+  // ---- 《ライズ》を持つシグニが場に出たとき、トラッシュのシグニを**そのシグニの**下に置く（`WDK15-001-E1`） ----
+  // 🔴2026-12-26＝旧 `STUB{BLACK_RISE_PLAY_STACK_FROM_TRASH}` はログを出すだけで何も起きなかった。
+  if (t.match(/《ライズアイコン[_黒]*》.*持つ.*シグニ.*場に出たとき.*トラッシュからシグニ[1１]枚を対象とし、それをそのシグニの下に置く/)) {
+    return { type: 'PLACE_UNDER_SIGNI', source: 'trash', count: 1, filter: { cardType: 'シグニ' }, underTrigger: true } as EffectAction;
   }
 
   // ---- トラッシュから特定名前シグニをアクセにする ----

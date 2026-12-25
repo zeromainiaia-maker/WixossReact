@@ -580,8 +580,11 @@ export function countFromZone(
       && (fromZone.zone === 'field' || fromZone.zone === 'signi_zone_all')
     ? fieldCandidates(fromZone.owner === 'self' ? ownerSt : otherSt, fromZone.filter, cardMap)
     : null;
-  const matchedCards = zoneStateCards
-    ?? cards.filter(cardNum => !fromZone.filter || matchesFilter(cardOf(cardMap, cardNum), fromZone.filter));
+  // 🆕2026-12-26＝「**他の**〜１体につき」（`excludeSelf`）も `matchesFilter` では見えない＝ここで効果元を外す
+  //   （旧＝自分自身まで数えて1多かった＝`WXEX2-34-E1`・`WXDi-CP01-048-E2`）。
+  const matchedCards = (zoneStateCards
+    ?? cards.filter(cardNum => !fromZone.filter || matchesFilter(cardOf(cardMap, cardNum), fromZone.filter)))
+    .filter(cardNum => !(fromZone.filter?.excludeSelf && sourceCardNum && cardNum === sourceCardNum));
   const rawMatched = fromZone.sumBy === 'power'
     // 「パワーの合計と同じだけ」＝枚数ではなく Power の総和を単位量にする（§5.3 `O-141`）。
     // スタック下段のカードは場に出ていない＝実効パワー（`effectivePowers`）を持たないので印刷値で数える。

@@ -1,4 +1,4 @@
-import { probeCondition, probeVisit } from './routeProbe';
+import { noteEffectRun, probeCondition, probeVisit } from './routeProbe';
 import { usageIdOf, usedCount } from './usageKey';
 import { canUseByEffect } from './effectUseGate';
 import { movedRefCardMap, recordMovedCardRefs, refreshZoneColors, zoneColorsActive } from './zoneColors';
@@ -32,7 +32,7 @@ import {
   deckSigniOverrideLevel, countFromZone, checkZoneCards,
   resolveHandCardPick, handCardPickLabel,
   trapIconEffectOf, resolveFrontOfSelfCardNum, createTokenInstanceId, freshTokenInstanceId, finitePowerDelta,
- addVirusJust} from './execUtils';
+ addVirusJust, formatCostSlot} from './execUtils';
 export type { ExecCtx, ExecResult };
 export { matchesFilter, getCardNum, cardOf, removeFromField, evalUseCondition, payBeatSigniCost, payBeatSigniFromTrashCost, addToBeatZone, analyzeBeatSigniCost, beatSigniCostCount };
 import { moveFieldSigniFacedown } from './facedownSigni';
@@ -1090,7 +1090,7 @@ export function applyEffectLeavePayLoseSelfAbilitySubstitute(
         const rest = [...paidState.energy];
         for (const n of picked) { const i = rest.indexOf(n); if (i >= 0) rest.splice(i, 1); }
         paidState = { ...paidState, energy: rest, trash: [...paidState.trash, ...picked] };
-        paidLabels.push(spec.costColors.map(c => `《${c}》`).join(''));
+        paidLabels.push(spec.costColors.map(formatCostSlot).join(''));
       }
       if (spec.handDiscard) {
         if (paidState.hand.length < spec.handDiscard) continue;
@@ -2616,7 +2616,7 @@ function applyBanishPreventShield(cardNum: string, own: Owner, ctx: ExecCtx): Ex
 function execBanish(a: BanishAction, ctx: ExecCtx): ExecResult {
   // conditional: true = 前ステップ（STUB等）がlastProcessedCardsを設定した場合のみ実行
   if (a.conditional && (!ctx.lastProcessedCards || ctx.lastProcessedCards.length === 0)) {
-    return done(addLog(ctx, '条件未達成 → BANISH スキップ'));
+    return done(addLog(ctx, '条件未達成 → バニッシュしない'));
   }
   const tgt = a.target;
   // levelEqDiscardLevelSum / levelEqualsVar: コスト支払い時の動的値でフィルターを解決
@@ -2936,6 +2936,11 @@ function execReveal(a: import('../types/effects').RevealAction, ctx: ExecCtx): E
 // 公開したカードの名前をログ用に並べる（公開情報なので伏せない）。
 // 🔴2026-09-25（バグ報告 6bdc40b1）＝旧ログは「公開シグニのレベル合計N」だけで**何を公開したかが分からなかった**。
 //   レベル合計は `powerLteRevealedSigniLevelSum` の内部記録（state には残す）であって、原文の大半には無い語。
+/** 効果耐性のログ（`any` を英語のまま出さない）。 */
+function protectionFromJa(from: readonly string[] | undefined): string {
+  return (from ?? []).map(x => (x === 'any' ? 'すべての効果' : x)).join('/');
+}
+
 function revealedNamesLog(revealed: string[], ctx: ExecCtx): string {
   return revealed.length ? revealed.map(n => cardOf(ctx.cardMap, n)?.CardName ?? n).join('、') : 'なし';
 }
@@ -5478,11 +5483,10 @@ function resolveDynamicFilter(
   }
   if (result.levelLteUnderSelfCount) {
     const { levelLteUnderSelfCount: _under, ...rest } = result;
+    // 🆕2026-12-26＝効果元そのものを先に探す（旧＝先に見つかった同名の別の1体の下を数えることがあった）。
+    const stacksUS = fieldSigniStacks(ownerSt);
     const stack = sourceCardNum
-      ? fieldSigniStacks(ownerSt).find(s => {
-          const top = s?.at(-1);
-          return top === sourceCardNum || (!!top && getCardNum(top) === getCardNum(sourceCardNum));
-        })
+      ? stacksUS.find(s => s?.at(-1) === sourceCardNum) ?? stacksUS.find(s => !!s?.length && getCardNum(s.at(-1)!) === getCardNum(sourceCardNum))
       : undefined;
     result = stack
       ? { ...rest, level: { ...(typeof rest.level === 'object' ? rest.level : {}), max: Math.max(0, stack.length - 1) } }
@@ -5523,7 +5527,7 @@ function execTransferToHand(a: TransferToHandAction, ctx: ExecCtx): ExecResult {
     // 🔴`transferGroups` は「同じ移動元から別条件の組をそれぞれ選ぶ」形＝固定対象との1対1対応が付かない。
     //   黙って束縛を捨てると**無言 no-op** になるので、非対応の組み合わせだと**ログに残して**降りる。
     if (a.targetsStored || a.fixedCardNums) {
-      return done(addLog(ctx, 'TRANSFER_TO_HAND: transferGroups と対象固定の併用は未対応'));
+      return done(addLog(ctx, 'transferGroups と対象固定の併用は未対応'));
     }
     return executeAction({
       type: 'SEQUENCE',
@@ -6822,6 +6826,22 @@ const BLOCK_ACTION_LABELS: Record<string, string> = {
   NEGATE_NEXT_SIGNI_ATTACK: '次のシグニアタック無効',
   ENCORE: 'アンコール封じ',
   BET: 'ベット封じ',
+  USE_SPELL: 'スペル使用封じ',
+  SPELL: 'スペル使用封じ',
+  ATTACK: 'アタック封じ',
+  GUARD: 'ガード封じ',
+  GUARD_LV_DECLARED: '宣言した数字と同じレベルのシグニでガード封じ',
+  GUARD_LV_LAST_DOWNED: 'ダウンしたシグニと同じレベルのシグニでガード封じ',
+  ON_PLAY_ABILITY: '【出】能力の発動封じ',
+  ATTACK_PHASE: 'アタックフェイズをスキップ',
+  ENERGY_PHASE: 'エナフェイズをスキップ',
+  GROW_PHASE: 'グロウフェイズをスキップ',
+  MAIN_PHASE: 'メインフェイズをスキップ',
+  LRIG_ATTACK_STEP: 'ルリグアタックステップをスキップ',
+  FORCE_PLACE_FRONT: 'シグニを出す場所を正面に限定',
+  IGNORE_LRIG_TYPE: 'カードのルリグタイプの限定を無視',
+  DRAW_OR_ADD_TO_HAND_BY_EFFECT: '効果でカードを引く・手札に加えることの禁止',
+  DRAW_OR_ADD_OUTSIDE_GROW_DRAW_PHASE_OWN_TURN: 'グロウ・ドローフェイズ以外でカードを引く・手札に加えることの禁止',
 };
 
 function execBlockAction(a: BlockActionAction, ctx: ExecCtx): ExecResult {
@@ -7396,6 +7416,12 @@ function execGrantKeyword(a: GrantKeywordAction, ctx: ExecCtx): ExecResult {
     { selectionConstraint: tgt.selectionConstraint });
 }
 
+/** 与えた能力の種類をログに出す言葉（内部の英語名を出さない）。 */
+function grantedAbilityJa(e: { effectType?: string } | undefined): string {
+  const kind = ({ CONTINUOUS: '【常】', AUTO: '【自】', ACTIVATED: '【起】' } as Record<string, string>)[e?.effectType ?? ''];
+  return kind ? `${kind}能力` : '能力';
+}
+
 function execGrantEffect(a: GrantEffectAction, ctx: ExecCtx): ExecResult {
   // rawText 未展開（パース失敗の PARTIAL 温存）＝付与内容が無いので no-op
   if (!a.effect) return done(ctx);
@@ -7419,7 +7445,7 @@ function execGrantEffect(a: GrantEffectAction, ctx: ExecCtx): ExecResult {
     const granted = { ...(s[key] ?? {}) };
     granted[src] = [...(granted[src] ?? []), grantEff];
     return done(addLog(setOwnerState(owner, { ...s, [key]: granted }, ctx),
-      `${ctx.cardMap.get(src)?.CardName ?? src}に${(grantEff as { effectType?: string })?.effectType ?? '効果'}を付与`));
+      `${ctx.cardMap.get(src)?.CardName ?? src}に${grantedAbilityJa(grantEff)}を付与`));
   }
   // targetsLastProcessed:「それ」= 直前に選択/処理したシグニ(lastProcessedCards)へ付与（WX04-094。選択UIを出さず同一対象に付与）
   if (a.targetsLastProcessed) {
@@ -7433,7 +7459,7 @@ function execGrantEffect(a: GrantEffectAction, ctx: ExecCtx): ExecResult {
       const s = ownerState(owner, cur);
       const granted = { ...(s[key] ?? {}) };
       granted[cn] = [...(granted[cn] ?? []), grantEff];
-      const effectLabel = (grantEff as { effectType?: string })?.effectType ?? '効果';
+      const effectLabel = grantedAbilityJa(grantEff);
       cur = addLog(setOwnerState(owner, { ...s, [key]: granted }, cur),
         `${cur.cardMap.get(cn)?.CardName ?? cn}に${effectLabel}を付与`);
     }
@@ -7487,9 +7513,10 @@ function execGrantEffect(a: GrantEffectAction, ctx: ExecCtx): ExecResult {
     for (const n of selected) {
       granted[n] = [...(granted[n] ?? []), grantEff];
     }
-    const effectLabel = (grantEff as { effectType?: string })?.effectType ?? '効果';
-    return addLog(setOwnerState(tgt.owner, { ...s, [key]: granted }, c),
-      `${selected.map(n => c.cardMap.get(n)?.CardName ?? n).join('・')}に${effectLabel}を付与`);
+    const effectLabel = grantedAbilityJa(grantEff);
+    return addLog(setOwnerState(tgt.owner, { ...s, [key]: granted }, c), selected.length > 0
+      ? `${selected.map(n => c.cardMap.get(n)?.CardName ?? n).join('・')}に${effectLabel}を付与`
+      : '能力を与える対象がいない');
   }
 
   // 🆕**焼き込み済みの対象は選択UIを開かずに即付与する**（§5.3 `O-96` 第12バッチ・実機 `V-130` と同型）。
@@ -7622,7 +7649,7 @@ function execSearch(a: SearchAction, ctx: ExecCtx): ExecResult {
       return needsInteraction(addLog(ctx, `デッキを探している間：${nameDS}を公開して手札に加えられる`), {
         type: 'CHOOSE', count: 1,
         options: [
-          { id: 'pay', label: `${nameDS}を公開して手札に加える（${specDS.costColors.map(c => `《${c}》`).join('')}）`,
+          { id: 'pay', label: `${nameDS}を公開して手札に加える（${specDS.costColors.map(formatCostSlot).join('')}）`,
             action: { type: 'SEQUENCE', steps: [
               ...optionalCostPaySteps(specDS),
               { type: 'STUB', id: 'INTERNAL_DECK_SEARCH_REVEAL_TO_HAND', value: n } as StubAction as EffectAction,
@@ -8356,7 +8383,7 @@ function execSequence(seq: SequenceAction, ctx: ExecCtx): ExecResult {
               : fieldCandidates(cur.otherState, declaredFilterTOSOC ?? { cardType: 'シグニ' }, cur.cardMap, cur.effectivePowers, cur.allColorSigniNums, cur.fieldSigniExtraColors, kwCtxFor(cur.otherState, cur)).length > 0;
           if (!targetAvailableTOSOC) {
             if (cont) return executeAction(cont, cur);
-            return done(addLog(cur, '任意コストの対象なし（TARGET_OPP_SIGNI_OPTIONAL_COLOR_COST）'));
+            return done(addLog(cur, '任意コストの対象なし'));
           }
           const canAffordTOSOC = costColors.length === 0 || canPayOptionalCost(costColors, cur.ownerState, cur.cardMap);
           // パーサーバグ修正: conditional.then の target.owner='self'/'any' → 'opponent'
@@ -8439,7 +8466,7 @@ function execSequence(seq: SequenceAction, ctx: ExecCtx): ExecResult {
           if (energyCandsOTEC.length < oteSpec.count) {
             if (conditional.else) return executeAction(cont ? { type: 'SEQUENCE', steps: [conditional.else, cont] } as SequenceAction : conditional.else, cur);
             if (cont) return executeAction(cont, cur);
-            return done(addLog(cur, `エナに${reqClassOTEC || 'カード'}なし（OPTIONAL_TRASH_ENERGY_CLASS）`));
+            return done(addLog(cur, `エナに${reqClassOTEC || 'カード'}なし`));
           }
           // conditional.then の BOUNCE/BANISH/DOWN の target.owner='self' → 'opponent' 修正
           let thenOTEC = conditional.then;
@@ -8479,7 +8506,7 @@ function execSequence(seq: SequenceAction, ctx: ExecCtx): ExecResult {
           const onFieldOTS = !!selfNumOTS && fieldSigniStacks(cur.ownerState).some(s => s?.at(-1) === selfNumOTS);
           if (!onFieldOTS) {
             if (cont) return executeAction(cont, cur);
-            return done(addLog(cur, 'このシグニが場にない（OPTIONAL_TRASH_SELF）'));
+            return done(addLog(cur, 'このシグニが場にない'));
           }
           const trashSelfActionOTS: EffectAction = {
             type: 'TRASH',
@@ -8593,7 +8620,7 @@ function execSequence(seq: SequenceAction, ctx: ExecCtx): ExecResult {
             ? attackCountOPO > 0 && canPayOptionalCost(costColorsOPO, cur.otherState, cur.cardMap)
             : costColorsOPO.length === 0 || canPayOptionalCost(costColorsOPO, cur.otherState, cur.cardMap);
           const payLabel = costColorsOPO.length > 0
-            ? `支払う（コスト: ${costColorsOPO.map(c => `《${c}》`).join('')}）`
+            ? `支払う（コスト: ${costColorsOPO.map(formatCostSlot).join('')}）`
             : '支払う';
           // 回避手段は「エナ支払い」以外に**手札捨て**と**自分のエナをトラッシュ**を取りうる（タスク12(lxi) 第2波）。
           // いずれも相手が自分の資源を払って効果を回避する枝＝選んだ時点で conditional.then は実行しない。
@@ -8762,7 +8789,7 @@ function execSequence(seq: SequenceAction, ctx: ExecCtx): ExecResult {
         // ⚠**「支払わないかぎり」形は文言だけ反転する**（§6.4 O-30）＝機構は同じ（pay→then／skip→else）だが、
         //   「発動する／スキップ」のままだと**払わない方が得に見える**表示になり実機で判断できない。
         const unlessPay = stub.unlessPay === true;
-        const payParts = [...payColors.map(c => `《${c}》`), ...optionalCostExtraLabels(spec)];
+        const payParts = [...payColors.map(formatCostSlot), ...optionalCostExtraLabels(spec)];
         const payLabel = payParts.length > 0
           ? `${unlessPay ? '支払う' : '発動する'}（コスト: ${payParts.join('＋')}）`
           : (unlessPay ? '支払う' : '発動する');
@@ -8866,7 +8893,7 @@ function execSequence(seq: SequenceAction, ctx: ExecCtx): ExecResult {
               : paidBody4;
             // ⚠**このシグニ自身を失う対価はラベルに出す**（§6.4 O-26・続き535）。色だけ並べると
             //   「《無》を1つ払うだけ」に見えるのに実際は場のシグニが1体消える＝選択を誤らせる。
-            const payParts4 = [...costColors4.map(c => `《${c}》`), ...optionalCostExtraLabels(spec4)];
+            const payParts4 = [...costColors4.map(formatCostSlot), ...optionalCostExtraLabels(spec4)];
             const payLabel4 = payParts4.length > 0
               ? `追加コスト支払う（${payParts4.join('＋')}）`
               : '追加コストを支払う';
@@ -8914,7 +8941,9 @@ function execSequence(seq: SequenceAction, ctx: ExecCtx): ExecResult {
             ? (remaining5.length === 1 ? remaining5[0] : { type: 'SEQUENCE', steps: remaining5 } as SequenceAction)
             : noopAction5;
           const additionalCostChoose5 = cont5.type === 'CHOOSE'
-            && !!(cont5 as ChooseAction).additionalCostChoose;
+            && !!(cont5 as ChooseAction).additionalCostChoose
+            // 🔴2026-12-26（`WXK05-050-E2`・`WX13-040-E1`）＝続きが「支払ったか」の印を読む形は、ここで印を残す（旧＝支払っても必ず不成立）。
+            || JSON.stringify(cont5).includes('"SELF_OPTIONAL_EFFECT_TAKEN"');
           // 🏁**§5.3 `O-60` 第61バッチ（2026-09-03）＝`OPTIONAL_TRASH_ENERGY_CLASS` +
           //   `ARTS_EXTRA_COST_CONDITION` 専用の先取りを撤去した。**
           //   🔴ここは**カード全文**に `/エナゾーンから(?:あなたの)?(?:＜([^＞]+)＞の)?(?:シグニ|カード)N枚を?トラッシュ/`
@@ -8959,7 +8988,7 @@ function execSequence(seq: SequenceAction, ctx: ExecCtx): ExecResult {
             && groupsAffordable5
             && exceedPoolCountOf(cur.ownerState) >= exceed5;
           const costParts5 = [
-            ...costColors5.map(c => `《${c}》`),
+            ...costColors5.map(formatCostSlot),
             ...(coinCost5 > 0 ? [`《コイン》×${coinCost5}`] : []),
             ...(exceed5 > 0 ? [`エクシード${exceed5}`] : []),
           ];
@@ -9005,7 +9034,7 @@ function execSequence(seq: SequenceAction, ctx: ExecCtx): ExecResult {
             logs: [...cur.logs, `手札を捨て対戦相手シグニを対象に（${discardName}を捨て）`],
           };
         } else {
-          cur = { ...cur, logs: [...cur.logs, '手札なし（TARGET_AND_DISCARD_HAND）'] };
+          cur = { ...cur, logs: [...cur.logs, '手札なし'] };
         }
         continue;
       }
@@ -9021,7 +9050,7 @@ function execSequence(seq: SequenceAction, ctx: ExecCtx): ExecResult {
             : undefined;
           if (totalRV7 === 0) {
             i++; // TRANSFER_TO_HAND もスキップ
-            cur = addLog(cur, 'ウイルスなし（REMOVE_VIRUS+TRANSFER スキップ）');
+            cur = addLog(cur, 'ウイルスなし');
             continue;
           }
           const optsRV7 = Array.from({ length: totalRV7 + 1 }, (_, n) => ({
@@ -9145,14 +9174,14 @@ function execSequence(seq: SequenceAction, ctx: ExecCtx): ExecResult {
       if (tA.target.owner === 'self' && !tA.bestEffort &&
           (tA.target.type === 'HAND_CARD' || tA.target.type === 'SIGNI' || tA.target.type === 'ENERGY_CARD') &&
           effLastProcessed.length === 0) {
-        return done(addLog(cur, 'TRASH対象なし：残りのSEQUENCEをスキップ'));
+        return done(addLog(cur, 'TRASH対象なし：以降の処理は行わない'));
       }
     }
     // 自分の DOWN がダウン不可（アップ状態でない等で対象なし＝done だが lastProcessedCards 空）→ 残り（「そうした場合」）をスキップ
     if (gateStep.type === 'DOWN' && i + 1 < a.steps.length) {
       const dA = gateStep as DownAction;
       if (dA.target.owner === 'self' && effLastProcessed.length === 0) {
-        return done(addLog(cur, 'ダウン不可：残りのSEQUENCEをスキップ'));
+        return done(addLog(cur, 'ダウン不可：以降の処理は行わない'));
       }
     }
     // 「そうした場合」＝CONDITIONAL{IS_MY_TURN} プレースホルダの did-it ゲート（タスク12(xxix)③）。
@@ -10642,7 +10671,7 @@ function execGrantProtection(a: GrantProtectionAction, ctx: ExecCtx): ExecResult
     };
     const applied = applyActiveFieldGrant(target, { kind: 'keyword', keyword, filter: a.subjectFilter }, ctx);
     if (applied.applied) {
-      return done(addLog(applied.ctx, `対象集合に効果耐性（${a.from?.join('/')}）を付与`));
+      return done(addLog(applied.ctx, `対象集合に効果耐性（${protectionFromJa(a.from)}）を付与`));
     }
   }
   // 発生源が場にいない等、動的宣言を保持できない異常系だけは解決時点の集合へ fail-safe 付与する。
@@ -10667,7 +10696,7 @@ function execGrantProtection(a: GrantProtectionAction, ctx: ExecCtx): ExecResult
       cur = setOwnerState(own, withProtectionGrant(ownerState(own, cur), [n], a, ctx), cur);
     }
     return addLog(cur,
-      `${selected.map(n => cardOf(cur.cardMap, n)?.CardName ?? n).join('・')}に効果耐性（${(a.from ?? []).join('/')}）を付与`);
+      `${selected.map(n => cardOf(cur.cardMap, n)?.CardName ?? n).join('・')}に効果耐性（${protectionFromJa(a.from)}）を付与`);
   };
 
   // 「そのレゾナ」＝出現条件支払いトリガーが保持した、今出たレゾナへ直接付与。
@@ -11243,7 +11272,8 @@ function execLookPickChain(a: import('../types/effects').LookPickChainAction, ct
   const baseLPC = resolveCountRef(a.revealCount, ctx) + ((a as { _revealPlus?: boolean })._revealPlus ? 1 : 0);
   const revealed: string[] = a._revealed ?? deck0.slice(0, Math.min(baseLPC, deck0.length));
   if (revealed.length === 0) return done(ctx);
-  let cur = isCont ? ctx : addLog(ctx, `デッキ上${revealed.length}枚を見る`);
+  let cur = isCont ? ctx : addLog(ctx, a.publicReveal ? `デッキの上から${revealed.length}枚を公開：${revealedNamesLog(revealed, ctx)}` : `デッキ上${revealed.length}枚を見る`);
+  if (a.publicReveal) cur = { ...cur, publiclyRevealedCards: [...(cur.publiclyRevealedCards ?? []), ...revealed] };
   let prevPicks: string[] = isCont ? (cur.lastProcessedCards ?? []) : [];
   const completedPicks: string[] = [...(a._picked ?? []), ...prevPicks];
   // then:'deck_top' のピックは盤面を動かさずここで予約し、remainder 処理でまとめて一番上へ置く。
@@ -11315,6 +11345,7 @@ function execLookPickChain(a: import('../types/effects').LookPickChainAction, ct
       ...(completedPicks.length > 0 ? { _picked: completedPicks } : {}),
       ...(topReserved.length > 0 ? { _topReserved: topReserved } : {}),
       ...(a.opponentResponds ? { opponentResponds: true } : {}),
+      ...(a.publicReveal ? { publicReveal: true } : {}),
       // §5.3 `O-153`: 行き先の絞り込みは**継続へ持ち回す**（落とすと最終段だけ旗が消えて元の合計に戻る）。
       ...(a.lastProcessedFrom ? { lastProcessedFrom: a.lastProcessedFrom } : {}),
       ...(stage.then === 'deck_top' ? { _pendingTop: true } : {}) } as import('../types/effects').LookPickChainAction;
@@ -11324,6 +11355,7 @@ function execLookPickChain(a: import('../types/effects').LookPickChainAction, ct
       lookedCards,
       maxPick: stageMax,
       ...(stage.pickUpTo ? { optional: true } : {}),
+      ...(a.publicReveal ? { revealPicked: true } : {}),
       thenAction: lookPickThenAction(stage.then, owner, stage.gateZoneOnly, stage.acceHostFilter, stage.acceHostTargetsStored),
       continuation: cont as EffectAction,
       ...(stage.handOrEnergy ? { handOrEnergy: true } : {}),
@@ -11555,7 +11587,7 @@ function execRevealUntil(a: import('../types/effects').RevealUntilAction, ctx: E
   // デッキ下系は現在の採用効果では全件必須ALL。選択UIを挟まず、2束を構造どおり直接移動する。
   if (!thenAction) {
     if (a.hit.upToCount || a.hit.count !== 'ALL') {
-      return done(addLog(ctx, 'REVEAL_UNTIL: 選択式のデッキ下移動は未対応'));
+      return done(addLog(ctx, '選択式のデッキ下移動は未対応'));
     }
     const hitSet = new Set(candidates);
     const rest = revealed.filter(n => !hitSet.has(n));
@@ -11569,14 +11601,15 @@ function execRevealUntil(a: import('../types/effects').RevealUntilAction, ctx: E
       ? { location: 'deck' as const, position: 'bottom' as const,
           ...(a.restDestination === 'deck_bottom_shuffled' ? { shuffle: true } : {}) }
       : null;
-  if (!remainder) return done(addLog(ctx, `REVEAL_UNTIL: 残りの行き先 ${a.restDestination} は選択式処理で未対応`));
+  if (!remainder) return done(addLog(ctx, `残りの行き先 ${a.restDestination} は選択式処理で未対応`));
   let cappedPick = maxPick;
   if (a.hit.destination === 'field') {
     const emptyZones = state.field.signi.filter(zone => !zone || zone.length === 0).length;
     cappedPick = Math.min(cappedPick, emptyZones);
   }
   if (cappedPick === 0) {
-    const moved = moveRevealedDirect(a.owner, revealed, a.restDestination, logged);
+    const moved = moveRevealedDirect(a.owner, revealed, a.restDestination, addLog(logged,
+      `空きシグニゾーンがないため${candidates.map(n => cardOf(ctx.cardMap, n)?.CardName ?? n).join('・')}を場に出せない`));
     return done({ ...moved, lastProcessedCards: revealed });
   }
   return needsInteraction(logged, {
@@ -11750,7 +11783,7 @@ function execPlayFree(a: PlayFreeAction, ctxIn: ExecCtx): ExecResult {
     cands = cands.filter(n => meetsRestriction(cardOf(ctx.cardMap, n)?.Restriction ?? '', lrigClassPF));
   }
   if (!a.grantUseThisTurn) cands = cands.filter(n => canUseByEffect(ctx, n));
-  if (cands.length === 0) return done(addLog(ctx, 'PlayFree: 対象なし'));
+  if (cands.length === 0) return done(addLog(ctx, 'コストを支払わずに使用できるカードがない'));
 
   // opp_hand: 相手の手札から選んだスペルを「あなたの手札にあるかのように」コストなしで使用する（WX04-003）。
   // STUB 'PLAY_FREE' が選択カードの主効果を実際に実行し、使用後は持ち主（相手）のトラッシュへ送る。
@@ -11795,7 +11828,7 @@ function execPlayFreeFromTrash(a: PlayFreeFromTrashAction, ctx: ExecCtx): ExecRe
     const total = parseEnergyCosts(c?.Cost ?? '').reduce((s, e) => s + e.count, 0);
     return total <= a.costThreshold && canUseByEffect(ctx, n);
   });
-  if (cands.length === 0) return done(addLog(ctx, 'PlayFreeFromTrash: 対象なし'));
+  if (cands.length === 0) return done(addLog(ctx, 'トラッシュに使用できるカードがない'));
   // SEARCH は0枚選択で確定でき、「使用してもよい」（辞退）に対応する
   return needsInteraction(ctx, {
     type: 'SEARCH',
@@ -11875,7 +11908,7 @@ function execPowerModifyPerField(a: PowerModifyPerFieldAction, ctx: ExecCtx): Ex
 }
 
 function execPlaceUnderSigni(a: import('../types/effects').PlaceUnderSigniAction, ctx: ExecCtx): ExecResult {
-  const sourceCardNum = ctx.sourceCardNum;
+  const sourceCardNum = a.underTrigger ? ctx.triggeringCardNum : ctx.sourceCardNum;
   if (!sourceCardNum) return done(ctx);
 
   // ソースシグニが場（シグニゾーン／チアゾーン＝§5.3 `O-542`(b)）にいなければ何もしない
@@ -11912,7 +11945,7 @@ function execPlaceUnderSigni(a: import('../types/effects').PlaceUnderSigniAction
   });
   if (cands.length === 0) return done(ctx);
   const thenAction: import('../types/effects').PlaceUnderSourceSigniAction =
-    { type: 'PLACE_UNDER_SOURCE_SIGNI', fromLocation: a.source as 'trash' | 'hand' | 'energy' | 'field' };
+    { type: 'PLACE_UNDER_SOURCE_SIGNI', fromLocation: a.source as 'trash' | 'hand' | 'energy' | 'field', ...(a.underTrigger ? { hostCardNum: sourceCardNum } : {}) };
   const scope: TargetScope = a.source === 'hand' ? 'self_hand' :
                               a.source === 'energy' ? 'self_energy' :
                               a.source === 'field' ? 'self_field' : 'self_trash';
@@ -12156,7 +12189,7 @@ function execPowerModifyPerLrigLevel(a: PowerModifyPerLrigLevelAction, ctx: Exec
     const s = ownerState(tgtOwner, c);
     const mods = [...(s.temp_power_mods ?? []), ...selected.map(cardNum => ({ cardNum, delta }))];
     return addLog(setOwnerState(tgtOwner, { ...s, temp_power_mods: mods }, c),
-      `パワー${delta > 0 ? '+' : ''}${delta}（ルリグlv${lv}×${a.deltaPerLevel}）`);
+      `${selected.map(n => logCardLabel(c, n)).join('・')}のパワー${delta > 0 ? '+' : ''}${delta}（ルリグlv${lv}×${a.deltaPerLevel}）`);
   }
 
   // 対象宣言済み／任意コスト前に焼き込み済みなら、再選択せず同じ対象へ適用する。
@@ -12910,7 +12943,7 @@ function execPowerModifyPerTrashCount(a: PowerModifyPerTrashCountAction, ctx: Ex
     const s = ownerState(tgtO, c);
     const mods = [...(s.temp_power_mods ?? []), ...selected.map(cardNum => ({ cardNum, delta }))];
     return addLog(setOwnerState(tgtO, { ...s, temp_power_mods: mods }, c),
-      `パワー${delta > 0 ? '+' : ''}${delta}（トラッシュ${count}枚${a.maxUnits !== undefined ? `→上限${a.maxUnits}枚` : ''}×${a.deltaPerUnit}/${a.unitSize}）`);
+      `${selected.map(n => logCardLabel(c, n)).join('・')}のパワー${delta > 0 ? '+' : ''}${delta}（トラッシュ${count}枚${a.maxUnits !== undefined ? `→上限${a.maxUnits}枚` : ''}×${a.deltaPerUnit}/${a.unitSize}）`);
   }
 
   // 対象宣言済み／任意コスト前に焼き込み済みなら、再選択せず同じ対象へ適用する。
@@ -12938,7 +12971,7 @@ function execPowerModifyPerLifeCount(a: PowerModifyPerLifeCountAction, ctx: Exec
     const s = ownerState(tgtO, c);
     const mods = [...(s.temp_power_mods ?? []), ...selected.map(cardNum => ({ cardNum, delta }))];
     return addLog(setOwnerState(tgtO, { ...s, temp_power_mods: mods }, c),
-      `パワー${delta > 0 ? '+' : ''}${delta}（ライフ${count}枚×${a.deltaPerLife}）`);
+      `${selected.map(n => logCardLabel(c, n)).join('・')}のパワー${delta > 0 ? '+' : ''}${delta}（ライフ${count}枚×${a.deltaPerLife}）`);
   }
 
   if (a.target.count === 'ALL') return done(applyMod(cands, ctx));
@@ -12971,7 +13004,7 @@ function execPowerModifyPerHandCount(a: import('../types/effects').PowerModifyPe
     const s = ownerState(tgtO, c);
     const mods = [...(s[powerModKey] ?? []), ...selected.map(cardNum => ({ cardNum, delta }))];
     return addLog(setOwnerState(tgtO, { ...s, [powerModKey]: mods }, c),
-      `パワー${delta > 0 ? '+' : ''}${delta}（手札${count}枚×${a.deltaPerCard}）`);
+      `${selected.map(n => logCardLabel(c, n)).join('・')}のパワー${delta > 0 ? '+' : ''}${delta}（手札${count}枚×${a.deltaPerCard}）`);
   }
 
   if (a.target.count === 'ALL') return done(applyMod(cands, ctx));
@@ -13555,8 +13588,10 @@ function leftFieldAttrsOf(before: PlayerState, after: PlayerState, ctx: ExecCtx)
     if (!top || onAfter.has(top)) continue;
     const c = cardOf(ctx.cardMap, top);
     const printedP = parseInt(c?.Power ?? '', 10);
-    const power = ctx.effectivePowers?.get(top)
-      ?? (Number.isFinite(printedP) ? printedP + (before.temp_power_mods ?? []).filter(m => m.cardNum === top && !m.baseSet).reduce((s, m) => s + m.delta, 0) : undefined);
+    const known = ctx.effectivePowers?.get(top)
+      ?? (Number.isFinite(printedP) ? printedP + (before.temp_power_mods ?? []).filter(m => m.cardNum === top && !m.baseSet).reduce((s, m) => s + m.delta, 0) : c?.Power === '∞' ? Infinity : undefined);
+    // 🔴2026-12-26＝パワー∞は保存すると null に化ける（JSON に無限大が無い）＝十分大きい数で残す。
+    const power = known === Infinity ? Number.MAX_SAFE_INTEGER : known;
     const printedL = parseInt(c?.Level ?? '', 10);
     const level = Number.isFinite(printedL)
       ? Math.max(0, printedL + (before.temp_level_mods ?? []).filter(m => m.cardNum === top).reduce((s, m) => s + m.delta, 0))
@@ -13922,14 +13957,14 @@ function executeActionInner(action: EffectAction, ctx: ExecCtx): ExecResult {
     case 'ATTACH_ACCE':                  return execAttachAcce(action as AttachAcceAction, ctx);
     case 'FIELD_SIGNI_TO_ACCE':          return execFieldSigniToAcce(action as import('../types/effects').FieldSigniToAcceAction, ctx);
     case 'BLOOD_CRYSTAL_ARMOR':          return execBloodCrystalArmor(action as BloodCrystalArmorAction, ctx);
-    case 'POWER_MODIFY_PER_VIRUS_COUNT': return done(addLog(ctx, 'ウィルス数比例パワー（effectEngine処理）'));
+    case 'POWER_MODIFY_PER_VIRUS_COUNT': return done(addLog(ctx, 'ウィルス数比例パワー'));
     case 'LRIG_LIMIT_MODIFY': {
       // ⚠**`until:'PERMANENT'` だけが「常在」＝`collectLrigColorAndLimitMods` が毎フレーム集計する**ので
       //   ここでは何もしない（実行するとフラグ側と二重計上になる）。
       //   `END_OF_TURN`/`NEXT_TURN` は**実行時に1回だけ state へ書く**種類で、従来ここはログだけの no-op だった
       //   ＝`WX16-Re19-E2`（【出】「次の対戦相手のメインフェイズの間、対戦相手のリミットは1減る」）が丸ごと死んでいた（続き407）。
       const lm = action as import('../types/effects').LrigLimitModifyAction;
-      if (lm.until === 'PERMANENT') return done(addLog(ctx, `リミット${lm.delta > 0 ? '+' : ''}${lm.delta}（常在＝effectEngine が集計）`));
+      if (lm.until === 'PERMANENT') return done(addLog(ctx, `リミット${lm.delta > 0 ? '+' : ''}${lm.delta}`));
       const lmOwner: Owner = lm.owner === 'opponent' ? 'opponent' : 'self';
       const lmState = ownerState(lmOwner, ctx);
       // 🆕2026-12-05「次の〈そのプレイヤーの〉メインフェイズ終了時まで」（`WXDi-P16-047-E2`）＝**いまから**効き、
@@ -13972,7 +14007,7 @@ function executeActionInner(action: EffectAction, ctx: ExecCtx): ExecResult {
         `このターン、次のグロウのコスト${reductionNG.map(r => `《${r.color}×${r.count}》`).join('')}減`));
       }
       if (!gcrAct.nextAssistGrowOnly) {
-        return done(addLog(ctx, 'グロウコスト軽減（【常】宣言・判定は collectGrowCostReductions）'));
+        return done(addLog(ctx, 'グロウコスト軽減'));
       }
       const modsGcr = {
         ...(gcrAct.ignoreLrigType ? { ignoreLrigType: true } : {}),
@@ -14115,12 +14150,12 @@ function executeActionInner(action: EffectAction, ctx: ExecCtx): ExecResult {
         pending_effect_grow: { free: true, ...(action.levelFilter === 'same' ? { sameLevel: true } : {}) } } },
         'センタールリグをグロウコストを支払わずにグロウする'));
     }
-    case 'POWER_MODIFY_PER_STACK':         return done(addLog(ctx, 'スタック参照パワー（effectEngine処理）'));
+    case 'POWER_MODIFY_PER_STACK':         return done(addLog(ctx, 'スタック参照パワー'));
     // CONTINUOUS 専用（calcFieldPowers 内の extractPowerModifiesPerDeckCount で計算＝続き135で実装）。
     // ここへ来るのは AUTO/ACTIVATED 経路だけで、その用法の実カードは存在しない（PR-442 は CONTINUOUS）。
-    case 'POWER_MODIFY_PER_DECK_COUNT':    return done(addLog(ctx, 'デッキ枚数比例パワー（effectEngine処理）'));
-    case 'POWER_MODIFY_PER_ENERGY_COLOR':  return done(addLog(ctx, 'エナ色種類比例パワー（effectEngine処理）'));
-    case 'POWER_MODIFY_PER_ENERGY':        return done(addLog(ctx, 'エナ枚数比例パワー（effectEngine処理）'));
+    case 'POWER_MODIFY_PER_DECK_COUNT':    return done(addLog(ctx, 'デッキ枚数比例パワー'));
+    case 'POWER_MODIFY_PER_ENERGY_COLOR':  return done(addLog(ctx, 'エナ色種類比例パワー'));
+    case 'POWER_MODIFY_PER_ENERGY':        return done(addLog(ctx, 'エナ枚数比例パワー'));
     case 'ALT_COST_OPP_TURN':
       return done(addLog(ctx, '対戦相手ターン間コスト変動（展開フェイズで適用済み）'));
     case 'BLOCK_CARD_USE': {
@@ -14261,7 +14296,7 @@ function executeActionInner(action: EffectAction, ctx: ExecCtx): ExecResult {
         : ban.unlessPayFieldTrash ? `シグニを${ban.unlessPayFieldTrash}体場からトラッシュに置かないかぎりアタックできない（アタックするごとに置く）`
         : 'アタックできない';
       return done(addLog(setOwnerState(banOwner, newBanState, ctx),
-        `このターン、${banOwner === 'self' ? 'あなた' : '対戦相手'}は${scopeLabel}${costLabel}`));
+        `${sab.turns && sab.turns > 1 ? '次のターンの終了時まで' : 'このターン'}、${banOwner === 'self' ? 'あなた' : '対戦相手'}は${scopeLabel}${costLabel}`));
     }
     case 'SIGNI_DEPLOY_BAN': {
       // 「このターンと次のターンの間、対戦相手は〈条件〉のシグニを新たに場に出せない」（§6.4 O-3）。
@@ -14290,7 +14325,7 @@ function executeActionInner(action: EffectAction, ctx: ExecCtx): ExecResult {
         signi_deploy_bans: [...(sdbState.signi_deploy_bans ?? []), ban],
       };
       const scopeSdb = ban.cardNames ? `《${ban.cardNames.join('》《')}》と同じ名前の`
-        : ban.bySource === 'normal_summon' ? '手札から'
+        : ban.bySource === 'normal_summon' || ban.bySource === 'from_hand' ? '手札から'
         : ban.bySource ? 'シグニとスペルの効果では' : '';
       const periodSdb = ban.fromNextTurn ? '次のターンの間'
         : sdb.turns >= 2 ? 'このターンと次のターンの間' : 'このターン';
@@ -14725,7 +14760,7 @@ function executeActionInner(action: EffectAction, ctx: ExecCtx): ExecResult {
       const newZMI: PlayerState = zmi.startsNextTurn
         ? { ...sZMI, opp_move_immunity_next_turn: [...(sZMI.opp_move_immunity_next_turn ?? []), entryZMI] }
         : { ...sZMI, opp_move_immunity: [...(sZMI.opp_move_immunity ?? []), entryZMI] };
-      const ZONE_JA_ZMI: Record<string, string> = { hand: '手札', energy: 'エナゾーン', deck: 'デッキ', trash: 'トラッシュ', life: 'ライフクロス' };
+      const ZONE_JA_ZMI: Record<string, string> = { hand: '手札', energy: 'エナゾーン', deck: 'デッキ', trash: 'トラッシュ', life: 'ライフクロス', lrig_deck: 'ルリグデッキ', lrig_trash: 'ルリグトラッシュ' };
       const zonesJaZMI = zmi.zones.map(z => ZONE_JA_ZMI[z] ?? z).join('と');
       return done(addLog(setOwnerState(tgtOwnerZMI, newZMI, ctx),
         `${zmi.startsNextTurn ? '次の対戦相手のターンの間' : zmi.turns >= 2 ? 'このターンと次のターンの間' : 'このターン'}、対戦相手の効果によって${zonesJaZMI}のカードは移動しない`));
@@ -14927,6 +14962,7 @@ function applyClassEffectLevelAs(effect: CardEffect, ctx: ExecCtx): CardEffect {
 }
 
 export function executeEffect(effectIn: CardEffect, ctx: ExecCtx): ExecResult {
+  noteEffectRun(effectIn.effectId, ctx.sourceCardNum);
   const effect = applyClassEffectLevelAs(effectIn, ctx);
   // Cards in an energy zone with this turn-wide marker have no abilities.
   // The source is still in energy for 【出】/energy-zone triggered effects.
@@ -15928,7 +15964,7 @@ function resumeOptionalCostImpl(
   const cur = addLog(
     { ...ctx, ownerState: { ...ctx.ownerState, energy: newEnergy, trash: newTrash, coins: newCoins,
       ...(paidColorsOC.length ? { last_cost_energy_trash_colors: [...(ctx.ownerState.last_cost_energy_trash_colors ?? []), ...paidColorsOC] } : {}) } },
-    `コスト支払い: ${[...(payOpt?.costColors ?? []).map(c => `《${c}》`), ...(coinCost > 0 ? [`《コイン》×${coinCost}`] : [])].join('')}`,
+    `コスト支払い: ${[...(payOpt?.costColors ?? []).map(formatCostSlot), ...(coinCost > 0 ? [`《コイン》×${coinCost}`] : [])].join('')}`,
   );
 
   const result = executeAction(payOpt?.action ?? noopAction, cur);
@@ -15990,7 +16026,7 @@ function resumeOpponentPayOptionalImpl(
   const newOppTrash  = [...ctx.otherState.trash, ...energyNums];
   const cur = addLog(
     { ...ctx, otherState: { ...ctx.otherState, energy: newOppEnergy, trash: newOppTrash } },
-    `コスト支払い: ${(payOpt?.costColors ?? []).map(c => `《${c}》`).join('')}`,
+    `コスト支払い: ${(payOpt?.costColors ?? []).map(formatCostSlot).join('')}`,
   );
   // 🔴**支払い枝のアクションを実行する**（§3 (cxxvii)・続き475d）。
   //   `thenOnPay`（原文「〈コスト〉を支払ってもよい。**そうした場合**、X」）のとき、帰結 X は
@@ -16678,14 +16714,14 @@ function applyDirectActionImpl(action: EffectAction, cardNum: string, ctx: ExecC
             ? { ...ctx.ownerState, banish_redirect_battle_target_nums: next }
             : { ...ctx.ownerState, banish_redirect_target_nums: next };
         return done({ ...addLog({ ...ctx, ownerState: newOwner },
-          `${cardNum}の${power0Only ? 'パワー0以下による' : battleOnly ? 'バトルによる' : ''}バニッシュ先をこのターン、トラッシュへ変更`),
+          `${logCardLabel(ctx, cardNum)}の${power0Only ? 'パワー0以下による' : battleOnly ? 'バトルによる' : ''}バニッシュ先をこのターン、トラッシュへ変更`),
           lastProcessedCards: [cardNum] });
       }
       if (!br.bySource || !fieldSigniStacks(ctx.ownerState).some(s => s?.at(-1) === cardNum)) return done(ctx);
       const prev = ctx.ownerState.banish_redirect_by_source_nums ?? [];
       const newOwner = { ...ctx.ownerState,
         banish_redirect_by_source_nums: prev.includes(cardNum) ? prev : [...prev, cardNum] };
-      return done({ ...addLog({ ...ctx, ownerState: newOwner }, `${cardNum}にバニッシュ先変更能力を付与`),
+      return done({ ...addLog({ ...ctx, ownerState: newOwner }, `${logCardLabel(ctx, cardNum)}にバニッシュ先変更能力を付与`),
         lastProcessedCards: [cardNum] });
     }
     case 'BANISH': {
@@ -16735,7 +16771,7 @@ function applyDirectActionImpl(action: EffectAction, cardNum: string, ctx: ExecC
       // turn_signi_returned_to_hand: このターンにシグニが場から手札に戻ったフラグ（G087）
       const withHand: PlayerState = { ...removed, hand: [...removed.hand, cardNum], turn_signi_returned_to_hand: true, signi_returned_to_hand_count_this_turn: (removed.signi_returned_to_hand_count_this_turn ?? 0) + 1 };
       return done(addLog(setOwnerState(found, withHand, c),
-        `${c.cardMap.get(cardNum)?.CardName ?? cardNum}`));
+        `${c.cardMap.get(cardNum)?.CardName ?? cardNum}を手札に戻す`));
     }
     case 'SEND_TO_ENERGY': {
       // エナ送り（バニッシュではない）: 場から除去して対象オーナーのエナゾーンへ
@@ -17058,7 +17094,9 @@ function applyDirectActionImpl(action: EffectAction, cardNum: string, ctx: ExecC
       //   `resolveNum(0)` に潰れて**無言でパワー±0**になる（初回実装でこれを踏んだ）。
       const delta = pmAction.deltaFromZone
         ? resolveCountRef(pmAction.delta, ctx, pmAction.deltaFromZone)
-        : resolveNum(pmAction.delta);
+        // 🆕2026-12-26＝「＋『宣言した数字×1000』」もここで解く（旧＝0 として適用＝`WX26-P2-095-E2` ほか7効果で
+        //   数字を宣言してもパワーが変わらなかった。宣言のあとの対象の適用は `execPowerModify` を通らない）。
+        : typeof pmAction.delta === 'object' ? resolveCountRef(pmAction.delta, ctx) : resolveNum(pmAction.delta);
       // owner:'any' は選ばれたカードの所属フィールドを判定して該当プレイヤーへ適用
       const tgtOwner: Owner = pmAction.target.owner === 'any'
         ? (fieldSigniStacks(ctx.ownerState).some(s => s?.at(-1) === cardNum) ? 'self' : 'opponent')
@@ -17071,7 +17109,7 @@ function applyDirectActionImpl(action: EffectAction, cardNum: string, ctx: ExecC
       //   （`POWER_MODIFY{delta:0}` ＋ `STORE_LAST_PROCESSED_TARGETS`・live 多数）＝ログに「パワー0」と出ると
       //   パワーが変わったように読める。盤面は従来どおり（修正 0 の記録は残す）で、ログだけ「対象に選んだ」にする。
       if (delta === 0) return done(addLog(setOwnerState(tgtOwner, newS, ctx), `${logCardLabel(ctx, cardNum)}を対象に選んだ`));
-      return done(addLog(setOwnerState(tgtOwner, newS, ctx), `パワー${delta > 0 ? '+' : ''}${delta}`));
+      return done(addLog(setOwnerState(tgtOwner, newS, ctx), `${logCardLabel(ctx, cardNum)}のパワー${delta > 0 ? '+' : ''}${delta}`));
     }
     case 'POWER_MODIFY_BY_TARGET_LEVEL': {
       const a = action as PowerModifyByTargetLevelAction;
@@ -17377,7 +17415,7 @@ function applyDirectActionImpl(action: EffectAction, cardNum: string, ctx: ExecC
       } else if (acceAction._mintedCraft) {
         // 🆕§5.3 `O-543`＝ゲーム外から生成したクラフト（`craftNames`）＝取り除く元が無い。
       } else {
-        return done(addLog(ctx, `ATTACH_ACCE: ${ctx.cardMap.get(acceCardNum)?.CardName ?? acceCardNum}がエナ/手札/ルリグデッキにない`));
+        return done(addLog(ctx, `${ctx.cardMap.get(acceCardNum)?.CardName ?? acceCardNum}がエナ/手札/ルリグデッキにない`));
       }
       let ctx2 = setOwnerState(acceAction.sourceOwner, newSrc, ctx);
       // signi_acce[zoneIdx] の末尾へ追加
@@ -17440,7 +17478,7 @@ function applyDirectActionImpl(action: EffectAction, cardNum: string, ctx: ExecC
       const srcZone = srcBefore.field.signi.findIndex(s => s?.at(-1) === acceCardNum);
       const previousAcce = srcZone >= 0 ? (srcBefore.field.signi_acce?.[srcZone]?.[0] ?? null) : null;
       if (!fieldSigniStacks(srcBefore).some(s => s?.at(-1) === acceCardNum)) {
-        return done(addLog(ctx, 'FIELD_SIGNI_TO_ACCE: アクセ元が場にない'));
+        return done(addLog(ctx, 'アクセ元が場にない'));
       }
       // 場離れの共通経路を通す。下敷き・チャーム・既存アクセ・ソウルのルール処理、
       // identity/status cleanup、中央board diffによる離場trigger収集を全て既存通り効かせる。
@@ -17529,7 +17567,7 @@ function applyDirectActionImpl(action: EffectAction, cardNum: string, ctx: ExecC
       }
       const newS = registerAttackNegation(s, cardNum, na);
       return done(addLog(setOwnerState(tgtOwner, newS, ctx),
-        `${ctx.cardMap.get(cardNum)?.CardName ?? cardNum}`));
+        `${ctx.cardMap.get(cardNum)?.CardName ?? cardNum}のアタックを無効にする`));
     }
     case 'BLOOD_CRYSTAL_ARMOR': {
       // cardNum = 血晶武装する対象シグニ（SELECT_TARGETで選ばれたフィールドシグニ）
@@ -17708,7 +17746,7 @@ function applyDirectActionImpl(action: EffectAction, cardNum: string, ctx: ExecC
       const geGranted = { ...(geS[geKey] ?? {}) };
       geGranted[cardNum] = [...(geGranted[cardNum] ?? []), geEff];
       return done(addLog(setOwnerState(geOwner, { ...geS, [geKey]: geGranted }, ctx),
-        `${ctx.cardMap.get(cardNum)?.CardName ?? cardNum}`));
+        `${ctx.cardMap.get(cardNum)?.CardName ?? cardNum}に${grantedAbilityJa(geEff)}を付与`));
     }
     case 'RETURN_ASSIST_LRIG_TO_DECK': {
       const left = ctx.ownerState.field.assist_lrig_l ?? [];
@@ -17769,7 +17807,7 @@ function applyDirectActionImpl(action: EffectAction, cardNum: string, ctx: ExecC
       //（REPEAT／perCard 等）では記録が残らず、成功しても後段の「そうした場合」が空振り扱いへ倒れる
       //（Opusタスク12 (cli)＝`WX21-042-E2`「下からカード1枚をトラッシュに置く。そうした場合、…エナゾーンに置く」）。
       return done(addLog({ ...ctx, ownerState: newOwner, lastProcessedCards: [cardNum] },
-        `${ctx.cardMap.get(cardNum)?.CardName ?? cardNum}${destLabel}`));
+        `${ctx.cardMap.get(cardNum)?.CardName ?? cardNum}を${destLabel}${ta.destination === 'hand' ? 'に加える' : 'に置く'}`));
     }
     case 'REMOVE_ABILITIES': {
       // SELECT_TARGET 解決後: 選ばれた1枚の能力を失わせる（abilities_removed に追加）。
@@ -17916,7 +17954,7 @@ function applyDirectActionImpl(action: EffectAction, cardNum: string, ctx: ExecC
       if (!gpA.target) return done(ctx);
       const gpOwner: Owner = gpA.target.owner === 'any' ? sideOfFieldCard(cardNum, ctx) : gpA.target.owner;
       return done(addLog(setOwnerState(gpOwner, withProtectionGrant(ownerState(gpOwner, ctx), [cardNum], gpA, ctx), ctx),
-        `${cardOf(ctx.cardMap, cardNum)?.CardName ?? cardNum}に効果耐性（${(gpA.from ?? []).join('/')}）を付与`));
+        `${cardOf(ctx.cardMap, cardNum)?.CardName ?? cardNum}に効果耐性（${protectionFromJa(gpA.from)}）を付与`));
     }
     case 'POWER_SET': {
       // 外部SELECT_TARGET経由で選ばれた単一シグニのパワーを固定値に（delta = value - 表記パワー）。execPowerSet と同じ。

@@ -64,11 +64,12 @@ export function HandActivatedModal(p: HandActivatedModalProps) {
               const energyCostStr = energyCostToString(energyCosts);
               const selectedNums = [...selectedHandActivatedCost].map(i => myEnergyPayPool[i].cardNum);
               const discardSelf = haEffect.cost?.discardSelfFromHand === true;
+              const exileSelf = haEffect.cost?.handExileSelf === true;
               const fieldTrashCost = haEffect.cost?.fieldTrash;
               const fieldTrashZones = handActivateFieldTrashZones(haEffect, my, battleCardMap);
               const fieldTrashOk = handActivateFieldTrashOk(haEffect, my, selectedFieldTrash, battleCardMap);
               const costParts = [
-                ...(discardSelf ? ['このカードを手札から捨てる'] : ['このカードを手札から公開']),
+                ...(discardSelf ? ['このカードを手札から捨てる'] : exileSelf ? ['このカードを手札からゲームから除外'] : ['このカードを手札から公開']),
                 ...(fieldTrashCost ? [`場の${fmtStory(fieldTrashCost.filter?.story)}シグニ${fieldTrashCost.count}体${fieldTrashCost.upToCount ? 'まで' : ''}をトラッシュ`] : []),
                 ...(energyTotal > 0 ? [`エナ${energyTotal}枚`] : []),
               ];
@@ -87,7 +88,7 @@ export function HandActivatedModal(p: HandActivatedModalProps) {
                     <p style={{ color: C.textDim, fontSize: 11, margin: 0 }}>コスト: {costParts.join('・')}</p>
                   </ModalCardHead>
                   <p style={{ color: C.textMuted, fontSize: 11, margin: 0, textAlign: 'center' }}>
-                    {discardSelf ? 'このカードを手札からトラッシュに捨てます' : 'このカードを手札から公開します（手札に残ります）'}
+                    {discardSelf ? 'このカードを手札からトラッシュに捨てます' : exileSelf ? 'このカードを手札からゲームから除外します' : 'このカードを手札から公開します（手札に残ります）'}
                   </p>
                   {virusNeedSelectHA && (
                     <OppVirusPicker op={op} count={virusNeededHA} cardMap={battleCardMap}

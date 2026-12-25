@@ -2807,6 +2807,10 @@ export interface PendingEffect {
   triggeringKeyword?: string; // pause を跨いで ON_KEYWORD_GAINED の「その能力」を保持（COPY_ABILITY 用・WXDi-P04-035）
   trapActivated?: boolean;    // pause を跨いで《トラップアイコン》発動イベントを保持（完了解決後に ON_TRAP_ACTIVATE を収集）
   trapSetOwners?: import('./effects').Owner[]; // pause を跨いで【トラップ】設置イベントを保持
+  /** 🆕2026-12-26＝選択をまたいで「この方法で〜したカード」を保持（`abilitySourceOf.ts` の `PROGRESS_KEYS`）。 */
+  lastProcessedCards?: string[];
+  lastProcessedCount?: number;
+  lastLookTrashedCards?: string[];
   storedTargetCards?: string[]; // pause を跨いで STORE_LAST_PROCESSED_TARGETS の固定対象を保持（targetsStored の resume 用。WX16-033 等）
   /**
    * 🆕2026-12-06（§5.8 `WX05-020-E2` の照合）＝**対話で止まったアーツが、ここまでに影響を与えた反応側の場のシグニ**

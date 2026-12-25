@@ -57,7 +57,7 @@ export function collectOnAcceTriggers(p: {
           playerId: ownerId,
           cardNum: topNum,
           effectId: eff.effectId,
-          label: `${card?.CardName ?? topNum}【自】${eff.timing?.[0] ?? 'ON_ACCE'}`,
+          label: `${card?.CardName ?? topNum}【自】（【アクセ】が付いたとき）`,
           effect: eff,
           // 🆕2026-08-31 続き748＝**付いた【アクセ】そのもの**をトリガー元として運ぶ。
           //   原文「**それが**レベル２以下の【アクセ】の場合」（`WXK05-065-E1`）は `TRIGGER_SOURCE_MATCHES` が読む。
