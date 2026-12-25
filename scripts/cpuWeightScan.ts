@@ -119,6 +119,7 @@ export const SCAN_KNOBS: readonly ScanKnob[] = [
   { key: 'levelKeep', base: 20000, values: [0, 40000] },
   { key: 'crossPairKeep', base: 20000, values: [0, 40000] },
   { key: 'crossAwareEval', base: 1, values: [0] },
+  { key: 'heavenForecast', base: 1, values: [0] },
   { key: 'crossSlotValue', base: 4000, values: [0, 8000] },
   { key: 'chargeSkipSlack', base: 1, values: [-1, 3] },
   { key: 'chargeTempoAt', base: 4, values: [0, 2, 6] },

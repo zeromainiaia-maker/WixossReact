@@ -9,14 +9,14 @@
 
 > **運用**＝直近1件だけを置く入れ替え式。作業したら ①この要約を [PLAN_PROGRESS.md](./PLAN_PROGRESS.md) の先頭へ移す ②今回の要約へ書き換える。
 
-**直近＝2026-12-25＝CPU デッキ同士を468戦させ、コストで払ったシグニを効果が読めない等のバグを直した（v1.009）**＝全文は [BUGFIXES.md](./BUGFIXES.md) の先頭・回し方は [CPU_PLAN.md](./CPU_PLAN.md) §1.1。前回は [PLAN_PROGRESS.md](./PLAN_PROGRESS.md) の先頭
+**直近＝2026-12-25＝CPU がヘブンを実際に解決してから、シグニの殴る順番を決めるようにした（CP-25・v1.011）**＝全文は [BUGFIXES.md](./BUGFIXES.md) の先頭・計測は [CPU_PLAN.md](./CPU_PLAN.md) §4。前回は [PLAN_PROGRESS.md](./PLAN_PROGRESS.md) の先頭
 
 | 軸 | いまの値 |
 |---|---|
 | 🔥**次に取るもの** | [CPU_PLAN.md](./CPU_PLAN.md) §6（余った手札とエナを使い切れない `CP-12` ほか）。待ち＝①`S-36`（作戦の「効果の狙い方」の拡張＝ユーザーの指示待ち・§5.7）②リリース作業1件（[RELEASE.md](./RELEASE.md)） |
 | 📊**進捗3計器** | Sheet1 要対応 **0 / 862**／台帳 残 OPEN **0**／census 高シグナル **2 / BASELINE 2** |
 | 📦**在庫** | 機構 `O-nn` **0**（索引H・索引I とも 0）／実機 `V-nn` **0**／意味照合の未監査 **4 / 6,221**（`PR-Di094`・`PR-Di098`・`WX15-Re09`・`WX25-CP1-094`＝4枚とも [CARD_REVIEW.md](./CARD_REVIEW.md) では照合済み） |
-| 🔧**ゲート** | `npm run gates` 全緑（golden **5240**・2026-12-25）｜実機 CPU 戦の通し1戦 PASS（2026-12-25） |
+| 🔧**ゲート** | `npm run gates` 全緑（golden **5241**・2026-12-25）｜実機 CPU 戦の通し1戦 PASS（2026-12-25） |
 
 ## 2. 作業の流れ（1巡の定義）
 

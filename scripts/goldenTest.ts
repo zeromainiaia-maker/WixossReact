@@ -397,7 +397,7 @@ import { numberedLogRows } from '../src/screens/battle/BattleLogPanel';
 import { cpuAttackValueOf, deferSpeculativeRemove, heavenKeywordGrant, pickCpuAttackZone, pickCpuDeployCard } from '../src/screens/battle/cpuBoardEval';
 import { CPU_KEEP_GUARDS, isGuardDeployHeldBack } from '../src/screens/battle/cpuBoardEval';
 import { cpuAttackProfiles } from '../src/screens/battle/cpuBoardEval';
-import { BOARD_WEIGHTS, energyUnits, evaluateBoard, scoreEffectGain, hideOpponentCards, weakTargetArtsPenalty, trashFuelOf, type LookaheadCtx } from '../src/screens/battle/cpuLookahead';
+import { BOARD_WEIGHTS, energyUnits, evaluateBoard, heavenForecast, scoreEffectGain, hideOpponentCards, weakTargetArtsPenalty, trashFuelOf, type LookaheadCtx } from '../src/screens/battle/cpuLookahead';
 import { CPU_POLICIES, DEFAULT_CPU_POLICY, resolveCpuPolicy, patchCpuPolicy, type CpuPolicy } from '../src/screens/battle/cpuPolicy';
 import { weightZeroSpecs, formatWeightEffect, isLiveSearchPhase } from './cpuWeightEffect';
 import { cpuBetCoinsFor, cpuBetCoinsNeeded, withCpuBet } from '../src/screens/battle/cpuBet';
@@ -35505,6 +35505,37 @@ test('2026-12-14 S-37 クロス状態は盤面から判定する（field.cross_s
   }
   ok(r.done, '爆打が解決しきらない');
   ok((r.ownerState.keyword_grants?.[USA] ?? []).includes('ランサー'), '🔴クロス状態のシグニがあるのに《爆打》で【ランサー】を得ない');
+}));
+
+test('2026-12-25 CP-25 CPU：ヘブンを実際に解決して、クロスの組を先に殴るか後に殴るかを決める', () => withSavedCursor(() => {
+  const cm = new InstanceMap<CardData>(cardMap) as Map<string, CardData>;
+  const effectsOf = (id: string) => effectsMap.get(id.split('#')[0]) ?? [];
+  const em = { get: (id: string) => effectsOf(id), has: (id: string) => effectsOf(id).length > 0 } as unknown as Map<string, CardEffect[]>;
+  const lctx = (p = DEFAULT_CPU_POLICY) => ({ cardMap: cm, effectsOf, effectsMap: em, policy: p, turnPhase: 'ATTACK_SIGNI', isCpuTurn: true }) as never;
+  // パルテノ軸 vs ヨグソトス軸（シード1・10ターン目）＝《ヨグソトス》｜《シュブニグラ》がクロス・右端の《シュブニグラ》はクロスしていない。
+  const me = mkState({ signi: ['WX09-020#1', 'WX09-016#1', 'WX09-016#2'] }) as PlayerState;
+  const front = [...cardMap.values()].filter(c => c.Type === 'シグニ' && c.Power === '12000' && effectsOf(c.CardNum).every(e => e.effectType === 'ACTIVATED'))[0].CardNum;
+  const opp = mkState({ signi: [`${front}#a`, `${front}#b`, null], life: 2 }) as PlayerState;
+  const plan = heavenForecast(me, opp, lctx());
+  eq(plan?.order, 'crossFirst', '🔴ヘブンで相手の場を一掃できるのに、クロスの組を先に殴らない');
+  eq(JSON.stringify(plan?.cross), JSON.stringify([true, true, false]), 'クロスしている組');
+  eq(plan?.extra, 1, '空いた正面へ右端の1体が通る＝1枚多く割れる');
+  // 反転＝クロスしていなければ・相手の場が空なら・旧ポリシーなら変えない。
+  ok(!heavenForecast(mkState({ signi: ['WX09-016#1', 'WX09-016#2', 'WX09-020#1'] }) as PlayerState, opp, lctx()), 'クロスしていなければ読まない');
+  eq(heavenForecast(me, mkState({ signi: [null, null, null], life: 2 }) as PlayerState, lctx())?.order ?? null, null, '相手の場が空なら順番はどちらでも同じ');
+  ok(!heavenForecast(me, opp, lctx(CPU_POLICIES['legacy-heaven'])), '旧ポリシーでは読まない');
+  // 相方のいないクロスのシグニ。
+  ok(!heavenForecast(mkState({ signi: ['WX07-044#1', 'WX07-029#1', 'WX09-016#2'].map((x, i) => (i === 1 ? null : x)) }) as PlayerState, opp, lctx()), 'クロスの相方がいなければ読まない');
+  // 先に殴らせてからアップする形＝《弩砲　トーピード》（ヘブンしたとき《赤》《赤》を払ってこのシグニをアップ）。
+  const reds = [...cardMap.values()].filter(c => c.Type === 'シグニ' && c.Color === '赤').slice(0, 2).map(c => c.CardNum);
+  const tor = mkState({ signi: ['WX09-020#1', 'WX09-016#1', 'WX08-035#1'] }) as PlayerState;
+  tor.energy = reds;
+  eq(heavenForecast(tor, mkState({ signi: [null, null, null], life: 4 }) as PlayerState, lctx())?.order, 'crossLast', '🔴ヘブンでアップするシグニを先に殴らせない');
+  // 順番の実装
+  const zone = (o: object) => pickCpuAttackZone({ attackable: [0, 1, 2], attackerPower: () => 12000, facingPower: z => (z === 0 ? null : 12000),
+    crashes: z => (z === 0 ? 1 : 0), benefit: () => true, ...o });
+  eq(zone({ heavenCrossed: [true, true, false] }), 0, 'クロスの組から');
+  eq(zone({ heavenLast: [true, true, false] }), 2, 'クロスしていないシグニから');
 }));
 
 test('2026-12-14 S-37 CPU：ヘブンの【ランサー】を見込んだ順番・渡す先・とどめの見積もり', () => withSavedCursor(() => {

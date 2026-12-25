@@ -64,7 +64,7 @@ import {cpuLrigLevelOf, pickCpuHandLimitDiscards} from '../cpuHandLimit';
 import {conditionStanding} from '../cpuCondition';
 import {cpuKeepsForField, cpuShouldChargeEnergy, mainPhaseLrigLevel, pickCpuEnergyCharge} from '../cpuEnergyCharge';
 import {performEnergyCharge} from './performEnergyCharge';
-import {scoreDeploy, trashFuelOf, type LookaheadCtx} from '../cpuLookahead';
+import {heavenForecast, scoreDeploy, trashFuelOf, type LookaheadCtx} from '../cpuLookahead';
 import {buildCpuGrowReserve, chargeNeedColors, cpuChargeBlocksGrow, cpuChargeNeedOf, withEnaPayRank} from '../cpuGrowReserve';
 import {listGrowCandidates} from '../growLogic';
 import {cpuPlanBoardCtx, normalizeCpuDeckPlan, planDeployBonus, planUseBonus, withKnowledgeArtsUse} from '../cpuDeckPlan';
@@ -1791,6 +1791,8 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
         powerOf: n => effectivePowerOf(n, cpuDefenderPowers, battleCardMap),
       });
     };
+    // 🆕2026-12-25（CP-25）＝《ヘブン》を解決した結果で、クロスの組を先に殴るか後に殴るか決める。
+    const heavenPlan = heavenForecast(cpuSt, huSt, cpuLookahead);
     const firstUp = declinedAttack ? -1 : searchedZone ?? pickCpuAttackZone({
       attackable: attackMoves.map(m => m.zone),
       // ⚠**強制は列挙が刻んだ印から読む**（`collectForcedAttackZones` をここでもう一度回さない＝二重実装）。
@@ -1813,7 +1815,9 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
         oppLife: huSt.life_cloth.length,
         // 🆕2026-12-14（報告 2b45d1af）＝《ヘブン》で【ランサー】が渡るなら、クロスしているシグニを先に殴る。
         ...(cpuPolicy.lethalValue > 0 ? {
-          heavenCrossed: heavenKeywordGrant(cpuSt, battleCardMap, id => liveEffectsOf(effectsMap, id, cpuSt, huSt))?.crossed,
+          heavenCrossed: heavenPlan?.order === 'crossFirst' ? heavenPlan.cross
+            : heavenPlan?.order === 'crossLast' ? undefined : heavenKeywordGrant(cpuSt, battleCardMap, id => liveEffectsOf(effectsMap, id, cpuSt, huSt))?.crossed,
+          heavenLast: heavenPlan?.order === 'crossLast' ? heavenPlan.cross : undefined,
         } : {}),
       } : {}),
     }) ?? -1;

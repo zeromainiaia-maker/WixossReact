@@ -222,6 +222,8 @@ export function pickCpuAttackZone(p: {
    *   🔑**クロスしているシグニを先に**殴らせる＝ヘブンで渡るキーワードを、まだアタックしていないシグニが受け取れる。
    */
   heavenCrossed?: readonly boolean[];
+  /** 🆕2026-12-25（CP-25）＝クロスの組を**後に**殴る（ヘブンでアップするシグニを先に殴らせて2回使う・`heavenForecast`）。 */
+  heavenLast?: readonly boolean[];
   /**
    * 🆕2026-12-19（CPU観戦の報告 c3ab7f1c）＝アタック時の【自】で**味方のシグニをアップする**。
    *   🔑ほかにアタックできる味方がいれば最後に殴る＝先に殴ってダウンした味方をもう一度使える。
@@ -248,6 +250,7 @@ export function pickCpuAttackZone(p: {
     if (p.upsAlly?.(r.z) && (r.crashes > 0 || r.v === 'winBattle' || r.benefit) && rows.some(o => o.z !== r.z && !p.upsAlly!(o.z))) return 6;
     if (fillFirst(r.z)) return 1.5;
     if (p.heavenCrossed?.[r.z] && rows.some(o => !p.heavenCrossed![o.z])) return 1.8;
+    if (p.heavenLast?.[r.z] && rows.some(o => !p.heavenLast![o.z] && (o.crashes > 0 || o.v === 'winBattle' || o.benefit))) return 5.5;
     if (r.opens && blockedAlly(r.z)) return 2;
     if (r.crashes > 0) return 5;
     if (r.v === 'winBattle') return 3;

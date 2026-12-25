@@ -1,6 +1,6 @@
 import { usefulCoins } from './cpuCoins';
 import { centerLrigAttackBlock } from './lrigAttackGate';
-import { usedCount } from '../../engine/usageKey';
+import { usageIdOf, usedCount } from '../../engine/usageKey';
 import { isZoneFrozen } from '../../engine/cheerZoneView';
 import type { CardData, PendingInteractionDef, PlayerState, TurnPhase } from '../../types';
 import type { CardEffect } from '../../types/effects';
@@ -10,10 +10,10 @@ import {
   resumeSelectZone, type ExecCtx,
 } from '../../engine/effectExecutor';
 import type { ExecResult } from '../../engine/execUtils';
-import { cardOf } from '../../engine/execUtils';
+import { banishDestination, cardOf, matchesFilter, removeFromField } from '../../engine/execUtils';
 import { grantedEffectsOf, lrigStoreEffects } from '../../engine/grantedStore';
 import { crossSlotScore } from './cpuCrossSlot';
-import { calcFieldPowers, calcContinuousBlockedActions, checkActiveCondition, collectCrossStates, collectHandGuardIconClasses, collectHandLimits, filterIconGated } from '../../engine/effectEngine';
+import { calcFieldPowers, calcContinuousBlockedActions, checkActiveCondition, collectCrossGroups, collectCrossStates, collectHandGuardIconClasses, collectHandLimits, filterIconGated } from '../../engine/effectEngine';
 import { onPlayOriginMatches } from '../../engine/triggerCollect';
 import { currentRng, mulberry32, setRng, shuffle } from '../../engine/rng';
 import { effectProtectionCtxFields, effectProtectionMaterials } from './controller/effectProtectionCtx';
@@ -502,8 +502,14 @@ export function evaluateBoard(cpu: PlayerState, opp: PlayerState, ctx: Lookahead
         lancerLanes++; total += n;
       }
     }
+    // 🆕2026-12-25（CP-25）＝《ヘブン》を実際に解決して増える分（除去・アップ・キーワード）。読めないときだけ下の【ランサー】の見込み。
+    const forecast = cpuLanes ? heavenForecast(me, them, ctx) : null;
+    if (forecast) {
+      lancerLanes += forecast.extra; total += forecast.extra;
+      for (let i = 0; i < forecast.extra; i++) crashes.push(1);
+    }
     // 🆕《ヘブン》で【ランサー】が渡る＝クロスしていない・正面に勝てる・まだ割れないシグニ1体ぶん（報告 2b45d1af）。
-    const heaven = ctx.effectsMap ? heavenKeywordGrant(me, ctx.cardMap, ctx.effectsOf) : null;
+    const heaven = ctx.effectsMap && !forecast?.extra ? heavenKeywordGrant(me, ctx.cardMap, ctx.effectsOf) : null;
     if (heaven) {
       const crossed = heaven.crossed;
       const gains = [0, 1, 2].some(zi => {
@@ -1447,6 +1453,135 @@ export function applyLeaveTriggersSim(
     }
   }
   return { cpu, opp };
+}
+
+export interface HeavenForecast { order: 'crossFirst' | 'crossLast' | null; cross: boolean[]; extra: number }
+const heavenMemo = new WeakMap<Map<string, CardEffect[]>, { policy: CpuPolicy; byBoard: Map<string, HeavenForecast | null> }>();
+
+/** ヘブンの【自】が割る枚数に関わるか（`lane`＝正面をどかす・弱める／`reuse`＝アップ・攻撃のキーワード）。中身の語で判定・効果ごとに覚える。 */
+const heavenKindMemo = new WeakMap<CardEffect, { lane: boolean; reuse: boolean }>();
+function heavenKindOf(e: CardEffect): { lane: boolean; reuse: boolean } {
+  let v = heavenKindMemo.get(e);
+  if (!v) {
+    const j = JSON.stringify(e.action ?? null);
+    // `STUB`・`CHOOSE` は中身が語に出ないことがある＝読む側に倒す。
+    v = { lane: /"type":"(BANISH|BOUNCE|EXILE|TRASH|POWER_[A-Z_]+|TRANSFER_TO_[A-Z_]+|CHOOSE|REMOVE_ABILITIES|STUB)"/.test(j) && j.includes('"opponent"') || /"type":"CHOOSE"|POWER_/.test(j),
+      reuse: /"type":"(UP|GRANT_[A-Z_]+)"/.test(j) };
+    heavenKindMemo.set(e, v);
+  }
+  return v;
+}
+
+/**
+ * 🆕2026-12-25（`docs/CPU_PLAN.md` CP-25）＝**《ヘブン》を実際に解決して、クロスの組を先に殴るか後に殴るかを比べる**（`heavenForecast`）。
+ * 🔴旧＝「ヘブンで【ランサー】が渡る」形だけ見ていた＝《ヨグソトス》《シュブニグラ》のヘブンで相手の場を一掃できるのに、
+ *   クロスしていないシグニが先に1体ずつバトルし、割れたはずのライフを残した。
+ * ■ 組が先／組が後 の2通りで全員のアタック（アタック時の【自】・バトル・ヘブンの【自】・アップしたシグニの2回目）を進め、割る枚数（同じなら残る相手のシグニ）を数える。
+ * ■ `order`＝先に殴る側（差が無ければ `null`＝従来の順番）・`extra`＝良いほうの順番で、いまの盤面の見積もりより多く割れる枚数。
+ * ⚠ガード・ライフバーストは見ない。ヘブンする組が無い・`ON_HEAVEN` を持つ札が無いなら `null`（採点のたびに呼ばれるので先に抜ける）。
+ */
+export function heavenForecast(
+  cpu0: PlayerState, opp0: PlayerState, lctx: LookaheadCtx,
+): HeavenForecast | null {
+  const pol = lctx.policy ?? DEFAULT_CPU_POLICY;
+  if (pol.heavenForecast <= 0 || !lctx.effectsMap || lctx.inLeaveTrigger) return null;
+  const groups = collectCrossGroups(cpu0, lctx.cardMap);
+  if (groups.length === 0) return null;
+  const isHeaven = (e: CardEffect) => e.effectType === 'AUTO' && !!e.timing?.includes('ON_HEAVEN');
+  const fieldIds = (st: PlayerState) => [...st.field.signi.map(z => z?.at(-1)), st.field.lrig.at(-1)].filter((x): x is string => !!x);
+  // 割る枚数を変えられるヘブンだけ（ドロー・エナチャージだけの形は解決しても順番に関係しない）。
+  const kinds = fieldIds(cpu0).flatMap(id => lctx.effectsOf(id).filter(isHeaven).map(heavenKindOf));
+  if (!kinds.some(k => k.lane || k.reuse)) return null;
+  const effectsMap = lctx.effectsMap;
+  // 入れ子（対象の先読み・採点）で、もう一度ここへ来ないようにする。
+  const ctx: LookaheadCtx = {
+    ...lctx, turnPhase: 'ATTACK_SIGNI', isCpuTurn: true, inLeaveTrigger: true,
+    powersOf: (c, o) => new Map([...calcFieldPowers(o, c, false, effectsMap, lctx.cardMap, 'ATTACK_SIGNI'), ...calcFieldPowers(c, o, true, effectsMap, lctx.cardMap, 'ATTACK_SIGNI')]),
+  };
+  const ready = (c: PlayerState, o: PlayerState) =>
+    [0, 1, 2].filter(z => !!c.field.signi[z]?.length && zoneCanStillAttack(c, z, { defender: o, cardMap: ctx.cardMap, effectsMap }));
+  const start = ready(cpu0, opp0);
+  if (!groups.some(g => g.some(z => start.includes(z)))) return null;
+  // 同じ盤面の答えを使い回す（採点は1回の判断で同じ場を何十回も見る）。鍵は両者の状態の丸ごと＝山だけ枚数にする（順序は見ない）。
+  const keyOf = (st: PlayerState) => JSON.stringify({ ...st, deck: st.deck.length });
+  const key = `${keyOf(cpu0)}|${keyOf(opp0)}`;
+  let memo = heavenMemo.get(effectsMap);
+  if (!memo || memo.policy !== pol || memo.byBoard.size > 400) heavenMemo.set(effectsMap, memo = { policy: pol, byBoard: new Map() });
+  if (memo.byBoard.has(key)) return memo.byBoard.get(key)!;
+  const answer = heavenForecastUncached();
+  memo.byBoard.set(key, answer);
+  return answer;
+
+  function heavenForecastUncached(): HeavenForecast | null {
+  const group = groups.find(g => g.some(z => start.includes(z)) && g.every(z => start.includes(z) || !!cpu0.field.signi_down?.[z]));
+  if (!group) return null;
+  const lanesOf = (c: PlayerState, o: PlayerState) => crashLanesOf(c, o, crashCtxOf(ctx, ctx.powersOf!(c, o)));
+  const inGroup = start.filter(z => group.includes(z)), outside = start.filter(z => !group.includes(z));
+  // アップも攻撃のキーワードも無く、クロスしていないシグニの正面がもう空いている（か、いない）なら、どの順番でも同じ。
+  if (!kinds.some(k => k.reuse) && outside.every(z => !opp0.field.signi[2 - z]?.length)) return null;
+
+  const run = (first: readonly number[]): { crashes: number; left: number } => {
+    let cpu = cpu0, opp = opp0, crashes = 0;
+    const step = (e: CardEffect, id: string) => {
+      const r = simulateEffect(e, id, cpu, opp, ctx);
+      if (r) { cpu = r.cpu; opp = r.opp; }
+    };
+    const attack = (z: number) => {
+      const id = cpu.field.signi[z]?.at(-1);
+      if (!id) return;
+      const down = [...(cpu.field.signi_down ?? [false, false, false])];
+      down[z] = true;
+      cpu = { ...cpu, field: { ...cpu.field, signi_down: down } };
+      for (const e of cpuAttackTriggerEffectsOf(id, 'ON_ATTACK_SIGNI', cpu, opp, ctx)) step(e, id);
+      crashes += lanesOf(cpu, opp)[z].count;
+      const front = opp.field.signi[2 - z]?.at(-1);
+      if (front) {
+        const powers = ctx.powersOf!(cpu, opp);
+        if (scoringPowerOf(id, ctx, powers) >= scoringPowerOf(front, ctx, powers) && !survivesBattle(front, opp, cpu, ctx, 'ATTACK_SIGNI')) {
+          opp = banishDestination(removeFromField(front, opp), cpu, front, { cardMap: ctx.cardMap }).state;
+        }
+      }
+      // 《ヘブン》＝アタックしたシグニとクロスしている組が全部ダウンした（`resolveSigniBattle` と同じ組の見方）。
+      const zones = [...new Set(collectCrossGroups(cpu, ctx.cardMap)
+        .filter(g => g.includes(z) && g.every(x => cpu.field.signi_down?.[x])).flat())].sort();
+      if (zones.length < 2) return;
+      const crossIds = zones.map(x => cpu.field.signi[x]!.at(-1)!);
+      const at = cpu;
+      for (const src of [...crossIds, ...fieldIds(at)].map((id, i) => ({ id, self: i < crossIds.length }))) {
+        for (const e of filterIconGated(ctx.effectsOf(src.id), at, src.id, ctx.cardMap)) {
+          if (!isHeaven(e)) continue;
+          const scope = e.triggerScope ?? 'self';
+          if (src.self ? scope !== 'self' : scope !== 'any_ally' && scope !== 'any') continue;
+          if (e.triggerFilter) {
+            const { excludeSelf, ...rest } = e.triggerFilter;
+            if (excludeSelf && crossIds.every(n => n === src.id)) continue;
+            if (Object.keys(rest).length > 0 && !crossIds.some(n => matchesFilter(cardOf(ctx.cardMap, n), rest))) continue;
+          }
+          if (acAll(e) && !checkActiveCondition(acAll(e)!, at, opp, true, ctx.cardMap, src.id)) continue;
+          const max = e.usageLimit === 'once_per_turn' ? 1 : e.usageLimit === 'twice_per_turn' ? 2 : Infinity;
+          if (usedCount(cpu.actions_done, e) >= max) continue;
+          if (max !== Infinity) cpu = { ...cpu, actions_done: [...(cpu.actions_done ?? []), usageIdOf(e)] };
+          step(e, src.id);
+        }
+      }
+    };
+    const order = [...first, ...start.filter(z => !first.includes(z))];
+    for (const z of order) attack(z);
+    // ヘブンなどでアップしたシグニの2回目（1周だけ）。
+    for (const z of order.filter(x => ready(cpu, opp).includes(x))) attack(z);
+    const powers = ctx.powersOf!(cpu, opp);
+    return { crashes, left: opp.field.signi.filter(z => !!z?.length && scoringPowerOf(z.at(-1)!, ctx, powers) > 0).length };
+  };
+  const crossFirst = run(inGroup), crossLast = outside.length > 0 ? run(outside) : crossFirst;
+  // 割る枚数が多いほう → 同じなら相手のシグニが少なく残るほう。
+  const better = (crossFirst.crashes - crossLast.crashes) || (crossLast.left - crossFirst.left);
+  const now = lanesOf(cpu0, opp0);
+  return {
+    order: better === 0 ? null : better > 0 ? 'crossFirst' : 'crossLast',
+    cross: [0, 1, 2].map(z => group.includes(z)),
+    extra: Math.max(0, Math.max(crossFirst.crashes, crossLast.crashes) - start.reduce((n, z) => n + now[z].count, 0)),
+  };
+}
 }
 
 /**
