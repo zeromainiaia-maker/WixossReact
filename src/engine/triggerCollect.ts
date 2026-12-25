@@ -5091,11 +5091,14 @@ export function collectHandDiscardTriggers(
    *   （`triggerCondition.excludeGuardStep`）だけを外す。
    */
   duringGuard = false,
+  /** ルールで捨てた（【ガード】・手札上限・レゾナの出現条件）＝「コストか効果によって」の【自】は誘発しない。 */
+  byRule = false,
 ): { entries: StackEntry[]; usedLimitIds: string[] } {
   const entries: StackEntry[] = [];
   const usedLimitIds: string[] = [];
   if (discardedNums.length === 0) return { entries, usedLimitIds };
-  const guardStepOk = (eff: CardEffect): boolean => !(duringGuard && eff.triggerCondition?.excludeGuardStep);
+  const guardStepOk = (eff: CardEffect): boolean => !(duringGuard && eff.triggerCondition?.excludeGuardStep)
+    && !(byRule && eff.triggerCondition?.discardByCostOrEffect);
   const limitOk = mkLimitOk(myState.actions_done, usedLimitIds);
   // 🆕このターンの遅延トリガー（`WX24-P4-017-E3` の「対戦相手が手札を1枚捨てたとき」側）。
   //   ⚠設置者は**捨てた側の対戦相手**なので `opState`/`opId` があるときだけそちらへ積む。
@@ -5304,9 +5307,10 @@ export function collectRuleHandDiscardTriggers(
 ): { entries: StackEntry[]; usedLimitIds: string[] } {
   if (discarded.length === 0) return { entries: [], usedLimitIds: [] };
   const hd = collectHandDiscardTriggers(ctx, discarded, discarderState, discarderId, false, other, otherId,
-    undefined, false, undefined, undefined, duringGuard);
+    undefined, false, undefined, undefined, duringGuard, true);
   const selfTrash = discarded.flatMap(cn =>
-    collectAnyZoneTrashSelfTriggers(ctx, cn, discarderId, false, 'hand', undefined, false, discarderState, other));
+    collectAnyZoneTrashSelfTriggers(ctx, cn, discarderId, false, 'hand', undefined, false, discarderState, other))
+    .filter(e => !e.effect?.triggerCondition?.discardByCostOrEffect);
   return { entries: [...hd.entries, ...selfTrash], usedLimitIds: hd.usedLimitIds };
 }
 

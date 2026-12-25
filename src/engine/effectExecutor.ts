@@ -6182,7 +6182,9 @@ function execAddToLife(a: AddToLifeAction, ctx: ExecCtx): ExecResult {
   if (a.fromTrash) {
     // ⚠`a.filter` を渡さないと**トラッシュのどのカードでもライフに置ける過剰実行**になる
     //   （原文は必ず「【ライフバースト】を持たないカード」「＜龍獣＞のシグニ」等で絞る）。
-    const cands = movableTrashCandidates(a.owner ?? 'self', state, a.filter, ctx.cardMap, ctx, ctx.treatAsClassAllZones);
+    let cands = movableTrashCandidates(a.owner ?? 'self', state, a.filter, ctx.cardMap, ctx, ctx.treatAsClassAllZones);
+    // 先に対象にした札だけ（`WX13-050`＝対象を選んでからライフを1枚トラッシュに置く）。
+    if (a.targetsStored) cands = cands.filter(n => (ctx.storedTargetCards ?? []).includes(n));
     if (cands.length === 0) return done(addLog(ctx, 'トラッシュがないためライフクロスに加えられない'));
     const scope: TargetScope = a.owner === 'self' ? 'self_trash' : 'opp_trash';
     return selectOrInteract(cands, count, false, scope, a, undefined, ctx, !!a.opponentSelects);
@@ -11116,6 +11118,21 @@ function execRevealAndPick(a: RevealAndPickAction, ctx: ExecCtx): ExecResult {
           ? ({ type: 'SEQUENCE', steps: [reorderStub, a.elseAction] } as SequenceAction)
           : reorderStub, askCtx);
       }
+      // 🔴2026-12-26＝公開して該当が無かったときも「残りをデッキの一番上か一番下に置く」「それを一番下に置いてもよい」は
+      //   プレイヤーが選ぶ（旧＝聞かずに一番上へ戻していた・`WX06-013`・`WXK03-050`）。
+      if (a.remainder.location === 'deck' && a.remainder.position === 'split_top_bottom') {
+        const pulled = setOwnerState(a.owner, { ...state, deck: deckRest }, ctx);
+        const askCtx = { ...revealPickLog(a, pulled, visible, fromBottom, '（該当なし）'), lastProcessedCards: a.recordRevealed ? visible : [] };
+        const put = (value: 'top' | 'bottom'): EffectAction => ({ type: 'STUB', id: 'INTERNAL_REORDER_REMAINDER',
+          revealed: [...visible], owner: a.owner, value } as StubAction as EffectAction);
+        return needsInteraction(askCtx, {
+          type: 'CHOOSE', count: 1, options: [
+            { id: 'top', label: `デッキの一番上に${visible.length === 1 ? '残す' : '置く'}`, action: put('top'), available: true },
+            { id: 'bottom', label: 'デッキの一番下に置く', action: put('bottom'), available: true },
+          ],
+          ...(a.elseAction ? { continuation: a.elseAction } : {}),
+        });
+      }
       // 行き先を実装していない location（hand/field/lrig_* 等）ではデッキから抜かない＝公開札の消失を防ぐ。
       const movesOutOfDeck = a.remainder.location === 'trash' || a.remainder.location === 'energy';
       const newS: PlayerState = {
@@ -11138,11 +11155,13 @@ function execRevealAndPick(a: RevealAndPickAction, ctx: ExecCtx): ExecResult {
   // revealRemainder で指定場所へ移す＝公開カードの消失を防ぐ）。旧実装は deck.slice で公開分を除去し
   // 未pick/非対象カードを復元できず消失させていた（実バグ）。
   // 🆕2026-09-28 バグ報告 4ed74737＝「公開する」のに公開した札がログに出ていなかった。
+  // 🔴2026-12-26＝「それが〜の場合、それを場に出し**てもよい**」＝断れる（旧＝「必ず選ぶ」扱いで断るボタンが出なかった）。
+  const mayDecline = a.then?.type === 'ADD_TO_FIELD' && a.then.optional === true;
   return needsInteraction(revealPickLog(a, setOwnerState(a.owner, state, ctx), visible, fromBottom), {
     type: 'SEARCH',
     visibleCards: pickable,
     maxPick,
-    ...(a.pickUpTo || askEmptyLook ? { optional: true } : {}),
+    ...(a.pickUpTo || askEmptyLook || mayDecline ? { optional: true } : {}),
     ...(a.lookOnly ? { lookedCards: visible } : {}),
     // 選んだ複数枚どうしの相互差異（「それぞれレベルの異なるシグニを４枚まで」）。§6.2 段2 第42バッチ。
     // resumeSearch（:8757）が `satisfiesSelectionConstraint` で検査し、選択UIも候補を絞る。
@@ -11158,7 +11177,7 @@ function execRevealAndPick(a: RevealAndPickAction, ctx: ExecCtx): ExecResult {
     ...(a.lookOnly ? { revealLookOnly: true } : {}),
     ...(a.revealPicked ? { revealPicked: true } : {}),
     // 🆕`O-555`(w)＝公開した札から「まで」無しで選ぶ＝強制（`WX26-P1-094-E1` ほか live 319効果）。
-    ...(!a.pickUpTo && maxPick > 0 && !askEmptyLook ? { revealedMustPick: true } : {}),
+    ...(!a.pickUpTo && maxPick > 0 && !askEmptyLook && !mayDecline ? { revealedMustPick: true } : {}),
     // §6.4 O-2: 公開元／残り札の行き先の持ち主と、選ぶ人を pending へ引き継ぐ。
     // deckOwner を落とすと resumeSearch が**効果オーナーのデッキ**を掘る（相手の公開札が自分のデッキから消える）。
     ...(a.owner === 'opponent' ? { deckOwner: 'opponent' as const } : {}),

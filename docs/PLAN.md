@@ -9,14 +9,14 @@
 
 > **運用**＝直近1件だけを置く入れ替え式。作業したら ①この要約を [PLAN_PROGRESS.md](./PLAN_PROGRESS.md) の先頭へ移す ②今回の要約へ書き換える。
 
-**直近＝2026-12-26＝残っていた `O-616`・`O-617` を消化し、対戦で一度も発動していないカードの読み合わせを始めた（v1.018）**＝全文は [BUGFIXES.md](./BUGFIXES.md) の先頭。1つも発動していない394枚は読み終え、一部の効果だけ未発動の約1,080枚が残っている。
+**直近＝2026-12-26＝自動対戦で一度も発動していない効果の読み合わせ（1,475枚）を終え、手札を捨てたときの誘発・対象を選ぶ順番・断れない選択などを直した（v1.019）**＝全文は [BUGFIXES.md](./BUGFIXES.md) の先頭。
 
 | 軸 | いまの値 |
 |---|---|
 | 🔥**次に取るもの** | [CPU_PLAN.md](./CPU_PLAN.md) §6（余った手札とエナを使い切れない `CP-12` ほか）。待ち＝①`S-36`（作戦の「効果の狙い方」の拡張＝ユーザーの指示待ち・§5.7）②リリース作業1件（[RELEASE.md](./RELEASE.md)） |
 | 📊**進捗3計器** | Sheet1 要対応 **0 / 862**／台帳 残 OPEN **0**／census 高シグナル **2 / BASELINE 2** |
 | 📦**在庫** | 機構 `O-nn` **0**／実機 `V-nn` **0**／意味照合の未監査 **4 / 6,221**（`PR-Di094`・`PR-Di098`・`WX15-Re09`・`WX25-CP1-094`＝4枚とも [CARD_REVIEW.md](./CARD_REVIEW.md) では照合済み） |
-| 🔧**ゲート** | `npm run gates` 全緑（golden **5285**・2026-12-26）｜実機 CPU 戦の通し1戦 PASS（2026-12-25） |
+| 🔧**ゲート** | `npm run gates` 全緑（golden **5292**・2026-12-26）｜実機 CPU 戦の通し1戦 PASS（2026-12-26） |
 
 ## 2. 作業の流れ（1巡の定義）
 
@@ -548,10 +548,10 @@ CODEX_HOME="C:/Users/zerom/.codex-work" node scripts/semanticAuditRunCodex.mjs -
 
 > 作業したら ①このブロックを [PLAN_DETAIL.md](./PLAN_DETAIL.md) の恒久指標アーカイブへ移す ②今回の値へ書き換える。
 
-- **2026-12-26 時点**（`O-616`・`O-617`・v1.018）
+- **2026-12-26 時点**（未発動カードの読み合わせ完了・v1.019）
   - 📊**進捗3計器**＝Sheet1 要対応 **0 / 862**｜意味照合 段2 台帳 残 OPEN **0**｜census 高シグナル **2 / BASELINE 2**
   - 📦**在庫**＝機構 worklist **0**｜実機 `V-nn` **0**｜実装キュー **0**｜意味照合の未監査 **4 / 6,221**（4枚とも CARD_REVIEW では照合済み）｜CPU の強さ **1**（`S-36` 指示待ち）｜リリース作業 **1**（[RELEASE.md](./RELEASE.md)）
-  - 🔧**ゲート**＝`npm run gates` 全緑（golden **5285**）｜`npm run play:ui` 対人8戦・CPU 8戦とも決着まで止まりなし・`node scripts/verifyFullMatch.mjs cpu` PASS
+  - 🔧**ゲート**＝`npm run gates` 全緑（golden **5292**）｜`npm run play:ui` 対人8戦・CPU 8戦とも決着まで止まりなし・`node scripts/verifyFullMatch.mjs cpu` PASS
   - 🧱**`BattleScreen.tsx`**＝**4,549行**
 
 ---

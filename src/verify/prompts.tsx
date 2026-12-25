@@ -138,7 +138,7 @@ function check(rec: Rec, root: HTMLElement, my: PlayerState, op: PlayerState, vi
         if (!zones) add('U2c', `どこから選ぶか書いていない「${label}」（${locs[0]?.zone ?? '?'}）`);
         if (locs.some(l => l?.zone === 'シグニ') && !/のゾーン|チアゾーン/.test(text)) add('U9', '場のシグニなのに、どのゾーンか出ていない');
       }
-      const skip = byText(/^(スキップ|該当なし)$/);
+      const skip = byText(/^(スキップ|該当なし|選ばない)$/);
       const confirm = q('[data-testid="effect-pick-confirm"]');
       if (inter.optional && !skip && inter.type === 'SELECT_TARGET' && !inter.selectionConstraint) add('U10', '断れる選択なのに断るボタンがない');
       const picks = [...modal.querySelectorAll<HTMLElement>('[data-testid^="pick-"]')].filter(e => !/confirm/.test(e.dataset.testid!));

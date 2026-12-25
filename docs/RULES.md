@@ -185,6 +185,7 @@
 | R-159 | コストの支払いで場を離れた・トラッシュに置かれた等でも、「〜したとき」は誘発する（「効果によって」と書くものは誘発しない） | `costBoardTriggers.ts` `withCostBoardTriggers` | 🔴→✅（**2026-12-26**） |
 | R-160 | 「正面に**配置**されたとき」は、場に出たときだけでなく配置し直して正面に来たときも誘発する | `triggerCollect.ts` `collectZoneMovedTriggers`（`placedFront`） | 🔴→✅（**2026-12-26**・公式FAQ `WX24-P2-072`） |
 | R-161 | 「無色ではないカードでしか支払えない」＝無色のカードでは払えない。【マルチエナ】を得た有色のカードでは払える | `EffectCost.nonColorlessPayOnly` | 🔴→✅（**2026-12-26**・公式FAQ `WX20-027`） |
+| R-162 | 「コストか効果によって」手札を捨てたとき、は【ガード】・手札上限・レゾナの出現条件では誘発しない。原因を書かない「捨てたとき」はどれでも誘発する | `triggerCollect.ts` `collectHandDiscardTriggers`（`byRule`・`discardByCostOrEffect`） | 🔴→✅（**2026-12-26**・公式FAQ `WX25-CP1-016`） |
 
 ## 3. 別枠（カード効果側で見つかったもの）
 

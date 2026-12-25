@@ -2847,12 +2847,13 @@ export function execStubPart2(
     // 候補外（別ゾーン）を指されたら捨てる＝`source_zone` の固定を上書きさせない。
     if (firstTrapIdxAT >= 0 && !zoneCandsAT.includes(firstTrapIdxAT)) firstTrapIdxAT = -1;
     // 🆕**`explicit`＝候補が2つ以上あるならプレイヤーに問う**（1つなら問わない＝§4.4 罠8l の規約）。
-    if (firstTrapIdxAT < 0 && stub.trapTargetScope === 'explicit' && zoneCandsAT.length > 1) {
+    if (firstTrapIdxAT < 0 && stub.trapTargetScope === 'explicit'
+      && (zoneCandsAT.length > 1 || (stub.trapOptional && zoneCandsAT.length > 0 && !stub.trapTargetPicked))) {
       return needsInteraction(addLog(ctx, '発動する【トラップ】を選択'), {
         type: 'SELECT_TARGET',
         candidates: zoneCandsAT.map(zi => trapsAT[zi]!),
         count: 1,
-        optional: false,
+        optional: !!stub.trapOptional,
         targetScope: 'self_field',
         thenAction: ({ ...stub, trapTargetPicked: true } as StubAction) as EffectAction,
       });
@@ -3125,7 +3126,8 @@ export function execStubPart2(
           `チェックゾーンの${nameAC}の《トラップアイコン》を発動`));
       }
       if (stub.trapSource !== 'field_signi') {
-        return exec({ type: 'STUB', id: 'ACTIVATE_TRAP' } as StubAction, ctx);
+        return exec({ type: 'STUB', id: 'ACTIVATE_TRAP',
+          ...(stub.trapTargetScope ? { trapTargetScope: stub.trapTargetScope } : {}), ...(stub.trapOptional ? { trapOptional: true } : {}) } as StubAction, ctx);
       }
       const fieldCandidatesAT = ctx.ownerState.field.signi
         .map(stack => stack?.at(-1)).filter((card): card is string => !!card)

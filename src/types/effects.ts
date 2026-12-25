@@ -2918,7 +2918,7 @@ export interface AddToLifeAction {
   fromEnergy?: boolean;
   fromField?: boolean; // true=場のシグニを選んで、そのオーナーのライフクロスへ移す
   target?: EffectTarget; // fromField 時の対象。省略時は owner 側のシグニ1体
-  targetsStored?: boolean; // fromField 時、STORE_LAST_PROCESSED_TARGETS で固定した対象だけを移す
+  targetsStored?: boolean; // fromField／fromTrash 時、STORE_LAST_PROCESSED_TARGETS で固定した対象だけを移す
   opponentSelects?: boolean; // true=対戦相手が選ぶ
   /**
    * fromTrash／fromEnergy のときの候補絞り込み（「【ライフバースト】を持たないカード」「＜龍獣＞のシグニ」
@@ -7709,6 +7709,8 @@ export interface StubAction {
    *   問わずにそれを発動してしまう（§5.3 `O-59` の `value:'activate'` と同じ作法）。
    */
   trapTargetPicked?: boolean;
+  /** 「【トラップ】１つを対象とし、それを…発動**してもよい**」＝候補が1つでも選択を出し、断れる（`WXEX2-15-E1`）。 */
+  trapOptional?: boolean;
   /** デッキ上を見て選んだ後の残り札の行き先。 */
   trapRemainder?: 'hand' | 'trash' | 'deck_top' | 'deck_bottom';
   /** `under_signi` の付け先カード名。カード全文regexの代わりにparserが列挙する。 */
@@ -8362,6 +8364,11 @@ export interface CardEffect {
      * `hand_discarded_just_cause_card_num` に刻む／コスト経路は `costSourceNum`）。
      */
     discardCauseCardTypes?: string[];
+    /**
+     * 「**コストか効果によって**（あなたが手札を／このカードが）捨て（られ）たとき」＝ルールで捨てたとき
+     * （【ガード】・ターン終了時の手札上限・レゾナの出現条件）は誘発しない（公式FAQ `WX25-CP1-016`）。
+     */
+    discardByCostOrEffect?: boolean;
     byOwnEffect?: boolean;                            // ON_HAND_DISCARDED（「あなたが**自分の効果によって**カードをN枚以上捨てたとき」WXDi-D09-P16-E2）＝コスト支払いの手札捨て・対戦相手の効果で捨てさせられた場合では発火しない（collectHandDiscardTriggers の asCost と、discarder 側 state の hand_discarded_just_by_opp で判定）。ON_TRASH（自己discard反応「あなたの効果によって/あなたがこのカードを捨てたとき」WXDi-P08-075/P11-069）＝対戦相手の効果起因では発火しない。ON_LEAVE_FIELD any_opp（「あなたの効果によって対戦相手のシグニが…」WXK11-049/WXDi-CP01-027）＝watcher 自身の効果が原因のときのみ発火（バトル/ルール処理でも発火しない）
     byWatcherEffect?: boolean;                        // ON_HAND_DISCARDED any_opp（「あなたの効果によって対戦相手が手札を捨てたとき」）＝その【自】の watcher 所有者の効果が原因のときのみ。捨てた本人を基準にする byOwnEffect とは別軸
     /** 🆕2026-12-06（§5.8 レベル3）＝ON_HAND_DISCARDED「**ガードステップ以外で**〜捨てたとき」＝【ガード】で捨てたときは誘発しない（ガードの捨ても「手札を捨てた」に当たる＝公式 Q&A `WDA-F02-17`）。読むのは `collectHandDiscardTriggers` の `duringGuard`。 */

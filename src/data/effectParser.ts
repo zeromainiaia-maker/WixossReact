@@ -23460,6 +23460,9 @@ function parseBlock(cardNum: string, block: string, index: number): CardEffect |
             // 「あなたの〜の効果によって**対戦相手が**捨てたとき」＝原因は watcher 側。
             ...(causeM[1] === 'あなた' && /対戦相手が/.test(trigText) ? { byWatcherEffect: true } : {}),
           };
+        } else if (/コストか効果によって/.test(trigText)) {
+          // 🔴2026-12-26＝原因を書かない「コストか効果によって」も、【ガード】と手札上限の捨てでは誘発しない。
+          extractedTriggerCondObj = { ...(extractedTriggerCondObj ?? {}), discardByCostOrEffect: true };
         }
       }
       // ON_OPP_ARTS_USE: 「対戦相手が**使用**したとき」と既存の「対戦相手のアーツの**効果を受けた**とき」は
@@ -23676,7 +23679,9 @@ function parseBlock(cardNum: string, block: string, index: number): CardEffect |
           && (/このカードが(?:コストか効果によって)?捨てられたとき/.test(trigText) || /あなたがこのカードを捨てたとき/.test(trigText))) {
         const sdCond: NonNullable<typeof extractedTriggerCondObj> = { fromZones: ['hand'] };
         if (/対戦相手の効果によってこのカードが捨てられたとき/.test(trigText)) sdCond.byOpponentEffect = true;
-        else if (/あなたの効果によってこのカードが捨てられたとき/.test(trigText) || /あなたがこのカードを捨てたとき/.test(trigText)) sdCond.byOwnEffect = true;
+        else if (/あなたの効果によってこのカードが捨てられたとき/.test(trigText)) sdCond.byOwnEffect = true;
+        // 🔴2026-12-26＝「あなたがこのカードを捨てたとき」は原因を書いていない＝コスト・【ガード】・手札上限で捨てても誘発する。
+        else if (/コストか効果によって/.test(trigText)) sdCond.discardByCostOrEffect = true;
         const sdSrc = trigText.match(/あなたの＜([^＞]+)＞のシグニの効果によってこのカードが捨てられたとき/);
         if (sdSrc) { sdCond.byOwnEffect = true; sdCond.trashSourceStory = sdSrc[1]; }
         if (/あなたのターンの間[、,]/.test(trigText)) sdCond.turnOwner = 'self';

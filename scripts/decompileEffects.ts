@@ -3520,7 +3520,9 @@ function actionJa(a?: Action, effectType?: string): string {
       const d = a.deltaPerUnit ?? a.deltaPerLevel ?? a.deltaPerLife ?? a.deltaPerCharm ?? a.deltaPerCard ?? a.deltaPerVirus ?? a.delta ?? a.deltaPerColor ?? 0;
       // count!=='ALL' かつ self/any =「このシグニ」（常時自己強化）
       const thisOnlyPC = a.target?.count !== 'ALL' && (a.target?.owner === 'self' || a.target?.owner === 'any');
-      const tgtPC = thisOnlyPC ? 'このシグニ' : targetJa(a.target);
+      // 2026-12-26＝「シグニ１体を対象とし」（両者の場から選ぶ・`WX11-034`）は「このシグニ」ではない。
+      const tgtPC = a.type === 'POWER_MODIFY_PER_CHARM' && a.target?.owner === 'any' && !a.target?.filter?.thisCardOnly
+        ? targetJa(a.target) : thisOnlyPC ? 'このシグニ' : targetJa(a.target);
       return `${tgtPC}のパワーを${per}に応じて${d >= 0 ? '＋' : '－'}${Math.abs(d)}ずつ変更する`;
     }
     case 'PLAY_FREE': {
@@ -4233,7 +4235,7 @@ function actionJa(a?: Action, effectType?: string): string {
       if (a.id === 'DOUBLE_POWER_MINUS') {
         const dpm = (a as { doublePowerMinus?: { duration: string; sourceSigniOnly?: boolean; infectedOnly?: true } }).doublePowerMinus;
         if (dpm) {
-          const who = dpm.sourceSigniOnly ? 'あなたのシグニの効果' : 'あなたの効果';
+          const who = a.targetsStored ? 'それの効果' : dpm.sourceSigniOnly ? 'あなたのシグニの効果' : 'あなたの効果';
           const when = dpm.duration === 'this_turn' ? 'このターン、' : '';
           return `${when}${who}によって対戦相手の${dpm.infectedOnly ? '感染状態の' : ''}シグニのパワーが－される場合、代わりに2倍－される`;
         }
@@ -4949,6 +4951,7 @@ function actionJa(a?: Action, effectType?: string): string {
           ? `あなたの${a.trapFilter?.story ? `＜${a.trapFilter.story}＞の` : ''}シグニ1体の《トラップアイコン》を発動させる（そのシグニは場に留まる）`
           : a.trapSource === 'check'
             ? 'この方法でチェックゾーンに置いたカードの《トラップアイコン》を発動させる'
+            : a.trapOptional ? 'あなたの【トラップ】1つを対象とし、それを表向きにし《トラップアイコン》を発動してもよい'
             : 'あなたの【トラップ】1つを表向きにし《トラップアイコン》を発動させる';
         if (a.trapOp === 'rearrange') return 'あなたのすべての【トラップ】を好きなように配置し直す（※並べ替え対話は未実装）';
         if (a.trapOp === 'to_check') {
@@ -5629,7 +5632,7 @@ function actionJa(a?: Action, effectType?: string): string {
       // ＝3枚で公開元（手札＋ルリグデッキ／ルリグデッキ／デッキトップ＋手札）が異なるため currentCardText から原文抽出。
       if (a.id === 'OPP_REVEAL_HAND_AND_LRIG_DECK' || a.id === 'OPP_REVEAL_LRIG_DECK' || a.id === 'OPP_REVEAL_TOP_AND_HAND') {
         // 🆕§5.3 `O-356`＝原文を貼らず engine の挙動を描く（engine は選ばせずに全部を公開する）。
-        if (a.id === 'OPP_REVEAL_LRIG_DECK') return '対戦相手はルリグデッキをすべて公開する';
+        if (a.id === 'OPP_REVEAL_LRIG_DECK') return '対戦相手は自分のルリグデッキからカードを1枚公開する';
         if (a.id === 'OPP_REVEAL_TOP_AND_HAND') return '対戦相手はデッキの一番上と手札を公開する';
         if (a.id === 'OPP_REVEAL_HAND_AND_LRIG_DECK' && a.oppLrigDeckReveal) {
           const spec = a.oppLrigDeckReveal;
@@ -7265,13 +7268,14 @@ function effJa(e: Eff): string {
     // ⚠byOwnEffect は「場から」トラッシュ（fromZones:['field']・WX18-081 等6枚）でも使うため、
     //   field 起点は自己discard扱いにせず下の「あなたの効果によって場から」ブロックへ渡す。
     const isFieldOriginTrash = e.triggerCondition?.fromZones?.length === 1 && e.triggerCondition.fromZones[0] === 'field';
-    if (t === 'ON_TRASH' && ((e.triggerCondition?.byOwnEffect && !isFieldOriginTrash) || e.triggerCondition?.trashSourceStory
+    if (t === 'ON_TRASH' && ((e.triggerCondition?.byOwnEffect && !isFieldOriginTrash) || e.triggerCondition?.trashSourceStory || e.triggerCondition?.discardByCostOrEffect
         || (e.triggerCondition?.byOpponentEffect && e.triggerCondition?.fromZones?.length === 1 && e.triggerCondition.fromZones[0] === 'hand'))) {
       const sdTc = e.triggerCondition;
       const causeJa = sdTc?.trashSourceStoryIncludesCost && sdTc.trashSourceStory
         ? `コストか＜${sdTc.trashSourceStory}＞のシグニの効果によって`
         : sdTc?.trashSourceStory ? `あなたの＜${sdTc.trashSourceStory}＞のシグニの効果によって`
         : sdTc?.byOpponentEffect ? '対戦相手の効果によって'
+        : sdTc?.discardByCostOrEffect ? 'コストか効果によって'
         : sdTc?.byOwnEffect ? 'あなたの効果によって' : '';
       const turnJa = sdTc?.turnOwner === 'self' ? 'あなたのターンの間、' : sdTc?.turnOwner === 'opponent' ? '対戦相手のターンの間、' : '';
       const deckOnly = sdTc?.fromZones?.length === 1 && sdTc.fromZones[0] === 'deck';
@@ -7547,7 +7551,8 @@ function effJa(e: Eff): string {
         : e.triggerCondition?.byOpponentEffect ? '対戦相手の効果によって'
         : e.triggerCondition?.byEffect ? '効果によって' : '';
       const milled = e.triggerCondition?.milledCardFilter;
-      const noun = milled?.cardClass ? `＜${milled.cardClass}＞のシグニ` : milled?.cardType === 'シグニ' ? 'シグニ' : 'カード';
+      const noun = (typeof milled?.level === 'number' ? `レベル${milled.level}の` : '')
+        + (milled?.cardClass ? `＜${milled.cardClass}＞のシグニ` : milled?.cardType === 'シグニ' ? 'シグニ' : 'カード');
       s = e.triggerCondition?.milledPerCard
         ? `${source}${who}デッキから${noun}${mc}枚がトラッシュに置かれたとき（1枚ごとに）`
         : `${source}${who}デッキから${noun}が${mc}枚以上トラッシュに置かれたとき`;
@@ -7724,6 +7729,8 @@ function effJa(e: Eff): string {
     if (t === 'ON_HAND_DISCARDED' && e.triggerCondition?.byOwnEffect) {
       s = 'あなたが自分の効果によって手札を捨てたとき';
     }
+    // 2026-12-26＝「コストか効果によって」（【ガード】・手札上限では誘発しない）。
+    if (t === 'ON_HAND_DISCARDED' && e.triggerCondition?.discardByCostOrEffect && !s.startsWith('コストか効果によって')) s = `コストか効果によって${s}`;
     // 🆕2026-12-23＝「N枚以上捨てたとき」（何枚でも1回）と「１枚捨てたとき」（枚数分誘発）を描き分ける。
     if (t === 'ON_HAND_DISCARDED' && e.triggerCondition?.minCount !== undefined) {
       s = s.replace(/(?:１枚)?捨てたとき$/, `${e.triggerCondition.minCount}枚以上捨てたとき`);
@@ -7769,7 +7776,8 @@ function effJa(e: Eff): string {
   // （ON_PLAY／ON_HAND_DISCARDED／ON_POWER_THRESHOLD／ON_LIFE_CRASHED …）では**逆翻訳から丸ごと消えて**いた
   // ＝JSON にゲートが載っているのにシートは「無条件」に見える（§4.3＝逆翻訳は必ず JSON から描く）。
   // ⚠**timing 別分岐が既に描いているときは二重表記になる**ので、`trig` に既出なら描かない。
-  const phaseOwnerJa = e.triggerCondition?.turnOwner === 'opponent' ? '対戦相手の' : 'あなたの';
+  // 2026-12-26＝持ち主を書かない「アタックフェイズの間」（両者のターン）は「あなたの」を付けない。
+  const phaseOwnerJa = e.triggerCondition?.turnOwner === 'opponent' ? '対戦相手の' : e.triggerCondition?.turnOwner === 'self' ? 'あなたの' : '';
   const phaseJaMark = e.triggerCondition?.duringMainPhase ? 'あなたのメインフェイズの間、'
     : e.triggerCondition?.outsideMainPhase ? 'あなたのメインフェイズ以外で'
     : e.triggerCondition?.duringAttackPhase ? `${phaseOwnerJa}アタックフェイズの間、`

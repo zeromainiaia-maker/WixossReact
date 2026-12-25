@@ -377,7 +377,8 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
                       disabled={loading}
                       style={{ flex: 1, padding: '10px 0', borderRadius: 8, border: C.borderUI,
                         backgroundColor: 'transparent', color: C.textSub, fontSize: 13, cursor: 'pointer' }}>
-                      該当なし
+                      {/* 2026-12-26＝選べる札があるのに断るときは「該当なし」と書かない（「それを場に出してもよい」など）。 */}
+                      {inter.optional && !cannotPick && inter.visibleCards.length > 0 ? '選ばない' : '該当なし'}
                     </button>
                   )}
                   <button data-testid="effect-pick-confirm" onClick={() => {

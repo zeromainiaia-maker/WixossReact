@@ -1351,7 +1351,7 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
   //   **それぞれコストの合計が異なるスペル３枚**をデッキに加えてシャッフルする。そうした場合、〜
   // 🔴旧 live＝**任意のカード3枚**（スペル指定もコスト相互差異も無し）＝支払いが実質タダになっていた。
   'WX21-046': [
-    {"effectId":"WX21-046-E1","effectType":"AUTO","timing":["ON_ATTACK_SIGNI"],"triggerScope":"self","action":{"type":"SEQUENCE","steps":[{"type":"TRANSFER_TO_DECK","source":{"type":"TRASH_CARD","owner":"self","count":3,"filter":{"cardType":"スペル"},"selectionConstraint":{"distinct":"costSum"}},"shuffle":true},{"type":"CONDITIONAL","condition":{"type":"IS_MY_TURN"},"then":{"type":"SEQUENCE","steps":[{"type":"DRAW","owner":"self","count":1},{"type":"POWER_MODIFY","target":{"type":"SIGNI","owner":"opponent","count":1,"filter":{"cardType":"シグニ"},"upToCount":false},"delta":-8000,"duration":"UNTIL_END_OF_TURN"}]}}]},"duration":"UNTIL_END_OF_TURN","mandatory":true,"parseStatus":"MANUAL"},
+    {"effectId":"WX21-046-E1","effectType":"AUTO","timing":["ON_ATTACK_SIGNI"],"triggerScope":"self","action":{"type":"SEQUENCE","steps":[{"type":"STUB","id":"SELECT_TARGET_ONLY","selectTarget":{"type":"SIGNI","owner":"opponent","count":1,"filter":{"cardType":"シグニ"},"upToCount":false},"abortIfNoCandidate":true},{"type":"STUB","id":"STORE_LAST_PROCESSED_TARGETS"},{"type":"TRANSFER_TO_DECK","source":{"type":"TRASH_CARD","owner":"self","count":3,"filter":{"cardType":"スペル"},"selectionConstraint":{"distinct":"costSum"}},"shuffle":true},{"type":"CONDITIONAL","condition":{"type":"IS_MY_TURN"},"then":{"type":"SEQUENCE","steps":[{"type":"DRAW","owner":"self","count":1},{"type":"POWER_MODIFY","target":{"type":"SIGNI","owner":"opponent","count":1,"filter":{"cardType":"シグニ"},"upToCount":false},"delta":-8000,"duration":"UNTIL_END_OF_TURN","targetsStored":true}]}}]},"duration":"UNTIL_END_OF_TURN","mandatory":true,"parseStatus":"MANUAL"},
   ],
 
   // SP24-010 ／ 原文：…その後、あなたのエナゾーンから《アクセアイコン》を持つシグニ１枚を対象とし、
@@ -3235,28 +3235,7 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
       mandatory: true,
       parseStatus: 'MANUAL',
     },
-    {
-      effectId: 'WX25-P1-TK6-E2',
-      effectType: 'AUTO',
-      timing: ['ON_MAIN_PHASE_START'],
-      action: {
-        type: 'SEQUENCE',
-        steps: [
-          { type: 'EXILE', target: { type: 'SIGNI', owner: 'self', count: 1, filter: { thisCardOnly: true } } },
-          {
-            type: 'CONDITIONAL',
-            condition: { type: 'IS_MY_TURN' },
-            then: {
-              type: 'ADD_TO_FIELD', owner: 'self',
-              source: { type: 'TRASH_CARD', owner: 'self', count: 1, upToCount: true, filter: { cardType: 'シグニ', story: '怪異' } },
-            },
-          },
-        ],
-      },
-      duration: 'INSTANT',
-      mandatory: true,
-      parseStatus: 'MANUAL',
-    },
+    {"effectId":"WX25-P1-TK6-E2","effectType":"AUTO","timing":["ON_MAIN_PHASE_START"],"action":{"type":"SEQUENCE","steps":[{"type":"STUB","id":"SELECT_TARGET_ONLY","selectTarget":{"type":"TRASH_CARD","owner":"self","count":1,"upToCount":true,"filter":{"cardType":"シグニ","story":"怪異"}}},{"type":"STUB","id":"STORE_LAST_PROCESSED_TARGETS"},{"type":"EXILE","target":{"type":"SIGNI","owner":"self","count":1,"filter":{"thisCardOnly":true}}},{"type":"CONDITIONAL","condition":{"type":"IS_MY_TURN"},"then":{"type":"ADD_TO_FIELD","owner":"self","source":{"type":"TRASH_CARD","owner":"self","count":1,"filter":{"cardType":"シグニ","story":"怪異"}},"targetsStored":true}}]},"duration":"INSTANT","mandatory":true,"parseStatus":"MANUAL"},
   ],
 
   // WX24-P2-093 ／ 原文【自】：アタックフェイズ開始時、**あなたのトラッシュから＜植物＞のシグニ１枚を対象とし**、
@@ -6164,7 +6143,7 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
   //   ⚠**宣言と支払いの順序は原文と逆**（払ってから選ぶ）＝解決中に割り込みが無いので最終盤面は一致する
   //     （`OPTIONAL_LRIG_UNDER_COST` と同じ割り切り）。
   "WD22-016-UG": [
-    {"effectId":"WD22-016-UG-E1","effectType":"ACTIVATED","timing":["MAIN","ATTACK"],"cost":{"energy":[{"color":"黒","count":0}]},"action":{"type":"SEQUENCE","steps":[{"type":"STUB","id":"SOUL_OP","soulOp":{"kind":"under_to_lrig_trash","count":4}},{"type":"CONDITIONAL","condition":{"type":"LAST_PROCESSED_COUNT_GTE","value":4},"then":{"type":"ADD_TO_FIELD","owner":"self","source":{"type":"TRASH_CARD","owner":"self","count":2,"upToCount":true,"filter":{"cardType":"シグニ"}}}}]},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL"},
+    {"effectId":"WD22-016-UG-E1","effectType":"ACTIVATED","timing":["MAIN","ATTACK"],"cost":{"energy":[{"color":"黒","count":0}]},"action":{"type":"SEQUENCE","steps":[{"type":"STUB","id":"SELECT_TARGET_ONLY","selectTarget":{"type":"TRASH_CARD","owner":"self","count":2,"upToCount":true,"filter":{"cardType":"シグニ"}}},{"type":"STUB","id":"STORE_LAST_PROCESSED_TARGETS"},{"type":"STUB","id":"SOUL_OP","soulOp":{"kind":"under_to_lrig_trash","count":4}},{"type":"CONDITIONAL","condition":{"type":"LAST_PROCESSED_COUNT_GTE","value":4},"then":{"type":"ADD_TO_FIELD","owner":"self","source":{"type":"TRASH_CARD","owner":"self","count":2,"filter":{"cardType":"シグニ"}},"targetsStored":true}}]},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL"},
   ],
   "WX24-P1-050": [
     {"effectId":"WX24-P1-050-E1","effectType":"CONTINUOUS","activeCondition":{"type":"DURING_ATTACK_PHASE"},"action":{"type":"POWER_MODIFY","target":{"type":"SIGNI","owner":"opponent","count":1,"filter":{"cardType":"シグニ","frontOfSelf":true}},"delta":-2000},"duration":"PERMANENT","mandatory":true,"parseStatus":"MANUAL"},
@@ -6249,7 +6228,7 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
     {"effectId":"WXDi-D07-004-E3","effectType":"ACTIVATED","timing":["MAIN"],"cost":{"exceed":3},"action":{"type":"SEQUENCE","steps":[{"type":"STUB","id":"SELECT_TARGET_ONLY","selectTarget":{"type":"SIGNI","owner":"self","count":2,"upToCount":true,"filter":{"cardType":"シグニ","color":"赤"}}},{"type":"STUB","id":"STORE_LAST_PROCESSED_TARGETS"},{"type":"EXILE","target":{"type":"LRIG_DECK_CARD","owner":"self","count":1,"filter":{"cardType":"ピース"}}},{"type":"CONDITIONAL","condition":{"type":"LAST_PROCESSED_COUNT_GTE","value":1},"then":{"type":"GRANT_KEYWORD","target":{"type":"SIGNI","owner":"self","count":2,"filter":{"cardType":"シグニ","color":"赤"}},"targetsStored":true,"keyword":"アサシン","duration":"UNTIL_END_OF_TURN"}}]},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL","usageLimit":"once_per_game"}
   ],
   "WXDi-P04-013": [
-    {"effectId":"WXDi-P04-013-E3","effectType":"ACTIVATED","timing":["MAIN"],"cost":{"exceed":3},"action":{"type":"SEQUENCE","steps":[{"type":"EXILE","target":{"type":"LRIG_DECK_CARD","owner":"self","count":1,"filter":{"cardType":"ピース"}}},{"type":"CONDITIONAL","condition":{"type":"LAST_PROCESSED_COUNT_GTE","value":1},"then":{"type":"TRANSFER_TO_HAND","source":{"type":"TRASH_CARD","owner":"self","count":3,"upToCount":true,"filter":{"cardType":"シグニ","noGuard":true}}}}]},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL","usageLimit":"once_per_game"},
+    {"effectId":"WXDi-P04-013-E3","effectType":"ACTIVATED","timing":["MAIN"],"cost":{"exceed":3},"action":{"type":"SEQUENCE","steps":[{"type":"STUB","id":"SELECT_TARGET_ONLY","selectTarget":{"type":"TRASH_CARD","owner":"self","count":3,"upToCount":true,"filter":{"cardType":"シグニ","noGuard":true}}},{"type":"STUB","id":"STORE_LAST_PROCESSED_TARGETS"},{"type":"EXILE","target":{"type":"LRIG_DECK_CARD","owner":"self","count":1,"filter":{"cardType":"ピース"}}},{"type":"CONDITIONAL","condition":{"type":"LAST_PROCESSED_COUNT_GTE","value":1},"then":{"type":"TRANSFER_TO_HAND","source":{"type":"TRASH_CARD","owner":"self","count":3,"filter":{"cardType":"シグニ","noGuard":true}},"targetsStored":true}}]},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL","usageLimit":"once_per_game"},
     // WXDi-P04-013 ／ 原文【常】：あなたのターンの間、**【ソウル】が付いているあなたのシグニの正面の**シグニの
     //   パワーを－2000する。
     // 🔴旧 live＝`owner:'any', count:1` の裸 POWER_MODIFY＝**CONTINUOUS の自己適用枠**に落ちており、
@@ -6258,7 +6237,7 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
     {"effectId":"WXDi-P04-013-E1","effectType":"CONTINUOUS","activeCondition":{"type":"TURN_OWNER","owner":"self"},"action":{"type":"POWER_MODIFY","target":{"type":"SIGNI","owner":"opponent","count":"ALL","filter":{"cardType":"シグニ","frontOfAllyWithSoul":true}},"delta":-2000},"duration":"PERMANENT","mandatory":true,"parseStatus":"MANUAL"},
   ],
   "WXDi-P04-016": [
-    {"effectId":"WXDi-P04-016-E3","effectType":"ACTIVATED","timing":["MAIN"],"cost":{"exceed":3},"action":{"type":"SEQUENCE","steps":[{"type":"EXILE","target":{"type":"LRIG_DECK_CARD","owner":"self","count":1,"filter":{"cardType":"ピース"}}},{"type":"CONDITIONAL","condition":{"type":"LAST_PROCESSED_COUNT_GTE","value":1},"then":{"type":"POWER_MODIFY","target":{"type":"SIGNI","owner":"opponent","count":2,"upToCount":true},"delta":-12000,"duration":"UNTIL_END_OF_TURN"}}]},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL","usageLimit":"once_per_game"},
+    {"effectId":"WXDi-P04-016-E3","effectType":"ACTIVATED","timing":["MAIN"],"cost":{"exceed":3},"action":{"type":"SEQUENCE","steps":[{"type":"STUB","id":"SELECT_TARGET_ONLY","selectTarget":{"type":"SIGNI","owner":"opponent","count":2,"upToCount":true,"filter":{"cardType":"シグニ"}}},{"type":"STUB","id":"STORE_LAST_PROCESSED_TARGETS"},{"type":"EXILE","target":{"type":"LRIG_DECK_CARD","owner":"self","count":1,"filter":{"cardType":"ピース"}}},{"type":"CONDITIONAL","condition":{"type":"LAST_PROCESSED_COUNT_GTE","value":1},"then":{"type":"POWER_MODIFY","target":{"type":"SIGNI","owner":"opponent","count":2,"filter":{"cardType":"シグニ"}},"delta":-12000,"duration":"UNTIL_END_OF_TURN","targetsStored":true}}]},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL","usageLimit":"once_per_game"},
     // WXDi-P04-016-E1 ／ 原文【自】：**【ソウル】が付いている**あなたのシグニ１体がアタックしたとき、
     //   対戦相手のデッキの上からカードを２枚トラッシュに置く。
     // 🔴旧 live＝トリガー主語が丸ごと無く（`triggerScope` すら無い）**どのシグニのアタックでも発火**していた。
@@ -6911,7 +6890,7 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
   //  「下から4枚をルリグトラッシュ」はエクシード4相当。コストではなく効果の一部（そうした場合）なので
   //  ゲート型STUB LRIG_UNDER_TO_TRASH(value:4) で表現（下が4枚未満なら置けず以降スキップ＝シグニトラッシュしない）。effectExecutor execSequence で実装。
   "WX05-007": [
-    {"effectId":"WX05-007-E1","effectType":"ACTIVATED","timing":["MAIN","ATTACK"],"cost":{"energy":[{"color":"白","count":1},{"color":"黒","count":1}]},"action":{"type":"SEQUENCE","steps":[{"type":"STUB","id":"LRIG_UNDER_TO_TRASH","value":4},{"type":"TRASH","target":{"type":"SIGNI","owner":"opponent","count":1,"filter":{"cardType":"シグニ"},"upToCount":false}}]},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL"}
+    {"effectId":"WX05-007-E1","effectType":"ACTIVATED","timing":["MAIN","ATTACK"],"cost":{"energy":[{"color":"白","count":1},{"color":"黒","count":1}]},"action":{"type":"SEQUENCE","steps":[{"type":"STUB","id":"SELECT_TARGET_ONLY","selectTarget":{"type":"SIGNI","owner":"opponent","count":1,"filter":{"cardType":"シグニ"},"upToCount":false},"abortIfNoCandidate":true},{"type":"STUB","id":"STORE_LAST_PROCESSED_TARGETS"},{"type":"STUB","id":"SOUL_OP","soulOp":{"kind":"under_to_lrig_trash","count":4}},{"type":"CONDITIONAL","condition":{"type":"LAST_PROCESSED_COUNT_GTE","value":4},"then":{"type":"TRASH","target":{"type":"SIGNI","owner":"opponent","count":1,"filter":{"cardType":"シグニ"},"upToCount":false},"targetsStored":true}}]},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL"},
   ],
 
   // WX05-008 遊月・伍（ルリグ ユヅキ Lv5・GrowCost《赤》×3）
@@ -7294,7 +7273,7 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
       parseStatus: 'MANUAL',
     },
   
-    {"effectId":"WD07-012-E2","onPlayIcon":true,"effectType":"AUTO","timing":["ON_PLAY"],"cost":{"energy":[{"color":"黒","count":1}]},"action":{"type":"SEQUENCE","steps":[{"type":"TRANSFER_TO_DECK","source":{"type":"TRASH_CARD","owner":"self","count":4,"upToCount":false,"filter":{"cardType":"シグニ","story":"古代兵器"},"selectionConstraint":{"distinct":"level"}},"shuffle":false,"position":"bottom"},{"type":"CONDITIONAL","condition":{"type":"LAST_PROCESSED_COUNT_GTE","value":4},"then":{"type":"POWER_MODIFY","target":{"type":"SIGNI","owner":"opponent","count":1,"filter":{"cardType":"シグニ"},"upToCount":false},"delta":-10000,"duration":"UNTIL_END_OF_TURN"}}]},"duration":"UNTIL_END_OF_TURN","mandatory":false,"parseStatus":"MANUAL"},
+    {"effectId":"WD07-012-E2","onPlayIcon":true,"effectType":"AUTO","timing":["ON_PLAY"],"cost":{"energy":[{"color":"黒","count":1}]},"action":{"type":"SEQUENCE","steps":[{"type":"STUB","id":"SELECT_TARGET_ONLY","selectTarget":{"type":"SIGNI","owner":"opponent","count":1,"filter":{"cardType":"シグニ"},"upToCount":false},"abortIfNoCandidate":true},{"type":"STUB","id":"STORE_LAST_PROCESSED_TARGETS"},{"type":"TRANSFER_TO_DECK","source":{"type":"TRASH_CARD","owner":"self","count":4,"upToCount":false,"filter":{"cardType":"シグニ","story":"古代兵器"},"selectionConstraint":{"distinct":"level"}},"shuffle":false,"position":"bottom"},{"type":"CONDITIONAL","condition":{"type":"LAST_PROCESSED_COUNT_GTE","value":4},"then":{"type":"POWER_MODIFY","target":{"type":"SIGNI","owner":"opponent","count":1,"filter":{"cardType":"シグニ"},"upToCount":false},"delta":-10000,"duration":"UNTIL_END_OF_TURN","targetsStored":true}}]},"duration":"UNTIL_END_OF_TURN","mandatory":false,"parseStatus":"MANUAL"},
   ],
 
   // WX04-030 トライ・シグナル（スペル）
@@ -11591,7 +11570,8 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
   // ② ライフに加えるのは**対象に取ったトラッシュのカード**（旧 live は `fromTop`＝デッキの一番上）。
   //    受け皿は既存＝`ADD_TO_LIFE.fromTrash`（原文は「カード１枚」なので filter は付けない）。
   "WX13-050": [
-    {"effectId":"WX13-050-E1","effectType":"ACTIVATED","timing":["MAIN"],"cost":{"energy":[{"color":"青","count":2},{"color":"無","count":2}]},"action":{"type":"SEQUENCE","steps":[{"type":"LIFE_CRASH","owner":"self","count":1,"triggerBurst":false},{"type":"CONDITIONAL","condition":{"type":"IS_MY_TURN"},"then":{"type":"ADD_TO_LIFE","owner":"self","count":1,"fromTop":false,"fromTrash":true}}]},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL"}
+    // 2026-12-26＝対象を先に選ぶ（旧＝いまトラッシュに置いたライフクロスまで対象にできた）。同じ形＝`WD07-012-E2`・`WX05-007-E1`・`WX21-046-E1`・`WX25-P1-TK6-E2`・`WXDi-P04-013-E3`・`WXDi-P04-016-E3`・`WD22-016-UG-E1`。
+    {"effectId":"WX13-050-E1","effectType":"ACTIVATED","timing":["MAIN"],"cost":{"energy":[{"color":"青","count":2},{"color":"無","count":2}]},"action":{"type":"SEQUENCE","steps":[{"type":"STUB","id":"SELECT_TARGET_ONLY","selectTarget":{"type":"TRASH_CARD","owner":"self","count":1,"upToCount":false},"abortIfNoCandidate":true},{"type":"STUB","id":"STORE_LAST_PROCESSED_TARGETS"},{"type":"LIFE_CRASH","owner":"self","count":1,"triggerBurst":false},{"type":"CONDITIONAL","condition":{"type":"IS_MY_TURN"},"then":{"type":"ADD_TO_LIFE","owner":"self","count":1,"fromTop":false,"fromTrash":true,"targetsStored":true}}]},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL","declareTargets":1},
   ],
   // ③ 「**あなたの他の**シグニ１体をバニッシュしてもよい」の owner が opponent に化けていた
   //    （＝コストのつもりが**相手を1体多く割る**過剰実行）。`excludeSelf` は旧 live のまま正しい。
@@ -13190,6 +13170,8 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
   //     **この札の耐性の広さは永久に検査できない**（`count:1` にすると `protThisOnly` が立ち「このシグニは」と出る）。
   //   先例＝`WD18-008`（同じ形のコメントで既に count:1 へ寄せてある）。
   "WXEX1-35": [
+    // 2026-12-26＝「２枚をトラッシュに置いてもよい」はちょうど2枚（旧＝1枚だけでもアップできた）。
+    {"effectId":"WXEX1-35-E2","effectType":"AUTO","timing":["ON_ATTACK_SIGNI"],"action":{"type":"SEQUENCE","steps":[{"type":"STUB","id":"OPTIONAL_COST","underAnySigniTrash":{"count":2,"fromThis":true}},{"type":"CONDITIONAL","condition":{"type":"IS_MY_TURN"},"then":{"type":"UP","target":{"type":"SIGNI","owner":"self","count":1,"filter":{"thisCardOnly":true}}}}]},"duration":"INSTANT","mandatory":true,"parseStatus":"MANUAL","triggerScope":"self","usageLimit":"once_per_turn"},
     {"effectId":"WXEX1-35-E1","effectType":"CONTINUOUS","activeCondition":{"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","hasRiseIcon":true},"minCount":3},"action":{"type":"GRANT_FIELD_SIGNI_ABILITY","thisCardOnly":true,"abilities":[{"effectId":"WXEX1-35-E1-G","effectType":"CONTINUOUS","action":{"type":"GRANT_PROTECTION","target":{"type":"SIGNI","owner":"self","count":1},"from":["アーツ"],"sourceOwner":"opponent","duration":"PERMANENT"},"duration":"PERMANENT","mandatory":true,"parseStatus":"MANUAL"}]},"duration":"PERMANENT","mandatory":true,"parseStatus":"MANUAL"},
   ],
 
@@ -13285,7 +13267,7 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
   //   ②`WXEX1-13-E1`＝`TRAP_TO_HAND` の後に「そうした場合」のゲートが**無かった**＝どちらも【トラップ】が無くても設置まで走った。
   //   ⇒ 原文を読み直し、帰結を `CONDITIONAL{IS_MY_TURN}`（did-it ゲート）の then に入れた。空振りは `TRAP_OP`／`TRAP_TO_HAND` の `doneFailed` が伝える。
   "WXEX2-15": [
-    {"effectId":"WXEX2-15-E1","effectType":"AUTO","timing":["ON_ATTACK_PHASE_START"],"triggerScope":"self","duration":"INSTANT","mandatory":true,"parseStatus":"MANUAL","action":{"type":"SEQUENCE","steps":[{"type":"STUB","id":"TRAP_OP","trapOp":"activate"},{"type":"CONDITIONAL","condition":{"type":"IS_MY_TURN"},"then":{"type":"STUB","id":"PLACE_TRAP_FROM_REVEALED","placeTrapReveal":{"revealCount":3}}}]}},
+    {"effectId":"WXEX2-15-E1","effectType":"AUTO","timing":["ON_ATTACK_PHASE_START"],"triggerScope":"self","duration":"INSTANT","mandatory":true,"parseStatus":"MANUAL","action":{"type":"SEQUENCE","steps":[{"type":"STUB","id":"TRAP_OP","trapOp":"activate","trapTargetScope":"explicit","trapOptional":true},{"type":"CONDITIONAL","condition":{"type":"IS_MY_TURN"},"then":{"type":"STUB","id":"PLACE_TRAP_FROM_REVEALED","placeTrapReveal":{"revealCount":3}}}]}},
   ],
   "WXEX1-13": [
     {"effectId":"WXEX1-13-E1","effectType":"AUTO","timing":["ON_ATTACK_PHASE_START"],"triggerScope":"any_opp","duration":"INSTANT","mandatory":true,"parseStatus":"MANUAL","action":{"type":"SEQUENCE","steps":[{"type":"STUB","id":"TRAP_TO_HAND","trapToHand":{"count":1,"upTo":true}},{"type":"CONDITIONAL","condition":{"type":"IS_MY_TURN"},"then":{"type":"LOOK_PICK_CHAIN","owner":"self","revealCount":2,"stages":[{"pickCount":1,"then":"trap","pickNoun":"カード"}],"remainder":{"location":"deck","position":"bottom"}}}]}},
@@ -14015,6 +13997,14 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
   "WX24-P4-054": [{"effectId":"WX24-P4-054-E1","effectType":"AUTO","timing":["ON_ATTACK_PHASE_START"],"action":{"type":"SEQUENCE","steps":[{"type":"STUB","id":"SELECT_TARGET_ONLY","selectTarget":{"upToCount":false,"type":"SIGNI","owner":"opponent","count":1,"filter":{"cardType":"シグニ","powerGtPrinted":true}},"abortIfNoCandidate":true},{"type":"STUB","id":"STORE_LAST_PROCESSED_TARGETS"},{"type":"STUB","id":"OPTIONAL_COST","costColors":["無"]},{"type":"CONDITIONAL","condition":{"type":"IS_MY_TURN"},"then":{"type":"STUB","id":"POWER_MOD_DOUBLE_DIFF","targetsStored":true}}]},"duration":"UNTIL_END_OF_TURN","mandatory":true,"parseStatus":"MANUAL","triggerScope":"self"}],
   // デッキに戻す手札は**対戦相手**が選ぶ（旧＝使った側が相手の手札から選んでいた）。
   "WXK06-047": [{"effectId":"WXK06-047-E1","effectType":"ACTIVATED","timing":["MAIN"],"cost":{"energy":[{"color":"青","count":2}]},"action":{"type":"SEQUENCE","steps":[{"type":"SEQUENCE","steps":[{"type":"DRAW","owner":"self","count":2},{"type":"TRASH","target":{"type":"HAND_CARD","owner":"self","count":1}}]},{"type":"STUB","id":"OPPONENT_PAY_OPTIONAL","opponentSigniToDeckTop":1},{"type":"CONDITIONAL","condition":{"type":"IS_MY_TURN"},"then":{"type":"TRANSFER_TO_DECK","source":{"type":"HAND_CARD","owner":"opponent","count":1},"shuffle":false,"position":"bottom","opponentSelects":true}}]},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL"}],
+  // 2026-12-26＝「〜を対象とし、（公開する）。…それを〜」＝対象を先に選ぶ（旧＝公開したあとで選んでいた）。
+  'WX22-027': [
+    {"effectId":"WX22-027-E2","effectType":"AUTO","timing":["ON_PLAY"],"action":{"type":"SEQUENCE","steps":[{"type":"STUB","id":"SELECT_TARGET_ONLY","selectTarget":{"type":"SIGNI","owner":"opponent","count":1,"filter":{"cardType":"シグニ","powerRange":{"max":12000}},"upToCount":false}},{"type":"STUB","id":"STORE_LAST_PROCESSED_TARGETS"},{"type":"REVEAL_AND_PICK","owner":"self","revealCount":1,"filter":{"cardType":"シグニ","hasIcon":"ライズ"},"pickCount":1,"then":{"type":"BANISH","target":{"type":"SIGNI","owner":"opponent","count":1,"filter":{"cardType":"シグニ","powerRange":{"max":12000}},"upToCount":false},"targetsStored":true},"remainder":{"location":"deck","position":"top"}}]},"duration":"INSTANT","mandatory":true,"parseStatus":"MANUAL","onPlayIcon":true},
+  ],
+  // 2026-12-26＝「〜を対象とし、（公開する）。…それを〜」＝対象を先に選ぶ（旧＝公開したあとで選んでいた）。
+  'WXK05-043': [
+    {"effectId":"WXK05-043-E2","effectType":"AUTO","timing":["ON_PLAY"],"action":{"type":"SEQUENCE","steps":[{"type":"STUB","id":"SELECT_TARGET_ONLY","selectTarget":{"type":"SIGNI","owner":"self","count":1,"filter":{"cardType":"シグニ","story":"水獣"},"upToCount":false}},{"type":"STUB","id":"STORE_LAST_PROCESSED_TARGETS"},{"type":"STUB","id":"REVEAL_CLASS_SIGNI_FROM_HAND","handCardPick":{"filter":{"cardType":"シグニ","story":"水獣"},"anyCount":true}},{"type":"POWER_MODIFY","target":{"type":"SIGNI","owner":"self","count":1,"filter":{"cardType":"シグニ","story":"水獣"},"upToCount":false},"delta":1000,"deltaPerLastProcessedCount":true,"perLastProcessed":{},"targetsStored":true}]},"duration":"UNTIL_END_OF_TURN","mandatory":true,"parseStatus":"MANUAL","onPlayIcon":true},
+  ],
 };
 
 
