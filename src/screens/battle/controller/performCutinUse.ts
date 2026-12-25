@@ -1,4 +1,5 @@
 import { withCostDiscardTriggers } from '../costDiscardTriggers';
+import { withCostBoardTriggers } from '../costBoardTriggers';
 import { abilitySourcePatch, lingeringSourceOf } from '../abilitySourceOf';
 import type { BattleStateRow, EffectStack, PendingEffect, PlayerState, StackEntry } from '../../../types';
 import { applyContinuousBaseLevelOverride, applyDeclaredZoneClassOverride, calcFieldPowers, collectAllColorSigniForField, collectDeckTrashLevel1Nums, collectFieldSigniExtraColors, collectOppTurnArtsCostReductions } from '../../../engine/effectEngine';
@@ -357,6 +358,12 @@ export const performCutinUse = async (
         p.actorId, ctx.bs.active_user_id === p.actorId, exceedPaidCardsOf(p.actor, cutinPaid), cutinPaid, newCasterState);
       cutinPaid = applyExceedCostUsed(cutinPaid, cutinExceedTrig);
       cutinCoin.entries.push(...cutinExceedTrig.entries);
+      // コストで場を離れた・ダウンした等の誘発（`costBoardTriggers.ts`＝全入口で同じ関数）。
+      const cutinBoard = withCostBoardTriggers(ctx.trigCtx(), { before: p.actor, paid: cutinPaid, opponent: newCasterState,
+        actorId: p.actorId, activatedAbility: source !== 'lrig_deck' });
+      cutinPaid = cutinBoard.paid;
+      newCasterState = cutinBoard.opponent;
+      cutinCoin.entries.push(...cutinBoard.entries);
       // コストで捨てた誘発＝打ち消したならこのカットインの後、打ち消していないなら**スペルを処理した後**（公式FAQ `WX17-031`＝`use_triggers` に預ける）。
       let afterSpellTriggers: StackEntry[] = [];
       if (discardedSelf) {

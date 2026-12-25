@@ -1100,6 +1100,7 @@ function costJa(c?: any): string {
   // `none:true`＝**コストなしの任意効果**（発動するかの確認だけ）。他のキーと同時には立たない。
   // 🆕意味照合 段2（2026-09-07）＝《無》コストの許可色（`PR-K048` ほか）。⚠出さないと
   //   「制限を持たない旧実装」と逆翻訳が同じままになり、原文照合で脱落を検出できない。
+  if (c.nonColorlessPayOnly) parts.push('この能力の使用コストは無色ではないカードでしか支払えない');
   if (c.colorlessPayableCenterColors) parts.push('《無》コストはあなたのセンタールリグが持つ色でしか支払えない');
   if (c.colorlessPayableColors?.length) {
     parts.push(`《無》コストは${c.colorlessPayableColors.join('か')}でしか支払えない`);
@@ -1536,14 +1537,12 @@ function condJa(c?: any): string {
         ? 'この方法でトラッシュに置かれたすべてのカードの中に同じレベルを持つシグニがない'
         : `この方法でそれぞれレベルの異なるシグニが${numJa(c.count)}体トラッシュに置かれた`;
     case 'TRASHED_STORY_COUNT_GTE': return `この方法で${numJa(c.count)}体の＜${c.story}＞のシグニがトラッシュに置かれた`;
-    case 'LAST_PROCESSED_POWER_GTE': return `直前に選んだシグニのパワー${c.addDelta ? `（+${c.addDelta}後）` : ''}が${numJa(c.value)}以上`;
+    case 'LAST_PROCESSED_POWER_GTE': return `直前に選んだシグニのパワーが${numJa(c.value)}以上`;
     // §5.3 `O-166`＝「**この効果によって**それのパワーが０以下になった場合」＝パワー減少の did-it ゲート。
-    // ⚠上の GTE と基準が違う（あちらは POWER_MODIFY 適用**前**＋`addDelta`、こちらは `temp_power_mods` 込みの**適用後**）
-    // ので、訳し分けて「この効果によって」を明示する。
     case 'LAST_PROCESSED_POWER_LTE':
       return c.value === 0
         ? 'この効果によってそれのパワーが0以下になった'
-        : `この効果によってそれのパワーが${numJa(c.value)}以下になった`;
+        : `直前に選んだシグニのパワーが${numJa(c.value)}以下`;
     case 'LAST_PROCESSED_MATCHES': {
       const value = c.value ?? c.minCount ?? 1;
       const op = c.operator ?? 'gte';
@@ -1618,7 +1617,7 @@ function condJa(c?: any): string {
       : `${ownerJa(c.owner)}このターンのリフレッシュ回数が${numJa(c.value)}回${opJa(c.operator)}`;
     case 'CENTER_LRIG_NOT_GROWN_THIS_TURN': return `このターンに${ownerJa(c.owner)}センタールリグがグロウしていない`;
     case 'FIELD_LRIG_COLOR_COUNT': return `${ownerJa(c.owner)}場のルリグが${c.minLrigs ? `${numJa(c.minLrigs)}体以上いて、` : ''}持つ色が${numJa(c.value)}種類${opJa(c.operator)}`;
-    case 'FIELD_LRIGS_HAVE_COLORS': return `${ownerJa(c.owner)}場に${(c.colors || []).join('と')}のルリグがいる`;
+    case 'FIELD_LRIGS_HAVE_COLORS': return `${ownerJa(c.owner)}場に${c.minLrigs ? `ルリグが${c.minLrigs}体以上いて、` : ''}${(c.colors || []).join('と')}のルリグがいる`;
     case 'IS_BOOSTING': return 'このアーツでブースト（追加エナ）を支払っていた';
     case 'IS_SELF_DOWN': return 'このシグニがダウン状態';
     // 🆕2026-09-07 第206バッチ＝`IS_SELF_UP` は case が無く `[条件:IS_SELF_UP]` と生英語 id で出ていた
@@ -2143,7 +2142,7 @@ function actionJa(a?: Action, effectType?: string): string {
       const oppSelAF = a.opponentSelects && a.source?.owner === 'opponent' ? '（相手が選ぶ）' : '';
       return (a.source
         ? `${trigSrcAF || targetJa(a.source)}をコストを支払わず${defaultPlacementAF}場に出す${oppSelAF}${a.optional ? '（してもよい）' : ''}`
-        : (a.cardName ? `クラフト/トークンの《${a.cardName}》を${abilitylessAF}場に出す` : `直前に選んだカードを${abilitylessAF}場に出す`)) + supAF;
+        : (a.cardName ? `クラフト/トークンの《${a.cardName}》を${abilitylessAF}場に出す` : `直前に選んだカードを${abilitylessAF}場に出${a.optional ? 'してもよい' : 'す'}`)) + supAF;
     }
     case 'BLOCK_ACTION': {
       if (a.actionId === 'ON_PLAY_ABILITY') {
@@ -2398,7 +2397,9 @@ function actionJa(a?: Action, effectType?: string): string {
       const chooser = a.orderChosenBy === 'opponent' ? '（置く順番は対戦相手が決める）'
         : a.opponentSelects && a.source?.owner === 'opponent' ? '（相手が選ぶ）' : '';
       return a.shuffle
-        ? `${targetJa(a.source)}をデッキに加えてシャッフルする${chooser}${opt}`
+        ? (a.position === 'bottom'
+          ? `${targetJa(a.source)}をシャッフルしてデッキの一番下に置く${chooser}${opt}`
+          : `${targetJa(a.source)}をデッキに加えてシャッフルする${chooser}${opt}`)
         // 🆕§5.3 `O-60` 第45バッチ＝`top_or_bottom`（「一番上か一番下」＝実行時の2択）。
         //   落とすと既定の「上」に化けて、選べることが原文照合に映らない。
         : `${targetJa(a.source)}をデッキの${a.position === 'bottom' ? '一番下' : a.position === 'second' ? '上から二番目' : a.position === 'third' ? '上から三番目' : a.position === 'top_or_bottom' ? '一番上か一番下' : '上'}に置く${chooser}${opt}`;
@@ -2830,6 +2831,10 @@ function actionJa(a?: Action, effectType?: string): string {
       const srcQ = byTypes.length > 0
         ? `${byLevelJa}${byTypes.join('と')}の`
         : byLevelJa ? `${byLevelJa}カードの` : '';
+      // 発生源を限らない「バニッシュされない」は、バトルやルール処理も含む全面保護（engine も同じ）。
+      if ((a.sourceOwner ?? 'any') === 'any' && !srcQ && fromArr.length === 1 && fromArr[0] === 'BANISH') {
+        return `${protectionDurationJa}${subject}はバニッシュされない`;
+      }
       return `${protectionDurationJa}${subject}は${ownerJa(a.sourceOwner)}${srcQ}効果によって${axes.join('・')}ない`;
     }
     case 'GRANT_FIELD_SHADOW': return `${filterJa(a.filter)}${ownerJa(a.targetOwner)}シグニは【${keywordDisplayLabel(String(a.keyword ?? ''))}】を得る`;
@@ -4889,7 +4894,7 @@ function actionJa(a?: Action, effectType?: string): string {
       //   `WX19-064-E1` の選択肢②で新設した `TRASH_TRAP_ONE` に逆翻訳の綴りが無く、
       //   **生の英語 ID が逆翻訳シートに出ていた**（`census:stubs` C群ゲートが検出）。
       //   ⚠engine 実装は正しい＝**逆翻訳だけの穴**（`RETURN_TRAP_TO_HAND_ONE` の行き先違いの対）。
-      if (a.id === 'TRASH_TRAP_ONE') return 'あなたの【トラップ】1つを対象とし、それをトラッシュに置く';
+      if (a.id === 'TRASH_TRAP_ONE') return `${a.owner === 'any' ? '' : 'あなたの'}【トラップ】1つを対象とし、それをトラッシュに置く`;
       if (a.id === 'TRAP_TO_HAND') {
         const tth = (a as { trapToHand?: { count: number | 'ALL'; upTo?: boolean; alsoSigniFilter?: any } }).trapToHand;
         if (tth) {
@@ -4964,7 +4969,7 @@ function actionJa(a?: Action, effectType?: string): string {
         if (a.trapOp === 'under_signi') return `このスペルをチェックゾーンから${a.trapHostNames?.length ? a.trapHostNames.map(n => `《${n}》`).join('か') : 'あなたのシグニ'}1体の下に置いてもよい`;
         if (a.trapOp === 'activate_check_burst') return 'チェックゾーンに置いたカードのライフバーストを発動する';
         if (a.trapOp === 'burst_as_check') return 'それのライフバーストをチェックゾーンにあるかのように発動させてもよい';
-        if (a.trapOp === 'gain_trap_ability') return 'このカードは対象カードのトラップ能力を得て、その能力を発動する（※能力コピーは未実装）';
+        if (a.trapOp === 'gain_trap_ability') return 'このカードは対象カードのトラップ能力を得て、その能力を発動する';
         return '【トラップ】操作（trapOp判別子欠落）';
       }
       // engine が no-op スキップする説明テキスト系STUB（execStubPart1.ts と同一）は逆翻訳でも描画しない（空文字）。
@@ -5351,7 +5356,7 @@ function actionJa(a?: Action, effectType?: string): string {
         const cntRV = a.virusCount === 'all' ? 'すべて'
           : a.virusCount === 'any' ? '好きな数'
           : `${a.virusCount ?? 1}つ`;
-        return `対戦相手の場にある【ウィルス】を${cntRV}${a.virusOptional ? '取り除いてもよい' : '取り除く'}`;
+        return `${a.owner === 'any' ? '' : '対戦相手の場にある'}【ウィルス】を${cntRV}${a.virusOptional ? '取り除いてもよい' : '取り除く'}`;
       }
       // 追加ターン（GAIN_EXTRA_TURN・engine実装済み）。
       // 🆕**payload から描く**（§5.3 `O-60` 第10バッチ）＝旧実装は `currentCardText` から切り出していたので、
@@ -7384,6 +7389,11 @@ function effJa(e: Eff): string {
     // 🆕ON_TRASH の「（【起】能力の）コストとして場から」限定（効果・バトル・ルール処理では発火しない）。
     //   2026-08-30（§5.2 Sheet2 バッチ6）＝`fromFieldByCostOnly` は engine が読んでいるのに
     //   逆翻訳が1文字も描いていなかった＝**「置かれたら必ず発火」と読める偽陰性**（3枚）。
+    if (t === 'ON_TRASH' && e.triggerCondition?.fromFieldByActivatedCostOnly) {
+      s = s.includes('場からトラッシュに置かれたとき')
+        ? s.replace('場からトラッシュに置かれたとき', '【起】能力のコストとして場からトラッシュに置かれたとき')
+        : s.replace('トラッシュに置かれたとき', '【起】能力のコストとして場からトラッシュに置かれたとき');
+    }
     if (t === 'ON_TRASH' && e.triggerCondition?.fromFieldByCostOnly) {
       s = s.includes('場からトラッシュに置かれたとき')
         ? s.replace('場からトラッシュに置かれたとき', 'コストとして場からトラッシュに置かれたとき')
@@ -7614,7 +7624,9 @@ function effJa(e: Eff): string {
         ? `${who}エナゾーンから効果によってカード１枚が他の領域に移動したとき`
         : `${cause}${who}エナゾーンからカードが１枚トラッシュに置かれたとき`;
     }
-    if (t === 'ON_ZONE_MOVED') {
+    // 「正面に配置されたとき」は ON_PLAY と ON_ZONE_MOVED（配置し直し）の両方を持つ＝ON_PLAY 側の文が両方を表すので出さない。
+    if (t === 'ON_ZONE_MOVED' && e.triggerCondition?.placedFront && e.timing?.includes('ON_PLAY')) s = '';
+    else if (t === 'ON_ZONE_MOVED') {
       const scope = e.triggerScope ?? 'self';
       const subject = scope === 'self' ? 'このシグニ'
         : scope === 'any_ally' ? 'あなたの場にあるシグニ１体'

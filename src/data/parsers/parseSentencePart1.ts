@@ -4161,10 +4161,11 @@ export function parseSentencePart1(t: string, cardNum?: string): EffectAction | 
   //   実質の動作文を持つのに素通りし、「このカード自身が【ウィルス】/【トラップ】というキーワード能力を
   //   永続的に持つ」という原文に無い付与へ化けていた。母集団はこの1カードのみ（`census:population` 実測）。
   if (/^【ウィルス】(?:[１1]つ)?を取り除く$/.test(t.trim())) {
-    return { type: 'STUB', id: 'REMOVE_VIRUS' } as StubAction;
+    // 🆕2026-12-26＝「対戦相手の場にある」と書かない＝どちらの場の【ウィルス】でもよい（R-151）。
+    return { type: 'STUB', id: 'REMOVE_VIRUS', owner: 'any' } as StubAction;
   }
   if (/^【トラップ】[１1]つを対象とし、それをトラッシュに置く$/.test(t.trim())) {
-    return { type: 'STUB', id: 'TRASH_TRAP_ONE' } as StubAction;
+    return { type: 'STUB', id: 'TRASH_TRAP_ONE', owner: 'any' } as StubAction;
   }
 
   // ---- キーワード能力（スタンドアロン形式：【XXX】（説明）or 【XXX】のみ）----

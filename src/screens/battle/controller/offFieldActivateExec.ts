@@ -1,4 +1,5 @@
 import { usageIdOf } from '../../../engine/usageKey';
+import { withCostBoardTriggers } from '../costBoardTriggers';
 import { costLogLines } from '../../../engine/movedNamesLog';
 import { initStack, pushToStack } from '../../../engine/effectStack';
 import { collectCoinPaidTriggers as pureCollectCoinPaidTriggers, collectHandDiscardTriggers as pureCollectHandDiscardTriggers } from '../../../engine/triggerCollect';
@@ -79,6 +80,11 @@ export interface OffFieldActor {
         paid = { ...paid, actions_done: [...(paid.actions_done ?? []), ...usedLimitIds] };
       }
     }
+    // コストで場を離れた・ダウンした等の誘発（`costBoardTriggers.ts`＝全入口で同じ関数）。
+    const handBoard = withCostBoardTriggers(ctx.trigCtx(), { before: my, paid, opponent: newOpVirusState ?? op, actorId, activatedAbility: true });
+    paid = handBoard.paid;
+    stackEntries.push(...handBoard.entries);
+    const oppAfterCost = newOpVirusState || handBoard.opponent !== op ? handBoard.opponent : undefined;
     const turnPlayerId = ctx.bs.active_user_id ?? actorId;
     const existingStack = ctx.bs?.effect_stack ?? null;
     const newStack = existingStack
@@ -88,7 +94,7 @@ export interface OffFieldActor {
     const opKey = actorKey === 'host_state' ? 'guest_state' : 'host_state';
     await ctx.io.commit(reduceBattle(ctx.bs, {
       type: 'WRITE_STATE', myKey: stateKey, myState: paid, effectStack: newStack, clearPending: true,
-      opp: newOpVirusState ? { key: opKey, state: newOpVirusState } : undefined,
+      opp: oppAfterCost ? { key: opKey, state: oppAfterCost } : undefined,
     }));
   } finally {
     ctx.io.setLoading(false);
@@ -163,6 +169,11 @@ export interface OffFieldActor {
       actorId, ctx.bs.active_user_id === actorId, exceedPaidCardsOf(my, paid), paid, op);
     stackEntries.push(...exceedTrig.entries);
     paid = applyExceedCostUsed(paid, exceedTrig);
+    // コストで場を離れた・ダウンした等の誘発（`costBoardTriggers.ts`＝全入口で同じ関数）。
+    const trashBoard = withCostBoardTriggers(ctx.trigCtx(), { before: my, paid, opponent: payment.op ?? op, actorId, activatedAbility: true });
+    paid = trashBoard.paid;
+    stackEntries.push(...trashBoard.entries);
+    const oppAfterCost = payment.op || trashBoard.opponent !== op ? trashBoard.opponent : undefined;
     const turnPlayerId = ctx.bs.active_user_id ?? actorId;
     const existingStack = ctx.bs?.effect_stack ?? null;
     const newStack = existingStack
@@ -172,7 +183,7 @@ export interface OffFieldActor {
     const oppStateKey = actorKey === 'host_state' ? 'guest_state' : 'host_state';
     await ctx.io.commit(reduceBattle(ctx.bs, {
       type: 'WRITE_STATE', myKey: stateKey, myState: paid, effectStack: newStack, clearPending: true,
-      opp: payment.op ? { key: oppStateKey, state: payment.op } : undefined,
+      opp: oppAfterCost ? { key: oppStateKey, state: oppAfterCost } : undefined,
     }));
   } finally {
     ctx.io.setLoading(false);

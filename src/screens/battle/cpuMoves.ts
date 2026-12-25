@@ -147,8 +147,9 @@ function basicAffordable(ctx: CpuMoveCtx, s: PlayerState, isActorTurn = true, tu
   return {
     wholeSubstitutes: fields.wholeSubstitutes,
     extraColorOf: payerExtraColorOf(payer),
-    isAffordable: (selectedNums: string[], costStr: string) => isEnergyPaymentSelectionValid({
+    isAffordable: (selectedNums: string[], costStr: string, nonColorlessOnly?: boolean) => isEnergyPaymentSelectionValid({
       selectedEnergyNums: selectedNums, cards: ctx.allCards, baseCost: costStr, ...fields,
+      ...(nonColorlessOnly ? { banColorlessPay: true } : {}),
     }),
   };
 }

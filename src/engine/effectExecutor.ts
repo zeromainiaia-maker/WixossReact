@@ -2256,9 +2256,9 @@ export function applyEffectLeaveSubstitutes(
  * 原文「このシグニが場を離れる場合、代わりに〜」「対戦相手のシグニが場を離れる場合、代わりにトラッシュに置かれる」は
  * 原因を問わない＝ルール処理でも効く。旧＝ルール処理（`ruleChecks.checkAndBanishPowerZero`）は置換を1つも見ていなかった。
  * 🔑盤面は「被害側の対戦相手＝self／被害側＝opponent」の向きで組んで、効果経路と同じ受け皿（`applyEffectLeaveSubstitutes`）を通す。
- * 🔴2026-12-25＝**任意の置換で victim が場に残る形は使わない**＝パワーは0以下のまま＝次のルール処理でどのみちバニッシュされる
- *   （旧＝`WX12-024-E1` が断りなく別の＜電機＞を身代わりにし、しかも残った本体を「処理済み」と見て対戦が止まっていた）。
- *   強制の置換と、victim が別の場所へ移る任意の置換は従来どおり最初の1本を適用する。
+ * 🔴2026-12-25（§5.3 `O-617`）＝**任意の置換は持ち主が選ぶ**＝決定がまだ無ければ何も適用せず `ask` を返す（呼び出し側が問い、
+ *   `leave_substitute_choices` に決定を書いてもう一度呼ぶ）。旧＝`WX12-024-E1` が断りなく別の＜電機＞を身代わりにしていた。
+ *   ⚠場に残る置換を選んでもパワーは0以下のまま＝次のルール処理でまた問うか、バニッシュされる（対価は減っていくので終わる）。
  */
 export function applyRuleBanishLeaveSubstitute(
   victimNum: string,
@@ -2268,16 +2268,17 @@ export function applyRuleBanishLeaveSubstitute(
   cardMap: Map<string, import('../types').CardData>,
   effectsMap: Map<string, CardEffect[]> | undefined,
   phase?: string,
-): { replaced: boolean; victimState: PlayerState; victimOppState: PlayerState; logs: string[] } {
+): { replaced: boolean; victimState: PlayerState; victimOppState: PlayerState; logs: string[]; ask?: import('../types').RuleLeaveOption[] } {
   const ctx = {
     ownerState: victimOppState, otherState: victimState, cardMap, effectsMap, logs: [],
     isOwnerTurn: isVictimOppTurn, currentPhase: phase,
   } as unknown as ExecCtx;
-  const useful = collectLeaveSubstituteOptions(victimNum, 'opponent', ctx, { isBanish: true, anyCause: true })
-    .filter(o => o.kind === 'mandatory' || !isOnFieldTop(victimNum, 'opponent', o.resultCtx));
-  const chosen = autoChooseLeaveSubstitute(useful);
-  const r = chosen?.resultCtx ?? ctx;
-  return { replaced: !!chosen, victimState: r.otherState, victimOppState: r.ownerState, logs: r.logs };
+  const opts = { isBanish: true, anyCause: true };
+  const ask = leaveSubstituteAskOptions(victimNum, 'opponent', ctx, opts)
+    .map(o => ({ key: o.key, label: o.label, ...(isOnFieldTop(victimNum, 'opponent', o.resultCtx) ? { stays: true } : {}), ...(o.kind === 'mandatory' ? { mandatory: true } : {}) }));
+  if (ask.length > 0) return { replaced: false, victimState, victimOppState, logs: [], ask };
+  const r = applyEffectLeaveSubstitutes(victimNum, 'opponent', ctx, opts);
+  return { replaced: r.replaced, victimState: r.ctx.otherState, victimOppState: r.ctx.ownerState, logs: r.ctx.logs };
 }
 
 /**
@@ -2333,7 +2334,7 @@ export function leaveSubstituteAskOptions(
   victimNum: string,
   victimOwner: Owner,
   ctx: ExecCtx,
-  opts?: { isBanish?: boolean },
+  opts?: { isBanish?: boolean; anyCause?: boolean },
 ): LeaveSubstituteOption[] {
   if (ownerState(victimOwner, ctx).leave_substitute_choices?.[victimNum] !== undefined) return [];
   const options = collectLeaveSubstituteOptions(victimNum, victimOwner, ctx, opts);
@@ -7836,13 +7837,11 @@ const DID_IT_GATED_STUB_IDS = new Set<string>([
  * 🔑**ステップの前後で `calcFieldPowers` を計算し、その差を写しへ足す**＝一時修整・ターンを越える修整・
  *   基本パワーの置き換え（`baseSet`）・2倍化・保護・上限・場への付与がすべて同じ計算を通る。
  *   差だけを足すので、写しに入っている画面側の補正（アタックフェイズの減算など）はそのまま残る。
- * ⚠パワーの置き場が1つも変わっていないステップは計算しない（参照の比較）。
+ * 🔴2026-12-25（公式FAQ `WX15-064`＝【ウィルス】を取り除くと、それを条件にした－1000 も消える）＝**盤面が変わったら必ず見直す**
+ *   （旧＝パワー修正の置き場が変わったときだけ＝場を離れたシグニの【常】や、枚数で変わるパワーが途中で反映されなかった）。
  */
-const POWER_STORE_KEYS = ['temp_power_mods', 'power_mods_until_opp_turn', 'power_mods_until_next_own_turn', 'field_power_mods',
-  'double_power_minus_targets_this_turn', 'power_minus_multipliers_this_turn', 'field_grants_active', 'field_grants_next_opp_turn'] as const;
 function withNewTempPowerMods(before: ExecCtx, after: ExecCtx): ExecCtx {
-  const same = (b: PlayerState, a: PlayerState) => b === a || POWER_STORE_KEYS.every(k => b[k] === a[k]);
-  if (same(before.ownerState, after.ownerState) && same(before.otherState, after.otherState)) return after;
+  if (before.ownerState === after.ownerState && before.otherState === after.otherState) return after;
   const em = after.effectsMap ?? new Map<string, CardEffect[]>();
   const turn = after.isOwnerTurn ?? true;
   const phase = after.currentPhase as import('../types').TurnPhase | undefined;
@@ -7857,6 +7856,14 @@ function withNewTempPowerMods(before: ExecCtx, after: ExecCtx): ExecCtx {
     powers.set(n, cur + (v - prev));
   }
   return powers ? { ...after, effectivePowers: powers } : after;
+}
+
+/**
+ * 🆕2026-12-25＝選択のあとの続き（`continuation`）を実行する。選んで変わったパワーを続きの判定・対象選びへ反映する。
+ * 🔴旧＝`execSequence` の中だけ反映していた＝「それのパワーを－8000する。その後、パワーN以下の〜」が、対象を選んだ回は変わる前のパワーを見ていた。
+ */
+function runContinuation(before: ExecCtx, cont: EffectAction, ctx: ExecCtx): ExecResult {
+  return executeAction(cont, withNewTempPowerMods(before, ctx));
 }
 
 /** 外側の残りの手順（無ければ空）を、発動元が変わっていれば戻してからつなぐ（`restoreAbilitySource`）。 */
@@ -15046,12 +15053,12 @@ function resumeSelectTargetImpl(
   if (pending.declareModeSlot !== undefined) {
     const picked = selected.filter(n => pending.candidates.includes(n));
     const rec: ExecCtx = { ...ctx, ownerState: { ...ctx.ownerState, declared_mode_targets: { ...(ctx.ownerState.declared_mode_targets ?? {}), [pending.declareModeSlot]: picked } } };
-    return pending.continuation ? executeAction(pending.continuation, rec) : done(rec);
+    return pending.continuation ? runContinuation(ctx, pending.continuation, rec) : done(rec);
   }
   if (pending.declareSpellSig !== undefined) {
     const picks = selected.filter(n => pending.candidates.includes(n));
     const rec: ExecCtx = { ...ctx, ownerState: { ...ctx.ownerState, declared_spell_targets: [...(ctx.ownerState.declared_spell_targets ?? []), { sig: pending.declareSpellSig, picks }] } };
-    return pending.continuation ? executeAction(pending.continuation, rec) : done(rec);
+    return pending.continuation ? runContinuation(ctx, pending.continuation, rec) : done(rec);
   }
   // totalPowerMax: 選択カードの実効パワー合計が上限を超えないよう保証（超過分は順に切り捨て）
   if (pending.totalPowerMax !== undefined) {
@@ -15128,7 +15135,7 @@ function resumeSelectTargetImpl(
       ownerState: { ...cur.ownerState, trash: [...cur.ownerState.trash, ...selected], field: { ...cur.ownerState.field, signi } },
       lastProcessedCards: selected,
     }, `シグニの下から${selected.length}枚をトラッシュへ`);
-    if (pending.continuation) return executeAction(pending.continuation, cur);
+    if (pending.continuation) return runContinuation(ctx, pending.continuation, cur);
     return done(cur);
   }
   // 🆕**割り振り（§5.3 `O-140`）＝選んだ全対象をまとめて `ALLOCATE_POWER` へ渡す。**
@@ -15147,7 +15154,7 @@ function resumeSelectTargetImpl(
   if (pending.thenAction.type === 'STUB'
       && (pending.thenAction as StubAction).id === 'INTERNAL_PLACE_SUMMONED_RESONAS') {
     if (selected.length === 0) {
-      if (pending.continuation) return executeAction(pending.continuation, cur);
+      if (pending.continuation) return runContinuation(ctx, pending.continuation, cur);
       return done(cur);
     }
     const queued = { ...(pending.thenAction as StubAction), value: JSON.stringify(selected) } as EffectAction;
@@ -15211,7 +15218,7 @@ function resumeSelectTargetImpl(
       if (!banished.done) return banished;
       cur = { ...cur, ownerState: banished.ownerState, otherState: banished.otherState, logs: banished.logs, lastProcessedCards: milled.lastProcessedCards };
     }
-    if (pending.continuation) return executeAction(pending.continuation, cur);
+    if (pending.continuation) return runContinuation(ctx, pending.continuation, cur);
     return done(cur);
   }
   // selfTrashCost は「このシグニを場からトラッシュに置いた場合」の支払いが前提。
@@ -15223,7 +15230,7 @@ function resumeSelectTargetImpl(
         || !fieldSigniStacks(cur.ownerState).some(s => s?.at(-1) === cur.sourceCardNum))) {
     const skipped = { ...cur, lastProcessedCards: [] };
     const cont = pending.continuation ? stripDidItConditional(pending.continuation) : undefined;
-    return cont ? executeAction(cont, skipped) : done(skipped);
+    return cont ? runContinuation(ctx, cont, skipped) : done(skipped);
   }
   // §6.4 離場置換の対話化（続き430）＝**移動を1つも適用する前に**被害側へまとめて問う。
   // ⚠この per-card ループは pause すると残りの選択を落とす（ADD_TO_FIELD 等が個別に特例回避して
@@ -15325,7 +15332,7 @@ function resumeSelectTargetImpl(
     //     **ここは「ゲートが正しく働いた」ログ**（動いた差分は原文どおりの部分実行）＝失敗語を入れると
     //     自分の修正で計器が20件太る（実測）。既存の「前段が空振り：…」も同じ理由で失敗語を持たない。
     if (constrainedShort) cur = addLog(cur, '前段が「そうした場合」の枚数に届かない：後続の効果は発生しない');
-    if (cont) return executeAction(cont, cur);
+    if (cont) return runContinuation(ctx, cont, cur);
   }
   return done(cur);
 }
@@ -15564,7 +15571,7 @@ function resumeSearchImpl(
         cur = { ...cur, ownerState: placed.ownerState, otherState: placed.otherState, logs: placed.logs,
           lastProcessedCards: placed.lastProcessedCards ?? picked };
       }
-      if (pending.continuation) return executeAction(pending.continuation, cur);
+      if (pending.continuation) return runContinuation(ctx, pending.continuation, cur);
       return done(cur);
     }
     const boundChoice = bindSearchedDeckCards(pending.thenAction, picked);
@@ -15762,7 +15769,7 @@ function resumeSearchImpl(
     if (!r.done) return r;
     cur = { ...cur, ownerState: r.ownerState, otherState: r.otherState, logs: r.logs, lastProcessedCards: r.lastProcessedCards };
   }
-  if (pending.continuation) return executeAction(pending.continuation, cur);
+  if (pending.continuation) return runContinuation(ctx, pending.continuation, cur);
   return done(cur);
 }
 
@@ -15804,7 +15811,7 @@ function resumeChooseImpl(
   if (opts.length === 0) {
     // upTo=true で0個選択した場合（スキップ相当）
     if (pending.continuation) {
-      return executeAction(pending.continuation, ctx);
+      return runContinuation(ctx, pending.continuation, ctx);
     }
     return done(ctx);
   }
@@ -15851,7 +15858,7 @@ function resumeChooseImpl(
     const lastProcessedCount = result.lastProcessedCards !== ctx.lastProcessedCards
       ? undefined
       : result.lastProcessedCount;
-    return executeAction(cont, { ...ctx, ownerState: result.ownerState, otherState: result.otherState, logs: result.logs, lastProcessedCards: result.lastProcessedCards, lastProcessedCount, storedTargetCards: result.storedTargetCards ?? ctx.storedTargetCards, fieldTrashCostCards: result.fieldTrashCostCards ?? ctx.fieldTrashCostCards, trapActivated: result.trapActivated ?? ctx.trapActivated, trapSetOwners: result.trapSetOwners ?? ctx.trapSetOwners, lastAbilitySource: result.lastAbilitySource ?? ctx.lastAbilitySource });
+    return runContinuation(ctx, cont, { ...ctx, ownerState: result.ownerState, otherState: result.otherState, logs: result.logs, lastProcessedCards: result.lastProcessedCards, lastProcessedCount, storedTargetCards: result.storedTargetCards ?? ctx.storedTargetCards, fieldTrashCostCards: result.fieldTrashCostCards ?? ctx.fieldTrashCostCards, trapActivated: result.trapActivated ?? ctx.trapActivated, trapSetOwners: result.trapSetOwners ?? ctx.trapSetOwners, lastAbilitySource: result.lastAbilitySource ?? ctx.lastAbilitySource });
   }
   return result;
 }
@@ -15873,7 +15880,7 @@ function resumeOptionalCostImpl(
     const result = executeAction(skipOpt?.action ?? noopAction, ctx);
     if (!result.done) return result;
     if (pending.continuation) {
-      return executeAction(pending.continuation, { ...ctx, ownerState: result.ownerState, otherState: result.otherState, logs: result.logs, fieldTrashCostCards: result.fieldTrashCostCards ?? ctx.fieldTrashCostCards, trapActivated: result.trapActivated ?? ctx.trapActivated, trapSetOwners: result.trapSetOwners ?? ctx.trapSetOwners, lastAbilitySource: result.lastAbilitySource ?? ctx.lastAbilitySource });
+      return runContinuation(ctx, pending.continuation, { ...ctx, ownerState: result.ownerState, otherState: result.otherState, logs: result.logs, fieldTrashCostCards: result.fieldTrashCostCards ?? ctx.fieldTrashCostCards, trapActivated: result.trapActivated ?? ctx.trapActivated, trapSetOwners: result.trapSetOwners ?? ctx.trapSetOwners, lastAbilitySource: result.lastAbilitySource ?? ctx.lastAbilitySource });
     }
     return result;
   }
@@ -15919,7 +15926,7 @@ function resumeOptionalCostImpl(
   }
   if (pending.continuation) {
     // lastProcessedCards を継承（支払い後の効果が公開/場出し等したシグニを「その後、そのシグニより…」で参照する。WXK10-031）
-    return executeAction(pending.continuation, { ...cur, ownerState: result.ownerState, otherState: result.otherState, logs: result.logs, lastProcessedCards: result.lastProcessedCards, storedTargetCards: result.storedTargetCards ?? cur.storedTargetCards, fieldTrashCostCards: result.fieldTrashCostCards ?? cur.fieldTrashCostCards, trapActivated: result.trapActivated ?? cur.trapActivated, trapSetOwners: result.trapSetOwners ?? cur.trapSetOwners, lastAbilitySource: result.lastAbilitySource ?? cur.lastAbilitySource });
+    return runContinuation(ctx, pending.continuation, { ...cur, ownerState: result.ownerState, otherState: result.otherState, logs: result.logs, lastProcessedCards: result.lastProcessedCards, storedTargetCards: result.storedTargetCards ?? cur.storedTargetCards, fieldTrashCostCards: result.fieldTrashCostCards ?? cur.fieldTrashCostCards, trapActivated: result.trapActivated ?? cur.trapActivated, trapSetOwners: result.trapSetOwners ?? cur.trapSetOwners, lastAbilitySource: result.lastAbilitySource ?? cur.lastAbilitySource });
   }
   return result;
 }
@@ -15949,7 +15956,7 @@ function resumeOpponentPayOptionalImpl(
       return result;
     }
     if (pending.continuation) {
-      return executeAction(pending.continuation, { ...ctx, ownerState: result.ownerState, otherState: result.otherState, logs: result.logs, fieldTrashCostCards: result.fieldTrashCostCards ?? ctx.fieldTrashCostCards, trapActivated: result.trapActivated ?? ctx.trapActivated, trapSetOwners: result.trapSetOwners ?? ctx.trapSetOwners, lastAbilitySource: result.lastAbilitySource ?? ctx.lastAbilitySource });
+      return runContinuation(ctx, pending.continuation, { ...ctx, ownerState: result.ownerState, otherState: result.otherState, logs: result.logs, fieldTrashCostCards: result.fieldTrashCostCards ?? ctx.fieldTrashCostCards, trapActivated: result.trapActivated ?? ctx.trapActivated, trapSetOwners: result.trapSetOwners ?? ctx.trapSetOwners, lastAbilitySource: result.lastAbilitySource ?? ctx.lastAbilitySource });
     }
     return result;
   }
@@ -15986,7 +15993,7 @@ function resumeOpponentPayOptionalImpl(
     return paid;
   }
   if (pending.continuation) {
-    return executeAction(pending.continuation, {
+    return runContinuation(ctx, pending.continuation, {
       ...cur, ownerState: paid.ownerState, otherState: paid.otherState, logs: paid.logs,
       fieldTrashCostCards: paid.fieldTrashCostCards ?? cur.fieldTrashCostCards,
       trapActivated: paid.trapActivated ?? cur.trapActivated,
@@ -16080,10 +16087,10 @@ function resumeLookAndReorderImpl(
       ...addLog(withReveal, `デッキの一番上を公開：${revealedNamesLog(revealed, ctx)}`),
       lastProcessedCards: revealed,
     };
-    if (pending.continuation) return executeAction(pending.continuation, revealedCtx);
+    if (pending.continuation) return runContinuation(ctx, pending.continuation, revealedCtx);
     return done(revealedCtx);
   }
-  if (pending.continuation) return executeAction(pending.continuation, cur);
+  if (pending.continuation) return runContinuation(ctx, pending.continuation, cur);
   return done(cur);
 }
 
@@ -16093,7 +16100,7 @@ function resumeRevealCardsImpl(
   pending: PendingInteractionDef & { type: 'REVEAL_CARDS' },
   ctx: ExecCtx,
 ): ExecResult {
-  if (pending.continuation) return executeAction(pending.continuation, ctx);
+  if (pending.continuation) return runContinuation(ctx, pending.continuation, ctx);
   return done(ctx);
 }
 
@@ -16122,7 +16129,7 @@ function resumeSelectZoneImpl(
   );
   const cur = addLog(setOwnerState(pending.owner, newS, ctx),
     `${ctx.cardMap.get(pending.cardNum)?.CardName ?? pending.cardNum}を場に出す`);
-  if (pending.continuation) return executeAction(pending.continuation, cur);
+  if (pending.continuation) return runContinuation(ctx, pending.continuation, cur);
   return done(cur);
 }
 
@@ -16173,7 +16180,7 @@ function finishSigniZonePlacement(
   if (pending.placedSoFar !== undefined) {
     cur = { ...cur, lastProcessedCards: [...pending.placedSoFar, pending.cardNum] };
   }
-  if (pending.continuation) return executeAction(pending.continuation, cur);
+  if (pending.continuation) return runContinuation(ctx, pending.continuation, cur);
   return done(cur);
 }
 
@@ -16418,7 +16425,7 @@ function resumeAllocatePowerImpl(
   }
   const applied = applyAllocatedPower(fixed, pending.owner, !!pending.untilOppTurnEnd, ctx);
   const withTgt = { ...applied, lastProcessedCards: [...pending.targets] };
-  if (pending.continuation) return executeAction(pending.continuation, withTgt);
+  if (pending.continuation) return runContinuation(ctx, pending.continuation, withTgt);
   return done(withTgt);
 }
 
@@ -16430,7 +16437,7 @@ function resumeRearrangeSigniImpl(
   const state = ownerState(pending.owner, ctx);
   const f = state.field;
   const continueAfterSwap = (cur: ExecCtx): ExecResult => pending.continuation
-    ? executeAction(pending.continuation, cur)
+    ? runContinuation(ctx, pending.continuation, cur)
     : done(cur);
   // 🆕§5.3 `O-59`（2026-09-02）＝【トラップ】の並べ替え（`WX17-062-E1`）。
   // 🔑**シグニは1体も動かない**＝置き換えるのは `field.signi_traps` だけ。
@@ -16469,7 +16476,7 @@ function resumeRearrangeSigniImpl(
   if (pending.mode === 'swap') {
     const selected = newArrangement.find(n => pending.signiNums.includes(n));
     if (!selected) {
-      if (pending.continuation) return executeAction(pending.continuation, ctx);
+      if (pending.continuation) return runContinuation(ctx, pending.continuation, ctx);
       return done(addLog(ctx, 'シグニの入れ替えを行わなかった'));
     }
     const targetZone = f.signi.findIndex(s => s?.at(-1) === selected);
@@ -16557,7 +16564,7 @@ function resumeRearrangeSigniImpl(
   // ⚠`zone_moved_just` は ON_ZONE_MOVED 用に**累積**するので照応先には使えない（前の移動が混ざる）。
   const cur = addLog({ ...setOwnerState(pending.owner, newState, ctx), lastProcessedCards: rearrMoved },
     'シグニを配置し直した');
-  if (pending.continuation) return executeAction(pending.continuation, cur);
+  if (pending.continuation) return runContinuation(ctx, pending.continuation, cur);
   return done(cur);
 }
 

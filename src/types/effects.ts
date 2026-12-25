@@ -292,7 +292,8 @@ export type ActiveCondition =
   // filter は matchesFilter＋matchesStateFilter（凍結/ダウン等の盤面状態）の両方で評価する。
   // compareToSelf は正面シグニの level/power を効果元自身と比較（power は effectivePowers があればそれを使う）。
   | { type: 'FRONT_SIGNI'; filter?: TargetFilter; compareToSelf?: { key: 'level' | 'power'; operator: CompareOp } }
-  | { type: 'FIELD_LRIGS_HAVE_COLORS'; owner: Owner; colors: string[] }
+  /** `minLrigs`＝【ドリームチーム】（ルリグが3体いること）。無ければ体数は問わない。 */
+  | { type: 'FIELD_LRIGS_HAVE_COLORS'; owner: Owner; colors: string[]; minLrigs?: number }
   // 🆕`negate`（2026-09-05・§5.3 `O-238`）＝`Condition` 側にだけ在って**この `ActiveCondition` 側に無かった**。
   //   「あなたの場に他にシグニがないかぎり」（`WXDi-P01-040-E1`）の受け皿。両評価器（`checkActiveCondition` /
   //   `evalConditionForContinuous` / `execUtils.evalCondition`）に実装済み。
@@ -412,7 +413,8 @@ export type ActiveCondition =
 
 export type Condition =
   | { type: 'CENTER_LRIG_NOT_GROWN_THIS_TURN'; owner: Owner }
-  | { type: 'FIELD_LRIGS_HAVE_COLORS'; owner: Owner; colors: string[] }
+  /** `minLrigs`＝【ドリームチーム】（ルリグが3体いること）。無ければ体数は問わない。 */
+  | { type: 'FIELD_LRIGS_HAVE_COLORS'; owner: Owner; colors: string[]; minLrigs?: number }
   | { type: 'FIELD_LRIG_COLOR_COUNT'; owner: Owner; operator: CompareOp; value: number; minLrigs?: number }
   // 【使用条件】【チーム】**いずれかのチーム**（`WX25-P3-050`・§6.4 O-34(d)）＝チーム名を指定せず
   // 「場のルリグ value 体が**同じ1つのチーム**に属する」ことだけを要求する。`LRIG_TEAM_COUNT` は
@@ -801,14 +803,11 @@ export type Condition =
   | { type: 'LAST_PROCESSED_LEVEL_SUM'; operator: CompareOp; value: number; source?: 'last_processed' | 'stored_targets' }   // lastProcessedCards（source:'stored_targets' は明示退避した対象）のシグニレベル合計とNの比較
   | { type: 'TRASHED_DISTINCT_LEVELS_GTE'; count: number; allSigniDistinct?: boolean; allSameLevel?: boolean }   // 相異なるレベルがcount種以上。allSigniDistinct は処理した全シグニのレベルが相異なる（WXK09-100）、allSameLevel はシグニ1枚以上かつ全て同レベル
   | { type: 'TRASHED_STORY_COUNT_GTE'; story: string; count: number }  // この方法でトラッシュ(lastProcessedCards)した＜story＞のシグニがcount体以上（WX03-021）
-  | { type: 'LAST_PROCESSED_POWER_GTE'; value: number; addDelta?: number }  // 直前に選択/処理したシグニ(lastProcessedCards[0])のパワー(+addDelta)がvalue以上（WX03-046「それのパワーが15000以上」。addDeltaで直前の+パワーを加味）
+  | { type: 'LAST_PROCESSED_POWER_GTE'; value: number }  // 直前に選択/処理したシグニ(lastProcessedCards[0])のパワーがvalue以上（WX03-046「それのパワーが15000以上」）
   /**
    * 「**この効果によって**それのパワーが０以下になった場合」＝**パワー減少の did-it ゲート**（§5.3 `O-166`・2026-08-30）。
    * 直前に処理したシグニ(`lastProcessedCards[0]`)の**実効パワー**が `value` 以下なら成立。
-   * 🔴**`LAST_PROCESSED_POWER_GTE` とは基準が違う**＝あちらは `effectivePowers`（**POWER_MODIFY 適用前**の
-   *   スナップショット）＋ `addDelta` で「これから乗る分」を手で加味するが、こちらは
-   *   **`temp_power_mods` に実際に積まれた分を読む**（＝**適用後**）。この効果自身が乗せた修整を数えるため。
-   *   ⚠`effectivePowers` は `temp_power_mods` を含まないので**二重加算にならない**（`BattleScreen.tsx:1020` で確認）。
+   * パワーの読みは `currentPowerOf`（`execUtils.ts`）の1本＝この効果が変えた分も含む**いまの**実効パワー。
    * ⚠**参照不能（`lastProcessedCards` が空）なら false へ倒す（fail-closed）**＝
    *   「0以下になっていない」と見なす方が過剰効果にならない。
    * 先例＝`STUB{DRAW_IF_POWER_ZERO_TEMP}`（`execStubPart1.ts:2150`・`WX15-064` 専用だった）をこの型へ引き上げた。
@@ -818,7 +817,7 @@ export type Condition =
    * 🆕2026-11-27（`O-548`・`WX26-P2-088`／`099`）＝パワーが `multiple` の倍数か。
    * `of:'field_sum'`＝`owner` の場の `filter` 一致シグニのパワーの合計（1体もいなければ不成立）／
    * `of:'stored_target'`＝`storedTargetCards[0]`（「それのパワー」）。
-   * ⚠パワーは `effectivePowers`（無ければ印刷値）＋両者の `temp_power_mods`＝`LAST_PROCESSED_POWER_LTE` と同じ規約（この効果が乗せた修整も数える）。
+   * ⚠パワーは `LAST_PROCESSED_POWER_LTE` と同じ読み（`currentPowerOf`＝この効果が乗せた修整も数える）。
    */
   | { type: 'POWER_MULTIPLE_OF'; of: 'field_sum' | 'stored_target'; owner?: Owner; filter?: TargetFilter; multiple: number }
   | { type: 'ENERGY_TRASH_COLOR_COUNT_GTE'; value: number }   // 直前コスト(energyTrashColorAll)でトラッシュした指定色カードがvalue枚以上（WX04-002-E2「この方法で赤が3枚以上」）
@@ -1444,6 +1443,12 @@ export interface EffectCost {
    * 解決は `colorlessPayableColorsOf(..., centerColor)`＝呼び出し側がセンタールリグの色を渡す。
    */
   colorlessPayableCenterColors?: boolean;
+  /**
+   * 🆕2026-12-26＝**この能力の使用コストは無色ではないカードでしか払えない**（`WX20-027-E3`）。
+   * 公式FAQ＝《サーバント》は【マルチエナ】を持っていても払えない／マルチエナを得た黒のカードでなら払える。
+   * 読むのは支払い可否 funnel の `banColorlessPay`＝人間は `SigniActivatedModal`・CPU は `cpuActivate`。
+   */
+  nonColorlessPayOnly?: boolean;
   handExileSelf?: boolean;     // 手札にあるこのカードをゲームから除外する
   fieldExileSelf?: boolean;    // 場にあるこのシグニをゲームから除外する
   /**
@@ -2168,10 +2173,12 @@ export interface SelectionConstraint {
    */
   same?: 'name' | 'level' | 'power' | 'ability';
   /**
-   * 🆕2026-12-04＝`same:'power'` で比べる**実効パワー**（候補の番号 → パワー）。JSON には書かない＝
+   * 🆕2026-12-04＝`same:'power'`・`totalPower*` で比べる**実効パワー**（候補の番号 → パワー）。JSON には書かない＝
    *   `selectOrInteract` が選ぶ時点の `effectivePowers` を焼き込む（UI・CPU・resume が同じ値で検証する）。
    */
   powerOf?: Record<string, number>;
+  /** 🆕2026-12-25＝同じく、ターン中に変わっているレベル（候補の番号 → レベル）。JSON には書かない。 */
+  levelOf?: Record<string, number>;
   sharedColor?: 'all' | 'none';
   /**
    * 🆕**選択集合の全カードが1つ以上のクラスを共有すること**（2026-09-10・§5.3 `O-287`）＝
@@ -8195,6 +8202,8 @@ export interface CardEffect {
     placedFront?: boolean; // このシグニ（効果元）の正面ゾーンにトリガー元シグニが配置された場合のみ発火（WXDi-P03-043「対戦相手のシグニ１体がこのシグニの正面に配置されたとき」。ON_PLAY any_opp と併用。frontLowerLevelThanSource のレベル条件なし版）
     fromFieldByCostOrEffect?: boolean; // このシグニがコストか効果によって「場から」トラッシュに置かれた場合のみ発火（バトル・ルール処理では発火しない。G204。ON_TRASH と併用）
     fromFieldByCostOnly?: boolean; // 自分のシグニが「コストとして」場からトラッシュに置かれた場合のみ発火。効果・バトル・ルール処理は除外（ON_TRASH と併用）
+    /** 自分のシグニが「**【起】能力の**コストとして」場からトラッシュに置かれた場合のみ発火（`WX12-029-E1`・`WXEX2-78-E1`）。【出】・アーツ・スペル・出現条件の支払いは除外。 */
+    fromFieldByActivatedCostOnly?: boolean;
     fromFieldByCostOrOwnEffect?: boolean; // 自分のシグニがコストか「あなたの効果」によって場からトラッシュに置かれた場合のみ発火（相手効果・バトル・ルール処理を除外。WXDi-P02-037-E2）
     drawBySourceStory?: string; // このドローの原因が、あなたの場にある指定＜story＞のシグニの効果である場合のみ発火（WX20-026-E3「あなたの場にある＜凶蟲＞のシグニの効果でカードを引いたとき」。ON_DRAW と併用。ドローフェイズの通常ドローやその他カードの効果ドローでは発火しない）
     outsideDrawPhase?: boolean; // ドローフェイズの通常ドロー（マンダトリードロー）では発火せず、それ以外（効果等）で引いたときのみ発火（WXDi-D09-P19/WXDi-P05-062「ドローフェイズ以外であなたがカードを１枚引いたとき」。ON_DRAW と併用）

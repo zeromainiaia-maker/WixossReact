@@ -1,4 +1,5 @@
 import { withCostDiscardTriggers } from '../costDiscardTriggers';
+import { withCostBoardTriggers } from '../costBoardTriggers';
 import { payEncoreZones } from '../encoreCost';
 import { quotedNames } from '../../../engine/movedNamesLog';
 import { collectOppTurnArtsCostReductions } from '../../../engine/effectEngine';
@@ -107,7 +108,7 @@ export const performArts = async (
     const instanceId = borrowedInst ?? (idx >= 0 ? my.lrig_deck[idx] : cardNum);
     const newLrigDeck = idx === -1 ? my.lrig_deck
       : [...my.lrig_deck.slice(0, idx), ...my.lrig_deck.slice(idx + 1)];
-    const opAfterUse: PlayerState = borrowedInst
+    let opAfterUse: PlayerState = borrowedInst
       ? {
           ...op,
           lrig_trash: encore ? op.lrig_trash.filter(id => id !== borrowedInst)
@@ -200,13 +201,7 @@ export const performArts = async (
     // 手札以外の支払い元（場のシグニをダウン/トラッシュ／ルリグデッキのアーツ／ライフクロス／キー）は
     // 手札 index と衝突しないので支払い済み状態へ重ねる。
     let paidWithUseCost = paid;
-    let useCostTrashedSigni: string[] = [];
     if (useCostSpec && useCostSpec.source !== 'hand' && useCostPayKeys.size > 0) {
-      if (useCostSpec.source === 'signi_trash') {
-        useCostTrashedSigni = [...useCostPayKeys].filter(k => k.startsWith('z:'))
-          .map(k => paid.field.signi[parseInt(k.slice(2))]?.at(-1))
-          .filter((v): v is string => !!v);
-      }
       const up = payUseTimeCost(paid, useCostSpec, useCostPayKeys, ctx.cardMap);
       paidWithUseCost = up.state;
       if (up.label) ctx.io.appendLogs([up.label]);
@@ -214,17 +209,6 @@ export const performArts = async (
     // ON_LEAVE_FIELD / ON_TRASH（タスク12(lxxxix)）＝支払いで自分のシグニが場を離れた場合。
     // `fieldTrashCostCards` に載せる＝コスト支払いなので byEffectCause=false。
     // 収集したエントリはアーツ効果と同じスタックへ（queueCardEffects の extraEntries）。
-    let useCostLeaveEntries: StackEntry[] = [];
-    if (useCostTrashedSigni.length > 0) {
-      const afterHostAr = actorIsHost ? paidWithUseCost : opAfterUse;
-      const afterGuestAr = actorIsHost ? opAfterUse : paidWithUseCost;
-      const bdAr = ctx.collectBoardDiff(afterHostAr, afterGuestAr, {
-        causeOwnerId: p.actorId, causeSourceCardNum: instanceId,
-        fieldTrashCostCards: useCostTrashedSigni, handDiscardCostCards: discardNums,
-      });
-      paidWithUseCost = actorIsHost ? bdAr.hostState : bdAr.guestState;
-      useCostLeaveEntries = bdAr.entries;
-    }
     // 🆕§5.3 `O-199`（2026-09-02）＝アンコールの**テキスト形コスト**（アイコンではない支払い）。
     // 🔴これが無いあいだ payload は null になり、5枚は**アンコールの選択肢すら出なかった**。
     // ⚠手札捨て（`handDiscardSigni`）は上の `discardIndices` 経路で既に払われている＝ここでは扱わない。
@@ -238,6 +222,11 @@ export const performArts = async (
         if (encPaid.logs.length > 0) ctx.io.appendLogs(encPaid.logs);
       }
     }
+    // コストで場を離れた・ダウンした・ルリグの下から動いた等の誘発（`costBoardTriggers.ts`＝全入口で同じ関数）。アーツ効果と同じスタックへ積む。
+    const useCostBoard = withCostBoardTriggers(ctx.trigCtx(), { before: my, paid: paidWithUseCost, opponent: opAfterUse, actorId: p.actorId });
+    paidWithUseCost = useCostBoard.paid;
+    opAfterUse = useCostBoard.opponent;
+    const useCostLeaveEntries = useCostBoard.entries;
     if (encore) ctx.io.appendLogs([`アンコール：${card.CardName}を${borrowedInst ? '持ち主の' : ''}ルリグデッキに戻す`]);
     if (borrowedInst) ctx.io.appendLogs([`対戦相手のルリグトラッシュの${card.CardName}を使用`]);
     // ON_COIN_PAID（C1 配線・アーツのベット/アンコールのコイン支払）: extraEntries 経由で反応【自】を積む。
@@ -259,12 +248,12 @@ export const performArts = async (
     paidAfterMaterial = artsDiscard.paid;
     // アーツ効果を発火
     const fired = await queueCardEffectsImpl(instanceId, ['ACTIVATED'], [], paidAfterMaterial, opAfterUse,
-      borrowedInst ? { key: opKey, state: opAfterUse } : undefined, 1,
+      opAfterUse !== op ? { key: opKey, state: opAfterUse } : undefined, 1,
       [...artsCoinPaidEntries, ...materialUsedEntries, ...useCostLeaveEntries, ...artsDiscard.entries],
       { id: p.actorId, key: p.actorKey }, ctx);
     if (!fired) {
       await ctx.io.commit(reduceBattle(ctx.bs, { type: 'WRITE_STATE', myKey: p.actorKey, myState: paidAfterMaterial,
-        ...(borrowedInst ? { opp: { key: opKey, state: opAfterUse } } : {}) }));
+        ...(opAfterUse !== op ? { opp: { key: opKey, state: opAfterUse } } : {}) }));
     }
     p.closeZoneModal?.();
   } finally {

@@ -2727,9 +2727,36 @@ export function execStubPart2(
   // 表示: 【トラップ】1つを対象とし、それをトラッシュに置く
   if (stub.id === 'TRASH_TRAP_ONE') {
     const trapsTTO = (ctx.ownerState.field.signi_traps ?? []).filter(Boolean) as string[];
+    // 🆕2026-12-26＝持ち主を書かない「【トラップ】１つを対象とし」（`WX19-064`②）＝相手の【トラップ】も選べる。
+    //   ⚠相手の【トラップ】は裏向き＝カードを見せずシグニゾーンで選ばせる。
+    if (stub.owner === 'any' && (ctx.otherState.field.signi_traps ?? []).some(Boolean)) {
+      const optsTTO = (['opponent', 'self'] as const).flatMap(side => {
+        const st = side === 'self' ? ctx.ownerState : ctx.otherState;
+        return [0, 1, 2].filter(z => st.field.signi_traps?.[z]).map(z => ({
+          id: `trash_trap_${side}_${z}`, ...zoneAt(side, z),
+          label: `${side === 'self' ? '自分' : '相手'}のゾーン${z + 1}の【トラップ】をトラッシュに置く`,
+          action: ({ type: 'STUB', id: 'INTERNAL_TRASH_TRAP_AT_ZONE', value: z, owner: side } as StubAction) as EffectAction,
+          available: true,
+        }));
+      });
+      return needsInteraction(addLog(ctx, 'トラッシュに置く【トラップ】を選択'), { type: 'CHOOSE', options: optsTTO, count: 1 });
+    }
     if (trapsTTO.length === 0) return done({ ...addLog(ctx, 'トラッシュに置ける【トラップ】がない'), lastProcessedCards: [] });
     const actionTTO: StubAction = { type: 'STUB', id: 'INTERNAL_TRASH_SELECTED_TRAP' };
     return selectOrInteract(trapsTTO, 1, false, 'self_field', actionTTO as EffectAction, undefined, ctx);
+  }
+  if (stub.id === 'INTERNAL_TRASH_TRAP_AT_ZONE') {
+    const zTTZ = typeof stub.value === 'number' ? stub.value : -1;
+    const keyTTZ = stub.owner === 'self' ? 'ownerState' as const : 'otherState' as const;
+    const stTTZ = ctx[keyTTZ];
+    const trapTTZ = stTTZ.field.signi_traps?.[zTTZ];
+    if (!trapTTZ) return done({ ...ctx, lastProcessedCards: [] });
+    const arrTTZ = [...(stTTZ.field.signi_traps ?? [null, null, null])];
+    arrTTZ[zTTZ] = null;
+    return done(addLog({
+      ...ctx, [keyTTZ]: { ...stTTZ, trash: [...stTTZ.trash, trapTTZ], field: { ...stTTZ.field, signi_traps: arrTTZ } },
+      lastProcessedCards: [trapTTZ],
+    }, `${stub.owner === 'self' ? '自分' : '相手'}のゾーン${zTTZ + 1}の【トラップ】（${cardOf(ctx.cardMap, trapTTZ)?.CardName ?? trapTTZ}）をトラッシュに置く`));
   }
   if (stub.id === 'INTERNAL_TRASH_SELECTED_TRAP') {
     const selected = ctx.lastProcessedCards?.[0];

@@ -128,6 +128,8 @@ export function SigniActivatedModal(p: SigniActivatedModalProps) {
                     selectedEnergyNums: selectedNums, cards: battleCards, baseCost: costStr,
                     extraCosts: actExtraCosts,
                     extraWildCount: keySubCount,
+                    // 🆕2026-12-26＝「無色ではないカードでしか支払えない」（`WX20-027-E3`）。
+                    ...(eff.cost?.nonColorlessPayOnly ? { banColorlessPay: true } : {}),
                   });
               const actDiscardVar = eff.cost?.discardVariable;
               const discardVarOk = actDiscardVar

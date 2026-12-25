@@ -586,6 +586,7 @@ export function clearEndingPlayerTurnState(state: PlayerState): PlayerState {
     pending_banish_substitute: undefined,
     banish_substitute_choice: undefined,
     pending_banish_destination: undefined,
+    pending_rule_leave_choice: undefined,
     banish_destination_choice: undefined,
     banish_destination_choices: undefined,
     suppress_center_on_play: undefined,

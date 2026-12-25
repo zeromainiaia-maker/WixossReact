@@ -1,4 +1,5 @@
 import { usageIdOf } from '../../../engine/usageKey';
+import { withCostBoardTriggers } from '../costBoardTriggers';
 import { withCostDiscardTriggers } from '../costDiscardTriggers';
 import { coinLedger } from '../../../engine/coinAbilityNegation';
 import { initStack, pushToStack } from '../../../engine/effectStack';
@@ -130,6 +131,10 @@ export const performKeyActivated = async (
       actorId: p.actorId, opponent: p.opponent, opponentId: ctx.bs.host_id === p.actorId ? ctx.bs.guest_id : ctx.bs.host_id, sourceCardNum: cardNum });
     entries.push(...keyDiscard.entries);
     paid = keyDiscard.paid;
+    // コストで場を離れた・ダウンした等の誘発（`costBoardTriggers.ts`＝全入口で同じ関数）。
+    const keyBoard = withCostBoardTriggers(ctx.trigCtx(), { before: my, paid, opponent: p.opponent, actorId: p.actorId, activatedAbility: true });
+    entries.push(...keyBoard.entries);
+    paid = keyBoard.paid;
     // ON_COIN_PAID＝シグニ／ルリグの【起】と同じく、コインを支払ったら反応【自】を積む。
     if (coinCost > 0) {
       const coinRes = pureCollectCoinPaidTriggers(ctx.trigCtx(), p.actorId, paid, p.opponent);
@@ -139,7 +144,8 @@ export const performKeyActivated = async (
     const turnPlayerId = ctx.bs.active_user_id ?? p.actorId;
     const existingStack = ctx.bs?.effect_stack ?? null;
     const newStack = existingStack ? pushToStack(existingStack, entries) : initStack(turnPlayerId, entries);
-    await ctx.io.commit(reduceBattle(ctx.bs, { type: 'WRITE_STATE', myKey: p.actorKey, myState: paid, effectStack: newStack, clearPending: true }));
+    await ctx.io.commit(reduceBattle(ctx.bs, { type: 'WRITE_STATE', myKey: p.actorKey, myState: paid, effectStack: newStack, clearPending: true,
+      opp: keyBoard.opponent !== p.opponent ? { key: p.actorKey === 'host_state' ? 'guest_state' : 'host_state', state: keyBoard.opponent } : undefined }));
     return true;
   } finally {
     ctx.io.setLoading(false);

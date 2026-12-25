@@ -3124,6 +3124,19 @@ function withLevelAs(cards: (string | undefined)[], level: number, ctx: ExecCtx)
   return { ...ctx, cardMap };
 }
 
+/**
+ * いまの実効パワー（読めなければ NaN＝どの比較も成り立たない）。`ctx.effectivePowers` は**一時修正を含み**、効果の途中で変わった分も
+ *   `withNewTempPowerMods`（`effectExecutor.ts`）が足す。
+ * 🔴2026-12-25＝旧は「含まない」と思い込んで `temp_power_mods` をもう一度足していた＝－8000した12000のシグニを「0以下になった」と判定していた（`WX21-071` ほか）。
+ */
+function currentPowerOf(num: string, ctx: ExecCtx): number {
+  const known = ctx.effectivePowers?.get(num);
+  if (known !== undefined) return known;
+  return parseInt(cardOf(ctx.cardMap, num)?.Power ?? '', 10)
+    + [...(ctx.ownerState.temp_power_mods ?? []), ...(ctx.otherState.temp_power_mods ?? [])]
+      .filter(m => m.cardNum === num).reduce((sum, m) => sum + m.delta, 0);
+}
+
 /** 「この方法で〜したカード」「それ」を見る条件（公開領域から動いたカードは、動く前の色とクラスで見る）。 */
 const MOVED_REF_CONDITION = /^(LAST_PROCESSED|TRASHED_)|COST_TRASHED/;
 export function evalCondition(cond: Condition, ctxIn: ExecCtx): boolean {
@@ -3167,6 +3180,7 @@ function evalConditionBase(cond: Condition, ctxIn: ExecCtx): boolean {
       const f = st(cond.owner).field;
       const nums = [f.lrig.at(-1), f.assist_lrig_l?.at(-1), f.assist_lrig_r?.at(-1)]
         .filter((n): n is string => !!n);
+      if (nums.length < (cond.minLrigs ?? 0)) return false;
       return cond.colors.every(color =>
         nums.some(n => splitColors(cardOf(ctx.cardMap, n)?.Color).includes(color)));
     }
@@ -4549,22 +4563,12 @@ function evalConditionBase(cond: Condition, ctxIn: ExecCtx): boolean {
     }
     case 'LAST_PROCESSED_POWER_GTE': {
       // 直前に選択/処理したシグニ(lastProcessedCards[0])のパワー判定（WX03-046「それのパワーが15000以上」）。
-      // effectivePowers は直前の POWER_MODIFY 適用前のスナップショットのため、addDelta でその+パワーを加味する。
       const lp = ctx.lastProcessedCards?.[0];
-      if (!lp) return false;
-      const base = ctx.effectivePowers?.get(lp) ?? parseInt(ctx.cardMap.get(lp)?.Power ?? '0', 10);
-      return base + (cond.addDelta ?? 0) >= cond.value;
+      return !!lp && currentPowerOf(lp, ctx) >= cond.value;
     }
     case 'POWER_MULTIPLE_OF': {
-      // 🆕2026-11-27（`O-548`）＝「パワー（の合計）が N の倍数の場合」。パワーの読みは下の LTE と同じ
-      //   （`effectivePowers`＝無ければ印刷値 ＋ 両者の `temp_power_mods`＝この効果が乗せた修整も数える）。
+      // 🆕2026-11-27（`O-548`）＝「パワー（の合計）が N の倍数の場合」。
       // ⚠参照不能・0体は **false（fail-closed）**。
-      const powerOfPM = (n: string): number => {
-        const base = ctx.effectivePowers?.get(n) ?? (parseInt(cardOf(ctx.cardMap, n)?.Power ?? '', 10));
-        const temp = [...(ctx.ownerState.temp_power_mods ?? []), ...(ctx.otherState.temp_power_mods ?? [])]
-          .filter(m => m.cardNum === n).reduce((sum, m) => sum + m.delta, 0);
-        return base + temp;
-      };
       let nums: string[];
       if (cond.of === 'stored_target') {
         nums = (ctx.storedTargetCards ?? []).slice(0, 1);
@@ -4574,24 +4578,14 @@ function evalConditionBase(cond: Condition, ctxIn: ExecCtx): boolean {
           .filter((n): n is string => !!n && matchesFilter(cardOf(ctx.cardMap, n), cond.filter));
       }
       if (nums.length === 0 || cond.multiple <= 0) return false;
-      const total = nums.reduce((sum, n) => sum + powerOfPM(n), 0);
+      const total = nums.reduce((sum, n) => sum + currentPowerOf(n, ctx), 0);
       return Number.isFinite(total) && total % cond.multiple === 0;
     }
     case 'LAST_PROCESSED_POWER_LTE': {
       // 「この効果によってそれのパワーが０以下になった場合」＝**パワー減少の did-it ゲート**（§5.3 `O-166`）。
-      // 🔴上の GTE と基準が違う＝あちらは `effectivePowers`（POWER_MODIFY 適用**前**）＋ `addDelta` で
-      //   「これから乗る分」を手で足すが、こちらは **`temp_power_mods` に実際に積まれた分**を読む（適用**後**）。
-      //   この効果自身が乗せた修整を数えたいので、後者でないと常に不成立になる。
-      // ⚠`effectivePowers` は `temp_power_mods` を含まない（`BattleScreen.tsx:1020` で確認）＝二重加算しない。
-      // ⚠対象が自分側か相手側かは効果によるので**両方の `temp_power_mods` を見る**（cardNum で引くので混ざらない）。
       // ⚠参照不能なら **false（fail-closed）**＝「0以下になっていない」に倒す方が過剰効果にならない。
       const lpL = ctx.lastProcessedCards?.[0];
-      if (!lpL) return false;
-      const baseL = ctx.effectivePowers?.get(lpL) ?? (parseInt(ctx.cardMap.get(lpL)?.Power ?? '0', 10) || 0);
-      const tempL = [...(ctx.ownerState.temp_power_mods ?? []), ...(ctx.otherState.temp_power_mods ?? [])]
-        .filter(m => m.cardNum === lpL)
-        .reduce((sum, m) => sum + m.delta, 0);
-      return baseL + tempL <= cond.value;
+      return !!lpL && currentPowerOf(lpL, ctx) <= cond.value;
     }
     // ActiveCondition 側（`checkActiveCondition`）にだけ実装があり、こちらには case が無く
     // **無条件 true へフォールスルー**していた（live 使用0件の潜在穴・タスク12(cxv)）。
@@ -5076,10 +5070,21 @@ export function selectOrInteract(
   }
   // 🆕2026-12-04＝「同じパワーを持つ」（`same:'power'`）は**選ぶ時点の実効パワー**で比べる＝候補のパワーを制約へ焼き込む
   //   （UI・CPU・resume が同じ値で検証する）。🔴旧＝印刷パワーで比べていた（強化中のシグニで卓と食い違う）。
-  if (resolvedExtra?.selectionConstraint?.same === 'power' && !resolvedExtra.selectionConstraint.powerOf && ctx.effectivePowers) {
+  // 🔴2026-12-25（公式FAQ `WX02-022`＝「パワーの合計が8000以下になるように」は、いまのパワー5000＋5000 なら選べない）＝合計も同じ。
+  const usesPower = (c?: SelectionConstraint) => !!c && (c.same === 'power' || c.totalPowerMax !== undefined || c.totalPowerExact !== undefined);
+  if (usesPower(resolvedExtra?.selectionConstraint) && !resolvedExtra!.selectionConstraint!.powerOf && ctx.effectivePowers) {
     const powerOf: Record<string, number> = {};
     for (const n of candidates) { const p = ctx.effectivePowers.get(n); if (p !== undefined) powerOf[n] = p; }
-    resolvedExtra = { ...resolvedExtra, selectionConstraint: { ...resolvedExtra.selectionConstraint, powerOf } };
+    resolvedExtra = { ...resolvedExtra, selectionConstraint: { ...resolvedExtra!.selectionConstraint, powerOf } };
+  }
+  // 🆕2026-12-25＝レベルを数える制約（合計・同じ・異なる）も、ターン中に変わっているレベルで見る。
+  if (resolvedExtra?.selectionConstraint) {
+    const levelOf: Record<string, number> = {};
+    for (const n of candidates) {
+      const lv = fieldLevelOf(n, ctx.ownerState, ctx.otherState, ctx.cardMap);
+      if (Number.isFinite(lv) && `${lv}` !== cardOf(ctx.cardMap, n)?.Level) levelOf[n] = lv;
+    }
+    if (Object.keys(levelOf).length > 0) resolvedExtra = { ...resolvedExtra, selectionConstraint: { ...resolvedExtra.selectionConstraint, levelOf } };
   }
   // シャドウ：相手フィールドを対象とする効果からシャドウ持ちシグニを除外（本体は `dropShadowedTargets`）
   // 🆕2026-12-24（報告 8f044d11・RULES `R-134`）＝効果を受けないシグニも**対象にはできる**（対象にできないのは【シャドウ】だけ）。
@@ -5217,6 +5222,16 @@ export function canAssignSelectionGroups(
   return assign(0);
 }
 
+/** 選択の制約が見るカード＝場のシグニは選ぶ時点の実効パワー（`powerOf`）・変わっているレベル（`levelOf`）で読む。 */
+function constraintCards(nums: string[], c: SelectionConstraint, cardMap: Map<string, CardData>): (CardData | undefined)[] {
+  return nums.map(n => {
+    const card = cardOf(cardMap, n);
+    const power = c.powerOf?.[n], level = c.levelOf?.[n];
+    if (!card || (power === undefined && level === undefined)) return card;
+    return { ...card, ...(power !== undefined ? { Power: `${power}` } : {}), ...(level !== undefined ? { Level: `${level}`, levelAliases: undefined } : {}) };
+  });
+}
+
 export function satisfiesSelectionConstraint(
   nums: string[],
   constraint: SelectionConstraint | undefined,
@@ -5227,7 +5242,7 @@ export function satisfiesSelectionConstraint(
   if (constraint.minCount !== undefined && nums.length < constraint.minCount) return false;
   // 🆕2026-12-04＝0枚か N枚以上（`WX17-003` ほか「レベルの異なる…２枚を探して」）。
   if (constraint.minCountUnlessNone !== undefined && nums.length > 0 && nums.length < constraint.minCountUnlessNone) return false;
-  const cards = nums.map(n => cardOf(cardMap, n));
+  const cards = constraintCards(nums, constraint, cardMap);
   const levelSum = (): number => cards.reduce((sum, card) => {
     const level = parseInt(card?.Level ?? '', 10);
     return sum + (Number.isFinite(level) ? level : 0);
@@ -5249,7 +5264,7 @@ export function satisfiesSelectionConstraint(
   }
   if (constraint.totalLevelExact !== undefined && levelSum() !== constraint.totalLevelExact) return false;
   if (constraint.totalLevelMax !== undefined && levelSum() > constraint.totalLevelMax) return false;
-  // 🆕§5.3 `O-212`＝パワー合計の上限／一致。⚠印刷パワーで数え、**パワー不明は不成立**（fail-closed）。
+  // 🆕§5.3 `O-212`＝パワー合計の上限／一致。⚠場のシグニは実効パワー（`constraintCards`）、**パワー不明は不成立**（fail-closed）。
   if (constraint.totalPowerMax !== undefined || constraint.totalPowerExact !== undefined) {
     let powerSum = 0;
     for (const card of cards) {
@@ -5404,16 +5419,17 @@ export function canAddToSelection(
   //   （`WX21-Re18-E1`「エナを２枚以上トラッシュ」＝コストも5分岐も1つも起きない無言 no-op。UI でも1枚目がクリックできない）。
   const { totalLevelExact, totalLevelMax, totalPowerExact, totalPowerMax, minCount: _minCount, ...setConstraint } = constraint;
   if (!satisfiesSelectionConstraint(next, setConstraint, cardMap)) return false;
-  const sum = next.reduce((total, n) => {
-    const level = parseInt(cardOf(cardMap, n)?.Level ?? '', 10);
+  const nextCards = constraintCards(next, constraint, cardMap);
+  const sum = nextCards.reduce((total, card) => {
+    const level = parseInt(card?.Level ?? '', 10);
     return total + (Number.isFinite(level) ? level : 0);
   }, 0);
   if (totalLevelExact !== undefined && sum > totalLevelExact) return false;
   if (totalLevelMax !== undefined && sum > totalLevelMax) return false;
   if (totalPowerExact !== undefined || totalPowerMax !== undefined) {
     let powerSum = 0;
-    for (const n of next) {
-      const power = parseInt(cardOf(cardMap, n)?.Power ?? '', 10);
+    for (const card of nextCards) {
+      const power = parseInt(card?.Power ?? '', 10);
       if (!Number.isFinite(power)) return false;
       powerSum += power;
     }

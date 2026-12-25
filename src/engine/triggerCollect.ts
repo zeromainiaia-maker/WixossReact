@@ -14,7 +14,7 @@ import { isSigniCard, isSigniType } from '../utils/cardType';
 import { addLoss, centerLrigAbilitiesLost, contLrigLossOf, grantSurvives, lossOfRemoved, perCardLossOf, perCardRemoved, survivingEffects, type RemovedSet } from './abilityStamps';
 import type { PlayerState, CardData, StackEntry, TurnPhase } from '../types';
 import type { CardEffect, Condition, GrantAcceHostAbilityAction, TargetFilter, PowerModifyAction, AddToFieldAction, StubAction, Owner, TriggerOriginZone, TriggerScope } from '../types/effects';
-import { evalUseCondition, matchesFilter, getCardNum, cardOf, HOLOGRAPH_TOKEN_CARD, isTrashImmuneByOpponent } from './execUtils';
+import { fieldLevelOf, evalUseCondition, matchesFilter, getCardNum, cardOf, HOLOGRAPH_TOKEN_CARD, isTrashImmuneByOpponent } from './execUtils';
 import { normalizeKeywordName, keywordDisplayLabel } from '../utils/keywords';
 import { calcFieldPowers, activeKeyAbilitySources, checkActiveCondition, filterIconGated, collectLrigGrantedEffects, isAllSigniAbilityGainBlocked, collectContinuousAbilitiesRemovedSigni, isCrossZoneActive, isKizunaActive, isSigniOnPlaySuppressedByContinuous, matchesStateFilter } from './effectEngine';
 import { acceCardsAt } from '../utils/acce';
@@ -1773,6 +1773,7 @@ export function collectAnyZoneTrashSelfTriggers(
  * byCostOrEffect: このトラッシュがコストか効果によるものか（fromFieldByCostOrEffect ゲート用。G204）。
  * byEffectCause: このトラッシュが効果によるものか（コスト・バトル・ルール処理は false。byEffect ゲート用）。
  * resonaConditionCardNum: 出現条件の支払いなら、場に出たレゾナの instanceId。省略時は通常のトラッシュ。
+ * byActivatedCost: 【起】能力のコストによるトラッシュか（fromFieldByActivatedCostOnly ゲート用）。
  */
 export function collectTrashTriggers(
   ctx: TrigCtx,
@@ -1784,6 +1785,7 @@ export function collectTrashTriggers(
   byCostOrEffect = true,
   byEffectCause = true,
   resonaConditionCardNum?: string,
+  byActivatedCost = false,
 ): { entries: StackEntry[]; usedHostIds: string[]; usedGuestIds: string[] } {
   const entries: StackEntry[] = [];
   // usageLimit（《ターン1回/2回》）の消費 effectId を返す（呼び出し元が actions_done へ書き戻す＝ON_BANISH と同型。
@@ -1833,6 +1835,7 @@ export function collectTrashTriggers(
     // 「コストか効果によって場から」限定トリガーはコスト/効果起因のときのみ発火（バトル・ルール処理では発火しない。G204）
     if (eff.triggerCondition?.fromFieldByCostOrEffect && !byCostOrEffect) continue;
     if (eff.triggerCondition?.fromFieldByCostOnly && !(byCostOrEffect && !byEffectCause)) continue;
+    if (eff.triggerCondition?.fromFieldByActivatedCostOnly && !byActivatedCost) continue;
     // 「コストかあなたの効果によって場から」＝コスト、または trashed owner 自身の効果だけを許可。
     if (eff.triggerCondition?.fromFieldByCostOrOwnEffect
         && !(byCostOrEffect && (!byEffectCause || !causeByOpponent))) continue;
@@ -1849,7 +1852,7 @@ export function collectTrashTriggers(
     entries.push({
       id: ctx.genId(), playerId: trashedPlayerId, cardNum: trashedCardNum, effectId: eff.effectId,
       label: `${cardName} の【トラッシュ時】効果`, effect: eff,
-      ...(resonaConditionCardNum ? { triggeringCardNum: resonaConditionCardNum } : {}),
+      ...(resonaConditionCardNum ? { triggeringCardNum: resonaConditionCardNum } : scope !== 'self' ? { triggeringCardNum: trashedCardNum } : {}),
     });
   }
   // フィールド上シグニ＋ルリグのON_TRASHフィールドトリガー（ally_banished等）
@@ -1861,6 +1864,7 @@ export function collectTrashTriggers(
       if (eff.triggerCondition?.byOwnEffect && (!byEffectCause || causeByOpponent)) continue;
       if (eff.triggerCondition?.fromFieldByCostOrEffect && !byCostOrEffect) continue;
       if (eff.triggerCondition?.fromFieldByCostOnly && !(byCostOrEffect && !byEffectCause)) continue;
+      if (eff.triggerCondition?.fromFieldByActivatedCostOnly && !byActivatedCost) continue;
       if (eff.triggerCondition?.fromFieldByCostOrOwnEffect
           && !(byCostOrEffect && (!byEffectCause || !causeByOpponent))) continue;
       // 🔴2026-12-24（§5.8 `WX26-P2-102`）＝「アタックフェイズの間」「手札から」は**見張る側**でも見る（旧＝カード自身の誘発だけが見ており、
@@ -1888,6 +1892,7 @@ export function collectTrashTriggers(
       entries.push({
         id: ctx.genId(), playerId: trashedPlayerId, cardNum: topNum, effectId: eff.effectId,
         label: `${ctx.cardMap.get(topNum)?.CardName ?? topNum} の【自】効果（シグニトラッシュ時）`, effect: eff,
+        triggeringCardNum: trashedCardNum, // 「そのシグニ（と同じ／より低い／より高いレベル）」
       });
     }
   }
@@ -1906,6 +1911,7 @@ export function collectTrashTriggers(
       if (eff.triggerCondition?.byOwnEffect && (!byEffectCause || causeByOpponent)) continue;
       if (eff.triggerCondition?.fromFieldByCostOrEffect && !byCostOrEffect) continue;
       if (eff.triggerCondition?.fromFieldByCostOnly && !(byCostOrEffect && !byEffectCause)) continue;
+      if (eff.triggerCondition?.fromFieldByActivatedCostOnly && !byActivatedCost) continue;
       if (eff.triggerCondition?.fromFieldByCostOrOwnEffect
           && !(byCostOrEffect && (!byEffectCause || !causeByOpponent))) continue;
       if (!attackPhaseGateOk(eff, ctx)) continue;
@@ -1928,6 +1934,7 @@ export function collectTrashTriggers(
       entries.push({
         id: ctx.genId(), playerId: watcherPlayerId, cardNum: topNum, effectId: eff.effectId,
         label: `${ctx.cardMap.get(topNum)?.CardName ?? topNum} の【自】効果（対戦相手シグニのトラッシュ時）`, effect: eff,
+        triggeringCardNum: trashedCardNum,
       });
     }
   }
@@ -1971,6 +1978,7 @@ export function collectBanishTriggers(
   const limitOkMy = mkLimitOk(myAfterState.actions_done, isHost ? usedHostIds : usedGuestIds);
   const limitOkOp = mkLimitOk(opAfterState.actions_done, isHost ? usedGuestIds : usedHostIds);
   const banishedZone = prevOwnerState?.field.signi.findIndex(s => s?.at(-1) === banishedCardNum) ?? -1;
+  const banishedView = leftCardView(ctx, banishedCardNum, banishedPlayerId === ctx.hostId ? afterHostState : afterGuestState, prevOwnerState, cause?.ownerId !== undefined);
   // バニッシュ**直前**にこのシグニの下にあったカード（ライズの土台）。バニッシュ後は下カードもトラッシュへ
   // 落ちて関連付けが消えるため、収集時にスナップショットして `underLeftCard` を解決する
   //   （`WXK10-054-E1`「このシグニの下にあった＜ウェポン＞のシグニ1枚を手札に加える」＝
@@ -1996,7 +2004,7 @@ export function collectBanishTriggers(
       if (dt.trigger?.timing !== 'ON_BANISH') continue;
       if (dt.trigger.notByOwnEffect && cause?.ownerId === banishedPlayerId) continue;
       if (dt.trigger.triggerFilter
-        && !matchesFilter(cardOf(ctx.cardMap, banishedCardNum), dt.trigger.triggerFilter)) continue;
+        && !matchesFilter(banishedView, dt.trigger.triggerFilter)) continue;
       entries.push({
         id: ctx.genId(), playerId: banishedPlayerId,
         cardNum: dt.sourceCardNum ?? 'DELAYED_TRIGGER', effectId: 'DELAYED_TRIGGER', ...reservedAbility(dt),
@@ -2051,7 +2059,7 @@ export function collectBanishTriggers(
       if (eff.triggerFilter) {
         const { excludeSelf: _x, ...restFilter } = eff.triggerFilter;
         if (Object.keys(restFilter).length > 0
-          && !matchesFilter(cardOf(ctx.cardMap, banishedCardNum), restFilter)) continue;
+          && !matchesFilter(banishedView, restFilter)) continue;
       }
     }
     // 🆕🔴**§5.3 索引G `O-319`（2026-09-11）＝`condition` / `usageLimit` は `triggerScope` に依らず評価する。**
@@ -2105,7 +2113,7 @@ export function collectBanishTriggers(
     const isBanishedOwnerTurn = ctx.activeUserId === banishedPlayerId;
     if (!checkActiveCondition(eff.activeCondition, banishedOwnerIsMe ? myAfterState : opAfterState, banishedOwnerIsMe ? opAfterState : myAfterState, isBanishedOwnerTurn, ctx.cardMap, banishedCardNum)) continue;
     const cardName = ctx.cardMap.get(banishedCardNum)?.CardName ?? banishedCardNum;
-    for (const effect of leaveFieldEffects(ctx.cardMap, eff, cardOf(ctx.cardMap, banishedCardNum), banishedUnder)) entries.push({
+    for (const effect of leaveFieldEffects(ctx.cardMap, eff, banishedView, banishedUnder)) entries.push({
       id: ctx.genId(), playerId: banishedPlayerId, cardNum: banishedCardNum, effectId: eff.effectId,
       label: `${cardName} の【バニッシュ時】効果`,
       // underLeftCard 等の「離場カード基準」動的フィルタは ON_LEAVE_FIELD と同じ規約で収集時に確定する。
@@ -2166,7 +2174,7 @@ export function collectBanishTriggers(
       if (eff.triggerFilter) {
         const { excludeSelf: _x, ...restFilter } = eff.triggerFilter;
         if (Object.keys(restFilter).length > 0
-          && !matchesFilter(cardOf(ctx.cardMap, banishedCardNum), restFilter)) continue;
+          && !matchesFilter(banishedView, restFilter)) continue;
       }
       // condition を持つAUTOは条件を満たす場合のみ収集（WXDi-P16-074-E2 の FIELD_HAS_GATE 等）
       if (eff.condition && !evalUseCondition(eff.condition, myAfterState, opAfterState, ctx.cardMap, topNum, ctx.turnPhase, ctx.effectivePowers)) continue;
@@ -2176,6 +2184,7 @@ export function collectBanishTriggers(
       entries.push({
         id: ctx.genId(), playerId: meId, cardNum: topNum, effectId: eff.effectId,
         label: `${cardName} の【自】効果（バニッシュ時）`, effect: eff, triggeringCardNum: banishedCardNum,
+        ...(Number.isFinite(parseInt(banishedView?.Power ?? '', 10)) ? { banishedSigniPower: parseInt(banishedView!.Power, 10) } : {}),
       });
     }
   }
@@ -2221,7 +2230,7 @@ export function collectBanishTriggers(
       if (eff.triggerFilter) {
         const { excludeSelf: _x, ...restFilter } = eff.triggerFilter;
         if (Object.keys(restFilter).length > 0
-          && !matchesFilter(cardOf(ctx.cardMap, banishedCardNum), restFilter)) continue;
+          && !matchesFilter(banishedView, restFilter)) continue;
       }
       // condition / usageLimit（相手＝opAfterState 視点で評価）
       if (eff.condition && !evalUseCondition(eff.condition, opAfterState, myAfterState, ctx.cardMap, topNum, ctx.turnPhase, ctx.effectivePowers)) continue;
@@ -2230,6 +2239,7 @@ export function collectBanishTriggers(
       entries.push({
         id: ctx.genId(), playerId: opId, cardNum: topNum, effectId: eff.effectId,
         label: `${cardName} の【自】効果（バニッシュ時）`, effect: eff, triggeringCardNum: banishedCardNum,
+        ...(Number.isFinite(parseInt(banishedView?.Power ?? '', 10)) ? { banishedSigniPower: parseInt(banishedView!.Power, 10) } : {}),
       });
     }
   }
@@ -2264,7 +2274,7 @@ export function resolveLeaveFieldDynamicFilters(
     ?? revealedFacedown[0] ?? '';
   const revealedLevel = parseInt(cardOf(cardMap, revealedBase)?.Level ?? '', 10);
   const leftLevel = parseInt(leftCard?.Level ?? '', 10);
-  const leftPower = parseInt((leftCard?.Power ?? '').replace(/[^\d]/g, ''), 10);
+  const leftPower = parseInt((leftCard?.Power ?? '').replace(/[^\d-]/g, ''), 10);
   const underNames = underCards
     .map(n => cardOf(cardMap, n))
     .filter((c): c is CardData => !!c && !hasRiseIcon(c))
@@ -2333,6 +2343,23 @@ function leaveFieldEffects(
  * leftUnder=離れたカードの下にあったカード（動的フィルタ解決用）。
  */
 /**
+ * 🆕2026-12-25（公式FAQ `WX16-025`・`WXK11-020`＝「直前に場にあったときの情報を参照します」）＝場を離れたシグニを、
+ *   **離れる直前の**パワー・レベルで読む。🔴旧＝印刷値＝－8000 で0になってバニッシュされたシグニを8000として「それより低い」を選べた。
+ * 効果の途中で離れた札は `left_field_attrs`（離れた瞬間の値）、バトル・ルール処理は `ctx.effectivePowers`（離れる前の盤面）を先に見る。
+ */
+function leftCardView(ctx: TrigCtx, num: string, after: PlayerState, before: PlayerState | undefined, byEffect: boolean): CardData | undefined {
+  const card = cardOf(ctx.cardMap, num);
+  if (!card) return card;
+  const attr = after.left_field_attrs?.[num];
+  const now = ctx.effectivePowers?.get(num);
+  const power = byEffect ? attr?.power ?? now : now ?? attr?.power;
+  const lvNow = before ? fieldLevelOf(num, before, undefined, ctx.cardMap) : NaN;
+  const level = byEffect || !Number.isFinite(lvNow) ? attr?.level ?? lvNow : lvNow;
+  return { ...card, ...(power !== undefined ? { Power: `${power}` } : {}),
+    ...(level !== undefined && Number.isFinite(level) && `${level}` !== card.Level ? { Level: `${level}` } : {}) };
+}
+
+/**
  * ON_LEAVE_FIELD の `triggerCondition.leftToZone`（行き先限定）判定。
  * 素の 'hand' は既存6効果の互換表記で ['hand'] と同義。配列は OR（「手札に戻るかトラッシュに置かれたとき」）。
  * 省略時は行き先不問＝常に true。
@@ -2377,9 +2404,9 @@ export function collectLeaveFieldTriggers(
   const entries: StackEntry[] = [];
   const usedHostIds: string[] = [];
   const usedGuestIds: string[] = [];
-  const leftCard = cardOf(ctx.cardMap, leftCardNum);
   const leftIsHost = leftPlayerId === ctx.hostId;
   const ownerStateAfter = leftIsHost ? afterHostState : afterGuestState;
+  const leftCard = leftCardView(ctx, leftCardNum, ownerStateAfter, leftBeforeState, causeOwnerId !== undefined || byCostOrEffect);
   const otherStateAfter = leftIsHost ? afterGuestState : afterHostState;
   const selfLimitOk = mkLimitOk(ownerStateAfter.actions_done, leftIsHost ? usedHostIds : usedGuestIds);
   // self スコープ（このシグニ自身の離脱）視点のターン。turnOwner／leftStateFilter 判定に使う。
@@ -4728,6 +4755,12 @@ export function collectZoneMovedTriggers(
         const scope = eff.triggerScope ?? 'self';
         if (scope === 'self' && topNum !== movedNum) continue;
         if (!accept(scope)) continue;
+        // 🆕2026-12-26＝「対戦相手のシグニ１体がこのシグニの正面に**配置された**とき」（`WX24-P2-072`・`WX24-P4-087`・`WXDi-P03-043`）＝
+        //   公式FAQ＝場に出たときだけでなく、配置し直されて正面へ移動したときも誘発する。
+        if (eff.triggerCondition?.placedFront) {
+          const frontPF = zi < 3 ? moverState.field.signi[2 - zi]?.at(-1) : undefined;
+          if (fieldState === moverState || frontPF !== movedNum) continue;
+        }
         if (!triggerGateOk(ctx, eff, fieldState, fieldState === moverState ? otherState : moverState, ownerId, topNum)) continue;
         if (eff.usageLimit === 'once_per_turn' || eff.usageLimit === 'twice_per_turn') {
           const max = eff.usageLimit === 'once_per_turn' ? 1 : 2;

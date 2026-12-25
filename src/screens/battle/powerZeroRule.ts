@@ -38,6 +38,7 @@ export function powerZeroBeforeStack(
   if (bs.global_phase !== 'PLAYING' || bs.pending_effect || bs.pending_spell || cardMap.size === 0) return false;
   if (bs.host_state.field?.check || bs.guest_state.field?.check) return false;
   if (bs.host_state.pending_banish_destination || bs.guest_state.pending_banish_destination) return true;   // 行き先の選択待ち（`O-607`）
+  if (bs.host_state.pending_rule_leave_choice || bs.guest_state.pending_rule_leave_choice) return true;             // 離場置換の選択待ち（`O-617`）
   const candidates = powerZeroBanishCandidates(bs, bs.host_state, bs.guest_state, effectsMap, cardMap);
   if (candidates.length === 0) { lastKey.current = ''; return false; }   // 出直した個体を「処理済み」と見なさない
   return powerZeroFingerprint(bs, candidates) !== lastKey.current;

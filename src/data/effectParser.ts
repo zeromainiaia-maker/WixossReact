@@ -21487,14 +21487,13 @@ function parseActionTextInner(text: string): EffectAction {
         if (prevAllTrash.target?.type === 'ENERGY_CARD') condition.verbJa = 'トラッシュに置いた';
       }
       // 「その後、それのパワーがN以上(である)?の場合」＝直前 POWER_MODIFY で強化した「それ」（lastProcessedCards）の
-      // 実効パワー閾値（LAST_PROCESSED_POWER_GTE・engine 実装済み）。effectivePowers は POWER_MODIFY 適用前スナップショット
-      // のため、直前 delta を addDelta として渡して加味する（WX03-046「+5000後15000以上」/WXK11-065「+4000後10000以上」）。
+      // 実効パワー閾値（LAST_PROCESSED_POWER_GTE・engine 実装済み＝直前の修整も含むいまのパワーを読む。WX03-046「+5000後15000以上」/WXK11-065「+4000後10000以上」）。
       // 従来は語彙が無く常時true化（IS_MY_TURN）していた過剰効果。
       if (!condition && !rest.startsWith('代わりに')) {
         const pm = thenM[0].match(/^(?:その後、)?それのパワーが([０-９\d]+)以上(?:である|の)?場合、$/);
         const pv = prevStep as { type?: string; delta?: number };
         if (pm && pv?.type === 'POWER_MODIFY' && typeof pv.delta === 'number') {
-          condition = { type: 'LAST_PROCESSED_POWER_GTE', value: parseNum(pm[1]), addDelta: pv.delta };
+          condition = { type: 'LAST_PROCESSED_POWER_GTE', value: parseNum(pm[1]) };
         }
       }
       // 任意の自己バニッシュ直後「この効果でこのシグニをバニッシュしていた場合」。execBanish は
@@ -22991,8 +22990,9 @@ function parseBlock(cardNum: string, block: string, index: number): CardEffect |
              // （BattleScreen＝場のシグニ自身が反応。G198）。
              : /あなたが自分の効果によって手札からカードを[０-９\d]+枚以上公開したとき/.test(trigText) ? ['ON_SELF_REVEAL_FROM_HAND']
              // 「対戦相手のシグニN体がこのシグニの正面に配置されたとき」（3件）。engine 配線済み
-             // （collectFieldTriggers の `triggerCondition.placedFront`＝正面ゾーン一致を判定）。timing は ON_PLAY のまま。
-             : /対戦相手のシグニ(?:[０-９\d]+体)?がこのシグニの正面に配置されたとき/.test(trigText) ? ['ON_PLAY']
+             // （collectFieldTriggers の `triggerCondition.placedFront`＝正面ゾーン一致を判定）。
+             //   🆕2026-12-26＝配置し直されて正面へ来たときも誘発する（公式FAQ `WX24-P2-072`）＝ON_ZONE_MOVED も持つ。
+             : /対戦相手のシグニ(?:[０-９\d]+体)?がこのシグニの正面に配置されたとき/.test(trigText) ? ['ON_PLAY', 'ON_ZONE_MOVED']
              // 「このシグニの正面に（レベルN以下の）シグニN体が出たとき」（WX17-075-E1）／「（対戦相手の）レベルN以下の
              //   シグニN体がこのシグニの正面のシグニゾーンに出たとき」（WXDi-P02-083）＝placedFront＋レベル filter（タスク16[B]）。
              //   engine 配線済み（collectFieldTriggers は placedFront 判定の**前に** triggerFilter を matchesFilter 評価）。
@@ -23266,6 +23266,8 @@ function parseBlock(cardNum: string, block: string, index: number): CardEffect |
           ...(extractedTriggerCondObj ?? {}),
           milledDeckOwner: mo,
           milledMinCount: mc ? parseInt(toHalf(mc[1]), 10) : 1,
+          // 🆕2026-12-26＝「効果１つによって」（持ち主を書かない形）＝コストで落とした回は誘発しない（「コストか効果」は限定なし）。
+          ...(/(?<!コストか)(?<!の)効果(?:[０-９\d]+つ)?によって/.test(actionText.split('トラッシュに置かれたとき')[0]) ? { byEffect: true } : {}),
         };
         // 発生源限定「あなたの＜X＞のシグニの効果１つによって」を milledSourceStory に抽出
         // （engine が last_effect_mill_source の CardClass で判定・続き206 タスク12(xxiv)。
@@ -24491,11 +24493,10 @@ function parseBlock(cardNum: string, block: string, index: number): CardEffect |
         //   `WX12-029`（あなたのシグニが**【起】能力の**コストとして）と
         //   `WXEX2-78`（あなたの＜毒牙＞のシグニ１体が**【起】能力の**コストとして）が落ちていた
         //   ＝2枚とも「場からトラッシュに置かれた**すべて**の場合」に発火する過剰実行だった。
-        //   ⚠`【起】能力の` は engine 側に受け皿が無い（`fromFieldByCostOnly` は「コスト起因」までしか見ない）＝
-        //     **【出】コストで置いた場合も発火する**近似が残る。ここは据置（コスト起因の弁別は engine の
-        //     `fieldTrashCostCards` が一本化しており、能力種別まで持っていない）。
-        if (/シグニ(?:[０-９\d]+体)?が(?:【起】能力の)?コストとして場からトラッシュに置かれたとき/.test(actionText)) {
-          extractedTriggerCondObj = { ...(extractedTriggerCondObj ?? {}), fromFieldByCostOnly: true };
+        //   🆕2026-12-26＝「【起】能力の」は専用の限定（`fromFieldByActivatedCostOnly`）＝【出】・アーツ・出現条件の支払いでは発火しない。
+        const costOnlyM = actionText.match(/シグニ(?:[０-９\d]+体)?が(【起】能力の)?コストとして場からトラッシュに置かれたとき/);
+        if (costOnlyM) {
+          extractedTriggerCondObj = { ...(extractedTriggerCondObj ?? {}), ...(costOnlyM[1] ? { fromFieldByActivatedCostOnly: true } : { fromFieldByCostOnly: true }) };
         }
         // 「あなたの効果によって場から」＝自分の効果起因のみ（相手効果・コスト・バトル・ルール処理を除外）。
         // 「コストかあなたの効果によって」（下の別軸）を substring で誤捕捉しないよう negative 判定し、
@@ -26119,16 +26120,18 @@ function parseArtsEffect(card: CardData): CardEffect | null {
       build: match => ({ type: 'LRIG_LEVEL', owner: 'self', operator: 'gte', value: parseNum(match[1]) }),
     },
     {
+      // 🔴2026-12-25＝【ドリームチーム】はルリグ3体の条件＝体数が抜けていた（下の1色の形も同じ）。
       pattern: /^【使用条件】【ドリームチーム】白か黒のルリグを１体以上含む/,
       build: () => ({
-        type: 'HAS_CARD_IN_FIELD', owner: 'self',
-        filter: { cardType: ['ルリグ', 'アシストルリグ'], color: ['白', '黒'] },
+        type: 'OR', conditions: ['白', '黒'].map(color => ({
+          type: 'FIELD_LRIGS_HAVE_COLORS' as const, owner: 'self' as const, colors: [color], minLrigs: 3,
+        })),
       }),
     },
     {
       pattern: /^【使用条件】【ドリームチーム】(白|赤|青|緑|黒)のルリグを１体以上含む/,
       build: match => ({
-        type: 'FIELD_LRIGS_HAVE_COLORS', owner: 'self', colors: [match[1]],
+        type: 'FIELD_LRIGS_HAVE_COLORS', owner: 'self', colors: [match[1]], minLrigs: 3,
       }),
     },
     {
@@ -30856,8 +30859,8 @@ function repairSemanticBatch242(effects: CardEffect[]): void {
           type: 'AND', conditions: [
             { type: 'CENTER_LRIG_NOT_GROWN_THIS_TURN', owner: 'self' },
             { type: 'OR', conditions: [
-              { type: 'FIELD_LRIGS_HAVE_COLORS', owner: 'self', colors: ['白'] },
-              { type: 'FIELD_LRIGS_HAVE_COLORS', owner: 'self', colors: ['黒'] },
+              { type: 'FIELD_LRIGS_HAVE_COLORS', owner: 'self', colors: ['白'], minLrigs: 3 },
+              { type: 'FIELD_LRIGS_HAVE_COLORS', owner: 'self', colors: ['黒'], minLrigs: 3 },
             ] },
           ],
         };

@@ -195,6 +195,9 @@ export interface Room {
 
 // BANISH_SUBSTITUTE (F-3) のオプション（engine の BanishSubstituteOption と同形・state永続用）
 /** 🆕2026-12-22（§5.3 `O-607`）＝バトルでバニッシュされるシグニの行き先（置換が重なったときに持ち主が選ぶ）。 */
+/** パワー0以下のルール処理で選べる離場置換（`stays`＝場に残る＝パワーは0のまま・`mandatory`＝どれを払うかだけを選ぶ）。 */
+export interface RuleLeaveOption { key: string; label: string; stays?: boolean; mandatory?: boolean }
+
 export type BanishDestination = 'trash' | 'deck_bottom' | 'hand' | 'exile';
 
 export type BanishSubstituteOptionState =
@@ -2251,6 +2254,11 @@ export interface PlayerState {
   banish_destination_choice?: { victimNum: string; dest: BanishDestination };
   /** 🆕`O-607`＝効果によるバニッシュの行き先の決定（victim の個体番号 → 行き先）。移動の前に問い（`INTERNAL_LEAVE_SUB_ASK`）、`banishDestination` が読む。 */
   banish_destination_choices?: Record<string, BanishDestination>;
+  /**
+   * 🆕2026-12-25（§5.3 `O-617`）＝パワー0以下のルール処理で、任意の離場置換（「代わりに〜してもよい」）を使うかの持ち主の選択待ち。
+   *   決定は `leave_substitute_choices`（`'none'`＝使わない）へ書き、ルール処理がもう一度回って適用する。
+   */
+  pending_rule_leave_choice?: { victimNum: string; options: RuleLeaveOption[] };
   // BANISH_SUBSTITUTE 防御側の決定。option=null は「身代わりしない（通常バニッシュ）」。
   banish_substitute_choice?: { victimNum: string; option: BanishSubstituteOptionState | null };
   /**

@@ -1,8 +1,6 @@
 import { retryLoad } from '../utils/retryLoad';
 import { usageIdOf } from '../engine/usageKey';
 import { withEnergyAddedTriggers } from './battle/controller/energyAddedCommit';
-import { detectEnergyAdded } from '../engine/boardDiff';
-import { collectOppEnergyAddedTriggers } from '../engine/triggerCollect';
 import { collectAbilityMarks, collectFieldMarks } from './battle/fieldMarks';
 import {useCallback, useEffect, useMemo, useState, useRef} from 'react';
 import { CHEER_ZONE, cheerCardOf, signiStackAt } from '../engine/cheerZone';
@@ -94,6 +92,8 @@ import {EndDiscardModal} from './battle/modals/EndDiscardModal';
 import {LingeringEffectsPanel} from './battle/LingeringEffectsPanel';
 import {BanishSubstituteModal} from './battle/modals/BanishSubstituteModal';
 import {BanishDestinationModal} from './battle/modals/BanishDestinationModal';
+import {RuleLeaveModal} from './battle/modals/RuleLeaveModal';
+import {decideRuleLeave} from './battle/ruleLeaveChoice';
 import {PhaseConfirmDialogs} from './battle/modals/PhaseConfirmDialogs';
 import {SpellCastModal} from './battle/modals/SpellCastModal';
 import {HandActivatedModal} from './battle/modals/HandActivatedModal';
@@ -133,6 +133,7 @@ import {useGameStartSetup, useSigniSummonFlow} from './battle/hooks/useSetupFlow
 import {useBattleSync} from './battle/hooks/useBattleSync';
 import {useCpuDriver} from './battle/hooks/useCpuDriver';
 import {payOnPlayCost} from './battle/onPlayCostPayment';
+import {withCostBoardTriggers} from './battle/costBoardTriggers';
 import { applyExceedCostUsed, collectExceedCostTriggers, exceedPaidCardsOf } from './battle/exceedCostTriggers';
 import {effectResolving, handCardActions, opTrashCardActions, opLrigTrashCardActions, trashCardActions, energyCardActions, lrigDeckCardActions, signiZoneActions, lrigFieldActions, keyPieceActions, assistActions, type CardActionCtx, type CardActionHandlers, type FieldActionCtx, type FieldActionHandlers} from './battle/cardActions';
 import {makeBoardDiffCollector, type BoardDiffCollector} from './battle/controller/boardDiffTriggers';
@@ -3819,6 +3820,13 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
     await persist.commit(reduceBattle(bs, { type: 'WRITE_STATE', myKey: myKey, myState: newMyState }));
   };
 
+  // 🆕2026-12-25（§5.3 `O-617`）＝パワー0以下でバニッシュされる自分のシグニの「代わりに〜してもよい」を選ぶ。決定後、ルール処理がもう一度回る。
+  const handleRuleLeaveChoice = async (key: string) => {
+    if (loading) return;
+    const next = decideRuleLeave(my, key);
+    if (next !== my) await persist.commit(reduceBattle(bs, { type: 'WRITE_STATE', myKey: isHost ? 'host_state' : 'guest_state', myState: next }));
+  };
+
   // 🆕2026-12-22（§5.3 `O-607`）＝バトルでバニッシュされる自分のシグニの行き先を選ぶ（置換が重なった）。決定後、攻撃側のバトル解決が再入で再開する。
   const handleBanishDestinationChoice = async (dest: import('../types').BanishDestination) => {
     if (loading) return;
@@ -4091,11 +4099,6 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
         effect: costEffect,
       };
       const allEntries = [...mandatoryEntries, costEntry];
-      // 「対戦相手のエナゾーンにカード１枚が置かれたとき」＝【出】のコストで手札をエナへ置いた回。
-      const paidEnergy = [{ ownerId: user.id, nums: detectEnergyAdded(placedState, paid) }];
-      if (paidEnergy[0].nums.length > 0) {
-        allEntries.push(...collectOppEnergyAddedTriggers(mkTrigCtx(), paidEnergy, isHost ? paid : bs.host_state, isHost ? bs.guest_state : paid).entries);
-      }
       // ON_DISCARDED_AS_COST / ON_HAND_DISCARDED: 【出】コストで手札を捨てた場合のトリガー
       if (discardNums.length > 0) {
         const { entries: hdEntries, usedLimitIds } = collectHandDiscardTriggers(
@@ -4117,6 +4120,14 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
         exceedPaidCardsOf(placedState, paid), paid, user.id === bs.host_id ? bs.guest_state : bs.host_state);
       allEntries.push(...opcExceed.entries);
       paid = applyExceedCostUsed(paid, opcExceed);
+      // コストで場を離れた・ダウンした・エナに置いた等の誘発（`costBoardTriggers.ts`＝全入口で同じ関数）。
+      const opcOpp = pay.opState ?? (isHost ? bs.guest_state : bs.host_state);
+      const opcBoard = withCostBoardTriggers(mkTrigCtx(), { before: placedState, paid, opponent: opcOpp, actorId: user.id });
+      allEntries.push(...opcBoard.entries);
+      paid = opcBoard.paid;
+      if (opcBoard.opponent !== opcOpp) {
+        await persist.commit(reduceBattle(bs, { type: 'WRITE_STATE', myKey: isHost ? 'guest_state' : 'host_state', myState: opcBoard.opponent }));
+      }
       await finishOrChainSigniOnPlayCost(cardNum, paid, allEntries, remainingCostEffects, placedZone);
     } finally {
       setLoading(false);
@@ -4322,6 +4333,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
       {/* F-3 身代わりバニッシュ選択（防御側＝自分のシグニがバニッシュされる場合の任意置換） */}
       <BanishSubstituteModal ctx={modalCtx} handleBanishSubstituteChoice={handleBanishSubstituteChoice} />
       <BanishDestinationModal ctx={modalCtx} handleBanishDestinationChoice={handleBanishDestinationChoice} />
+      <RuleLeaveModal ctx={modalCtx} onDecide={handleRuleLeaveChoice} />
       <LifeCrashReplaceModal ctx={modalCtx} handleLifeCrashReplaceChoice={handleLifeCrashReplaceChoice} />
 
       {/* ライフバースト確認＋カード拡大＋相手クラッシュ確認 */}

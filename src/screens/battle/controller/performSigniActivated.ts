@@ -1,4 +1,5 @@
 import { usageIdOf } from '../../../engine/usageKey';
+import { withCostBoardTriggers } from '../costBoardTriggers';
 import { costLogLines } from '../../../engine/movedNamesLog';
 import { coinLedger } from '../../../engine/coinAbilityNegation';
 import { addVirusJust } from '../../../engine/execUtils';
@@ -508,6 +509,11 @@ export const performSigniActivated = async (
       p.actorId, p.actorId === ctx.bs.active_user_id, exceedPaidCardsAct, paid, op);
     stackEntries.push(...exceedTrigAct.entries);
     paid = applyExceedCostUsed(paid, exceedTrigAct);
+    // コストで場を離れた・ダウンした等の誘発（`costBoardTriggers.ts`＝全入口で同じ関数）。
+    const costBoard = withCostBoardTriggers(ctx.trigCtx(), { before: my, paid, opponent: newOpVirusState ?? op, actorId: p.actorId, activatedAbility: true });
+    paid = costBoard.paid;
+    stackEntries.push(...costBoard.entries);
+    const oppAfterCost = newOpVirusState || costBoard.opponent !== op ? costBoard.opponent : undefined;
     const turnPlayerId = ctx.bs.active_user_id ?? p.actorId;
     const existingStack = ctx.bs?.effect_stack ?? null;
     const newStack = existingStack
@@ -522,7 +528,7 @@ export const performSigniActivated = async (
     if (namedCostLogs.length > 0) ctx.io.appendLogs(namedCostLogs);
     await ctx.io.commit(reduceBattle(ctx.bs, {
       type: 'WRITE_STATE', myKey: stateKey, myState: paid, effectStack: newStack, clearPending: true,
-      opp: newOpVirusState ? { key: oppStateKey, state: newOpVirusState } : undefined,
+      opp: oppAfterCost ? { key: oppStateKey, state: oppAfterCost } : undefined,
     }));
   } finally {
     ctx.io.setLoading(false);

@@ -1,4 +1,5 @@
 import { withCostDiscardTriggers } from '../costDiscardTriggers';
+import { withCostBoardTriggers } from '../costBoardTriggers';
 import { quotedNames } from '../../../engine/movedNamesLog';
 import { collectBlockLowCostSpellCount } from '../../../engine/effectEngine';
 import { addVirusJust } from '../../../engine/execUtils';
@@ -131,7 +132,7 @@ export const performSpell = async (
       Number.isInteger(n) && n >= 0 && n <= (currentOppVirus[i] ?? 0));
     if (!validVirusSelection) return;
     const removedVirusCount = requestedVirus.reduce((sum, n) => sum + n, 0);
-    const newOpState: PlayerState = removedVirusCount > 0 ? {
+    let newOpState: PlayerState = removedVirusCount > 0 ? {
       ...op,
       field: {
         ...op.field,
@@ -216,14 +217,7 @@ export const performSpell = async (
       newMyState = { ...newMyState, spell_pre_use_cost: undefined };
     }
     // 使用時の任意支払い（軽減）＝手札以外の支払い元は手札 index と衝突しないので最終状態へ重ねる。
-    let useCostTrashedSigni: string[] = [];
     if (useCostSpec && useCostSpec.source !== 'hand' && useCostPayKeys.size > 0) {
-      // 場のシグニ払い（タスク12(lxxxix)）は、離場トリガーの照合用に**支払い前**の在席カードを控える。
-      if (useCostSpec.source === 'signi_trash') {
-        useCostTrashedSigni = [...useCostPayKeys].filter(k => k.startsWith('z:'))
-          .map(k => newMyState.field.signi[parseInt(k.slice(2))]?.at(-1))
-          .filter((v): v is string => !!v);
-      }
       const paidUse = payUseTimeCost(newMyState, useCostSpec, useCostPayKeys, ctx.cardMap);
       newMyState = paidUse.state;
       if (paidUse.label) ctx.io.appendLogs([paidUse.label]);
@@ -269,16 +263,10 @@ export const performSpell = async (
       actorId: p.actorId, opponent: newOpState, opponentId: ctx.bs.host_id === p.actorId ? ctx.bs.guest_id : ctx.bs.host_id, sourceCardNum: spellInstanceId });
     newMyState = spellDiscard.paid;
     spellUseCostEntries.push(...spellDiscard.entries);
-    if (useCostTrashedSigni.length > 0) {
-      const afterHostSp = actorIsHost ? newMyState : newOpState;
-      const afterGuestSp = actorIsHost ? newOpState : newMyState;
-      const bdSp = ctx.collectBoardDiff(afterHostSp, afterGuestSp, {
-        causeOwnerId: p.actorId, causeSourceCardNum: spellInstanceId,
-        fieldTrashCostCards: useCostTrashedSigni, handDiscardCostCards: discardNums,
-      });
-      newMyState = actorIsHost ? bdSp.hostState : bdSp.guestState;
-      spellUseCostEntries.push(...bdSp.entries);
-    }
+    const spellBoard = withCostBoardTriggers(ctx.trigCtx(), { before: my, paid: newMyState, opponent: newOpState, actorId: p.actorId });
+    newMyState = spellBoard.paid;
+    newOpState = spellBoard.opponent;
+    spellUseCostEntries.push(...spellBoard.entries);
     // 🆕2026-12-21 §5.3 `O-602`（公式FAQ 05_09・公式ルール ver.9「支払い中に誘発した能力は、そのスペルの処理が終わるまで処理しない」）＝
     //   支払いで誘発した能力と「スペルを使用したとき」は**預けて**、スペルの解決（打ち消しを含む）のあとに解決する。
     //   🔴旧＝支払いの誘発はカットインより前に解決し、「使用したとき」は解決後に集めていた（打ち消されると誘発しなかった）。

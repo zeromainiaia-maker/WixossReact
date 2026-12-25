@@ -1,4 +1,5 @@
 import { getCardNum } from '../../../engine/effectExecutor';
+import { withCostBoardTriggers } from '../costBoardTriggers';
 import { initStack, pushToStack } from '../../../engine/effectStack';
 import { collectCoinPaidTriggers as pureCollectCoinPaidTriggers, collectHandDiscardTriggers as pureCollectHandDiscardTriggers, collectKeyPlacedTriggers } from '../../../engine/triggerCollect';
 import { type CardData, type PlayerState, type StackEntry } from '../../../types';
@@ -231,8 +232,11 @@ export const performKeyPiece = async (
           ? collectExceedCostTriggers({ effectsMap: ctx.effectsMap, cardMap: ctx.cardMap }, p.actorId, p.isActorTurn,
               exceedPaidCardsOf(paidWithCoin, paidAddKP.state), paidAddKP.state, op)
           : null;
-        paidWithCoin = exTrigKP ? applyExceedCostUsed(paidAddKP.state, exTrigKP) : paidAddKP.state;
+        const boardKP = withCostBoardTriggers(ctx.trigCtx(), { before: paidWithCoin,
+          paid: exTrigKP ? applyExceedCostUsed(paidAddKP.state, exTrigKP) : paidAddKP.state, opponent: op, actorId: p.actorId });
+        paidWithCoin = boardKP.paid;
         if (exTrigKP) keyCoinPaidEntries.push(...exTrigKP.entries);
+        keyCoinPaidEntries.push(...boardKP.entries);
         if (paidAddKP.log) ctx.io.appendLogs([paidAddKP.log]);
       }
       paidWithCoin = { ...paidWithCoin, spell_pre_use_cost: { cardNum: instanceId, paid: okKP, count: okKP ? picksKP.length : 0, cards: okKP ? [...picksKP] : [] } };

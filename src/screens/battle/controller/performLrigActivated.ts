@@ -1,4 +1,5 @@
 import { usageIdOf } from '../../../engine/usageKey';
+import { withCostBoardTriggers } from '../costBoardTriggers';
 import { withCostDiscardTriggers } from '../costDiscardTriggers';
 import { costLogLines } from '../../../engine/movedNamesLog';
 import { addVirusJust } from '../../../engine/execUtils';
@@ -405,6 +406,11 @@ export const performLrigActivated = async (
       actorId: p.actorId, opponent: op, opponentId: ctx.bs.host_id === p.actorId ? ctx.bs.guest_id : ctx.bs.host_id, sourceCardNum: lrigTop });
     entriesLG.push(...lgDiscard.entries);
     paid = lgDiscard.paid;
+    // コストで場を離れた・ダウンした等の誘発（`costBoardTriggers.ts`＝全入口で同じ関数）。
+    const lgBoard = withCostBoardTriggers(ctx.trigCtx(), { before: my, paid, opponent: newOpVirusStateLrig ?? op, actorId: p.actorId, activatedAbility: true });
+    entriesLG.push(...lgBoard.entries);
+    paid = lgBoard.paid;
+    const oppAfterCostLG = newOpVirusStateLrig || lgBoard.opponent !== op ? lgBoard.opponent : undefined;
     // ON_COIN_PAID（C1 配線）＝シグニ【起】と同じく、コインを支払ったら反応【自】を積む。
     if (coinCostLg > 0) {
       const lgCoin = pureCollectCoinPaidTriggers(ctx.trigCtx(), p.actorId, paid, op);
@@ -423,7 +429,7 @@ export const performLrigActivated = async (
     if (namedCostLogs.length > 0) ctx.io.appendLogs(namedCostLogs);
     await ctx.io.commit(reduceBattle(ctx.bs, {
       type: 'WRITE_STATE', myKey: stateKey, myState: paid, effectStack: newStack, clearPending: true,
-      opp: newOpVirusStateLrig ? { key: oppStateKeyLrig, state: newOpVirusStateLrig } : undefined,
+      opp: oppAfterCostLG ? { key: oppStateKeyLrig, state: oppAfterCostLG } : undefined,
     }));
   } finally {
     ctx.io.setLoading(false);

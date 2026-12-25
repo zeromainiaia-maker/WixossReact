@@ -3,6 +3,7 @@ import { isReadyToResolve, confirmTurnOrder, confirmOppOrder } from '../../../en
 import type { BattleStateRow, CardData, PendingEffect, PlayerState } from '../../../types';
 import { hasJustFlags, processSeatJustFlags } from './justFlags';
 import { cpuPickBanishDestination } from '../battleBanishDestination';
+import { cpuPickRuleLeave, decideRuleLeave } from '../ruleLeaveChoice';
 import { initStack } from '../../../engine/effectStack';
 import { collectEnergyPowerTriggers, type EnergyPowerSnapshot } from './energyPowerWatch';
 import { CPU_PLAYER_ID } from '../battleUtils';
@@ -474,6 +475,12 @@ export function createHeadlessMatch(initial: BattleStateRow, d: HeadlessMatchDep
 
   /** 🆕2026-12-22（§5.3 `O-607`）＝host 席へのバニッシュの行き先の問い（置換が重なった）に答える（CPU と同じ選び方）。 */
   const answerHostBanishDestination = async (bs: BattleStateRow): Promise<boolean> => {
+    const leave = bs.host_state.pending_rule_leave_choice;
+    if (leave) {
+      actor = 'host';
+      await persist.commit(reduceBattle(bs, { type: 'WRITE_STATE', myKey: 'host_state', myState: decideRuleLeave(bs.host_state, cpuPickRuleLeave(leave.options)) }));
+      return true;
+    }
     const pend = bs.host_state.pending_banish_destination;
     if (!pend) return false;
     actor = 'host';

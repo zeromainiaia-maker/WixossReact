@@ -1,4 +1,5 @@
 import { attackEnergyPayment } from '../attackEnergyPayment';
+import { withCostBoardTriggers } from '../costBoardTriggers';
 import { quotedNames } from '../../../engine/movedNamesLog';
 import {collectOppSigniAttackResponses} from '../attackResponse';
 import { liveEffectsOf, liveAutoEffectsOf } from '../../../engine/triggerCollect';
@@ -7,7 +8,7 @@ import {collectNaturalTrapTrigger} from '../../../engine/naturalTrap';
 import {calcFieldPowers, checkActiveCondition, collectAttackNegationProtectedSigni, collectGrantedFromLayer} from '../../../engine/effectEngine';
 import {getCardNum, cardOf} from '../../../engine/effectExecutor';
 import {initStack, pushToStack} from '../../../engine/effectStack';
-import {type TrigCtx, collectAttackerSelfTriggers as pureCollectAttackerSelfTriggers, collectFieldTriggers as pureCollectFieldTriggers, collectSigniAttackDelayedTriggers as pureCollectSigniAttackDelayedTriggers, collectSigniDownUpTriggers as pureCollectSigniDownUpTriggers, recordSigniDownedThisTurn, collectTrashTriggers as pureCollectTrashTriggers, collectLeaveFieldTriggers as pureCollectLeaveFieldTriggers, collectAttackerSelfDelayedTriggers as pureCollectAttackerSelfDelayedTriggers, attackerSelfUsedIds} from '../../../engine/triggerCollect';
+import {type TrigCtx, collectAttackerSelfTriggers as pureCollectAttackerSelfTriggers, collectFieldTriggers as pureCollectFieldTriggers, collectSigniAttackDelayedTriggers as pureCollectSigniAttackDelayedTriggers, collectSigniDownUpTriggers as pureCollectSigniDownUpTriggers, recordSigniDownedThisTurn, collectAttackerSelfDelayedTriggers as pureCollectAttackerSelfDelayedTriggers, attackerSelfUsedIds} from '../../../engine/triggerCollect';
 import {type PlayerState, type StackEntry} from '../../../types';
 import {attackFieldTrashCost, deterministicAttackFieldTrashZones, payAttackFieldTrashCost} from '../attackFieldTrashCost';
 import { type NegateEscapeChoice, discardHandForAttack, resolveDeclaredAttackNegation } from '../attackNegation';
@@ -36,41 +37,6 @@ import type {PerformCtx} from './performCtx';
     if (add.length > 0) augMap.set(num, [...cur, ...add]);
   }
   return { ...base, effectsMap: augMap };
-};
-
- const collectAttackFieldTrashCostTriggers = (ctx: PerformCtx) => (
-  beforeAttacker: PlayerState,
-  paidAttacker: PlayerState,
-  defender: PlayerState,
-  attackerId: string,
-  attackerIsHost: boolean,
-  trashedSigniNums: string[],
-): { attacker: PlayerState; defender: PlayerState; entries: StackEntry[] } => {
-  let hostState = attackerIsHost ? paidAttacker : defender;
-  let guestState = attackerIsHost ? defender : paidAttacker;
-  const entries: StackEntry[] = [];
-  const applyUsed = (usedHostIds: string[], usedGuestIds: string[]) => {
-    if (usedHostIds.length > 0) hostState = { ...hostState, actions_done: [...(hostState.actions_done ?? []), ...usedHostIds] };
-    if (usedGuestIds.length > 0) guestState = { ...guestState, actions_done: [...(guestState.actions_done ?? []), ...usedGuestIds] };
-  };
-  for (const cardNum of trashedSigniNums) {
-    const zoneIdx = beforeAttacker.field.signi.findIndex(stack => stack?.at(-1) === cardNum);
-    const under = zoneIdx >= 0 ? (beforeAttacker.field.signi[zoneIdx] ?? []).slice(0, -1) : [];
-    const trash = pureCollectTrashTriggers(ctx.trigCtx(), cardNum, attackerId, hostState, guestState, false, true, false);
-    entries.push(...trash.entries);
-    applyUsed(trash.usedHostIds, trash.usedGuestIds);
-    const leave = pureCollectLeaveFieldTriggers(ctx.trigCtx(), 
-      cardNum, under, attackerId, hostState, guestState,
-      undefined, beforeAttacker, zoneIdx >= 0 ? zoneIdx : undefined,
-    );
-    entries.push(...leave.entries);
-    applyUsed(leave.usedHostIds, leave.usedGuestIds);
-  }
-  return {
-    attacker: attackerIsHost ? hostState : guestState,
-    defender: attackerIsHost ? guestState : hostState,
-    entries,
-  };
 };
 
 // シグニアタックのバトル解決（人間・CPU共通）
@@ -152,11 +118,9 @@ export const performSigniAttack = async (zoneIndex: number, p: {
         ?? (attackerId === CPU_PLAYER_ID ? deterministicAttackFieldTrashZones(my, myTopNum, ctx.cardMap, banEnv) : []);
       const paid = payAttackFieldTrashCost(my, myTopNum, selectedZones, ctx.cardMap, banEnv);
       if (!paid) return;
-      const collected = collectAttackFieldTrashCostTriggers(ctx)(
-        my, paid.state, op, attackerId, attackerIsHost, paid.trashedSigniNums,
-      );
-      my = collected.attacker;
-      op = collected.defender;
+      const collected = withCostBoardTriggers(ctx.trigCtx(), { before: my, paid: paid.state, opponent: op, actorId: attackerId });
+      my = collected.paid;
+      op = collected.opponent;
       attackFieldTrashTriggerEntries = collected.entries;
       ctx.io.appendLogs([`${paid.trashedSigniNums.map(n => ctx.cardMap.get(n)?.CardName ?? n).join('・')}を場からトラッシュに置き、アタック制限を解除`]);
     }

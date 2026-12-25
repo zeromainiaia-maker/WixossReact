@@ -170,6 +170,7 @@ function checkActiveConditionBase(
       const flf = (cond.owner === 'opponent' ? otherState : ownerState).field;
       const flNums = [flf.lrig.at(-1), flf.assist_lrig_l?.at(-1), flf.assist_lrig_r?.at(-1)]
         .filter((n): n is string => !!n);
+      if (flNums.length < (cond.minLrigs ?? 0)) return false;
       return cond.colors.every(color =>
         flNums.some(n => splitFieldColors(cardMap.get(n)?.Color).includes(color)));
     }

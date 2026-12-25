@@ -351,6 +351,7 @@ export async function doPhaseAdvance(upkeepPay: UpkeepPay | undefined, c: Perfor
         pending_banish_substitute: undefined,     // F-3 身代わりバニッシュ待ちフラグをリセット
         banish_substitute_choice: undefined,      // F-3 身代わりバニッシュ決定をリセット
         pending_banish_destination: undefined,    // O-607 バニッシュの行き先の選択待ちをリセット
+        pending_rule_leave_choice: undefined,     // O-617 パワー0の離場置換の選択待ちをリセット
         banish_destination_choice: undefined,     // O-607 バニッシュの行き先の決定をリセット
         suppress_center_on_play: undefined,       // センタールリグ【出】抑制フラグをリセット
         crash_to_trash_instead: undefined,        // クラッシュ先トラッシュフラグをリセット

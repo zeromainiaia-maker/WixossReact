@@ -2441,6 +2441,23 @@ export function execStubPart1(
   // ⚠**payload 省略時は1個**（fail-closed＝旧既定「全部」の逆）。
   // 表示: 【ウィルス】を取り除く
   if (stub.id === 'REMOVE_VIRUS') {
+    // 🆕2026-12-26＝持ち主を書かない「【ウィルス】１つを取り除く」（`WX19-064`②…①）＝自分の場にある【ウィルス】も選べる。
+    if (stub.owner === 'any' && (ctx.ownerState.field.signi_virus ?? []).some(v => (v ?? 0) > 0)) {
+      const zonesAnyRV = (['opponent', 'self'] as const).flatMap(side => {
+        const st = side === 'self' ? ctx.ownerState : ctx.otherState;
+        return [0, 1, 2].filter(z => (st.field.signi_virus?.[z] ?? 0) > 0).map(z => {
+          const top = st.field.signi[z]?.at(-1);
+          const name = top ? (cardOf(ctx.cardMap, top)?.CardName ?? top) : 'シグニなし';
+          return {
+            id: `remove_virus_${side}_${z}`, ...zoneAt(side, z),
+            label: `${side === 'self' ? '自分' : '相手'}のゾーン${z + 1}（${name}）の【ウィルス】を取り除く`,
+            action: ({ type: 'STUB', id: 'INTERNAL_REMOVE_VIRUS_AT_ZONE', value: z, owner: side } as StubAction) as EffectAction,
+            available: true,
+          };
+        });
+      });
+      return needsInteraction(addLog(ctx, '取り除く【ウィルス】を選択'), { type: 'CHOOSE', options: zonesAnyRV, count: 1 });
+    }
     const virusArr = ctx.otherState.field.signi_virus ?? [0, 0, 0];
     const totalVirus = virusArr.reduce((s, v) => s + v, 0);
     if (stub.virusCount === 'any') {
@@ -2491,6 +2508,13 @@ export function execStubPart1(
   }
   if (stub.id === 'INTERNAL_REMOVE_VIRUS_AT_ZONE') {
     const zone = typeof stub.value === 'number' ? stub.value : -1;
+    if (stub.owner === 'self') {
+      // 自分の場の【ウィルス】＝「対戦相手の場から取り除かれたとき」（`opp_virus_removed_just`）は立てない。
+      const ownRVZ = [...(ctx.ownerState.field.signi_virus ?? [0, 0, 0])];
+      if (zone < 0 || zone > 2 || (ownRVZ[zone] ?? 0) <= 0) return done(ctx);
+      ownRVZ[zone] -= 1;
+      return done(addLog({ ...ctx, ownerState: { ...ctx.ownerState, field: { ...ctx.ownerState.field, signi_virus: ownRVZ } }, lastProcessedCount: 1 }, `自分のゾーン${zone + 1}の【ウィルス】を取り除く`));
+    }
     const virusArr = [...(ctx.otherState.field.signi_virus ?? [0, 0, 0])];
     if (zone < 0 || zone > 2 || (virusArr[zone] ?? 0) <= 0) return done(ctx);
     virusArr[zone] -= 1;
@@ -3841,40 +3865,27 @@ export function execStubPart1(
     }
     const songCardsInEnergy = ctx.ownerState.energy.filter(cn => songIconEffectOf(ctx, cn));
     if (songCardsInEnergy.length === 0) return done(addLog(ctx, '歌のカケラ：エナゾーンにカードなし'));
-    if (songCardsInEnergy.length > 1) {
+    // 🔴2026-12-25＝原文は「〜を持つカード１枚をトラッシュに置いて**もよい**」（`WX26-CP1-101-E1`）＝置かないことも選べる。旧＝1枚なら断りなく置き、2枚以上でも断れなかった。
+    {
       // 複数ある場合はSELECT_TARGETで選択 → INTERNAL_SONG_FRAGMENTで処理
       const internalSF: StubAction = { type: 'STUB', id: 'INTERNAL_SONG_FRAGMENT', value: lrigCardNumSF };
       const pendingSF: PendingInteractionDef = {
         type: 'SELECT_TARGET',
         candidates: songCardsInEnergy,
         count: 1,
-        optional: false,
+        optional: true,
         targetScope: 'self_energy',
         thenAction: internalSF as EffectAction,
       };
       return needsInteraction(addLog(ctx, '歌のカケラカードを選択'), pendingSF);
     }
-    const songCard = songCardsInEnergy[0];
-    const songCardData = cardOf(ctx.cardMap, songCard);
-    const newOwnerSF: PlayerState = {
-      ...ctx.ownerState,
-      energy: ctx.ownerState.energy.filter(cn => cn !== songCard),
-      trash: [...ctx.ownerState.trash, songCard],
-    };
-    const songEff = songIconEffectOf(ctx, songCard);
-    if (songEff) {
-      // sourceCardNum をルリグのCardNumに設定（ルリグ効果として扱うため）
-      const songCtx = withAbilitySource({ ...ctx, ownerState: newOwnerSF, sourceCardNum: lrigCardNumSF }, { cardNum: songCard, effectId: songEff.effectId });
-      return exec(songEff.action, addLog(songCtx, `【歌のカケラ】発動（${songCardData?.CardName ?? songCard}）：ルリグ効果として処理`));
-    }
-    return done(addLog({ ...ctx, ownerState: newOwnerSF }, `歌のカケラ（${songCardData?.CardName ?? songCard}）：効果なし`));
   }
   // INTERNAL_SONG_FRAGMENT: SELECT_TARGETで選択されたカードで歌のカケラ発動
   if (stub.id === 'INTERNAL_SONG_FRAGMENT') {
     const selectedSF = ctx.lastProcessedCards?.[0];
     // stub.value にルリグCardNumが格納されている（SONG_FRAGMENTから渡される）
     const lrigCardNumISF = typeof stub.value === 'string' ? stub.value : ctx.sourceCardNum;
-    if (!selectedSF) return done(addLog(ctx, 'INTERNAL_SONG_FRAGMENT: 選択なし'));
+    if (!selectedSF) return done(addLog(ctx, '【歌のカケラ】を使用しない'));
     const songCardDataISF = cardOf(ctx.cardMap, selectedSF);
     const newOwnerISF: PlayerState = {
       ...ctx.ownerState,

@@ -6,7 +6,7 @@ import { aliveKeywordGrants, gainsEnergyToDeckBottom, collectBanishPreventShield
 import { cardOf, removeFromField, refreshPlayersIfDeckEmpty, applyRuleBanishLeaveSubstitute } from '../../../engine/effectExecutor';
 import { initStack, pushToStack } from '../../../engine/effectStack';
 import { collectSigniDownUpTriggers as pureCollectSigniDownUpTriggers, recordSigniDownedThisTurn, collectBanishTriggers as pureCollectBanishTriggers, collectLeaveFieldTriggers as pureCollectLeaveFieldTriggers, collectPowerZeroTriggers as pureCollectPowerZeroTriggers, collectRefreshTriggers as pureCollectRefreshTriggers, collectTrashTriggers as pureCollectTrashTriggers, collectAnyZoneTrashSelfTriggers as pureCollectAnyZoneTrashSelfTriggers } from '../../../engine/triggerCollect';
-import type { BanishDestination, EffectStack, PlayerState, StackEntry } from '../../../types';
+import type { BanishDestination, EffectStack, PlayerState, RuleLeaveOption, StackEntry } from '../../../types';
 import { detectNewlyDowned } from '../../../engine/boardDiff';
 import { recordEnergyPlacements } from '../../../engine/energyPlacement';
 import { enforceResonaZoneRule, resonaLeaveDestination } from '../../../engine/resonaZone';
@@ -21,6 +21,7 @@ import { resolveLrigAttackContinuation } from '../attackNegation';
 import { CPU_PLAYER_ID } from '../battleUtils';
 import { reduceBattle, type PlayerStateKey } from './battleController';
 import { BANISH_DESTINATION_SHORT, battleBanishDestinationOptions, cpuPickBanishDestination } from '../battleBanishDestination';
+import { cpuPickRuleLeave } from '../ruleLeaveChoice';
 import type { PerformCtx } from './performCtx';
 import { acAll } from '../../../engine/effectConditions';
 import { withLogActor } from '../logPerspective';
@@ -225,6 +226,7 @@ export function makeRuleChecks(c: PerformCtx, p: RuleChecksUi) {
     // 🆕2026-12-22（§5.3 `O-607`）＝持ち主に行き先を問うなら、このパスは何も書かない（ログも出さない）＝ログはまとめて出す。
     const logsP0: string[] = [];
     let askP0: { ownerIsHost: boolean; victimNum: string; options: BanishDestination[] } | null = null;
+    let askLeave: { ownerIsHost: boolean; victimNum: string; options: RuleLeaveOption[] } | null = null;
 
     ownersP0: for (const ownerIsHost of [true, false]) {
       const ownerId = ownerIsHost ? bs.host_id : bs.guest_id;
@@ -244,7 +246,7 @@ export function makeRuleChecks(c: PerformCtx, p: RuleChecksUi) {
         if (banishProtected2.has(topNum)) continue;
         if (hasBanishResist(topNum, battleCardMap, grants, undefined, lost(topNum))) continue;
 
-        const currentOwner = ownerIsHost ? hostState : guestState;
+        let currentOwner = ownerIsHost ? hostState : guestState;
         // 🆕2026-12-04＝「（このシグニが）次に／バニッシュされる場合、代わりにバニッシュされない」はルール処理のバニッシュにも効く
         //   （公式FAQ WX15-010＝パワー0以下のバニッシュを1回防ぐ。パワーは戻らないので次のルール処理で改めてバニッシュされる）。
         //   🔴旧＝バトルと効果のバニッシュでしか見ていなかった。
@@ -265,11 +267,19 @@ export function makeRuleChecks(c: PerformCtx, p: RuleChecksUi) {
         //   規則は**他のどの置換よりも優先する**ので ladder の先頭に置く。
         const resonaDestP0 = resonaLeaveDestination(topNum, battleCardMap, effectsMap, { banish: true, abilitiesRemoved: currentOwner.abilities_removed });
         if (!resonaDestP0) {
-          const subP0 = applyRuleBanishLeaveSubstitute(topNum, currentOwner, ownerIsHost ? guestState : hostState,
+          const applyLeave = (owner: PlayerState) => applyRuleBanishLeaveSubstitute(topNum, owner, ownerIsHost ? guestState : hostState,
             ownerIsHost ? !isMyTurnLocal : isMyTurnLocal, battleCardMap, effectsMap, bs.turn_phase ?? undefined);
+          let subP0 = applyLeave(currentOwner);
+          if (subP0.ask) {
+            // 🔴2026-12-25（§5.3 `O-617`）＝「代わりに〜してもよい」は持ち主が選ぶ（CPU はその場で決める）。
+            if (!(isCpuBattle && ownerId === CPU_PLAYER_ID)) { askLeave = { ownerIsHost, victimNum: topNum, options: subP0.ask }; break ownersP0; }
+            subP0 = applyLeave({ ...currentOwner, leave_substitute_choices: { ...(currentOwner.leave_substitute_choices ?? {}), [topNum]: cpuPickRuleLeave(subP0.ask) } });
+          }
+          // 置換しなかったときも決定の消費を反映する。
+          if (ownerIsHost) { hostState = subP0.victimState; guestState = subP0.victimOppState; }
+          else { guestState = subP0.victimState; hostState = subP0.victimOppState; }
+          currentOwner = subP0.victimState;
           if (subP0.replaced) {
-            if (ownerIsHost) { hostState = subP0.victimState; guestState = subP0.victimOppState; }
-            else { guestState = subP0.victimState; hostState = subP0.victimOppState; }
             logsP0.push(...(subP0.logs.length ? subP0.logs : [`${battleCardMap.get(topNum)?.CardName ?? topNum}はパワー0以下だが、場を離れる代わりの処理を行った`]).map(l => withLogActor(l, ownerIsHost ? 'host' : 'guest')));
             continue;
           }
@@ -378,6 +388,15 @@ export function makeRuleChecks(c: PerformCtx, p: RuleChecksUi) {
 
     const changed = candidates.length > 0;
     if (!changed) return;
+    if (askLeave) {
+      lastBanishedKeyRef.current = '';
+      const key = askLeave.ownerIsHost ? 'host_state' : 'guest_state';
+      const ownerSt = askLeave.ownerIsHost ? bs.host_state : bs.guest_state;
+      if (ownerSt.pending_rule_leave_choice) return;
+      await persist.commit(reduceBattle(bs, { type: 'WRITE_STATE', myKey: key, myState: { ...ownerSt, pending_rule_leave_choice: { victimNum: askLeave.victimNum, options: askLeave.options } } }));
+      appendBattleLogs([`${battleCardMap.get(askLeave.victimNum)?.CardName ?? askLeave.victimNum}がバニッシュされる代わりの処理を使うかの選択を待っています`]);
+      return;
+    }
     if (askP0) {
       // 持ち主の選択を待つ（決まれば盤面が変わり、このルール処理がもう一度回る）。
       lastBanishedKeyRef.current = '';

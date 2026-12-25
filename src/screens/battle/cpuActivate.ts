@@ -47,6 +47,7 @@ import { cpuUseWindowOf, planAllowsUseIn, type CpuDeckPlan } from './cpuDeckPlan
  */
 export const CPU_AUTO_PAYABLE_COST_KEYS: ReadonlySet<keyof EffectCost> = new Set<keyof EffectCost>([
   'energy',        // selectEnergyIndicesForCost が index を決める
+  'nonColorlessPayOnly', // 無色のカードを使わない制限（支払い可否 `isAffordable` の第3引数で見る）
   'coin',          // 所持枚数の比較だけ
   'none',          // コストなしの任意効果
   'down_self',     // 効果元をダウン（自動）
@@ -353,7 +354,8 @@ export interface CpuSigniActivatedPickInput {
   energyPoolNums: string[];
   /** このターン CPU が既に撃った effectId（同じ効果を撃ち直さない）。 */
   alreadyActivated: readonly string[];
-  isAffordable: (selectedNums: string[], costStr: string) => boolean;
+  /** `nonColorlessOnly`＝無色ではないカードだけで払えるか（`EffectCost.nonColorlessPayOnly`）。 */
+  isAffordable: (selectedNums: string[], costStr: string, nonColorlessOnly?: boolean) => boolean;
   wholeSubstitutes?: readonly WholeEnergyCostSubstituteOption[];
   effectivePowers?: Map<string, number>;
   contBlockedSelf?: Set<string>;
@@ -683,7 +685,7 @@ export function* iterCpuSigniActivated(p: CpuSigniActivatedPickInput): Generator
         // 🆕§5.6 `C-0`＝《黒×0》（`ACTIVATE_COST_ZERO_BLACK`）をエナにも効かせる。
         //   🔴旧はここが満額で、人間の `SigniActivatedModal` だけがエナを 0 にしていた（片肺）。
         poolNums: p.energyPoolNums, cards, costStr: activatedEnergyCostStr(applyActivateCostZero(effect, actor, cardNum)),
-        isAffordable: p.isAffordable,
+        isAffordable: effect.cost?.nonColorlessPayOnly ? (nums, costStr) => p.isAffordable(nums, costStr, true) : p.isAffordable,
         wholeSubstitutes: p.wholeSubstitutes,
         reserve: p.energyReserve,
       });
