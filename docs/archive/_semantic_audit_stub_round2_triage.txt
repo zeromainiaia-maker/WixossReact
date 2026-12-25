@@ -14,7 +14,7 @@
 200枚完走・findings 242件（Claude 56件／Codex 186件）。severity：HIGH 139／MED 98／LOW 5。type：WRONG 131／MISSING 85／SUSPECT_STUB 20／EXTRA 6。指摘ありカード127/200枚（stub群は逆翻訳の盲点＝本命群のため、続き144のclean群80枚〔findings88件〕より単位あたりの検出率が高い）。
 
 ## 既存トラッキングとの重複（機械照合）
-- `docs/_partial_triage.txt`と重複＝8枚（WXDi-P11-039／WX25-P3-084／WXDi-P05-086／WDK11-001／WXK11-036／WDK08-Y11／WXK02-028／PR-427）＝IS_MY_TURN化・リコレクト分割等の既知系統と一部一致。
+- `docs/archive/_partial_triage.txt`と重複＝8枚（WXDi-P11-039／WX25-P3-084／WXDi-P05-086／WDK11-001／WXK11-036／WDK08-Y11／WXK02-028／PR-427）＝IS_MY_TURN化・リコレクト分割等の既知系統と一部一致。
 - `docs/PLAN.md`本文と重複＝9枚（SPDi43-03／WXK08-030／WXDi-P15-058／SP27-002／WX24-P1-035／WX16-033／WXK10-008／WDK07-E15／WX17-041）。
 - **残り110/127枚（87%）は未追跡の新規発見**。
 

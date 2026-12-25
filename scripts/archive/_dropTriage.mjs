@@ -2,7 +2,7 @@
  * _dropTriage.mjs — ⚠脱落疑い（逆翻訳が原文より短い）カードを
  * 偽陽性 / 機構待ち / 要確認 にバケツ分けして棚卸しする診断スクリプト。
  * groupBySentence.mjs と同じ dropSuspect 判定を再現し、各カードに分類タグを付ける。
- * 出力: docs/_drop_triage.txt（人間が開く）＋ コンソールにバケツ別サマリ。
+ * 出力: docs/archive/_drop_triage.txt（人間が開く）＋ コンソールにバケツ別サマリ。
  */
 import { readFileSync, writeFileSync, readdirSync } from 'fs';
 import { join } from 'path';
@@ -154,11 +154,11 @@ for (const b of order) {
     out.push(`   逆翻訳: ${c.decomp.replace(/\s+/g, ' ').slice(0, 240)}`);
   }
 }
-writeFileSync('docs/_drop_triage.txt', out.join('\n'), 'utf-8');
+writeFileSync('docs/archive/_drop_triage.txt', out.join('\n'), 'utf-8');
 console.log(`脱落疑い: ${dropSuspects.length}枚`);
 for (const b of order) {
   const sm = buckets.get(b); if (!sm) continue;
   const total = [...sm.values()].reduce((a, x) => a + x, 0);
   console.log(`  ${b}: ${total}枚  {${[...sm].sort((a,b2)=>b2[1]-a[1]).map(([s,n])=>`${s}:${n}`).join(', ')}}`);
 }
-console.log('明細: docs/_drop_triage.txt');
+console.log('明細: docs/archive/_drop_triage.txt');

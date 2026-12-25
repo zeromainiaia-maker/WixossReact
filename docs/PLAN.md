@@ -521,7 +521,7 @@ CODEX_HOME="C:/Users/zerom/.codex-work" node scripts/semanticAuditRunCodex.mjs -
 🔴**なぜやり直すか**＝シグニ（Lv1〜3 の1,020枚・Lv4〜5 の大半）は `behaviorAudit.ts` の実行と異常の抜き出しだけで「OK」にしていた。その結果、**コントラ**（engine の収集は正しいが、使う側＝支払い画面の一部と CPU が見ていない）と**ティンベー**（耐性は正しいが、他の札の効果が対話を挟んだあとの続きが耐性を見ていない）を見逃した（報告 `3ff05c4f`・`731eaa1a`・BUGFIXES 2026-12-06）。
 
 **1枚の手順**（台帳は [CARD_REVIEW.md](./CARD_REVIEW.md)。1枚1行・**メモ欄を空にしない**＝読んだハンドラ・収集関数・経路の名前を書く）
-1. **並べる**＝`node scripts/tmp_card.mjs <カード番号…>`（原文・CSV 列・live JSON）。
+1. **並べる**＝`node scripts/showCard.mjs <カード番号…>`（原文・CSV 列・live JSON）。
 2. **原文を1文ずつ JSON に対応づける**＝どの文がどのノードか。原文にあって JSON に無い語（条件・任意・「そうした場合」・対象の絞り込み・回数制限）を探す。
 3. **engine のハンドラを読む**＝`executeAction` の分岐・STUB の `execStubPart*`・条件の `evalCondition`。**既定値・フォールバック**（外れたときに何になるか）を必ず見る。
 4. **使用経路を全部辿る**（ここが旧方式に無かった）

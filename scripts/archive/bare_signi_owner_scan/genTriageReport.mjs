@@ -43,5 +43,5 @@ L.push('        バニッシュされない」形（26枚）の自己保護で�
 L.push('  WX16-Re02 / WD17-009  curated が既に手修正で opponent＝実害なし（忠実には any だが機能差はほぼ無い）。');
 L.push('  WX19-029              「アップするかダウンする」の2択が DOWN 単体に潰れる別バグ（owner とは独立）。');
 L.push('  WX20-026-BURST        CENTER_LRIG_OR_SIGNI のルリグ選択肢が engine に無い（owner は any へ手修正済み）。');
-fs.writeFileSync('docs/_bare_signi_triage.txt', L.join('\n'), 'utf8');
+fs.writeFileSync('docs/archive/_bare_signi_triage.txt', L.join('\n'), 'utf8');
 console.log('written', L.length, 'lines');
