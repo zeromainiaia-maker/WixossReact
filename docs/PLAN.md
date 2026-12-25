@@ -9,11 +9,11 @@
 
 > **運用**＝直近1件だけを置く入れ替え式。作業したら ①この要約を [PLAN_PROGRESS.md](./PLAN_PROGRESS.md) の先頭へ移す ②今回の要約へ書き換える。
 
-**直近＝2026-12-25＝CPU 対戦が準備中に止まる件と、自己対戦・CPU観戦の無駄な待ちの修正、CPU の新しい判断 CP-13〜20 の計測（v1.005）**＝計画と結果は [CPU_PLAN.md](./CPU_PLAN.md)。全文は [BUGFIXES.md](./BUGFIXES.md) の先頭。前回は [PLAN_PROGRESS.md](./PLAN_PROGRESS.md) の先頭
+**直近＝2026-12-25＝CPU がもう使わないコインを温存しない（CP-20）・アタックできるルリグを寝かせる損を数える（CP-19）（v1.006）**＝計画と結果は [CPU_PLAN.md](./CPU_PLAN.md)。全文は [BUGFIXES.md](./BUGFIXES.md) の先頭。前回は [PLAN_PROGRESS.md](./PLAN_PROGRESS.md) の先頭
 
 | 軸 | いまの値 |
 |---|---|
-| 🔥**次に取るもの** | [CPU_PLAN.md](./CPU_PLAN.md) §6（余った手札とエナを使い切れない `CP-12` ほか）。待ち＝⓪コインの判断（CP-20）を標準にするか＝ユーザーの判断待ち ①`S-36`（作戦の「効果の狙い方」の拡張＝ユーザーの指示待ち・§5.7）②リリース作業1件（[RELEASE.md](./RELEASE.md)） |
+| 🔥**次に取るもの** | [CPU_PLAN.md](./CPU_PLAN.md) §6（余った手札とエナを使い切れない `CP-12` ほか）。シグニで使うエナを数える `CP-23` は計測中。待ち＝①`S-36`（作戦の「効果の狙い方」の拡張＝ユーザーの指示待ち・§5.7）②リリース作業1件（[RELEASE.md](./RELEASE.md)） |
 | 📊**進捗3計器** | Sheet1 要対応 **0 / 862**／台帳 残 OPEN **0**／census 高シグナル **2 / BASELINE 2** |
 | 📦**在庫** | 機構 `O-nn` **0**（索引H・索引I とも 0）／実機 `V-nn` **0**／意味照合の未監査 **4 / 6,221**（`PR-Di094`・`PR-Di098`・`WX15-Re09`・`WX25-CP1-094`＝4枚とも [CARD_REVIEW.md](./CARD_REVIEW.md) では照合済み） |
 | 🔧**ゲート** | `npm run gates` 全緑（golden **5233**・2026-12-25）｜実機 CPU 戦の通し1戦 PASS（2026-12-25） |

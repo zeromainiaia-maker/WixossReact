@@ -5,6 +5,7 @@ import { cardUseEffects } from './cardUseEffects';
 import { removalTargetExists } from './cpuArts';
 import { scoreCardUseGain, type LookaheadCtx } from './cpuLookahead';
 import { DEFAULT_CPU_POLICY } from './cpuPolicy';
+import { coinSpendCost } from './cpuCoins';
 
 /**
  * 🆕2026-09-22＝**CPU が【ベット】を宣言するか**（ユーザー要望「ベットも使うか考えるようにして」・バグ報告 `8c59ee3c` の続き）。
@@ -80,8 +81,9 @@ export function cpuBetCoinsFor(p: CpuBetInput): number {
     const bet = scoreCardUseGain(p.cardId, p.betCostCount, withCpuBet(p.actor, n), p.opponent, p.lookahead, p.from);
     if (plain !== null && bet !== null) {
       const pol = p.lookahead.policy ?? DEFAULT_CPU_POLICY;
-      // 🆕2026-12-25＝`coinValue` があれば、コインの値段は盤面の採点が収支から決めている（余るコインは0点）＝得があればベットする。
-      return (pol.coinValue > 0 ? bet - plain > 0 : bet - plain >= n * pol.betCoinValue) ? n : 0;
+      // 🆕2026-12-25＝`coinValue` があれば、コインの値段は収支で決める（もう使わない分は0点＝得があればベットする）。
+      const price = coinSpendCost(p.actor, n, p.lookahead);
+      return (pol.coinValue > 0 ? bet - plain > price : bet - plain >= price) ? n : 0;
     }
   }
   const hasTarget = (betting: boolean) =>

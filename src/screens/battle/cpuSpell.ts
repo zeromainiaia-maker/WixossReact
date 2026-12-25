@@ -10,6 +10,7 @@ import { type SpellUseCheck, computeSpellEffectiveCost, listCastableSpells } fro
 import { scoreCardUseGain, SPELL_GAIN_MIN, type LookaheadCtx } from './cpuLookahead';
 import { cpuOptionalDiscard, cpuUseTimePays, withCpuHandDiscard, withCpuUseTimePay } from './cpuUseTimeCost';
 import { DEFAULT_CPU_POLICY } from './cpuPolicy';
+import { gainAfterBet } from './cpuCoins';
 import { cpuBetCoinsFor, withCpuBet } from './cpuBet';
 
 /**
@@ -158,8 +159,8 @@ export function pickCpuMainSpell(p: CpuMainSpellPickInput): CpuSpellChoice | nul
   if (p.lookahead) {
     // §5.7 `S-4c`＝結果の盤面で比べる（増分が下限に届かないスペルは使わない＝撃ち損をしない）。
     const scored = candidates
-      .map(c => ({ c, gain: scoreCardUseGain(c.instId, c.costIndices.size, withCpuBet(actor, c.betCoins ?? 0), opponent, p.lookahead!, c.fromLrigDeck ? 'lrig_deck' : 'hand',
-        c.useCostPayKeys || c.discardIndices ? st => paySpellExtras(st, c, p.cardMap, p.effectsMap) : undefined) }))
+      .map(c => ({ c, gain: gainAfterBet(scoreCardUseGain(c.instId, c.costIndices.size, withCpuBet(actor, c.betCoins ?? 0), opponent, p.lookahead!, c.fromLrigDeck ? 'lrig_deck' : 'hand',
+        c.useCostPayKeys || c.discardIndices ? st => paySpellExtras(st, c, p.cardMap, p.effectsMap) : undefined), actor, c.betCoins ?? 0, p.lookahead!) }))
       // 🆕§5.7 `S-9`＝下限は席ごとのポリシー（無ければ既定）。
       .filter((x): x is { c: CpuSpellChoice; gain: number } => x.gain !== null && x.gain >= (p.lookahead!.policy?.spellGainMin ?? SPELL_GAIN_MIN))
       .sort((a, b) => (b.gain - a.gain) || (a.c.handIndex - b.c.handIndex));

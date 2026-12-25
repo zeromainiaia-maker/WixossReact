@@ -14,6 +14,7 @@ import { cpuDeclaredCountForms, cpuOptionalDeclareForms, withCpuArtsDeclare, typ
 import { DEFAULT_CPU_POLICY } from './cpuPolicy';
 import { planArtsMarkedFor, planCardUse, type CpuDeckPlan } from './cpuDeckPlan';
 import { cpuBetCoinsFor, cpuBetCoinsNeeded, cpuCanDeclareBet, withCpuBet } from './cpuBet';
+import { betPriceInGain, gainAfterBet } from './cpuCoins';
 
 /**
  * CPU が**アーツを使う**ための選択ロジック（§8／§6.4 `O-1` (a)(b)）。窓は2つ＝
@@ -494,18 +495,23 @@ const lrigInstOf = (p: CpuArtsPickInput, num: string) => p.actor.lrig_deck.find(
 
 /** この形で使ったときの点数の増分（解けなければ `null`）。 */
 const gainOfForm = (p: CpuArtsPickInput, c: CpuArtsCandidate, look: LookaheadCtx): number | null =>
-  scoreCardUseGain(lrigInstOf(p, c.card.CardNum), c.costIndices.size, withCpuBet(p.actor, c.betCoins), p.opponent, look, 'lrig_deck', payExtraOf(p, c), !!c.declare?.encore);
+  gainAfterBet(scoreCardUseGain(lrigInstOf(p, c.card.CardNum), c.costIndices.size, withCpuBet(p.actor, c.betCoins), p.opponent, look, 'lrig_deck', payExtraOf(p, c), !!c.declare?.encore), p.actor, c.betCoins, look);
+
+/** コインが1枚いくらの固定のとき（`coinValue` が0＝従来）に引く値段。収支で決めるときは採点と `betPriceInGain` に入っている。 */
+const fixedCoinCost = (coins: number, look: LookaheadCtx): number => {
+  const pol = look.policy ?? DEFAULT_CPU_POLICY;
+  return coins > 0 && pol.coinValue <= 0 ? coins * pol.betCoinValue : 0;
+};
 
 /** 宣言の形のうち一番得なもの（コインの値段を引く）。1つも解けなければ `null`。 */
 function bestArtsForm(p: CpuArtsPickInput, forms: { c: CpuArtsCandidate; coins: number }[]): { c: CpuArtsCandidate; value: number } | null {
   const look = p.lookahead ?? p.defenseLookahead;
   if (!look) return null;
-  const coinValue = (look.policy ?? DEFAULT_CPU_POLICY).betCoinValue;
   let best: { c: CpuArtsCandidate; value: number } | null = null;
   for (const { c, coins } of forms) {
     const gain = gainOfForm(p, c, look);
     if (gain === null) continue;
-    const value = gain - (coins > 0 ? coins * coinValue : 0);
+    const value = gain - fixedCoinCost(coins, look);
     if (!best || value > best.value) best = { c, value };
   }
   return best;
@@ -524,14 +530,13 @@ function bestDeclaredOver(p: CpuArtsPickInput, plain: CpuArtsCandidate, forms: {
     const best = bestArtsForm(p, forms);
     return best && best.value > base ? best.c : null;
   }
-  const coinValue = (look.policy ?? DEFAULT_CPU_POLICY).betCoinValue;
   const inst = lrigInstOf(p, plain.card.CardNum);
   const paidOnly = (c: CpuArtsCandidate, coins: number) => {
     const st = payExtraOf(p, c)?.(p.actor) ?? p.actor;
     return evaluateBoard({
       ...st, energy: st.energy.slice(0, Math.max(0, st.energy.length - c.costIndices.size)),
       lrig_deck: c.declare?.encore ? st.lrig_deck : st.lrig_deck.filter(id => id !== inst),
-    }, p.opponent, look) - (coins > 0 ? coins * coinValue : 0);
+    }, p.opponent, look) - fixedCoinCost(coins, look) - betPriceInGain(p.actor, c.betCoins, look);
   };
   return forms.find(({ c, coins }) => c.declare?.encore
     ? paidOnly(c, coins) > paidOnly(plain, 0)
@@ -573,7 +578,7 @@ function pickCpuArtsBy(
     const lrigIdOf = (num: string) => actor.lrig_deck.find(id => getCardNum(id) === num) ?? num;
     const scored = candidates
       // 🆕ベットする札は「ベットした盤面」で採点する（`withCpuBet`）。
-      .map(c => ({ c, gain: scoreCardUseGain(lrigIdOf(c.card.CardNum), c.costIndices.size, withCpuBet(actor, c.betCoins ?? 0), opponent, p.lookahead!, 'lrig_deck', payExtraOf(p, c), !!c.declare?.encore) }))
+      .map(c => ({ c, gain: gainAfterBet(scoreCardUseGain(lrigIdOf(c.card.CardNum), c.costIndices.size, withCpuBet(actor, c.betCoins ?? 0), opponent, p.lookahead!, 'lrig_deck', payExtraOf(p, c), !!c.declare?.encore), actor, c.betCoins ?? 0, p.lookahead!) }))
       // ⚠**指名された札は増分0でも残す**＝作り手が「攻めで使う」と書いた札は、盤面の点数に出ない見返り
       //   （ドロー・サーチ）でも撃つ。🔴**解決できなかった（`null`）札は指名でも落とす**＝実行できないため。
       .filter((x): x is { c: CpuArtsChoice; gain: number } => x.gain !== null && (x.gain > 0 || x.c.kind === 'plan'))

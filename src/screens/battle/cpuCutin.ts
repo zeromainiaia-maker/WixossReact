@@ -1,3 +1,4 @@
+import { coinSpendCost } from './cpuCoins';
 import type { CardData, PlayerState } from '../../types';
 import type { CardEffect } from '../../types/effects';
 import { cardOf } from '../../engine/execUtils';
@@ -274,7 +275,7 @@ function planCutinEncore(p: CpuCutinPickInput, candidate: EffectCutinCandidate, 
     ...st, energy: st.energy.slice(0, Math.max(0, st.energy.length - energy)),
     lrig_deck: keep ? st.lrig_deck : st.lrig_deck.filter(id => id !== candidate.instanceId),
   }, p.op, p.lookahead!);
-  const coinCost = spec.coins > 0 ? spec.coins * policy.betCoinValue : 0;
+  const coinCost = coinSpendCost(p.my, spec.coins, p.lookahead);
   return board(zones.state, costIndices.size, true) - coinCost > board(p.my, plainCost.size, false)
     ? { candidate, costIndices, encore: true } : null;
 }

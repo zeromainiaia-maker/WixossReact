@@ -27,7 +27,7 @@ import { pickCpuKeyActivated } from '../src/screens/battle/cpuKeyActivate';
 import { onlyDeniesOppAttackThisTurn } from '../src/screens/battle/cpuActivate';
 import { collectDrawPhaseRefreshTriggers } from '../src/screens/battle/drawPhaseRefresh';
 import { refreshNoticeOf, REFRESH_NOTICE_TEXT } from '../src/screens/battle/refreshNotice';
-import { usefulCoins } from '../src/screens/battle/cpuCoins';
+import { coinSpendCost, usefulCoins } from '../src/screens/battle/cpuCoins';
 import fs from 'fs';
 import { join, sep } from 'path';
 import { execFileSync } from 'child_process';
@@ -35380,6 +35380,13 @@ test('2026-12-25 CP-20：コインはデッキ全体の収支で値段を決め�
   eq(usefulCoins(st([BET2], 5), eo, cm), 2, '🔴使う分（2枚）を超えたコインに値段を付ける');
   eq(usefulCoins(st([BET2, GAIN1], 5), eo, cm), 1, '🔴これから得る1枚を引かない');
   eq(usefulCoins(st([GAIN1], 5), eo, cm), 0, '🔴もう使い道が無いのに惜しむ');
+  eq(usefulCoins(st([BET2], 1), eo, cm), 0, '🔴2枚のベットに届かず、もう増えない1枚を温存する');
+  eq(usefulCoins(st([BET2, GAIN1], 1), eo, cm), 1, 'これから1枚得れば2枚のベットに届くのに、1枚を捨て値にする');
+  const look = { effectsOf: eo, cardMap: cm };
+  eq(coinSpendCost(st([BET2], 5), 3, look), 0, '🔴余っている3枚を払うのに値段を付ける');
+  eq(coinSpendCost(st([BET2], 2), 2, look), 2 * DEFAULT_CPU_POLICY.coinValue, '🔴あとで使う2枚をタダで払う');
+  eq(coinSpendCost(st([], 2), 2, look), 0, '🔴もう使い道の無い2枚を惜しむ');
+  eq(coinSpendCost(st([], 2), 2, { ...look, policy: CPU_POLICIES['legacy-coin'] }), 2 * DEFAULT_CPU_POLICY.betCoinValue, '前提崩れ＝旧は使い道が無くても1枚ずつ惜しむ');
   const score = (set: string, coins: number) => evaluateBoard(st([BET2], coins), mkState({ signi: [null, null, null] }),
     { cardMap: cm, effectsMap: em, effectsOf: eo, policy: patchCpuPolicy(DEFAULT_CPU_POLICY, set), isCpuTurn: true, turnPhase: 'MAIN' } as never);
   eq(score('coinValue=0', 2) - score('coinValue=0', 0), 0, '前提崩れ＝旧の採点はコインを見ない');

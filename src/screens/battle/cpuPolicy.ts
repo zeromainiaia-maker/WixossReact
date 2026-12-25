@@ -669,8 +669,8 @@ export const DEFAULT_CPU_POLICY: CpuPolicy = {
   conditionProgressValue: 0,
   watchTriggers: 0,
   tempPowerExpire: 0,
-  lrigAttackReady: 0,
-  coinValue: 0,
+  lrigAttackReady: 1,
+  coinValue: 1200,
   crossAwareEval: 1,
   // 🆕2026-12-20。旧挙動は `legacy-crossslot`。
   crossSlotValue: 4000,
@@ -843,6 +843,10 @@ export const CPU_POLICIES: Record<string, CpuPolicy> = {
   'legacy-cp08': variant('legacy-cp08', { grantAwareEval: 0, mainArtsLate: 0, trashFuelTaper: 0, mainArtsScale: 1 }),
   /** 🆕2026-12-25（CP-12）＝メイン専用アーツの値段が守りのアーツと同じ。 */
   'legacy-cp12': variant('legacy-cp12', { mainArtsScale: 1 }),
+  /** 🆕2026-12-25（CP-19）＝まだアタックできるルリグに点を付けない（【起】《ダウン》でアタックを捨てる損を見ない）。 */
+  'legacy-lrigready': variant('legacy-lrigready', { lrigAttackReady: 0 }),
+  /** 🆕2026-12-25（CP-20）＝コインの値段がベット1枚いくらの固定（もう使わないコインも惜しむ）。 */
+  'legacy-coin': variant('legacy-coin', { coinValue: 0 }),
   'legacy-doomed': variant('legacy-doomed', { battleDoomedOpp: 0 }),
   'legacy-attackartssearch': variant('legacy-attackartssearch', { attackArtsSearch: 0 }),
   // 🆕2026-12-14＝クロスを見ない（報告 014a8307／5af7b64c の前）。
@@ -867,7 +871,7 @@ export const CPU_POLICIES: Record<string, CpuPolicy> = {
   'legacy-nextturnloss': variant('legacy-nextturnloss', { boardWeights: { ...DEFAULT_CPU_POLICY.boardWeights, nextTurnLoss: 0 } }),
   'legacy-cutin': variant('legacy-cutin', { cutinGainMin: Number.NEGATIVE_INFINITY }),
   // 🆕2026-09-22＝ベットを一度も宣言しない（直す前の CPU）。
-  'legacy-bet': variant('legacy-bet', { betCoinValue: Number.POSITIVE_INFINITY }),
+  'legacy-bet': variant('legacy-bet', { betCoinValue: Number.POSITIVE_INFINITY, coinValue: 0 }),
   /**
    * 🆕§5.7 `S-10` の **A 側＝2026-09-20 以前の盤面の採点そのもの**（生パワーを係数1.0 で加算・バトルの閾値項なし）。
    * 🔴**これは自己検査用ではなく「旧実装」**＝`S-10` の A/B（`--a legacy-power --b default`）で使う。
