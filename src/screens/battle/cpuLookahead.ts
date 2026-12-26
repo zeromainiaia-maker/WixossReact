@@ -628,8 +628,18 @@ export function evaluateBoard(cpu: PlayerState, opp: PlayerState, ctx: Lookahead
     }
     if (!cpu.hand.some(id => cardOf(ctx.cardMap, id)?.Guard === '1') && !riding(opp)) now.push(lrigCrashCount(opp, cpu, cctx, true));
     const life = cpu.life_cloth.length;
-    if (crashesAreLethal(now, life)) return -nextLethalW;
-    return crashesAreLethal([...now, ...later.slice(0, opp.hand.length + 1)], life) ? -nextLethalW * 0.4 : 0;
+    // 🆕2026-12-26＝**このターンに倒しきれるなら次のターンは来ない**（相手の手札があれば【ガード】を見て半分）。
+    // 🆕同＝**相手のターンに使える守りのアーツと、払えるエナが残っていれば半分**（止める場面は相手のアーツステップで改めて選ぶ）。
+    //   🔴旧＝どちらも数えず、勝てるターンに守りへ回る・守りのアーツを自分のターンに先に使う方へ傾いた。
+    const winning = reachesLethal ? (opp.hand.length > 0 ? 0.5 : 0) : 1;
+    const canDefend = cpu.lrig_deck.some(id => {
+      const c = cardOf(ctx.cardMap, id) ?? ctx.cardMap.get(id);
+      return c?.Type === 'アーツ' && /アタックフェイズ/.test(c.Timing ?? '')
+        && parseGrowCost(c.Cost ?? '').reduce((n, it) => n + it.count, 0) <= cpu.energy.length;
+    });
+    const w = nextLethalW * winning * (canDefend ? 0.5 : 1);
+    if (crashesAreLethal(now, life)) return -w;
+    return crashesAreLethal([...now, ...later.slice(0, opp.hand.length + 1)], life) ? -w * 0.4 : 0;
   })() : 0;
   // 🆕2026-12-14（バグ報告 929d142b）＝**手番の側の手札は上限まで**（`handLimitCap`）＝ターン終了時に捨てる札は値を持たない。
   //   ⚠上限は実戦と同じ `collectHandLimits`（`effectsMap` が無い文脈では 6）。手番でない側は捨てないので数えるまま。

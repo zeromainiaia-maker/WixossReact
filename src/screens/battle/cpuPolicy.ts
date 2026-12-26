@@ -753,7 +753,7 @@ export const DEFAULT_CPU_POLICY: CpuPolicy = {
   mainArtsLate: 4,
   mainArtsScale: 0.5,
   oppTurnPower: 0,
-  nextTurnLethal: 0,
+  nextTurnLethal: 20000,
   attackTriggerSim: 0,
   trashFuelTaper: 1,
   // 🆕2026-12-14（バグ報告 96576c82／fcfe38b9）。旧挙動は `legacy-attackartssearch`。
@@ -868,6 +868,7 @@ export const CPU_POLICIES: Record<string, CpuPolicy> = {
   /** 🆕2026-12-25（CP-25）＝《ヘブン》の結果を読まずに殴る順番を決める。 */
   'legacy-heaven': variant('legacy-heaven', { heavenForecast: 0 }),
   /** 🆕2026-12-25（CP-25）＝ダウンのコストは左から・キーは払えればすぐ出す。 */
+  'legacy-cp13': variant('legacy-cp13', { nextTurnLethal: 0 }),
   'legacy-defensetarget': variant('legacy-defensetarget', { defenseTargetSearch: 0 }),
   'legacy-cp25': variant('legacy-cp25', { fieldDownChoice: 0, keyHold: 0 }),
   /** 🆕2026-12-25（CP-23）＝エナが足りるかを、一番重い支払い1回分だけで決める。 */

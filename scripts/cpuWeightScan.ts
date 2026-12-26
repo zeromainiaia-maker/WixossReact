@@ -192,7 +192,7 @@ export const SCAN_KNOBS: readonly ScanKnob[] = [
   { key: 'lrigAttackReady', base: 1, values: [0, 1.5] },
   { key: 'coinValue', base: 1200, values: [0, 600] },
   { key: 'oppTurnPower', base: 0, values: [1] },
-  { key: 'nextTurnLethal', base: 0, values: [10000, 20000] },
+  { key: 'nextTurnLethal', base: 20000, values: [0, 10000] },
   { key: 'attackTriggerSim', base: 0, values: [0.5, 1] },
   { key: 'trashFuelTaper', base: 1, values: [0] },
   { key: 'attackArtsSearch', base: 1, values: [0] },

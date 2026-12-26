@@ -112003,6 +112003,31 @@ test('CP-01 エナは5枚まで満額・ライフが少ないときは【ガー�
   ok(!picksCardToHand({ effectType: 'ACTIVATED', action: { type: 'DRAW', owner: 'self', count: 1 } } as never), '対照：ドローは数えない');
 }));
 
+test('CP-13 ライフ0で空いたゾーンがあるとき、次の相手ターンに負けない形を選ぶ（《中剣　フランベル》を手札に残した負け試合の盤面）', () => withSavedCursor(() => {
+  const cm = new InstanceMap<CardData>(cardMap), em = new InstanceMap<CardEffect[]>(effectsMap);
+  const G = findCard(c => c.Type === 'シグニ' && c.Guard === '1');
+  const LRIG = findCard(c => c.Type === 'ルリグ' && c.Level === '4');
+  const FLAN = 'WD01-012#h', KARI = 'WD01-010#k';
+  // どれだけ「出した盤面」が「手札に残した盤面」より良いか。
+  const gain = (policy: CpuPolicy, o: { oppHand?: string[]; oppLife?: string[]; arts?: string[]; frozen?: boolean } = {}) => {
+    const look: LookaheadCtx = { cardMap: cm, effectsOf: id => em.get(id) ?? [], effectsMap: em, policy, isCpuTurn: true, turnPhase: 'MAIN',
+      powersOf: (c, p) => calcFieldPowers(c, p, true, em, cm, 'MAIN') };
+    const opp = { ...mkState({ lrig: [LRIG + '#o'], signi: [null, 'WX11-053#s', 'WX05-019#r'] }), hand: o.oppHand ?? [G + '#g1', G + '#g2'],
+      life_cloth: o.oppLife ?? [], signi_down: [false, true, true], ...(o.frozen ? { signi_frozen: [false, true, true] } : {}) } as PlayerState;
+    const st = (placed: boolean) => {
+      const m = mkState({ lrig: [LRIG], signi: [KARI, placed ? FLAN : null, null] });
+      return { ...m, life_cloth: [], hand: placed ? [G + '#me'] : [G + '#me', FLAN], lrig_deck: o.arts ?? [], energy: [SIGNI + '#e1', SIGNI + '#e2', SIGNI + '#e3'],
+        field: { ...m.field, lrig_down: true } } as PlayerState;
+    };
+    return evaluateBoard(st(true), opp, look) - evaluateBoard(st(false), opp, look);
+  };
+  const old = CPU_POLICIES['legacy-cp13'];
+  ok(gain(DEFAULT_CPU_POLICY) > 0, `🔴次のターンに負けるのに、空いたゾーンを塞がない（${gain(DEFAULT_CPU_POLICY)}）`);
+  ok(gain(DEFAULT_CPU_POLICY) > gain(old), '反転：旧挙動より塞ぐ方へ傾く');
+  const withArts = gain(DEFAULT_CPU_POLICY, { arts: ['WD01-008'] }) - gain(old, { arts: ['WD01-008'] });
+  ok(withArts > 0 && withArts < gain(DEFAULT_CPU_POLICY) - gain(old), '🔴守りのアーツが残っていても、残っていないときと同じだけ急ぐ');
+}));
+
 test('CP-12 相手のアーツステップの見積もりで、止める相手を候補ごとに比べる（《ロマネ・ディフェンス》・ベガ軸の負け試合の盤面）', () => withSavedCursor(() => {
   const allCards = [...cardMap.values()];
   const LRIG = findCard(c => c.Type === 'ルリグ' && c.Level === '4');
@@ -112100,7 +112125,9 @@ test('CP-08 支払わないとアタックできない・バニッシュされ�
   eq([keep('WD07-006', 7, CP12), keep('WD07-006', 2, CP12), keep('WD07-006', 2, OLD)].join(), [kept, kept / 2, kept].join(), '🔴メイン専用アーツの値段（ライフが減るほど安い）');
   // CP-12＝ライフに関わらず守りのアーツの半分（《ゴルスペ》がアーツを払ってトラッシュから出せるように）
   eq([keep('WD07-006', 7, DEFAULT_CPU_POLICY), keep('WD07-006', 2, DEFAULT_CPU_POLICY)].join(), [kept / 2, kept / 4].join(), '🔴メイン専用アーツが守りのアーツと同じ値段のまま');
-  eq(keep('WD01-008', 1, DEFAULT_CPU_POLICY), kept, '🔴守りに使えるアーツまで安くしている');
+  // 温存の値段だけを見る＝「次の相手ターンに負ける」（CP-13）の項は外す。その項は守りのアーツを持つほうを高く見る（下）。
+  eq(keep('WD01-008', 1, { ...DEFAULT_CPU_POLICY, nextTurnLethal: 0 }), kept, '🔴守りに使えるアーツまで安くしている');
+  ok(keep('WD01-008', 1, DEFAULT_CPU_POLICY) > kept, '🔴負けそうなとき、守りのアーツを残す価値が上がらない（CP-13）');
   // ⑤ CP-09＝トラッシュの値は山が8枚を切っても一気に0にならない
   const fuel = (deck: number, policy: CpuPolicy) => {
     const st = { ...mkState({ lrig: [LRIG + '#c'] }), deck: Array.from({ length: deck }, (_, i) => SIGNI + '#d' + i), trash: Array.from({ length: 20 }, (_, i) => SIGNI + '#t' + i) } as PlayerState;
