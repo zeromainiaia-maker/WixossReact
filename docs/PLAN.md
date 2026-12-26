@@ -9,14 +9,14 @@
 
 > **運用**＝直近1件だけを置く入れ替え式。作業したら ①この要約を [PLAN_PROGRESS.md](./PLAN_PROGRESS.md) の先頭へ移す ②今回の要約へ書き換える。
 
-**直近＝2026-12-26＝公式FAQの照合で残していた5件（`O-618`〜`O-622`）を全部実装した（v1.030）。続けて、アシスト2体が同じルリグタイプのデッキを組めないようにした（v1.031）**＝全文は [BUGFIXES.md](./BUGFIXES.md) の先頭・ルールは [RULES.md](./RULES.md) `R-47`・`R-192`〜`R-195`。
+**直近＝2026-12-26＝ユーザー指示「３，２，１で進めて」（バグの探し方3案）の3を終えた＝めったに出ない窓22通りを専用の盤面から開いて操作し、3系統を直した（v1.032）。次は2（効果どうしの組み合わせ検査＝`npm run census:combos`）→ 1（場面のある公式FAQを動かして確かめる）**＝全文は [BUGFIXES.md](./BUGFIXES.md) の先頭。
 
 | 軸 | いまの値 |
 |---|---|
 | 🔥**次に取るもの** | [CPU_PLAN.md](./CPU_PLAN.md) §6（使われない札の残り `CP-08` ほか）。待ち＝①`S-36`（作戦の「効果の狙い方」の拡張＝ユーザーの指示待ち・§5.7）②リリース作業1件（[RELEASE.md](./RELEASE.md)） |
 | 📊**進捗3計器** | Sheet1 要対応 **0 / 862**／台帳 残 OPEN **0**／census 高シグナル **2 / BASELINE 2** |
 | 📦**在庫** | 機構 `O-nn` **0**・ルール解釈待ち（索引H）**0**・見つけたが直していないもの（索引I）**0**／実機 `V-nn` **0**／意味照合の未監査 **4 / 6,221**（`PR-Di094`・`PR-Di098`・`WX15-Re09`・`WX25-CP1-094`＝4枚とも [CARD_REVIEW.md](./CARD_REVIEW.md) では照合済み） |
-| 🔧**ゲート** | `npm run gates` 全緑（golden **5394**・2026-12-26）｜実機 CPU 戦の通し1戦 PASS（2026-12-26） |
+| 🔧**ゲート** | `npm run gates` 全緑（golden **5397**・2026-12-26）｜実機 CPU 戦の通し1戦 PASS（2026-12-26） |
 
 ## 2. 作業の流れ（1巡の定義）
 
@@ -558,11 +558,11 @@ CODEX_HOME="C:/Users/zerom/.codex-work" node scripts/semanticAuditRunCodex.mjs -
 
 > 作業したら ①このブロックを [PLAN_DETAIL.md](./PLAN_DETAIL.md) の恒久指標アーカイブへ移す ②今回の値へ書き換える。
 
-- **2026-12-26 時点**（公式FAQの残り5件・v1.030）
+- **2026-12-26 時点**（めったに出ない画面・v1.032）
   - 📊**進捗3計器**＝Sheet1 要対応 **0 / 862**｜意味照合 段2 台帳 残 OPEN **0**｜census 高シグナル **2 / BASELINE 2**
   - 📦**在庫**＝機構 worklist **0**｜実機 `V-nn` **0**｜実装キュー **0**｜意味照合の未監査 **4 / 6,221**（4枚とも CARD_REVIEW では照合済み）｜CPU の強さ **1**（`S-36` 指示待ち）｜リリース作業 **1**（[RELEASE.md](./RELEASE.md)）
-  - 🔧**ゲート**＝`npm run gates` 全緑（golden **5394**）｜`npm run play:ui` 対人6戦・CPU 6戦とも決着まで止まりなし・`node scripts/verifyFullMatch.mjs cpu` PASS
-  - 🧱**`BattleScreen.tsx`**＝**4,584行**
+  - 🔧**ゲート**＝`npm run gates` 全緑（golden **5397**）｜`npm run play:ui` 対人6戦・CPU 6戦とも決着まで止まりなし・`node scripts/verifyFullMatch.mjs cpu` PASS
+  - 🧱**`BattleScreen.tsx`**＝**4,606行**
 
 ---
 

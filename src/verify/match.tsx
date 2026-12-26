@@ -19,10 +19,11 @@ import { newFakeDb, type FakeDb } from './fakeSupabase';
 import { findPaths, locate, numOf, shapeIssues } from './rowInvariants';
 import { migrateMergedCardNums } from '../utils/mergedCardNums';
 import { contrast } from './uiChecks';
+import { SCENES } from './scenes';
 
 export interface PlayFinding { kind: string; key: string; detail: string; turn: number; phase: string; trail: string[]; logs: string[] }
-export interface PlayResult { end: string; turns: number; clicks: number; ms: number; findings: PlayFinding[]; used: Record<string, number>; cost: Record<string, number>; trail: string[] }
-interface MatchOpts { decks: [Record<string, unknown>, Record<string, unknown>]; cpu: boolean; seed: number; secs: number; mid: boolean }
+export interface PlayResult { end: string; turns: number; clicks: number; ms: number; findings: PlayFinding[]; used: Record<string, number>; screens: Record<string, number>; cost: Record<string, number>; trail: string[]; scene?: { open: boolean; moves: string[]; logs: string[] } }
+interface MatchOpts { decks: [Record<string, unknown>, Record<string, unknown>]; cpu: boolean; seed: number; secs: number; mid: boolean; /** めったに出ない窓を開く盤面（`scenes.ts`） */ scene?: string }
 
 export const HOST = 'ui-host', GUEST = 'ui-guest', ROOM = 'ui-room';
 export const rng = (seed: number) => () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
@@ -131,7 +132,7 @@ export function candidates(win: SeatWin, side: string, active: boolean, tired: n
     else if (isBtn) { weight = overlay ? 7 : 3; cls = 'act'; }
     else if (overlay) { weight = tid ? 3 : 0.8; cls = 'act'; }
     else if (/^my-hand-card/.test(tid)) weight = phase === 'ENERGY' ? 8 : phase === 'MAIN' ? 4 : 0.3;
-    else if (/^my-signi-zone/.test(tid)) weight = phase === 'ATTACK_SIGNI' ? 10 : phase === 'MAIN' ? 1.5 : 0.2;
+    else if (/^my-(signi-zone|cheer-zone)/.test(tid)) weight = phase === 'ATTACK_SIGNI' ? 10 : phase === 'MAIN' ? 1.5 : 0.2;
     else if (/^my-lrig-slot/.test(tid)) weight = phase === 'ATTACK_LRIG' ? 12 : 0.6;
     else if (/^my-lrig-dk/.test(tid)) weight = /ARTS|MAIN/.test(phase) ? 3 : 0.1;
     else weight = active ? 0.15 : 0.02;
@@ -139,6 +140,20 @@ export function candidates(win: SeatWin, side: string, active: boolean, tired: n
   }
   // 支払いの候補は合わせて1つ分の重さ＝枚数がそろったら確定、だめなら断るほうへ進む
   for (const c of out) if (c.weight === 1 && c.cls === 'act') c.weight = 6 / Math.max(pay, 1);
+  return out;
+}
+
+/** いま押せる要素を描いている窓の部品名（`GrowModal` など）。効果の選択は対話の種類も付ける。⚠検査用のビルドは名前を縮めない（`uiHarness.mjs`）。 */
+export function screensOf(pool: Cand[], interaction: string | undefined): Set<string> {
+  const out = new Set<string>();
+  for (const c of pool) {
+    const key = Object.keys(c.el).find(k => k.startsWith('__reactFiber$'));
+    type Fiber = { return: Fiber | null; type?: { name?: string } };
+    for (let f = key ? (c.el as unknown as Record<string, Fiber>)[key] : null; f; f = f.return) {
+      const n = typeof f.type === 'function' ? (f.type as { name?: string }).name ?? '' : '';
+      if (/(Modal|Dialogs?|Popup|Overlays?|Picker|Panel)$/.test(n)) out.add(n === 'EffectInteractionModal' ? `${n}:${interaction ?? '-'}` : n);
+    }
+  }
   return out;
 }
 
@@ -187,6 +202,16 @@ async function playMatch(o: MatchOpts): Promise<PlayResult> {
       host_state: midSide(false, o.decks[0], all, r0), guest_state: midSide(true, o.decks[1], all, r0), host_mulligan_done: true, guest_mulligan_done: true, first_player_id: HOST,
       host_lrig_selected: o.decks[0].center_lrig, guest_lrig_selected: o.decks[1].center_lrig });
   }
+  const scene = o.scene ? SCENES[o.scene] : undefined;
+  if (scene) {
+    const r = s.__db.tables.battle_states[0] as unknown as BattleStateRow, r1 = rng(o.seed + 9000); let n = 900;
+    const id = (num: string) => `${num}#${n++}`;
+    const kit = { id, find: (f: (c: CardData) => boolean, k = 1) => { const l = s.__cards.filter(c => !/^TK|-TK/.test(c.CardNum) && f(c)); return Array.from({ length: k }, () => id(l.splice(Math.floor(r1() * l.length), 1)[0].CardNum)); } };
+    r.active_user_id = HOST; r.turn_phase = scene.phase as BattleStateRow['turn_phase'];
+    for (const x of [r.host_state, r.guest_state]) x.lrig_deck = [];   // 狙った窓だけを見る
+    scene.set(r.host_state, r.guest_state, kit, r);
+  }
+  let sceneAt: { loc: Map<string, string>; logs: number } | null = null, sceneGone = 0;
   const row = () => s.__db.tables.battle_states[0] as unknown as BattleStateRow | undefined;
 
   const sides = o.cpu ? ['host'] as const : ['host', 'guest'] as const;
@@ -197,7 +222,7 @@ async function playMatch(o: MatchOpts): Promise<PlayResult> {
   }));
 
   const t0 = performance.now();   // 読み込みの時間は数えない
-  const rand = rng(o.seed), trail: string[] = [], findings: PlayFinding[] = [], seen = new Set<string>(), used: Record<string, number> = {};
+  const rand = rng(o.seed), trail: string[] = [], findings: PlayFinding[] = [], seen = new Set<string>(), used: Record<string, number> = {}, screens: Record<string, number> = {};
   const add = (kind: string, key: string, detail: string) => {
     if (seen.has(`${kind}:${key}`)) return;
     seen.add(`${kind}:${key}`);
@@ -265,6 +290,17 @@ async function playMatch(o: MatchOpts): Promise<PlayResult> {
     if (pk !== phaseKey) { phaseKey = pk; tired = 0; }
     lap('text');
     const pool = wins.flatMap((w, i) => candidates(w, sides[i], r.global_phase !== 'PLAYING' || acts(sides[i], r), tired, r.global_phase === 'PLAYING' ? r.turn_phase : 'SETUP'));
+    for (const n of screensOf(pool, r.pending_effect?.interaction?.type)) screens[n] = (screens[n] ?? 0) + 1;
+    if (scene) {
+      const on = !!screensOf(pool, undefined).has(scene.window);
+      if (on && !sceneAt) sceneAt = { loc: new Map(locate(r).loc), logs: (r.game_logs ?? []).length };
+      sceneGone = on || !sceneAt ? 0 : sceneGone + 1;
+      if (sceneGone > 3 || (!sceneAt && clicks > 90)) { end = sceneAt ? 'SCENE' : 'UNSEEN'; break; }
+      if (!sceneAt && scene.phase !== 'UP') for (const c of pool) if (c.cls === 'phase') c.weight *= 0.05;
+      for (const c of pool) if (c.el.tagName !== 'BUTTON' && c.win.getComputedStyle(c.el).position === 'fixed') c.weight = 0.05;   // 窓の外側（押すと閉じる幕）
+      if (scene.tap) for (const c of pool) if (scene.tap.test(c.label)) c.weight = 8;
+      if (o.seed % 2) for (const c of pool) if (c.cls === 'cancel' || /^(支払わ|捨てず|置換しない)/.test(c.label)) c.weight *= 0.05;   // 半分は払う・使うほうへ寄せる
+    }
     for (const c of pool) {
       if (c.el.tagName !== 'BUTTON') continue;
       for (const e of [c.el, ...c.el.querySelectorAll<HTMLElement>('*')]) {
@@ -324,7 +360,10 @@ async function playMatch(o: MatchOpts): Promise<PlayResult> {
       if (!o.cpu && a && s.__db.tick !== tick && a.pending_effect?.effectId === r.pending_effect?.effectId) add('CANCEL', c.label, `「${c.label}」を押したら盤面が書き換わった`);
     }
   }
-  return { end, turns: row()?.turn_count ?? 0, clicks, ms: Math.round(performance.now() - t0), findings, used, cost, trail };
+  const fin = row();
+  const sceneOut = scene && fin ? { open: !!sceneAt, logs: ((fin.game_logs ?? []) as { action?: string }[]).slice(sceneAt?.logs ?? 0).map(l => l.action ?? ''),
+    moves: [...locate(fin).loc].flatMap(([id, at]) => { const was = sceneAt?.loc.get(id); return was && was !== at ? [`${cardMap.get(numOf(id))?.CardName ?? id}: ${was}→${at}`] : []; }) } : undefined;
+  return { scene: sceneOut, end, turns: row()?.turn_count ?? 0, clicks, ms: Math.round(performance.now() - t0), findings, used, screens, cost, trail };
 }
 export const sleep = (ms: number) => new Promise<void>(r => { window.setTimeout(r, ms); });
 

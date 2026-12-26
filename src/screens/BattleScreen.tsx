@@ -205,6 +205,7 @@ import {assistLrigAttackableSlots, lrigSlotTop, type LrigAttackSlot} from './bat
 import {handDiscardHistoryRecord} from './battle/costs';
 import {splitLogsByVisibility} from '../engine/hiddenInfo';
 import {canShowPrivateLog} from './battle/privateLogVisibility';
+import {stackResolverId} from './battle/stackResolver';
 import {refreshNoticeOf, type RefreshNoticeKind} from './battle/refreshNotice';
 import {RefreshNoticeModal} from './battle/modals/RefreshNoticeModal';
 import {migrateMergedCardNums} from '../utils/mergedCardNums';
@@ -1302,17 +1303,8 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
     if (bs.pending_effect) return;
     if (loading) return;
     if (!ownCommitsArrived(bs)) return;   // 🆕2026-10-24＝自分の書き込みが手元に届くまで待つ（`loading` が下りた直後の古い盤面で二重に処理しない）
-    // ターンプレイヤーが自分か、キュー先頭のエフェクト所有者が自分の場合に解決する
-    // （相手ターン中の自分のライフバーストなど、非ターンプレイヤーのエフェクトにも対応）
-    // CPU戦はクライアントが人間側のみのため、CPUターン中のCPU所有エントリも人間クライアントが解決する
-    const firstEntry = stack.queue[0];
-    if (!isCpuBattle && bs.active_user_id !== user.id && firstEntry?.playerId !== user.id) return;
-    // 相手のチェックゾーンにカードがある（バースト処理待ち）間はスタック解決を停止
-    // ※ CPUバトルでは相手（CPU）はスタック解決後に自動処理するためブロックしない
-    const isLocalHost = user.id === bs.host_id;
-    const opStateForCheck = isLocalHost ? bs.guest_state : bs.host_state;
-    // 🆕§5.3 `O-613`＝相手が使うと宣言した後（`burst_declared`）は、止める側の処理を先に解決する。
-    if (!isCpuBattle && opStateForCheck.field?.check && !opStateForCheck.burst_declared) return;
+    // 対人戦は1つの画面だけが解決する（持ち主が優先＝`stackResolverId`）。CPU戦のクライアントは人間側だけ＝CPU所有の効果もここで解決する。
+    if (!isCpuBattle && stackResolverId(bs) !== user.id) return;
     resolveStackNextRef.current?.();
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loading, bs?.effect_stack, bs?.pending_effect, bs?.host_state, bs?.guest_state]); // eslint-disable-line react-hooks/exhaustive-deps

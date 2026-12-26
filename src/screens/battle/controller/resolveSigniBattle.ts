@@ -503,7 +503,12 @@ export async function resolvePendingSigniBattleFor(
           ?? parsePowerVal(battleCardMap.get(myTopNum)?.Power);
         const opPower = effectivePowers.get(opTopCardNum)
           ?? parsePowerVal(opTopCard.Power);
-        appendBattleLogs([`${myCardName}（${myPower}）vs ${opCardName}（${opPower}）`]);
+        // 🔴2026-12-26＝**持ち主の選択を待つ間の再入はここで止め、決定後の再開ではもう一度書かない**。
+        //   旧＝待っている間もログを書き続けていた（ログの追記 → 盤面の通知 → 再入の無限ループ＝通信とログが増え続け、画面が重くなる）。
+        if ([opS, myS].some(x => x.pending_banish_substitute || x.pending_banish_destination)) return;
+        if (![opS, myS].some(x => x.banish_substitute_choice || x.banish_destination_choice)) {
+          appendBattleLogs([`${myCardName}（${myPower}）vs ${opCardName}（${opPower}）`]);
+        }
 
         // 🔑**勝敗は `battleOutcome`（純関数・golden で固定）だけが決める**（§5.6・2026-09-17）。
         //   ここに `>=` を直書きしない＝規則が React の中に散ると、どの計器も届かないまま壊れる

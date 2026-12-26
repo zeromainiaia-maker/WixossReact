@@ -1,7 +1,7 @@
 import { arrivedIdentityMaps } from '../../../engine/nameRuleImmunity';
 import { clearSigniMarks } from '../../../engine/signiZoneMove';
-import { deployLimitBlockReason } from '../../../engine/deployLimit';
-import { canSelfPlay, checkActiveCondition, collectContinuousAbilitiesRemovedSigni, collectForcePlaceFrontZones, filterIconGated } from '../../../engine/effectEngine';
+import { summonZoneBlock } from '../summonZoneGate';
+import { checkActiveCondition, collectContinuousAbilitiesRemovedSigni, filterIconGated } from '../../../engine/effectEngine';
 import { evalUseCondition, getCardNum, cardOf } from '../../../engine/effectExecutor';
 import { signiLimitCost } from '../../../engine/signiLimitCost';
 import { paidFieldLevels } from '../cpuSummon';
@@ -126,30 +126,16 @@ export const performSummonSigni = async (
       // ⚠チアゾーン（添字3＝`O-542`(a)）から払っても**シグニゾーンの数は減らない**＝配置数制限の差し引きに入れない。
       ? (resona.selection.items ?? []).filter(i => i.zone === 'field' && i.index < 3).length
       : 0;
-    const blockedDeploy = deployLimitBlockReason({
-      placingState: my, opponentState: op, cardNum: summonCardNum,
-      cardMap: ctx.cardMap, effectsMap: ctx.effectsMap, isPlacingOwnerTurn: sc.isActorTurn,
-      onExistingStack: riseOnField || existingZoneStack.length > 0,
-      fieldCountAdjust: paidFieldCount,
-      placementSource: 'normal_summon',
-      zoneIndex,
-    });
-    if (blockedDeploy) return;
-  }
-  // FORCE_PLACE_FRONT: 相手の該当シグニの正面に配置を強制（正面が空いている場合のみ）。ライズは上乗せのため対象外。
-  if (!riseReq) {
-    const forcedFront = collectForcePlaceFrontZones(op, my, ctx.cardMap, ctx.effectsMap, !sc.isActorTurn);
-    if (forcedFront.size > 0 && !forcedFront.has(zoneIndex)) return;
+    if (summonZoneBlock({
+      my, op, cardNum: summonCardNum, zoneIndex, cardMap: ctx.cardMap, effectsMap: ctx.effectsMap, isActorTurn: sc.isActorTurn,
+      riseOnField, isRise: !!riseReq, paidFieldCount,
+    })) return;
   }
   // BLOCK_OPP_ZONE_PLACEMENT / REMOVE_SIGNI_ZONE（タスク12(lxi) 第10波）: 「新たに配置できない」ゾーン。
   // 《無》×N の支払い回避つきならエナから徴収して通す（不足なら不成立＝ガード追加《無》と同じ作法）。
   // ライズは既存シグニへの上乗せ＝「新たに配置」ではないので対象外。
   const zoneBlockPay = riseOnField ? null : resolveSigniZonePlacement(my, zoneIndex);
   if (zoneBlockPay && !zoneBlockPay.allowed) return;
-  // SELF_PLAY_RESTRICT（自身出撃制限・Opusタスク12(xlix)）: このカード自身の【常】出撃条件を満たさなければ通常召喚不可。
-  // never（効果でのみ配置可）＝常に不可。condition あり＝盤面で評価（未満たしなら不可）。未対応語彙は permissive（従来同値）。
-  // この時点で summonCardNum はまだ手札にあり my.field に含まれないため「あなたの場に…」は当該カードを除いて評価される（正）。
-  if (!canSelfPlay(ctx.baseEffectsMap.get(summonCardNum), my, op, ctx.cardMap)) return;
   // レゾナは表示後にも盤面が変わり得るため、確定時に条件・支払い・ルリグデッキ在籍を再検証する。
   if (resona) {
     const timing = resonaSpellCutin ? 'SPELL_CUTIN' : ctx.bs.turn_phase === 'MAIN' ? 'MAIN' : 'ATTACK';

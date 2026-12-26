@@ -5,6 +5,7 @@ import type { ResonaPaymentItem, ResonaSummonCandidate } from '../resonaSummon';
 import { resonaCombinedOptions, resonaFieldCardAt, resonaPaymentOptions, validateResonaSelection } from '../resonaSummon';
 import { signiLimitCost } from '../../../engine/signiLimitCost';
 import { paidFieldLevels } from '../cpuSummon';
+import { summonZoneBlock, summonZoneBlockLabel } from '../summonZoneGate';
 import { zoneName } from '../zoneChoiceLayout';
 import type { BattleModalCtx } from './types';
 import { ZoneTileRow } from './ZoneTile';
@@ -26,7 +27,7 @@ interface Props {
 
 export function ResonaSummonModal({ ctx, pending, selected, setSelected, close, execute, fieldSigniTotal, lrigLimit, zIndex = 3550 }: Props) {
   if (!pending) return null;
-  const { my, battleCardMap, loading } = ctx;
+  const { my, op, battleCardMap, effectsMap, isMyTurn, loading } = ctx;
   const key = (i: ResonaPaymentItem) => `${i.zone}:${i.index}`;
   const chosen = (i: ResonaPaymentItem) => selected.some(s => key(s) === key(i));
   const cardNum = (i: ResonaPaymentItem) => getCardNum(i.zone === 'field'
@@ -80,9 +81,13 @@ export function ResonaSummonModal({ ctx, pending, selected, setSelected, close, 
               const paid = selected.some(i => i.zone === 'field' && i.index === zi);
               const occupied = (my.field.signi[zi]?.length ?? 0) > 0 && !paid;
               const overLimit = fieldSigniTotal - paidLimit + resonaCost > lrigLimit;
-              return { disabled: !selectionValid || occupied || overLimit, testId: `resona-zone-${zi}`,
-                note: occupied ? '使用中' : overLimit ? 'リミット超過' : paid ? '支払いで空く' : undefined,
-                danger: !occupied && overLimit, onPick: () => execute(zi) };
+              const block = summonZoneBlock({
+                my, op, cardNum: pending.cardNum, zoneIndex: zi, cardMap: battleCardMap, effectsMap, isActorTurn: isMyTurn,
+                paidFieldCount: selected.filter(i => i.zone === 'field' && i.index < 3).length,
+              });
+              return { disabled: !selectionValid || occupied || overLimit || block !== null, testId: `resona-zone-${zi}`,
+                note: occupied ? '使用中' : block ? summonZoneBlockLabel(block, my, zi) : overLimit ? 'リミット超過' : paid ? '支払いで空く' : undefined,
+                danger: !occupied && (overLimit || block !== null), onPick: () => execute(zi) };
             }} />
         </div>
         <div style={{ ...MODAL_BUTTONS, marginTop: 14 }}><CancelButton onClick={close} loading={loading} /></div>

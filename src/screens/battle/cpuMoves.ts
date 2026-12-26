@@ -57,6 +57,7 @@ import { getResonaSummonCandidate, payResonaAppearanceAndPlace, type ResonaPayme
 import { placeRiseComplex } from '../../engine/riseEffectPlace';
 import { listRiseSummonPlans, payRiseMaterials, type RiseSelection, riseConsumedZones } from './riseSummon';
 import { resolveSigniZonePlacement } from './signiZoneBlock';
+import { summonZoneBlock } from './summonZoneGate';
 import { clearZoneOnSigniLeave } from './leaveFieldZone';
 
 /**
@@ -536,8 +537,11 @@ export function listCpuResonas(ctx: CpuMoveCtx): Extract<CpuMove, { kind: 'reson
     const selection = pickCpuResonaSelection(s, candidate.payment, ctx.cardMap);
     if (!selection) continue;
     if (sc.fieldSigniTotal - paidFieldLevels(s, selection, ctx.cardMap) + signiLimitCost(card, level) > sc.lrigLimit) continue;
-    const zone = pickCpuResonaZone(s, selection);
-    if (zone === null) continue;
+    // 支払いで空くゾーンを優先し、置けない理由があれば別の空きゾーンへ。
+    const paidFieldCount = (selection.items ?? []).filter(i => i.zone === 'field' && i.index < 3).length;
+    const zone = [pickCpuResonaZone(s, selection), ...[0, 1, 2].filter(z => !(s.field.signi[z] ?? []).length)]
+      .find((z): z is number => z !== null && !summonZoneBlock({ my: s, op: ctx.opponent, cardNum: id, zoneIndex: z, cardMap: ctx.cardMap, effectsMap: ctx.effectsMap, isActorTurn: true, paidFieldCount }));
+    if (zone === undefined) continue;
     out.push({ kind: 'resona', card, candidate, selection, zone });
   }
   return out;
@@ -569,7 +573,8 @@ export function listCpuRises(ctx: CpuMoveCtx): Extract<CpuMove, { kind: 'rise' }
       my: s, req, limitCost: cardLimitCost(s, card), fieldSigniTotal: sc.fieldSigniTotal,
       lrigLimit: sc.lrigLimit, fieldSigniCountLimit: countLimit, cardMap: ctx.cardMap,
     });
-    for (const plan of plans) out.push({ kind: 'rise', card, handIndex, zone: plan.zoneIndex, selection: plan.selection });
+    for (const plan of plans) if (!summonZoneBlock({ my: s, op: ctx.opponent, cardNum: s.hand[handIndex], zoneIndex: plan.zoneIndex, cardMap: ctx.cardMap,
+      effectsMap: ctx.effectsMap, isActorTurn: true, isRise: true, riseOnField: req.base.kind === 'field' })) out.push({ kind: 'rise', card, handIndex, zone: plan.zoneIndex, selection: plan.selection });
   }
   return out;
 }

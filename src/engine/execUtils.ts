@@ -7,7 +7,7 @@ import { hasFrameIcon, hasRiseIcon } from '../utils/riseIcon';
 import { noPairSharesColor } from '../utils/pairwiseColors';
 import { cardTypeMatches, isSigniCard } from '../utils/cardType';
 import { centerLrigAbilitiesLost, grantSurvives, keywordGrantAt, NON_ABILITY_STAMP, perCardLossOf } from './abilityStamps';
-import { selfRestrictBlocksEffectPlacement } from './deployLimit';
+import { selfRestrictBlocksPlacement } from './deployLimit';
 import { hasPrintedMultiEna } from './enaMulti';
 import { cardHasAbilityIcon, filterIconGated, gainedStubsOf, gainsEnergyToDeckBottom, isCrossZone, isEffectDamagePreventedByOpp, keySlotCardNums } from './effectEngine';
 import { allZoneBurstGrantMatches } from '../screens/battle/allZoneBurst';
@@ -1929,7 +1929,7 @@ export function unplaceableCardsFor(pending: PendingInteractionDef, ctx: ExecCtx
   // 🆕§5.3 `O-543`＝「自分の効果によってシグニを場に出せない」（`blocked_actions:'PLACE_SIGNI'`）＝全候補が出せない。
   if ((placing.blocked_actions ?? []).includes('PLACE_SIGNI')) return [...cands];
   return cands.filter(n => !signiPlaceableByLevel(n, placing, ctx.cardMap)
-    || selfRestrictBlocksEffectPlacement({ cardNum: n, placingState: placing, opponentState: opponent, cardMap: ctx.cardMap, effectsMap: ctx.effectsMap })
+    || selfRestrictBlocksPlacement({ cardNum: n, placingState: placing, opponentState: opponent, cardMap: ctx.cardMap, effectsMap: ctx.effectsMap })
     || !signiPlaceableByLimit({ cardId: n, placing, opponent, cardMap: ctx.cardMap, effectsMap: ctx.effectsMap, isPlacingOwnerTurn: placingTurn, limit: placingLimit,
       ignoreRise: (pending.thenAction as { ignoreRise?: boolean }).ignoreRise }));
 }

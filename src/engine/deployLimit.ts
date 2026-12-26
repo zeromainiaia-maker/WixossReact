@@ -203,7 +203,7 @@ function blockedByOnlyByNamedEffect(p: DeployLimitInput): boolean {
  * ⚠条件は**場に出す直前の盤面**で見る＝同時に出す他のシグニは数えない（《カンフー・キック》）＝選ぶ時点の印（`unplaceableCardsFor`）もここを通る。
  * ⚠効果元の名前で限定する形（`exceptSourceCardNames`）は `blockedByOnlyByNamedEffect` の担当。
  */
-export function selfRestrictBlocksEffectPlacement(p: Pick<DeployLimitInput, 'cardNum' | 'placingState' | 'opponentState' | 'cardMap' | 'effectsMap'>): boolean {
+export function selfRestrictBlocksPlacement(p: Pick<DeployLimitInput, 'cardNum' | 'placingState' | 'opponentState' | 'cardMap' | 'effectsMap'>): boolean {
   const base = p.cardNum.split('#')[0];
   const effects = p.effectsMap?.get(p.cardNum) ?? p.effectsMap?.get(base)
     ?? p.cardMap.get(p.cardNum)?.effects ?? p.cardMap.get(base)?.effects;
@@ -285,8 +285,8 @@ export function deployLimitBlockReason(p: DeployLimitInput): DeployBlockReason |
   }
   // 出撃元の効果を名前で限定する自身出撃制限（`O-74`/`O-79`）。ライズ（上乗せ）も「場に出す」なので対象にする。
   if (blockedByOnlyByNamedEffect(p)) return 'ONLY_BY_NAMED_EFFECT';
-  // 手札からの召喚は呼び出し側（`canSelfPlay`）が見る。
-  if (p.placementSource !== 'normal_summon' && selfRestrictBlocksEffectPlacement(p)) return 'SELF_RESTRICT';
+  // 🆕2026-12-26＝手札からの召喚もここで見る（旧＝実行側だけが見ていて、召喚画面と CPU は出せると思っていた）。
+  if (selfRestrictBlocksPlacement(p)) return 'SELF_RESTRICT';
   // ゾーン＋レベル指定の配置禁止（`O-94`②）。`zoneIndex` を渡した呼び出し元だけが受ける。
   if (blockedByZoneLevelRestrict(p)) return 'ZONE_LEVEL_RESTRICT';
   // 🆕2026-12-21（公式FAQ `WXDi-P03-043`・参考記事）＝《コードラビリンス　ギロッポン》の正面が空いていれば、**効果で場に出すときも**そこへ置く。

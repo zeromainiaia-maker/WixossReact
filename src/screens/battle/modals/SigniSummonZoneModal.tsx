@@ -3,10 +3,9 @@ import { useState, type Dispatch, type SetStateAction } from 'react';
 import { createPortal } from 'react-dom';
 import { getCardNum } from '../../../engine/effectExecutor';
 import { getRiseRequirement, matchesRiseFilter, riseFieldTotal } from '../../../engine/execUtils';
-import { collectForcePlaceFrontZones } from '../../../engine/effectEngine';
-import { deployLimitBlockReason } from '../../../engine/deployLimit';
 import { C } from '../../../components/BoardComponents';
-import { findSigniZoneBlock, resolveSigniZonePlacement } from '../signiZoneBlock';
+import { findSigniZoneBlock } from '../signiZoneBlock';
+import { summonZoneBlock, summonZoneBlockLabel } from '../summonZoneGate';
 import { declaredSigniOverride } from '../growLogic';
 import { cardLimitCost, printedLimitCost, zoneLimitCost } from '../../../engine/signiLimitCost';
 import type { RiseFieldItem, RiseMaterialItem, RiseSelection } from '../riseSummon';
@@ -216,9 +215,6 @@ export function SigniSummonZoneModal(p: SigniSummonZoneModalProps) {
                     ? riseFieldZones.some(f => f.zoneIndex === zi)
                     : (isOccupied && matchesRiseFilter(zoneStack.at(-1)!, riseBase.groups[0].filter, battleCardMap)))
                   : riseOnEmpty ? !isOccupied : false;
-                // FORCE_PLACE_FRONT: 相手の該当シグニの正面ゾーンのみ配置可（正面が空いている場合のみ強制）
-                const forcedFrontSummon = collectForcePlaceFrontZones(op, my, battleCardMap, effectsMap, !isMyTurn);
-                const forcedBlocked = !riseReq && forcedFrontSummon.size > 0 && !forcedFrontSummon.has(zi);
                 // ライズ: 下敷きになるシグニの分を引いて新シグニ分を加算（空きゾーン型は引くものが無い）。
                 // 🆕**多ゾーン消費型は選んだ全ゾーンのトップを引く**（3体潰して1体出すのでリミットは大きく空く）。
                 const consumedZones = riseOnField
@@ -227,35 +223,14 @@ export function SigniSummonZoneModal(p: SigniSummonZoneModalProps) {
                 const consumedLimit = consumedZones.reduce((sum, cz) => sum + zoneLimitCost(my, cz, battleCardMap), 0);
                 const afterTotal = fieldSigniTotal - consumedLimit + cardLimitCost(my, summonCard);
                 const overLimit = afterTotal > lrigLimit;
-                // DEPLOY_RESTRICT（配置パワー制限／配置数制限）は `engine/deployLimit.ts` に一本化
-                // （通常召喚UI・このモーダル・CPU召喚・engine の効果配置が同じ関数を呼ぶ＝続き405）。
-                const deployBlock = deployLimitBlockReason({
-                  placingState: my, opponentState: op, cardNum: pendingSigniSummon.cardNum,
-                  cardMap: battleCardMap, effectsMap, isPlacingOwnerTurn: isMyTurn,
-                  onExistingStack: riseOnField,
-                  placementSource: 'normal_summon',
-                  // 🆕§5.3 `O-94`②＝ゾーン＋レベルの配置禁止もこの funnel で受ける。
-                  zoneIndex: zi,
+                // 置けない理由は `summonZoneBlock` の1本（実行・CPU と同じ）＝null でなければ押せない。
+                const block = summonZoneBlock({
+                  my, op, cardNum: pendingSigniSummon.cardNum, zoneIndex: zi, cardMap: battleCardMap, effectsMap,
+                  isActorTurn: isMyTurn, riseOnField, isRise: !!riseReq,
                 });
-                const overPowerLimit = deployBlock === 'POWER_LIMIT';
-                const overCountLimit = deployBlock === 'COUNT_LIMIT';
-                // 🆕🔴**§5.1 `V-205`（2026-09-12 第287・実機が出した穴）＝`deployLimitBlockReason` の
-                //   **どの理由でも**ゾーンを落とす。** 旧実装は `POWER_LIMIT` / `COUNT_LIMIT` /
-                //   `ZONE_LEVEL_RESTRICT` の3つだけを見ていたので、`SOURCE_BAN`（`WXK05-001-E2` の
-                //   「追加ターンのメインフェイズの間、手札からシグニを場に出せない」）・`NAME_BAN`・`ALL_BAN`・
-                //   `ONLY_BY_NAMED_EFFECT` は**ボタンが押せるまま**で、`handleSummonSigni` が**無言 `return`**
-                //   していた＝**押しても何も起きず理由も出ない**（DRIVE_TRAPS §4.4-47／§4.4-64 と同型）。
-                // 🔑理由の網羅はここで列挙しない＝**「null でなければ置けない」**が `deployLimitBlockReason` の契約。
-                //   新しい理由が増えても自動で落ちる（列挙式に戻すと同じ穴が再発する）。
-                const deployBanned = deployBlock !== null;
-                // ⚠`ZONE_LEVEL_RESTRICT`（そのゾーンだけ置けない）は `deployBanned` に含まれる＝`zoneIndex` 付きで問うている。
-                // BLOCK_OPP_ZONE_PLACEMENT / REMOVE_SIGNI_ZONE（タスク12(lxi) 第10波）:
-                // 「新たに配置できない」ゾーン。《無》×N の支払い回避つきはエナが足りれば選べる（払って配置）。
-                // ⚠**空きゾーン型ライズは「新たに配置」なので対象**（場型ライズだけが上乗せ＝対象外）。
-                const zoneBlock = riseOnField ? undefined : findSigniZoneBlock(my, zi);
-                const zoneBlockCost = zoneBlock?.colorless ?? 0;
-                const zoneBlocked = !!zoneBlock && !resolveSigniZonePlacement(my, zi).allowed;
-                const isDisabled = loading || overLimit || deployBanned || forcedBlocked || zoneBlocked ||
+                // 「新たに配置できない」ゾーンの《無》×N の支払い（エナが足りれば選べる）。
+                const zoneBlockCost = riseOnField ? 0 : findSigniZoneBlock(my, zi)?.colorless ?? 0;
+                const isDisabled = loading || overLimit || block !== null ||
                   (riseReq
                     ? (!riseConditionMet || !riseMaterialsAvailable || !riseMaterialsReady
                       || !riseFieldAvailable || !riseFieldReady)
@@ -267,20 +242,16 @@ export function SigniSummonZoneModal(p: SigniSummonZoneModalProps) {
                   : isOccupied;
                 return {
                   disabled: isDisabled, testId: `summon-zone-${zi}`,
-                  danger: !zoneUnusable && (overLimit || deployBanned || zoneBlocked),
+                  danger: !zoneUnusable && (overLimit || block !== null),
                   note: riseReq
-                        ? (!riseFieldAvailable ? '下敷き不足'
+                        ? (block && riseConditionMet ? summonZoneBlockLabel(block, my, zi) : !riseFieldAvailable ? '下敷き不足'
                           : !riseConditionMet ? (riseMultiField ? '下敷きに選ぶ' : '条件不一致')
                             : !riseFieldReady ? '下敷きを選択'
                               : !riseMaterialsAvailable ? '材料不足'
                                 : !riseMaterialsReady ? '材料を選択'
                                   : 'ライズ可')
-                        : (zoneBlocked ? (zoneBlockCost > 0 ? `《無》×${zoneBlockCost}不足` : '配置禁止') : forcedBlocked ? '正面のみ' : isOccupied ? '使用中' : overCountLimit ? '配置数制限' : overPowerLimit ? 'パワー制限'
-                          : deployBlock === 'SOURCE_BAN' ? 'この出し方は禁止'
-                            : deployBlock === 'NAME_BAN' ? '同名は出せない'
-                              : deployBlock === 'ALL_BAN' ? '新たに出せない'
-                                : deployBlock === 'ONLY_BY_NAMED_EFFECT' ? '出撃条件を満たさない'
-                                  : overLimit ? 'リミット超過' : zoneBlockCost > 0 ? `《無》×${zoneBlockCost}を支払う` : `${afterTotal}/${lrigLimit === Infinity ? '∞' : lrigLimit}`),
+                        : isOccupied ? '使用中' : block ? summonZoneBlockLabel(block, my, zi)
+                          : overLimit ? 'リミット超過' : zoneBlockCost > 0 ? `《無》×${zoneBlockCost}を支払う` : `${afterTotal}/${lrigLimit === Infinity ? '∞' : lrigLimit}`,
                   onPick: () => handleSummonSigni(pendingSigniSummon.handIndex, zi, undefined, riseSelection),
                 };
               }} />

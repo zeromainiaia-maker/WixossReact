@@ -246,6 +246,8 @@ import { performAssistGrow } from '../src/screens/battle/controller/performAssis
 import { createMemoryPersist } from '../src/screens/battle/controller/memoryPersist';
 import { cpuPickBanishDestination } from '../src/screens/battle/battleBanishDestination';
 import { autoUpkeepPays, payAllUpkeep, payUpkeepCards } from '../src/screens/battle/upkeepCost';
+import { summonZoneBlock } from '../src/screens/battle/summonZoneGate';
+import { stackResolverId } from '../src/screens/battle/stackResolver';
 import { burstDeclareWaiting } from '../src/screens/battle/burstDeclare';
 import { CPU_PLAYER_ID as CPU_ID_O607 } from '../src/screens/battle/battleUtils';
 import { makeRuleChecks } from '../src/screens/battle/controller/ruleChecks';
@@ -107953,12 +107955,12 @@ const runBattle1214 = async (me: PlayerState, them: PlayerState, act: (ctx: neve
     turn_phase: 'ATTACK_SIGNI', active_user_id: HOST, turn_count: 3, host_state: me, guest_state: them, game_logs: [],
     pending_spell: null, pending_effect: null, effect_stack: null, winner_id: null } as unknown as BattleStateRow;
   const persist = createMemoryPersist(row);
-  const { io } = createHeadlessIo(persist);
+  const { io, logs } = createHeadlessIo(persist);
   await act({ bs: row, cardMap: cm, effectsMap, baseEffectsMap: effectsMap, cards: [...cardMap.values()], userId: HOST, isHost: true,
     effectivePowers: calcFieldPowers(me, them, true, effectsMap, cm), trigCtx: () => makeTrigCtx({ bs: row, effectsMap, cardMap: cm, effectivePowers: new Map(), userId: HOST }),
     collectBoardDiff: (h: PlayerState, g: PlayerState) => ({ entries: [], hostState: h, guestState: g }), io } as never);
   const st = persist.current()!;
-  return { st, ids: [...(st.effect_stack?.queue ?? []), ...(st.effect_stack?.pendingTurn ?? [])] };
+  return { st, logs, ids: [...(st.effect_stack?.queue ?? []), ...(st.effect_stack?.pendingTurn ?? [])] };
 };
 asyncTest('2026-12-14 ライフをクラッシュしたときの【自】＝ルリグへの付与（WXDi-CP02-050）は発動し、英知・ドライブは条件を見る', async () => {
   const atk = findCard(c => isSigni(c));
@@ -114662,6 +114664,51 @@ test('R-47 アシスト2体を同じルリグタイプにはできない（指�
   eq(deckLrigSetupProblem({ ...deck, assistLrigL: b.CardNum }, cardMap), null, '反転：正しいデッキを対戦に出せない');
   const auto = autoAssignLrigRoles({ lrigDeck: [center, a, a2].map(c => c.CardNum) }, [center, a, a2].map(c => c.CardNum), cardMap);
   eq(lrigRoleOf(auto, a2.CardNum), null, '🔴自動の割り当てで同じルリグタイプが並ぶ');
+});
+
+test('2026-12-26 召喚画面・CPU・実行は同じ判定で置けないゾーンを決める（出撃条件・無色・レゾナの配置禁止）', () => withSavedCursor(() => {
+  const cm = cardMap as Map<string, CardData>;
+  const L = ['WD01-004'];
+  const why = (num: string, my: Partial<PlayerState>, op: Partial<PlayerState> = {}, o: Record<string, unknown> = {}) => summonZoneBlock({
+    my: { ...mkState({ lrig: L }), ...my } as PlayerState, op: { ...mkState({}), ...op } as PlayerState, cardNum: num, zoneIndex: 1, cardMap: cm, effectsMap, isActorTurn: true, ...o });
+  const virus = (n: number) => ({ field: { ...mkState({}).field, signi_virus: [0, 1, 2].map(i => (i < n ? 1 : 0)) } }) as unknown as Partial<PlayerState>;
+  const lv = parseInt(cardMap.get('WX19-030')!.Level!, 10), lrig = [...cardMap.values()].find(c => c.Type === 'ルリグ' && Number(c.Level) >= lv && !(effectsMap.get(c.CardNum) ?? []).some(e => e.effectType === 'CONTINUOUS'))!;
+  L[0] = lrig.CardNum;
+  eq(why('WX19-030', {}, virus(2)), 'SELF_RESTRICT', '🔴【ウィルス】3つ未満でも押せる');
+  eq(why('WX19-030', {}, virus(3)), null, '反転：3つあれば出せる');
+  const colorless = [...cardMap.values()].find(c => isSigni(c) && c.Color === '無' && Number(c.Level) <= 3)!.CardNum;
+  eq(why(colorless, { blocked_actions: ['PLAY_COLORLESS'] }), 'COLORLESS_BAN', '🔴無色を出せない間も押せる');
+  eq(why(colorless, {}), null, '反転：封じが無ければ出せる');
+  const read = (f: string) => fs.readFileSync(`src/screens/battle/${f}`, 'utf8');
+  for (const f of ['controller/performSummonSigni.ts', 'modals/SigniSummonZoneModal.tsx', 'modals/ResonaSummonModal.tsx', 'cpuMoves.ts']) ok(/summonZoneBlock\(\{/.test(read(f)), `🔴${f} が共通の判定を通っていない`);
+}));
+
+test('2026-12-26 効果の解決は必ず片方の画面だけが行う（相手ターンの自分の効果を両方が解決しない）', () => {
+  const bs = (owner: string, over: { h?: unknown; g?: unknown } = {}) => ({ active_user_id: 'H', host_id: 'H', guest_id: 'G', effect_stack: { queue: [{ playerId: owner }] },
+    host_state: { field: {}, ...(over.h as object) }, guest_state: { field: {}, ...(over.g as object) } }) as never;
+  eq(stackResolverId(bs('G')), 'G', '🔴相手ターンの【ライフバースト】＝持ち主だけ');
+  eq(stackResolverId(bs('H')), 'H', 'ターンプレイヤーの効果はターンプレイヤー');
+  eq(stackResolverId(bs('H', { g: { field: { check: 'X' } } })), null, '相手のバースト処理を待つ');
+  eq(stackResolverId(bs('G', { h: { field: { check: 'X' } } })), 'H', '持ち主が動けないときはターンプレイヤーへ回す');
+  eq(stackResolverId(bs('G', { h: { field: { check: 'X' }, burst_declared: { cardNum: 'X' } } })), 'G', '使うと宣言した後は待たない');
+  ok(/stackResolverId\(bs\) !== user\.id\) return;/.test(fs.readFileSync('src/screens/BattleScreen.tsx', 'utf8')), '🔴画面が共通の判定を使っていない');
+});
+
+asyncTest('2026-12-26 身代わり・行き先の選択を待つ間、バトルのログを書き続けない', async () => {
+  const den = [...cardMap.values()].find(c => isSigni(c) && /電機/.test(c.CardClass ?? '') && c.CardNum !== 'WX12-024' && !(effectsMap.get(c.CardNum) ?? []).length)!.CardNum;
+  const big = [...cardMap.values()].find(c => isSigni(c) && Number(c.Power) >= 15000 && !(effectsMap.get(c.CardNum) ?? []).length)!.CardNum;
+  const me = { ...mkState({ signi: [null, big, null] }), pending_signi_battle: { zoneIndex: 1 } } as unknown as PlayerState;
+  const run = async (them: PlayerState) => {
+    const r = await runBattle1214(me, them, ctx => resolvePendingSigniBattleFor(me, them, 'host_state', HOST, GUEST, ctx));
+    return { st: r.st, vs: r.logs.filter(l => /）vs /.test(l)).length };
+  };
+  const a = await run(mkState({ signi: [den, 'WX12-024', null] }));
+  const pend = a.st.guest_state.pending_banish_substitute;
+  ok(!!pend, '前提：身代わりを問う'); eq(a.vs, 1, '最初の1回は書く');
+  eq((await run(a.st.guest_state)).vs, 0, '🔴待っている間の再入でまた書く（通知との無限ループ）');
+  const done = await run({ ...a.st.guest_state, pending_banish_substitute: undefined, banish_substitute_choice: { victimNum: pend!.victimNum, option: pend!.options[0] } } as PlayerState);
+  eq(done.vs, 0, '決めた後の再開でも二重に書かない');
+  eq(done.st.guest_state.field.signi[0]?.length ?? 0, 0, '身代わりは成立する');
 });
 
 void (async () => {
