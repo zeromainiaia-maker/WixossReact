@@ -4,24 +4,34 @@ import { useState } from 'react';
 import type { CardData, PlayerState } from '../../../types';
 import { C } from '../../../components/BoardComponents';
 import { confirmColor } from '../pickStyle';
-import type { UpkeepPay } from '../controller/phaseAdvance';
+import { upkeepConditions, upkeepEnergyNeed, type UpkeepPay } from '../upkeepCost';
 import { CostCardPicker } from './CostCardPicker';
 import { ModalTitle } from './ModalParts';
 
 export function UpkeepPayDialog(p: {
   my: PlayerState; cardMap: Map<string, CardData>;
-  onPay: (pay: UpkeepPay) => void; onDecline: () => void;
+  onPay: (pays: UpkeepPay[]) => void; onDecline: () => void;
 }) {
   const { my } = p;
   const [mode, setMode] = useState<UpkeepPay['mode'] | null>(null);
   const [picks, setPicks] = useState<string[]>([]);
-  const cond = my.lrig_upkeep_condition;
-  const energyNeed = cond === 'pay_colorless3' ? 3 : 1;
-  const zoneOf = (m: UpkeepPay['mode']) => (m === 'energy' ? my.energy : my.hand);
+  // 🆕2026-12-26＝条件を重ねて受けていれば1つずつ順に払う（選んだ分は次の候補から外す）。
+  const conds = upkeepConditions(my);
+  const [pays, setPays] = useState<UpkeepPay[]>([]);
+  const cond = conds[pays.length] ?? conds[0];
+  const energyNeed = cond ? upkeepEnergyNeed(cond) : 1;
+  const used = new Set(pays.flatMap(x => x.picks));
+  const zoneOf = (m: UpkeepPay['mode']) => (m === 'energy' ? my.energy : my.hand).filter(n => !used.has(n));
+  const pay = (one: UpkeepPay) => {
+    const next = [...pays, one];
+    setPicks([]);
+    setMode(null);
+    if (next.length >= conds.length) p.onPay(next); else setPays(next);
+  };
   const needOf = (m: UpkeepPay['mode']) => (m === 'energy' ? energyNeed : 1);
   /** 選ぶ余地が無ければそのまま払う。 */
   const start = (m: UpkeepPay['mode']) => {
-    if (zoneOf(m).length <= needOf(m)) { p.onPay({ mode: m, picks: [...zoneOf(m)] }); return; }
+    if (zoneOf(m).length <= needOf(m)) { pay({ mode: m, picks: zoneOf(m) }); return; }
     setPicks([]);
     setMode(m);
   };
@@ -37,6 +47,9 @@ export function UpkeepPayDialog(p: {
       <div style={{ backgroundColor: C.bgModal, border: C.borderUI, borderRadius: 12,
         padding: '24px 20px', width: 'min(88vw, 340px)', maxHeight: '85vh', overflowY: 'auto', textAlign: 'center' }}>
         <div style={{ marginBottom: 6 }}><ModalTitle>センタールリグにアップ条件があります</ModalTitle></div>
+        {conds.length > 1 && (
+          <p style={{ color: C.text, fontSize: 13, margin: '0 0 8px' }}>{`${conds.length}つのうち${pays.length + 1}つ目（すべて支払うとアップします）`}</p>
+        )}
         <p style={{ color: C.textDim, fontSize: 12, margin: '0 0 20px' }}>
           {cond === 'pay_colorless3' ? '《無》×3を支払わないかぎりアップしません。'
             : cond === 'discard_or_colorless1' ? '手札を1枚捨てるか《無》×1を支払わないかぎりアップしません。'
@@ -46,7 +59,7 @@ export function UpkeepPayDialog(p: {
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             <CostCardPicker label={mode === 'energy' ? '支払うエナを選択' : '捨てる手札を選択'} candidates={zoneOf(mode)}
               count={needOf(mode)} cardMap={p.cardMap} testIdPrefix="upkeep-pick" value={picks} onChange={setPicks} />
-            <button data-testid="upkeep-submit" disabled={picks.length !== needOf(mode)} onClick={() => p.onPay({ mode, picks })}
+            <button data-testid="upkeep-submit" disabled={picks.length !== needOf(mode)} onClick={() => pay({ mode, picks })}
               style={main(picks.length !== needOf(mode))}>
               アップする
             </button>
@@ -55,11 +68,11 @@ export function UpkeepPayDialog(p: {
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             {cond === 'discard_or_colorless1' && (
-              <button data-testid="upkeep-discard" onClick={() => start('discard')} disabled={my.hand.length < 1} style={main(my.hand.length < 1)}>
+              <button data-testid="upkeep-discard" onClick={() => start('discard')} disabled={zoneOf('discard').length < 1} style={main(zoneOf('discard').length < 1)}>
                 手札を1枚捨ててアップ
               </button>
             )}
-            <button data-testid="upkeep-energy" onClick={() => start('energy')} disabled={my.energy.length < energyNeed} style={main(my.energy.length < energyNeed)}>
+            <button data-testid="upkeep-energy" onClick={() => start('energy')} disabled={zoneOf('energy').length < energyNeed} style={main(zoneOf('energy').length < energyNeed)}>
               《無》×{energyNeed}を支払ってアップ
             </button>
             <button data-testid="upkeep-decline" onClick={p.onDecline} style={sub}>支払わずダウンのままにする</button>

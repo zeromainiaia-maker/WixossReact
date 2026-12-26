@@ -252,7 +252,8 @@ export function build(m: Maker, job: Job, eff: CardEffect): Built {
   const charms = (n: number) => { host(); f.signi[0] ??= m.pick({ cardType: 'シグニ' }, 1); for (const z of [1, 0, 2]) { if (n <= 0) break; if (!f.signi[z]?.length) f.signi[z] = m.pick({ cardType: 'シグニ' }, 1); f.signi_charms![z] = m.pick(undefined, 1)[0]; n -= 1; } };
   if (c.charmTrash) charms(less('charmTrash', c.charmTrash));
   if (c.charmTrashVariable) charms(short === 'charmTrashVariable' ? 0 : Math.max(1, c.charmTrashVariable.min));
-  if (c.acceTrash) { const z = host(); if (less('acceTrash', c.acceTrash) > 0) f.signi_acce![z] = m.pick(undefined, less('acceTrash', c.acceTrash)) as never; }
+  // 【アクセ】は1体に1枚まで（超えた分はルール処理でトラッシュへ行く）＝別々のシグニに付ける。
+  if (c.acceTrash) { host(); let n = less('acceTrash', c.acceTrash); for (const z of [1, 0, 2]) { if (n-- <= 0) break; if (!f.signi[z]?.length) f.signi[z] = m.pick({ cardType: 'シグニ' }, 1); f.signi_acce![z] = m.pick(undefined, 1) as never; } }
   if (c.chargeCounterRemove) f.signi_chokkin = [5, less('chargeCounterRemove', c.chargeCounterRemove), 5] as never;
   if (c.removeOppVirus) { let n = less('removeOppVirus', c.removeOppVirus); op.field.signi_virus = [0, 0, 0].map(() => (n-- > 0 ? 1 : 0)) as never; }
   if (c.trashExile && !c.trashExile.self) my.trash.push(...m.pick(c.trashExile.filter, less('trashExile', c.trashExile.count ?? 1) - (short && job.route === 'trash' && matchesFilter(card, c.trashExile.filter ?? {}) ? 1 : 0), c.trashExile.selectionConstraint as never), ...(c.trashExile.filter ? m.decoy(c.trashExile.filter) : []));

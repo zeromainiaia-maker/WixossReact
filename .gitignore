@@ -76,3 +76,5 @@ docs/_held_review_all.txt
 incoming-cards/**/*.csv
 # 2026-12-01 整理：参照されなくなった実験ディレクトリ・ルート直下の tmp_* の退避先（消してよい）
 /scratchpad-old/
+# 公式FAQの取得結果（scripts/fetchCardFaq.mjs）
+/scratchpad-faq/

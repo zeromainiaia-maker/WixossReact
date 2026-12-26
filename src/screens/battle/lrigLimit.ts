@@ -3,6 +3,7 @@ import { fieldSigniStacks } from '../../engine/cheerZoneView';
 import type { CardEffect } from '../../types/effects';
 import { checkActiveCondition, collectLrigColorAndLimitMods, keySlotCardNums } from '../../engine/effectEngine';
 import { acAll } from '../../engine/effectConditions';
+import { BASE_LIMIT_KEY, enteredAt } from '../../engine/abilityStamps';
 
 const baseCardNum = (id: string): string => id.split('#')[0];
 
@@ -25,17 +26,19 @@ export function computeEffectiveLrigLimit(
   };
   const center = lrigCardOf(state, centerInstance);
   const otherCenter = lrigCardOf(otherState, otherCenterInstance);
-  const basicOverride = fieldSigniStacks(otherState).some(stack => {
+  const limitSetters = fieldSigniStacks(otherState).flatMap(stack => {
     const top = stack?.at(-1);
-    return !!top && (effectsMap.get(top) ?? effectsMap.get(baseCardNum(top)) ?? []).some(effect =>
+    return top && (effectsMap.get(top) ?? effectsMap.get(baseCardNum(top)) ?? []).some(effect =>
       effect.effectType === 'CONTINUOUS'
       && effect.action.type === 'STUB'
-      && effect.action.id === 'OPP_CENTER_LRIG_LIMIT_SET_5');
-  }) ? 5 : undefined;
+      && effect.action.id === 'OPP_CENTER_LRIG_LIMIT_SET_5') ? [top] : [];
+  });
+  const basicOverride = limitSetters.length > 0 ? 5 : undefined;
   // 「次のあなたのメインフェイズまで、このルリグの基本リミットは N になる」（`WXK01-002-E2`・§6.4 O-3 続き492）。
-  // ⚠**加算（`lrig_limit_mod`）ではなく置換**なので `basicOverride` と同じ層に置く。相手からの
-  //   `OPP_CENTER_LRIG_LIMIT_SET_5` より自分の宣言を優先する（原文は「このルリグの基本リミットは12になる」）。
-  const selfBaseOverride = state.lrig_base_limit_override;
+  // ⚠**加算（`lrig_limit_mod`）ではなく置換**なので `basicOverride` と同じ層に置く。
+  // 🔴2026-12-26（公式FAQ `WXEX1-26`）＝どちらも「基本リミットは～になる」＝**有効になった順**に適用する（旧＝常に自分の宣言が勝っていた）。
+  const baseLimitAt = state.ability_stamps?.[BASE_LIMIT_KEY] ?? Infinity;
+  const selfBaseOverride = limitSetters.some(n => enteredAt(otherState, n) > baseLimitAt) ? undefined : state.lrig_base_limit_override;
   // 🆕**名指しがあるならセンターがそのカードのときだけコピーする**（§5.3 `O-226`・2026-09-06）。
   // 🔴原文は「あなたの場にある《夢限　-Ｐ-》の基本レベルと基本リミットは〜」＝そのカード限定。
   //   旧実装はフラグだけを見ていたので、5回目の【起】で《夢限　-Ｅ-》へ裏返った後も

@@ -55,11 +55,12 @@ export function applyUpPhaseToField(field: Field, keepCenterLrigDown = false, no
  */
 export function upPhasePatch(
   state: PlayerState, noUpZones: readonly boolean[] = [],
-): Pick<PlayerState, 'field' | 'lrig_upkeep_condition'> {
+): Pick<PlayerState, 'field' | 'lrig_upkeep_condition' | 'lrig_upkeep_more'> {
   const pending = state.lrig_upkeep_condition !== undefined && !!state.field.lrig_down && !state.field.lrig_frozen;
   return {
     field: applyUpPhaseToField(state.field, pending, noUpZones),
     lrig_upkeep_condition: pending ? state.lrig_upkeep_condition : undefined,
+    lrig_upkeep_more: pending ? state.lrig_upkeep_more : undefined,
   };
 }
 

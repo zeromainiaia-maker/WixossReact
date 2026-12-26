@@ -6,7 +6,10 @@
  * 実行: npm run build:effects
  */
 
-import { readFileSync, writeFileSync, existsSync } from 'fs';
+import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'fs';
+import { spawn } from 'child_process';
+import { availableParallelism } from 'os';
+import { deserialize, serialize } from 'v8';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
 import Papa from 'papaparse';
@@ -78,11 +81,10 @@ console.log(`カード CSV: ${cardCsvPaths().length} ファイル`);
 
 const rows = allRows;
 
-console.log(`カード数: ${rows.length}`);
+if (!process.argv.includes('--parse-part')) console.log(`カード数: ${rows.length}`);
 
 // 効果解析
-// 語彙センサスの効果単位判定用に「effectId → 由来の原文ブロック」を収集する（続き109）
-enableSourceTextLog();
+// 語彙センサスの効果単位判定用に「effectId → 由来の原文ブロック」も集める（続き109）
 const result: Record<string, ReturnType<typeof parseCardEffects>> = {};
 const appearanceByCard = new Map<string, NonNullable<ReturnType<typeof parseCardEffects>[number]['appearanceCondition']>>();
 // 印字キーワードコスト（【アンコール】【ベット】＝§5.3 `O-86`）＝**効果本文ではなくカードの印字**なので、
@@ -93,7 +95,18 @@ const printedCostByCard = new Map<string, ReturnType<typeof printedKeywordCosts>
 const harmonyByCard = new Map<string, NonNullable<ReturnType<typeof parseHarmonyAbility>>>();
 let parsed = 0, unknown = 0;
 
-for (const r of rows) {
+/** 1行（カード1枚）の解析結果。子プロセスから親へ渡す（`undefined` も保つため v8 の直列化を使う）。 */
+type ParsedRow = {
+  index: number; cardNum: string;
+  effects: ReturnType<typeof parseCardEffects>;
+  appearance?: NonNullable<ReturnType<typeof parseCardEffects>[number]['appearanceCondition']>;
+  harmony?: ReturnType<typeof parseHarmonyAbility>;
+  printedCosts: ReturnType<typeof printedKeywordCosts>;
+  silent: ReturnType<typeof getSilentFallbackLog>[number][];
+  sourceText: [string, string][];
+};
+
+function parseRow(r: Record<string, string>, index: number): ParsedRow {
   const card: CardData = {
     CardNum:     r.CardNum     ?? '',
     CardName:    r.CardName    ?? '',
@@ -118,23 +131,52 @@ for (const r of rows) {
     effects:     [],
   };
 
+  enableSourceTextLog();                                  // 1枚ごとに空にして、この行の分だけ取り出す
+  const silentFrom = getSilentFallbackLog().length;
   const parsedEffects = parseCardEffects(card);
-  const appearance = parsedEffects.find(e => e.appearanceCondition)?.appearanceCondition;
-  if (appearance) appearanceByCard.set(card.CardNum, appearance);
-  // 印字キーワードコストは**カード単位の事実**＝【出現条件】と同じく最後に重ねる（§5.3 `O-86`）。
-  const harmony = parseHarmonyAbility(card.CardNum, card.EffectText ?? '');
-  if (harmony) harmonyByCard.set(card.CardNum, harmony);
-  const printedCosts = printedKeywordCosts(card.EffectText);
-  if (Object.keys(printedCosts).length > 0) printedCostByCard.set(card.CardNum, printedCosts);
   const effects = mergeManualEffects(card.CardNum, parsedEffects);
   // 🆕§5.3 `O-356`＝原文由来の payload を fresh にも刻む（live と同じ値＝温存判定で偽の差分を出さない）。
   //   ⚠parser の中では刻めない（`abilityBlockTextOf` が再入する）ので、parse が返った後のここで当てる。
   fillSourceTextPayloads(card, effects);
-  if (effects.length === 0) continue;
+  return {
+    index, cardNum: card.CardNum, effects,
+    appearance: parsedEffects.find(e => e.appearanceCondition)?.appearanceCondition,
+    harmony: parseHarmonyAbility(card.CardNum, card.EffectText ?? ''),
+    // 印字キーワードコストは**カード単位の事実**＝【出現条件】と同じく最後に重ねる（§5.3 `O-86`）。
+    printedCosts: printedKeywordCosts(card.EffectText),
+    silent: getSilentFallbackLog().slice(silentFrom),
+    sourceText: [...getSourceTextLog()],
+  };
+}
 
-  result[card.CardNum] = effects;
+// 解析は1枚ごとに独立なので子プロセスに分ける（1本だと約2分半）。`--parse-part i/N <出力先>` が子の側。
+const partArg = process.argv.indexOf('--parse-part');
+if (partArg >= 0) {
+  const [part, parts] = process.argv[partArg + 1].split('/').map(Number);
+  writeFileSync(process.argv[partArg + 2], serialize(rows.flatMap((r, k) => k % parts === part ? [parseRow(r, k)] : [])));
+  process.exit(0);
+}
+const PARTS = Math.max(1, Math.min(8, Math.floor(availableParallelism() / 2)));
+const partDir = join(root, 'node_modules/.tmp');
+mkdirSync(partDir, { recursive: true });
+const parsedRows = (await Promise.all(Array.from({ length: PARTS }, (_, k) => new Promise<ParsedRow[]>((resolve, reject) => {
+  const out = join(partDir, `build_effects_part${k}.bin`);
+  spawn(process.execPath, [...process.execArgv, fileURLToPath(import.meta.url), '--parse-part', `${k}/${PARTS}`, out], { stdio: ['ignore', 'ignore', 'inherit'] })
+    .on('error', reject)
+    .on('exit', code => code === 0 ? resolve(deserialize(readFileSync(out)) as ParsedRow[]) : reject(new Error(`解析の子プロセス ${k}/${PARTS} が失敗（exit ${code}）`)));
+})))).flat().sort((a, b) => a.index - b.index);
+if (parsedRows.length !== rows.length) throw new Error(`解析の行数が合わない: ${parsedRows.length} / ${rows.length}`);
+
+const silentFallbacks = parsedRows.flatMap(p => p.silent);
+const sourceTexts = new Map<string, string>(parsedRows.flatMap(p => p.sourceText));
+for (const p of parsedRows) {
+  if (p.appearance) appearanceByCard.set(p.cardNum, p.appearance);
+  if (p.harmony) harmonyByCard.set(p.cardNum, p.harmony);
+  if (Object.keys(p.printedCosts).length > 0) printedCostByCard.set(p.cardNum, p.printedCosts);
+  if (p.effects.length === 0) continue;
+  result[p.cardNum] = p.effects;
   parsed++;
-  unknown += effects.filter(e => e.parseStatus === 'UNKNOWN').length;
+  unknown += p.effects.filter(e => e.parseStatus === 'UNKNOWN').length;
 }
 
 // ── richness ガード付き収穫マージ ──
@@ -374,7 +416,7 @@ console.log(`収穫マージ: 新規採用 ${report.adopted_new.length} / 純改
 // ── 無言フォールバック刻印の計器レポート（PLAN §5c 死角(d)・2026-07-07） ──
 // parser が「条件/ステップを黙って落とす近似」をした効果の一覧。カテゴリ別件数が逓減計器。
 {
-  const log = getSilentFallbackLog();
+  const log = silentFallbacks;
   const byCat = new Map<string, number>();
   for (const e of log) for (const r of e.reasons) {
     const cat = r.split(':')[0];
@@ -401,7 +443,7 @@ console.log(`収穫マージ: 新規採用 ${report.adopted_new.length} / 純改
 // ⚠parser 由来の effectId のみ。curated 側が別の採番（-E1b / -MULTIENA / 手動追加で番号がずれた等）
 //   を使っている効果は下の位置合わせで解決し、それでも残るものだけセンサス側がカード全文へ fallback。
 {
-  const src: Record<string, string> = Object.fromEntries([...getSourceTextLog()]);
+  const src: Record<string, string> = Object.fromEntries([...sourceTexts]);
 
   // ── curated effectId ↔ parser 原文ブロックの位置合わせ（2026-07-19 続き217）──
   // curated JSON は手修正で採番が parser とずれることがある（1ブロックを -E1/-E1b に分割・
@@ -424,7 +466,7 @@ console.log(`収穫マージ: 新規採用 ${report.adopted_new.length} / 純改
     出: new Set(['AUTO']),
   };
   const freshByCard = new Map<string, Array<[string, string]>>();
-  for (const [id, text] of getSourceTextLog()) {
+  for (const [id, text] of sourceTexts) {
     const card = id.replace(/-(BURST|MULTIENA|DECORE|E\d+[a-z]?)$/, '');
     if (!freshByCard.has(card)) freshByCard.set(card, []);
     freshByCard.get(card)!.push([id, text]);

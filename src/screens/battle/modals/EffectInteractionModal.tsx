@@ -1116,8 +1116,12 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
             });
           };
           // 🆕2026-12-21（PLAN `O-600`）＝相手の《ギロッポン》の正面のどれかに1体は置く。
+          // 🆕2026-12-26＝「効果を受けない」シグニのゾーンは動かせない（割り当ての列から外し、いまのシグニを見せる）。
+          const fixedRS = inter.fixedZones ?? [];
+          const sideRS = (inter.owner === 'self') === (pe.sourcePlayerId === bs.host_id) ? bs.host_state : bs.guest_state;
+          const fixedTopRS = (z: number) => (fixedRS.includes(z) ? sideRS.field.signi[z]?.at(-1) ?? null : null);
           const frontReqRS = inter.requireFrontZones ?? [];
-          const frontOkRS = frontReqRS.length === 0 || frontReqRS.some(z => !!rearrangeSlots[z]);
+          const frontOkRS = frontReqRS.length === 0 || frontReqRS.some(z => !!(fixedTopRS(z) ?? rearrangeSlots[z]));
           const allAssignedRS = inter.signiNums.every(n => rearrangeSlots.includes(n)) && frontOkRS;
           return createPortal(
             <div style={{ position: 'fixed', inset: 0, zIndex: 4000,
@@ -1140,10 +1144,15 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
                     {`《ギロッポン》の正面（${frontReqRS.map(z => zoneName(z, mineRS)).join('・')}）に1体は配置してください`}
                   </p>
                 )}
+                {fixedRS.length > 0 && (
+                  <p style={{ color: C.textDim, fontSize: 12, margin: 0, textAlign: 'center' }}>
+                    {`${fixedRS.map(z => cardOf(battleCardMap, fixedTopRS(z) ?? '')?.CardName ?? '').join('・')}は効果を受けないので動かせません`}
+                  </p>
+                )}
                 {/* 新しい配置プレビュー */}
                 <div style={{ display: 'flex', gap: 8, justifyContent: 'center' }}>
                   {zoneOrder(mineRS).map(zi => {
-                    const occ = rearrangeSlots[zi];
+                    const occ = fixedTopRS(zi) ?? rearrangeSlots[zi];
                     const c = occ ? cardOf(battleCardMap, occ) : undefined;
                     return (
                       <div key={zi} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2 }}>
@@ -1166,7 +1175,7 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
                       <div key={n} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                         <CardThumb card={c} tapZoom style={{ ...CARD_SIZE.row, borderRadius: 3, flexShrink: 0 }} />
                         <span style={{ flex: 1, fontSize: 11, color: C.text, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c?.CardName ?? n}</span>
-                        {zoneOrder(mineRS).map(z => (
+                        {zoneOrder(mineRS).filter(z => !fixedRS.includes(z) && (!inter.noEnterZones?.includes(z) || sideRS.field.signi[z]?.at(-1) === n)).map(z => (
                           <button key={z} data-testid={`rearrange-zone-${z}`} aria-label={`${c?.CardName ?? n}を${zoneName(z, mineRS)}へ`} onClick={() => assignZoneRS(n, z)} disabled={loading}
                             style={{ width: 38, padding: '6px 0', borderRadius: 6,
                               border: pickBorder(curZone === z, 'pick', C.borderUI),
@@ -1188,7 +1197,7 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
                     </button>
                   )}
                   <button
-                    onClick={() => allAssignedRS && handleRearrangeSigniConfirm(rearrangeSlots.map(s => s ?? ''))}
+                    onClick={() => allAssignedRS && handleRearrangeSigniConfirm(rearrangeSlots.map((s, z) => fixedTopRS(z) ?? s ?? ''))}
                     disabled={!allAssignedRS || loading}
                     style={{ flex: 2, padding: '10px 0', borderRadius: 8, border: 'none',
                       backgroundColor: allAssignedRS && !loading ? C.success : C.disabled,
@@ -1266,8 +1275,9 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
                 <ZoneTileRow state={tgtState} mine={tgtState === my} cardMap={battleCardMap} loading={loading}
                   view={zi => {
                     // powerDeltaOnZone（WD19-009等）はウィルス済みゾーンも選択可（パワー修正のみ適用）
-                    const barred = (tgtVirus[zi] ?? 0) > 0 && inter.powerDeltaOnZone === undefined;
-                    return { disabled: barred, note: barred ? '設置済み' : undefined, onPick: () => handleSelectVirusZoneForEffect(zi) };
+                    const erased = !!inter.allowedZones && !inter.allowedZones.includes(zi);
+                    const barred = erased || ((tgtVirus[zi] ?? 0) > 0 && inter.powerDeltaOnZone === undefined);
+                    return { disabled: barred, note: erased ? '選べません' : barred ? '設置済み' : undefined, onPick: () => handleSelectVirusZoneForEffect(zi) };
                   }} />
                 {inter.upTo && (
                   <button onClick={() => !loading && handleSelectVirusZoneForEffect(null)}

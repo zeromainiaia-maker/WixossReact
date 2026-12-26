@@ -193,7 +193,7 @@ export function LrigGrantedModal(p: LrigGrantedModalProps) {
               const lgFieldZoneCost = lgFieldBanishCost ?? lgFieldTrashCost ?? lgFieldToLrigTrashCost;
               const lgFieldUpTo = lgFieldTrashCost?.upToCount === true;
               const lgFbSelectableZones = lgFieldZoneCost
-                ? fieldTrashSelectableZones(lgFieldZoneCost, my, battleCardMap)
+                ? fieldTrashSelectableZones(lgFieldZoneCost, my, battleCardMap, undefined, !lgFieldTrashCost)
                 : [];
               const lgFieldBanishOk = !lgFieldZoneCost
                 || ((lgFieldUpTo

@@ -17,6 +17,7 @@ import { cpuLrigLevelOf, pickCpuHandLimitDiscards } from '../cpuHandLimit';
 import { applyForcedTurnEnd } from '../turnScopedState';
 import { isSelectedPowerZeroBanishRedirect } from '../battleUtils';
 import { applyLimitExcessTrash, planLimitExcess, pickLimitExcessZone, planRestrictionLoss, limitExcessReason, isLimitSettled, settledLevelsOf, limitRuleBeforeStack } from '../limitExcess';
+import { acceExcessOf, trashExcessAcce } from '../acceExcess';
 import { resolveLrigAttackContinuation } from '../attackNegation';
 import { CPU_PLAYER_ID } from '../battleUtils';
 import { reduceBattle, type PlayerStateKey } from './battleController';
@@ -737,6 +738,29 @@ export function makeRuleChecks(c: PerformCtx, p: RuleChecksUi) {
     }
   };
 
+  /** 🆕2026-12-26（公式FAQ `WX16-031`）＝付けられる枚数を超えた【アクセ】1枚をトラッシュに置く（ルール処理）。 */
+  const applyAcceExcessRule = async (ownerKey: PlayerStateKey, ownerId: string, zone: number, card: string) => {
+    const owner = ownerKey === 'host_state' ? bs.host_state : bs.guest_state;
+    const fingerprint = `acce:${ownerKey}:${zone}:${card}`;
+    if (lastLimitExcessKeyRef.current === fingerprint) return;
+    const after = trashExcessAcce(owner, zone, card);
+    if (after === owner) return;
+    lastLimitExcessKeyRef.current = fingerprint;
+    setLoading(true);
+    try {
+      appendBattleLogs([withLogActor(`【アクセ】の枚数超過：${battleCardMap.get(card)?.CardName ?? card}をトラッシュに置く（ルール処理）`, ownerKey === 'host_state' ? 'host' : 'guest')]);
+      const hostAfter = ownerKey === 'host_state' ? after : bs.host_state, guestAfter = ownerKey === 'host_state' ? bs.guest_state : after;
+      const { entries } = collectTrashTriggers(card, ownerId, hostAfter, guestAfter, false, false, false);
+      await persist.commit(reduceBattle(bs, {
+        type: 'WRITE_STATE', myKey: 'host_state', myState: hostAfter, opp: { key: 'guest_state', state: guestAfter },
+        effectStack: entries.length > 0 ? (bs.effect_stack ? pushToStack(bs.effect_stack, entries) : initStack(bs.active_user_id ?? ownerId, entries)) : undefined,
+      }));
+      await flushBattleLogs();
+    } finally {
+      setLoading(false);
+    }
+  };
+
   /** 🆕§5.3 `O-539`＝前回値と比べて「限定条件を満たさなくなった」ゾーン（前回値はここで更新する）。 */
   const restrictionLossOf = (owner: PlayerState, ownerKey: PlayerStateKey, levels: ReadonlyMap<number, number>): number[] => {
     const plan = planRestrictionLoss(owner, battleCardMap, effectsMap, restrictionMatchedRef.current[ownerKey], levels);
@@ -807,12 +831,15 @@ export function makeRuleChecks(c: PerformCtx, p: RuleChecksUi) {
       if (pick !== null) {
         // 🆕2026-12-05＝体数の上限（《白羅星　サタン》ほか）で落とすときは、その理由をログに出す（旧＝常に「リミット超過」）。
         await applyLimitExcessRule(cpuSt, 'guest_state', CPU_PLAYER_ID, [pick], `[CPU] ${limitExcessReason(cpuPlan)}`);
+        return;
       }
+      const cpuAcce = acceExcessOf({ owner: cpuSt, opponent: bs.host_state, cardMap: battleCardMap, effectsMap, isOwnerTurn: bs.active_user_id === CPU_PLAYER_ID });
+      if (cpuAcce) await applyAcceExcessRule('guest_state', CPU_PLAYER_ID, cpuAcce.zone, cpuAcce.cards[0]);
     }
   };
 
   return {
     resolvePendingLrigAttack, triggerPendingCrash, checkAndBanishPowerZero, checkAndApplyContMutations,
-    checkDeferredRefreshRule, checkRefreshForcedTurnEnd, confirmRefreshEndDiscard, applyLimitExcessRule, checkLimitExcessRule,
+    checkDeferredRefreshRule, checkRefreshForcedTurnEnd, confirmRefreshEndDiscard, applyLimitExcessRule, checkLimitExcessRule, applyAcceExcessRule,
   };
 }

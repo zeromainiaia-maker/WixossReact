@@ -11,6 +11,7 @@ import { hasIgnoreLrigRestriction } from './artsUseGate';
 import { clearZoneOnSigniLeave } from './leaveFieldZone';
 import { deployCountCap } from '../../engine/deployLimit';
 import { signiLimitCost } from '../../engine/signiLimitCost';
+import { acceExcessOf } from './acceExcess';
 
 const baseNum = (id: string): string => { const h = id.indexOf('#'); return h > 0 ? id.slice(0, h) : id; };
 
@@ -68,6 +69,8 @@ export function limitRuleBeforeStack(
   if (bs.global_phase !== 'PLAYING' || bs.pending_effect || bs.pending_spell || cardMap.size === 0) return false;
   if (bs.host_state.field?.check || bs.guest_state.field?.check) return false;
   const hostTurn = bs.active_user_id === bs.host_id;
+  if (acceExcessOf({ owner: bs.host_state, opponent: bs.guest_state, cardMap, effectsMap, isOwnerTurn: hostTurn })
+    || acceExcessOf({ owner: bs.guest_state, opponent: bs.host_state, cardMap, effectsMap, isOwnerTurn: !hostTurn })) return true;
   return !isLimitSettled(planLimitExcess({ owner: bs.host_state, opponent: bs.guest_state, cardMap, effectsMap, isOwnerTurn: hostTurn, prevLevels: settledLevels.host_state }))
     || !isLimitSettled(planLimitExcess({ owner: bs.guest_state, opponent: bs.host_state, cardMap, effectsMap, isOwnerTurn: !hostTurn, prevLevels: settledLevels.guest_state }));
 }

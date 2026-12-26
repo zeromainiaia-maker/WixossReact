@@ -1,4 +1,5 @@
 // リムーブ選択モーダル。BattleScreen.tsx から Stage 1 で抽出。
+import { isSelfTrashBanned } from '../../../engine/zoneColors';
 import type { Dispatch, SetStateAction } from 'react';
 import { createPortal } from 'react-dom';
 import { C } from '../../../components/BoardComponents';
@@ -39,8 +40,9 @@ export function RemoveZoneModal(p: RemoveZoneModalProps) {
               view={zi => {
                 const top = my.field.signi[zi]?.at(-1);
                 const isResona = isResonaType(top ? battleCardMap.get(top)?.Type : undefined); // レゾナクラフトも含む
-                return { disabled: !top || isResona, selected: selectedRemoveZones.has(zi), kind: 'pay',
-                  note: isResona ? 'レゾナ' : undefined, danger: isResona, onPick: () => toggleRemoveZone(zi) };
+                const banned = isSelfTrashBanned(battleCardMap, top);
+                return { disabled: !top || isResona || banned, selected: selectedRemoveZones.has(zi), kind: 'pay',
+                  note: isResona ? 'レゾナ' : banned ? '置けない' : undefined, danger: isResona || banned, onPick: () => toggleRemoveZone(zi) };
               }} />
             <div style={MODAL_BUTTONS}>
               <CancelButton onClick={() => setShowRemoveModal(false)} loading={loading} />

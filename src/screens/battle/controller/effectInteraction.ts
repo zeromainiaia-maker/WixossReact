@@ -28,7 +28,7 @@ import { buildRearrangeSigniArrangement } from '../rearrangeSigniUi';
 import { finalizeUsedCardPlacement } from '../spellPlacement';
 import { isSpellTargetDeclaration } from '../declaredModes';
 import { resolveTargetDodgeFlip } from '../targetDodgeFlip';
-import { collectArtsUseForResolution as bdCollectArtsUse, collectOppArtsUseForResolution as bdCollectOppArtsUse, oppArtsAffectedSoFar } from './artsUseTriggers';
+import { artsUseCollectedPatch, collectArtsUseForResolution as bdCollectArtsUse, collectOppArtsUseForResolution as bdCollectOppArtsUse, oppArtsAffectedSoFar } from './artsUseTriggers';
 import { reduceBattle } from './battleController';
 import { effectProtectionCtxFields, effectProtectionMaterials, lookingDeckCards } from './effectProtectionCtx';
 import { makeFillDeployCaps } from './execCtxDeps';
@@ -110,7 +110,9 @@ export function makeEffectInteractionHandlers(c: PerformCtx, p: EffectInteractio
     if (!result.done) {
       const affected = oppArtsAffectedSoFar(artsUseDeps(), { ...base,
         beforeHost: bs!.host_state, beforeGuest: bs!.guest_state, afterHost: hostS, afterGuest: guestS, alreadyAffected: pe.oppArtsAffectedSigni });
-      return { hostState: hostS, guestState: guestS, entries: [] as StackEntry[], pendingPatch: affected ? { oppArtsAffectedSigni: affected } : {} };
+      return { hostState: hostS, guestState: guestS, entries: [] as StackEntry[], pendingPatch: { ...(affected ? { oppArtsAffectedSigni: affected } : {}),
+        // 使用した時点で集めた分を最後まで持ち越す（古い盤面データには無い＝ここまでの盤面で集める）。
+        ...(pe.artsUseCollected ? { artsUseCollected: pe.artsUseCollected } : artsUseCollectedPatch(artsUseDeps(), { ...base, beforeHost: bs!.host_state, beforeGuest: bs!.guest_state })) } };
     }
     let h = hostS, g = guestS;
     const entries: StackEntry[] = [];
@@ -121,9 +123,9 @@ export function makeEffectInteractionHandlers(c: PerformCtx, p: EffectInteractio
     };
     const opp = collectOppArtsUseForResolution({ ...base,
       beforeHost: bs!.host_state, beforeGuest: bs!.guest_state, afterHost: h, afterGuest: g,
-      autoTargetedCards: result.autoTargetedCards, alreadyAffected: pe.oppArtsAffectedSigni });
+      autoTargetedCards: result.autoTargetedCards, alreadyAffected: pe.oppArtsAffectedSigni, collected: pe.artsUseCollected });
     if (opp) { entries.push(...opp.entries); markUsed(opp.usedIds, opp.iAmHost); }
-    const own = collectArtsUseForResolution({ ...base, afterHost: h, afterGuest: g });
+    const own = collectArtsUseForResolution({ ...base, beforeHost: bs!.host_state, beforeGuest: bs!.guest_state, collected: pe.artsUseCollected });
     if (own) { entries.push(...own.entries); markUsed(own.usedIds, own.casterIsHost); }
     return { hostState: h, guestState: g, entries, pendingPatch: {} };
   };

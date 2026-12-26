@@ -118,6 +118,7 @@ export function detectPlacedFromZone(
     ...(before.field.signi_magic_boxes ?? []),
     ...(before.field.signi_seeds ?? []),
     ...(before.field.facedown_signi ?? []),
+    ...(before.field.facedown_under ?? []).flatMap(u => u ?? []),
   ];
   if (fieldCards.includes(cardNum)) return 'field';
   return undefined;

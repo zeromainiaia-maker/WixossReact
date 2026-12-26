@@ -8,7 +8,9 @@
  *
  * 実行: `tsx scripts/fillSourceTextPayloads.ts`（build:effects が自動で呼ぶ）／`--manual` で manual 側も書く。
  */
-import { readFileSync, writeFileSync, existsSync } from 'fs';
+import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'fs';
+import { spawn } from 'child_process';
+import { availableParallelism } from 'os';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
 import Papa from 'papaparse';
@@ -30,19 +32,58 @@ for (const p of csvPaths) {
   }
 }
 
+type EffectDb = Record<string, { effectId: string }[]>;
+type PartResult = { stats: Record<string, number>; missingCards: number; filled: EffectDb[] };
+const readDb = (f: string): EffectDb => {
+  const p = join(root, 'public/data', f);
+  return existsSync(p) ? JSON.parse(readFileSync(p, 'utf-8')) as EffectDb : {};
+};
+
+// カードごとに独立なので子プロセスに分ける（1本だと約2分）。`--part i/N <出力先>` が子の側＝live は書かず結果だけ渡す。
+const partArg = process.argv.indexOf('--part');
+if (partArg >= 0) {
+  const [part, parts] = process.argv[partArg + 1].split('/').map(Number);
+  const res: PartResult = { stats: {}, missingCards: 0, filled: [] };
+  let k = 0;
+  for (const f of EFFECT_FILES) {
+    const out: EffectDb = {};
+    for (const [cardNum, effs] of Object.entries(readDb(f))) {
+      if (k++ % parts !== part) continue;
+      const card = cards.get(cardNum);
+      if (card) fillSourceTextPayloads(card, effs, res.stats); else res.missingCards++;
+      out[cardNum] = effs;
+    }
+    res.filled.push(out);
+  }
+  writeFileSync(process.argv[partArg + 2], JSON.stringify(res), 'utf-8');
+  process.exit(0);
+}
+const PARTS = Math.max(1, Math.min(8, Math.floor(availableParallelism() / 2)));
+const partDir = join(root, 'node_modules/.tmp');
+mkdirSync(partDir, { recursive: true });
+const partResults = await Promise.all(Array.from({ length: PARTS }, (_, k) => new Promise<PartResult>((resolve, reject) => {
+  const out = join(partDir, `fill_payloads_part${k}.json`);
+  spawn(process.execPath, [...process.execArgv, fileURLToPath(import.meta.url), '--part', `${k}/${PARTS}`, out], { stdio: ['ignore', 'ignore', 'inherit'] })
+    .on('error', reject)
+    .on('exit', code => code === 0 ? resolve(JSON.parse(readFileSync(out, 'utf-8')) as PartResult) : reject(new Error(`子プロセス ${k}/${PARTS} が失敗（exit ${code}）`)));
+})));
 const stats: Record<string, number> = {};
 let missingCards = 0;
-for (const f of EFFECT_FILES) {
+for (const r of partResults) {
+  missingCards += r.missingCards;
+  for (const [k, v] of Object.entries(r.stats)) stats[k] = (stats[k] ?? 0) + v;
+}
+EFFECT_FILES.forEach((f, fi) => {
   const p = join(root, 'public/data', f);
-  if (!existsSync(p)) continue;
-  const db = JSON.parse(readFileSync(p, 'utf-8')) as Record<string, { effectId: string }[]>;
-  for (const [cardNum, effs] of Object.entries(db)) {
-    const card = cards.get(cardNum);
-    if (!card) { missingCards++; continue; }
-    fillSourceTextPayloads(card, effs, stats);
+  if (!existsSync(p)) return;
+  const filled: EffectDb = Object.assign({}, ...partResults.map(r => r.filled[fi]));
+  const db: EffectDb = {};
+  for (const cardNum of Object.keys(readDb(f))) {   // 並びは元のファイルのまま
+    if (!filled[cardNum]) throw new Error(`payload を刻んだ結果に無いカード: ${cardNum}`);
+    db[cardNum] = filled[cardNum];
   }
   writeFileSync(p, JSON.stringify(db), 'utf-8');
-}
+});
 console.log(`[fillSourceTextPayloads] live: ${Object.entries(stats).map(([k, v]) => `${k}=${v}`).join(' / ') || '0'}（CSV に無いカード ${missingCards}）`);
 
 // ── manual 側（`--manual`）──

@@ -157,7 +157,7 @@ export function SigniOnPlayCostModal(p: SigniOnPlayCostModalProps) {
                 : (!beatNeedSelect || selectedSigniOnPlayBeat.size === beatCostM.otherPart);
               const ftSelectableZones = ftGroups?.length
                 ? fieldTrashGroupsSelectableZones(ftGroups, pState, battleCardMap)
-                : fieldTrashSelectableZones(ftCost, pState, battleCardMap, selfZoneFT);
+                : fieldTrashSelectableZones(ftCost, pState, battleCardMap, selfZoneFT, !eff.cost?.fieldTrash);
               // 自動支払いコスト（選択不要）
               const lrigDownCost = eff.cost?.lrigDown;
               // level 指定時は該当レベルのルリグゾーンだけを支払い候補に数える（BattleScreen の支払い側と同じ判定）

@@ -9,7 +9,7 @@ import { canSatisfyDiscardGroups } from '../../../engine/execUtils';
 import { collectIncreaseActCost } from '../../../engine/effectEngine';
 import { C } from '../../../components/BoardComponents';
 import { fmtDiscardFilterLabel, fmtHandDiscardSigniLabel, matchesHandDiscardSigni, handDiscardSigniCostSatisfied, canAddHandDiscardSigniIndex, energyCostToString, isEnergyPaymentSelectionValid, isMultiEna, energyTrashCostSatisfied, canAddEnergyTrashIndex, trashExileCostSatisfied, canAddTrashExileIndex } from '../costs';
-import { fieldTrashGroupsSatisfied } from '../fieldLimit';
+import { fieldTrashGroupsSatisfied, fieldTrashGroupsSelectableZones, fieldTrashSelectableZones } from '../fieldLimit';
 import { activateCostZeroApplies } from '../activateCostZero';
 import { payUnderAnySigniTrash, payUnderSelfTrash, underAnySigniCostCandidates, underSelfCostCandidates } from '../underAnySigniCost';
 import { attachedOrUnderCostCandidates, payAttachedOrUnderTrash } from '../attachedOrUnderCost';
@@ -206,19 +206,10 @@ export function SigniActivatedModal(p: SigniActivatedModalProps) {
               const actFtNeeded = actFieldTrashGroups
                 ? actFieldTrashGroups.reduce((s, g) => s + g.count, 0)
                 : (actFieldTrashCost?.count ?? 0);
+              // ⚠可否ゲート（`signiActivateGate`）と同じ関数を通す。
               const actFtSelectableZones = actFieldTrashGroups
-                ? [0, 1, 2].filter(zi => {
-                    const top = my.field.signi[zi]?.at(-1);
-                    if (!top) return false;
-                    const c = cardOf(battleCardMap, top);
-                    return actFieldTrashGroups.some(g => !g.filter || matchesFilter(c, g.filter));
-                  })
-                : actFieldTrashCost ? [0, 1, 2].filter(zi => {
-                    const top = my.field.signi[zi]?.at(-1);
-                    if (!top) return false;
-                    if (actFieldTrashCost.excludeSelf && zi === actSelfZoneFt) return false;
-                    return !actFieldTrashCost.filter || matchesFilter(cardOf(battleCardMap, top), actFieldTrashCost.filter);
-                  }) : [];
+                ? fieldTrashGroupsSelectableZones(actFieldTrashGroups, my, battleCardMap)
+                : fieldTrashSelectableZones(actFieldTrashCost, my, battleCardMap, actSelfZoneFt, actFieldIsBanish || actFieldIsDeckTop);
               // 🆕**「N体まで」＝可変枚数**（§5.3 `O-271`）＝`fieldTrash` にだけ付く（`fieldBanish`/`fieldToDeckTop` には無い）。
               const actFtUpTo = eff.cost?.fieldTrash?.upToCount === true;
               const actFieldTrashOk = actFieldTrashGroups

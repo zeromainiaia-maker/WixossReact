@@ -1096,7 +1096,12 @@ export function parseSentencePart2(t: string): EffectAction | null {
 
   // ---- このシグニは効果によって手札に戻らずダウンしない ----
   if (t.match(/このシグニは対戦相手の効果によって.*手札に戻らずダウンしない/)) {
-    return { type: 'STUB', id: 'PREVENT_BOUNCE_AND_DOWN_BY_OPP' } as StubAction;
+    // 🔴2026-12-26（公式FAQ `WXK08-024`）＝旧＝STUB `PREVENT_BOUNCE_AND_DOWN_BY_OPP`＝「ダウンしない」だけが効き、手札には戻っていた。
+    return {
+      type: 'GRANT_PROTECTION',
+      target: { type: 'SIGNI', owner: 'self', count: 1 },
+      from: ['BOUNCE', 'DOWN'], sourceOwner: 'opponent', duration: 'PERMANENT',
+    } as GrantProtectionAction;
   }
 
   // ---- 手札が少ない場合、対戦相手の手札をデッキ下に ----
@@ -1245,7 +1250,7 @@ export function parseSentencePart2(t: string): EffectAction | null {
       type: 'STUB', id: 'PREVENT_NON_FIELD_MOVE_BY_OPP',
       // 🆕§5.3 `O-485`（2026-09-16）＝**ルリグデッキ・ルリグトラッシュも「場以外のあなたの領域」**。
       //   ⚠**末尾に足す**（`isPureSuperset` は配列を添字で突き合わせる＝先頭へ挿すと live に届かない）。
-      zoneMoveImmunity: { zones: ['hand', 'energy', 'deck', 'trash', 'life', 'lrig_deck', 'lrig_trash'], excludeCrash: true },
+      zoneMoveImmunity: { zones: ['hand', 'energy', 'deck', 'trash', 'life', 'lrig_deck', 'lrig_trash', 'check'], excludeCrash: true },
     } as StubAction;
   }
 
@@ -2350,7 +2355,7 @@ export function parseSentencePart2(t: string): EffectAction | null {
       const zones: import('../../types/effects').OppMoveImmunityZone[] = [];
       // 🆕§5.3 `O-485`（2026-09-16）＝**ルリグデッキ・ルリグトラッシュも「場以外の領域」**。
       //   ⚠**末尾に足す**（先頭へ挿すと `buildEffectsJson` の `isPureSuperset` が添字で突き合わせるので live へ届かない）。
-      if (/場以外の(?:あなたの)?領域/.test(t)) { zones.push('hand', 'energy', 'deck', 'trash', 'life', 'lrig_deck', 'lrig_trash'); }
+      if (/場以外の(?:あなたの)?領域/.test(t)) { zones.push('hand', 'energy', 'deck', 'trash', 'life', 'lrig_deck', 'lrig_trash', 'check'); }
       else {
         if (/エナゾーン/.test(t)) zones.push('energy');
         if (/手札/.test(t)) zones.push('hand');

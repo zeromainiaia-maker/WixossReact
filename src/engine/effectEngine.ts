@@ -48,14 +48,14 @@ import type {
   PowerFlipAction,
 } from '../types/effects';
 import { hasKeyword, isKeywordAbilityRemoved } from '../utils/keywords';
-import { acceCardsAt, allAcceCards, hasAcceAt, signiZoneCards } from '../utils/acce';
+import { acceCardsAt, allAcceCards, facedownCardCount, hasAcceAt, signiZoneCards } from '../utils/acce';
 import { normalizeFieldGrants } from '../utils/fieldGrants';
 import { abilityBlockTextOf } from '../data/effectParser';
 // ルリグタイプの「印刷＋追加で得た分」は growLogic 側に funnel がある（グロウ互換／使用制限と同じ1本）。
 import { activeGainedLrigTypes } from '../screens/battle/growLogic';
 import { findSigniZoneBlock } from '../screens/battle/signiZoneBlock';
 // 付与ストアの読みは1本に集約する（`granted_abilities_removed`＝「効果によって得ている能力を失う」の消費地点・§5.3 `O-130`）。
-import { hasGainedAbility, grantedEffectsOf, lrigStoreEffects } from './grantedStore';
+import { distinctGrants, hasGainedAbility, grantedEffectsOf, lrigStoreEffects } from './grantedStore';
 
 const splitFieldColors = (color: string | undefined): string[] => color ? [...color].filter(c => '白赤青緑黒'.includes(c)) : [];
 // 🆕2026-10-23＝クラスの分け方は `cardClasses.ts` の1本（旧＝`・/` で分けて `：` を残していた＝全角 `／` も分けなかった）。
@@ -276,7 +276,7 @@ function checkActiveConditionBase(
         ? [ownerState, otherState]
         : [cond.owner === 'self' ? ownerState : otherState];
       const need = cond.minCount ?? 1;
-      const hasTrap = states.some(state => (state.field.signi_traps ?? []).filter(Boolean).length >= need);
+      const hasTrap = states.some(state => (cond.anyFacedown ? facedownCardCount(state.field) : (state.field.signi_traps ?? []).filter(Boolean).length) >= need);
       return cond.negate ? !hasTrap : hasTrap;
     }
     case 'HAS_KEY_IN_FIELD': {
@@ -664,7 +664,7 @@ function checkActiveConditionBase(
       const matched = !cond.filter ? under : under.filter(cn => {
         return matchesFilter(cardOf(cardMap, cn), cond.filter);
       });
-      return matched.length >= (cond.minCount ?? 1);
+      return matched.length >= (cond.minCount ?? 1) && matched.length <= (cond.maxCount ?? Infinity);
     }
 
     case 'SELF_HAS_KEYWORD': {
@@ -1144,7 +1144,7 @@ function matchesFilter(cardData: CardData | undefined, filter: TargetFilter | un
     // execUtils 版と同基準＝①解析済み効果が1件でもあれば能力あり ②0件は根拠にならず原文で判定
     //（CSV は素のシグニを `-` で持つ）。場の `abilities_removed` は state が要るので fieldCandidates 側の担当。
     const blankTxt = (s?: string) => { const t = (s ?? '').trim(); return t === '' || t === '-'; };
-    const noAb = (cardData.effects?.length ?? 0) === 0 && blankTxt(cardData.EffectText) && blankTxt(cardData.BurstText);
+    const noAb = (cardData.effects?.length ?? 0) === 0 && blankTxt(cardData.EffectText) && blankTxt(cardData.BurstText) && cardData.gainedLifeBurstAt === undefined;
     if (filter.noAbilities !== noAb) return false;
   }
   if (filter.levelParity !== undefined) {
@@ -1163,7 +1163,7 @@ function matchesFilter(cardData: CardData | undefined, filter: TargetFilter | un
   //   （`WX08-012` ほか【常】7効果）が全部のシグニに乗っていた。判定は execUtils 版と同じ `cardHasAbilityIcon`。
   if (filter.hasIcon !== undefined && !cardHasAbilityIcon(cardData, filter.hasIcon)) return false;
   if (filter.hasLifeBurst !== undefined) {
-    const hasLB = cardData.LifeBurst === '1';
+    const hasLB = cardData.LifeBurst === '1' || cardData.gainedLifeBurstAt !== undefined;   // 効果で得た【ライフバースト】も「持つ」
     if (filter.hasLifeBurst !== hasLB) return false;
   }
   // 使用コストの合計（《色×N》の合計、コインは除く。「対戦相手のコストの合計が５以上の…効果を受けない」WX15-031）
@@ -1383,7 +1383,9 @@ export function activeFieldGrantKeywordsForSigni(
   const grants = activeFieldGrantsForSigni(ownerState, otherState, cardNum, cardMap);
   let loss = perCardLossOf(ownerState, cardNum);
   for (const g of grants) if (g.kind === 'abilityLoss') loss = mergeLoss(loss, { t: g.t ?? Infinity, ng: !!g.noNewGain });
-  return grants.flatMap(grant => grant.kind === 'keyword' && (grant.notAbility || grantSurvives(loss, grant.t)) ? [grant.keyword] : []);
+  const blockedAt = ownerState.abilities_gain_blocked?.[cardNum];
+  return grants.flatMap(grant => grant.kind === 'keyword' && (grant.notAbility
+    || (grantSurvives(loss, grant.t) && !(blockedAt !== undefined && (grant.t ?? 0) > blockedAt))) ? [grant.keyword] : []);
 }
 
 /** 場レベルの付与のうち、能力ではない制限だけで付いている語（「能力を得た」に数えない）。 */
@@ -4060,7 +4062,7 @@ export function collectLrigGrantedEffects(
       if (!checkActiveCondition(effect.activeCondition, ownerState, otherState, isOwnerTurn, cardMap, cardNum)) continue;
       if (effect.action.type === 'GRANT_LRIG_ABILITY') {
         const gla = effect.action as GrantLrigAbilityAction;
-        granted.push(...gla.abilities);
+        granted.push(...distinctGrants(granted, gla.abilities));
       }
     }
   }
@@ -5913,6 +5915,8 @@ export function collectContinuousGrantedKeywords(
           if (!matchesStateFilter(ownerState, zoneIdx, gk.target.filter, cardMap)) continue;
           // 🔴2026-12-14＝「あなたの**他の**シグニは【X】を得る」（`WXDi-P11-TK02-E1`）＝付与元は得ない（旧＝`excludeSelf` を読まず自分にも付いた）。
           if (gk.target.filter?.excludeSelf && num === srcNum) continue;
+          // 🆕2026-12-26（公式FAQ `WX18-042`）＝「新たに得られない」シグニは、ほかのカードの【常】から得続けている能力も失う。
+          if (num !== srcNum && !gk.notAbility && ownerState.abilities_gain_blocked?.[num] !== undefined) continue;
           // count:1（「このシグニ」想定）は発生源シグニ自身のみ。count:ALL は条件一致の全シグニ。
           if (!targetsAll && !(signiSet.has(srcNum) && num === srcNum)) continue;
           if (gk.target.filter?.keyword) {
@@ -6693,8 +6697,11 @@ export function collectBanishPreventShield(
   const baseNum = (n: string) => n.includes('#') ? n.slice(0, n.indexOf('#')) : n;
   const victimClass = cardOf(cardMap, victimNum)?.CardClass ?? '';
   const removed = new Set(state.abilities_removed ?? []);
-  for (const stack of fieldSigniStacks(state)) {
-    const src = stack?.at(-1);
+  // 🔴2026-12-26（公式FAQ `WX16-001`）＝**ルリグが持つ盾**も見る（旧＝シグニだけ＝《ドーナＦＯＵＲＴＨ》の【常】が一度も働かなかった）。
+  const lrigSources = [state.lrig_abilities_disabled ? undefined : state.field.lrig.at(-1), state.field.assist_lrig_l?.at(-1), state.field.assist_lrig_r?.at(-1)];
+  // 同時に何体もバニッシュされるときに守る1体（持ち主が選んだもの）。
+  const picked = state.leave_substitute_choices?.[BANISH_SHIELD_PICK];
+  for (const src of [...fieldSigniStacks(state).map(stack => stack?.at(-1)), ...lrigSources]) {
     if (!src || removed.has(src)) continue; // 能力喪失済みは再発動不可
     // 🆕**付与された能力も見る**（2026-08-31 続き749・`WX15-010-E1`「あなたのすべての＜武勇＞のシグニは
     //   『【常】：このシグニが**次に**バニッシュされる場合、バニッシュされない。』を得る」）。
@@ -6711,6 +6718,7 @@ export function collectBanishPreventShield(
       if (!checkActiveCondition(eff.activeCondition, state, otherState, isOwnerTurn, cardMap, src)) continue;
       if (bp.thisCardOnly && src !== victimNum) continue;
       if (bp.story && !victimClass.includes(bp.story)) continue;
+      if (!bp.thisCardOnly && picked !== undefined && picked !== victimNum) continue;
       if (lostOne.has(banishPreventLostKey(src, eff.effectId))) continue;
       return { src, effectId: eff.effectId };
     }
@@ -6718,9 +6726,13 @@ export function collectBanishPreventShield(
   return null;
 }
 
+/** 同時に何体もバニッシュされるときに、1体だけ守る盾で守るシグニ（`leave_substitute_choices` のキー）。 */
+export const BANISH_SHIELD_PICK = '@banishShield';
+
 /** 防いだ能力を失わせた state（`collectBanishPreventShield` の結果を渡す）。 */
 export function consumeBanishPreventShield(state: PlayerState, shield: { src: string; effectId: string }): PlayerState {
-  return { ...state, lost_ability_effect_ids_this_turn: [...(state.lost_ability_effect_ids_this_turn ?? []), banishPreventLostKey(shield.src, shield.effectId)] };
+  const { [BANISH_SHIELD_PICK]: _picked, ...restChoices } = state.leave_substitute_choices ?? {};
+  return { ...state, ...(_picked !== undefined ? { leave_substitute_choices: restChoices } : {}), lost_ability_effect_ids_this_turn: [...(state.lost_ability_effect_ids_this_turn ?? []), banishPreventLostKey(shield.src, shield.effectId)] };
 }
 
 /**
@@ -8950,6 +8962,7 @@ export function leaveToTrashWindowApplies(
     || (victimState.abilities_removed ?? []).includes(baseVictim);
   // 🔴2026-12-22（公式FAQ PR-289）＝印刷の能力が無いシグニでも、効果で能力を得ていれば「能力を持つ」（旧＝喪失した札でしか見ていなかった）。
   const hasNoAbilities = (printedNoAbilities || lostAbilities) && !hasGainedAbility(victimNum, victimState)
+    && !(card?.gainedLifeBurstAt !== undefined && grantSurvives(perCardLossOf(victimState, victimNum), card.gainedLifeBurstAt))
     && !(env && gainsKeywordAbilityContinuously(victimState, declarer, env.isOwnerTurn, victimNum, env.effectsMap, cardMap, env.effectivePowers));
   return windows.some(w => w.turnsRemaining > 0 && (!w.requiresNoAbilities || hasNoAbilities));
 }
@@ -9758,12 +9771,42 @@ export function timedBaseLevelOverrideEntries(state: PlayerState): Array<{ cn: s
 }
 
 /**
+ * `deck_signi_level_override`（「このターン、あなたのデッキにある〈クラス〉のシグニのレベルは N になる」）を
+ * 適用した**デッキ内シグニの実効レベル**。該当しなければ `undefined`（＝素の `card.Level` を使う）。
+ *
+ * 🔴**この関数が入るまで `deck_signi_level_override` は setter しか無い死フィールドだった**（§6.4 O-34(c)）＝
+ *   3枚のカードが書き込むのに読み手が1つも無く、デッキ探索/公開のレベルフィルタが一切見ていなかった。
+ *   `WXK07-034-E1` は①でレベルを4にしてから②で「レベル4のシグニが2枚めくれるまで公開」する**自己完結の
+ *   コンボ**なので、読み手が無いと②が本来の当たり札を素通りする（＝過少）。
+ * ⚠**クラス `'*'` は全シグニ**（`WXK07-034-E1`＝クラス指定なし）。それ以外は `CardClass` の部分一致で、
+ *   `card_class_overrides`（場のカード向け）はデッキ内カードには効かないので見ない。
+ * ⚠適用先は**そのプレイヤーのデッキにあるシグニだけ**＝場・手札・トラッシュのレベル参照には効かない
+ *   （原文が「デッキにある」と限定しているため）。呼び出し側は必ず deck 由来のカードで呼ぶこと。
+ */
+export function deckSigniOverrideLevel(state: PlayerState, card: CardData | undefined): number | undefined {
+  const ov = state.deck_signi_level_override;
+  if (!ov || !card || !isSigniCard(card)) return undefined;
+  if (ov.class !== '*' && !(card.CardClass ?? '').includes(ov.class)) return undefined;
+  return ov.level;
+}
+
+/**
  * 🆕2026-12-12＝**これから場に出すカード1枚**の期間つき基本レベル上書きだけを cardMap へ写す
  * （「それの基本レベルを１にする。それをレベル１のシグニとして場に出す」＝`WXK08-002-E1` ①）。
  * ⚠配置の関所（`deployLimitBlockReason`）がセンタールリグのレベル・リミットを数える前に使う＝上書きが無ければ元の cardMap のまま。
  */
 export function withPlacingCardLevelOverride(cardMap: Map<string, CardData>, placingState: PlayerState, cardNum: string): Map<string, CardData> {
   const own = timedBaseLevelOverrideEntries(placingState).filter(e => e.cn === cardNum);
+  // 🔴2026-12-26（公式FAQ `WXK07-034`・`WXK07-056`）＝「デッキにあるシグニのレベルは４になる」間は、デッキから直接出すときもそのレベルで数える
+  //   （旧＝印刷レベルで数えた＝レベル3のルリグでもデッキから出せていた）。
+  if (own.length === 0 && placingState.deck_signi_level_override && placingState.deck.includes(cardNum)) {
+    const card = cardOf(cardMap, cardNum), level = deckSigniOverrideLevel(placingState, card);
+    if (card && level !== undefined) {
+      const next = new (cardMap.constructor as MapConstructor)<string, CardData>(cardMap);
+      next.set(cardNum, { ...card, Level: String(level) });
+      return next;
+    }
+  }
   return own.length > 0 ? writeLevelOverrides(cardMap, own) : cardMap;
 }
 

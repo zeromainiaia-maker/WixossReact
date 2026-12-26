@@ -10,9 +10,10 @@
 // 公式FAQ：WX05-005「黒色として上書きされ、本来持っていた色は失われる」／WX08-005「後から適用される能力が上書きする」
 //   （順番は `PlayerState.color_change_seq`）／どちらも《コンテンポラ》（効果を受けない）で場のシグニは防げる。
 import { activeKeyAbilitySources, checkActiveCondition, collectAllColorSigniForField, collectContinuousAbilitiesRemovedSigni, collectEffectImmuneSigni, collectFieldEnergySigniColorGains, collectFieldSigniExtraColors } from '../../../engine/effectEngine';
-import { centerLrigAbilitiesLost, perCardLossOf } from '../../../engine/abilityStamps';
-import { isTrashImmuneByOpponent } from '../../../engine/execUtils';
+import { centerLrigAbilitiesLost, enteredAt, perCardLossOf } from '../../../engine/abilityStamps';
+import { isTrashImmuneByOpponent, matchesFilter } from '../../../engine/execUtils';
 import { fieldSigniStacks } from '../../../engine/cheerZoneView';
+import { acceCardsAt } from '../../../utils/acce';
 import { ALL_SIGNI_CLASSES } from '../../../engine/cardClasses';
 import { acAll } from '../../../engine/effectConditions';
 import { buildEffectsMap } from '../../../data/effectParser';
@@ -96,8 +97,29 @@ export function withColorChanges(
   const colored = out as ZoneColoredMap;
   colored.zoneColors = zoneColors;
   colored.coloredFor = [myState, opState];
+  colored.selfTrashBanned = selfTrashBannedNums(m, myState, opState, myTurn);
   boardMaps.set(bs, out);
   latestBoard = { roomId: bs.room_id, zoneColors };
+  return out;
+}
+
+/** 持ち主が自分で場からトラッシュに置けないシグニ（読み手は `isSelfTrashBanned`）。能力を失ったカードは数えない。 */
+function selfTrashBannedNums(m: Map<string, CardData>, myState: PlayerState, opState: PlayerState, myTurn: boolean): Set<string> {
+  const out = new Set<string>();
+  const topsOf = (st: PlayerState) => fieldSigniStacks(st).map(s => s?.at(-1)).filter((n): n is string => !!n);
+  for (const [st, other, turn] of [[myState, opState, myTurn], [opState, myState, !myTurn]] as const) {
+    if (st.blocked_actions?.includes('SELF_SIGNI_TRASH')) for (const n of topsOf(st)) out.add(n);
+    for (const n of topsOf(st)) {
+      if (perCardLossOf(st, n)) continue;
+      for (const e of printedEffects(m.get(n))) {
+        if (e.effectType !== 'CONTINUOUS') continue;
+        const a = e.action as { type: string; actionId?: string };
+        const own = a.type === 'SELF_TRASH_PREVENT', opp = a.type === 'BLOCK_ACTION' && a.actionId === 'SELF_SIGNI_TRASH';
+        if ((!own && !opp) || !checkActiveCondition(acAll(e), st, other, turn, m, n)) continue;
+        if (own) out.add(n); else for (const x of topsOf(other)) out.add(x);
+      }
+    }
+  }
   return out;
 }
 
@@ -182,6 +204,28 @@ export function applyColorChanges(
     out.set(id, { ...card, ...patch });
     touched = true;
   };
+
+  // ⓪ 「あなたのすべての領域にある…カードは【ライフバースト】を持つ」（公式FAQ `WXEX1-11`・`WX02-002`）＝「能力を持たない」
+  //   「【ライフバースト】を持つ／持たない」がカード表だけで読めるように印を付ける。発動の中身は `allZoneBurst.ts`。
+  for (const { st } of sides) {
+    const grants: { stub: StubAction; at: number }[] = [];
+    for (const id of [...st.field.signi.map(s => s?.at(-1)), st.field.lrig?.at(-1), st.field.assist_lrig_l?.at(-1), st.field.assist_lrig_r?.at(-1)]) {
+      if (!id || st.abilities_removed?.includes(id) || (id === st.field.lrig?.at(-1) && centerLrigAbilitiesLost(st))) continue;
+      for (const e of effOf(id)) {
+        const stub = continuousStub(e);
+        if (stub?.id === 'GRANT_ALL_ZONE_LIFEBURST') grants.push({ stub, at: enteredAt(st, id) });
+      }
+    }
+    for (const stub of [st.allzone_burst_grant_this_turn, st.allzone_burst_grant_until_opp_turn]) if (stub) grants.push({ stub, at: 0 });
+    for (const { stub, at } of grants) {
+      const ids = stub.burstScope === 'lifeAndCheck' ? [...st.life_cloth, ...(st.field.check ? [st.field.check] : [])] : ownedCards(st);
+      for (const id of ids) {
+        const card = out.get(id);
+        if (!card || (stub.burstFilter && !matchesFilter(card, stub.burstFilter))) continue;
+        setCard(id, { gainedLifeBurstAt: Math.max(at, card.gainedLifeBurstAt ?? at) });
+      }
+    }
+  }
 
   // ① カード自身の性質（どの領域でも）＝場の状況で決まるので毎回見る。
   for (const { st, other, turn } of sides) {
@@ -270,7 +314,10 @@ export function applyColorChanges(
     ]);
     for (const n of gained) {
       // 自分の【常】で得る色は、そのシグニが場に出た時点（まわりのカードから得る分は記録が無い＝最後）。
-      push(`x:${n}` in seq || !(n in seq) ? `x:${n}` : n, 1e9, () => {
+      // 🔴2026-12-26（公式FAQ `WX22-043`）＝【アクセ】から得る「すべての色」は、付いた時点（あとから《白羅星　ウラヌス》が出れば白だけ）。
+      const acce = acceCardsAt(st.field, fieldSigniStacks(st).findIndex(s => s?.at(-1) === n))
+        .find(a => a in seq && (fe.get(a) ?? []).some(e => continuousStub(e)?.id === 'ACCE_SIGNI_ALL_COLOR'));
+      push(`x:${n}` in seq ? `x:${n}` : n in seq ? n : acce ?? `x:${n}`, 1e9, () => {
         const all = collectAllColorSigniForField(st, out, fe, other, turn).has(n);
         setCard(n, { Color: addColors(out.get(n)?.Color, all ? COLORS : collectFieldSigniExtraColors(st, out, fe, other, turn).get(n) ?? []) });
       });

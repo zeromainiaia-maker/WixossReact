@@ -333,11 +333,14 @@ function buildAugmentedEffectsMapRaw(p: {
       augMap.set(inst, [...base, ...copied]);
     }
 
+    // 🆕2026-12-26（公式FAQ `WX18-042`）＝「新たに得られない」シグニは、下のカード・レイヤー・【アクセ】・【ソウル】から得続けている能力を失う。
+    const gainBlocked = (num: string) => [myS, opS].some(st => st.abilities_gain_blocked?.[num] !== undefined);
     // under-signi → top-signi 効果付与（collectGrantedFromUnderSigni）
     if (hasStack) {
       const myUnder = collectGrantedFromUnderSigni(myS, opS, myTurn, augMap, battleCardMap, bs.turn_phase);
       const opUnder = collectGrantedFromUnderSigni(opS, myS, !myTurn, augMap, battleCardMap, bs.turn_phase);
       for (const [num, extra] of [...myUnder, ...opUnder]) {
+        if (gainBlocked(num)) continue;
         const base = augMap.get(num) ?? augMap.get(getCardNum(num)) ?? [];
         augMap.set(num, [...base, ...extra]);
       }
@@ -348,6 +351,7 @@ function buildAugmentedEffectsMapRaw(p: {
       const myLayer = collectGrantedFromLayer(myS, opS, myTurn, augMap, battleCardMap);
       const opLayer = collectGrantedFromLayer(opS, myS, !myTurn, augMap, battleCardMap);
       for (const [num, extra] of [...myLayer, ...opLayer]) {
+        if (gainBlocked(num)) continue;
         const base = augMap.get(num) ?? augMap.get(getCardNum(num)) ?? [];
         augMap.set(num, [...base, ...extra]);
       }
@@ -358,6 +362,7 @@ function buildAugmentedEffectsMapRaw(p: {
       const myAcce = collectGrantedFromAcce(myS, opS, myTurn, augMap, battleCardMap);
       const opAcce = collectGrantedFromAcce(opS, myS, !myTurn, augMap, battleCardMap);
       for (const [num, extra] of [...myAcce, ...opAcce]) {
+        if (gainBlocked(num)) continue;
         const base = augMap.get(num) ?? augMap.get(getCardNum(num)) ?? [];
         augMap.set(num, [...base, ...extra]);
       }
@@ -368,6 +373,7 @@ function buildAugmentedEffectsMapRaw(p: {
       const mySoul = collectGrantedFromSoul(myS, opS, myTurn, augMap, battleCardMap);
       const opSoul = collectGrantedFromSoul(opS, myS, !myTurn, augMap, battleCardMap);
       for (const [num, extra] of [...mySoul, ...opSoul]) {
+        if (gainBlocked(num)) continue;
         const base = augMap.get(num) ?? augMap.get(getCardNum(num)) ?? [];
         augMap.set(num, [...base, ...extra]);
       }

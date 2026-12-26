@@ -2,6 +2,7 @@
 import type { PlayerState, CardData } from '../../types';
 import { cardOf, matchesFilter } from '../../engine/effectExecutor';
 import { matchesStateFilter } from '../../engine/effectEngine';
+import { isSelfTrashBanned } from '../../engine/zoneColors';
 import { canAssignSelectionGroups, matchSelectionGroups } from '../../engine/execUtils';
 
 export function fieldTrashSelectableZones(
@@ -9,11 +10,14 @@ export function fieldTrashSelectableZones(
   state: PlayerState,
   cardMap: Map<string, CardData>,
   sourceZone?: number,
+  /** 行き先がトラッシュではない（バニッシュ・デッキの上・ルリグトラッシュ）＝「自分でトラッシュに置けない」の対象外。 */
+  notTrash = false,
 ): number[] {
   if (!cost) return [];
   return [0, 1, 2].filter(zi => {
     const top = state.field.signi[zi]?.at(-1);
     if (!top || (cost.excludeSelf && zi === sourceZone)) return false;
+    if (!notTrash && isSelfTrashBanned(cardMap, top)) return false;
     return matchesStateFilter(state, zi, cost.filter, cardMap)
       && (!cost.filter || matchesFilter(cardOf(cardMap, top), cost.filter));
   });
@@ -27,7 +31,7 @@ export function fieldTrashGroupsSelectableZones(
   if (!groups?.length) return [];
   return [0, 1, 2].filter(zi => {
     const top = state.field.signi[zi]?.at(-1);
-    if (!top) return false;
+    if (!top || isSelfTrashBanned(cardMap, top)) return false;
     return groups.some(g => matchesStateFilter(state, zi, g.filter, cardMap)
       && (!g.filter || matchesFilter(cardOf(cardMap, top), g.filter)));
   });
@@ -89,7 +93,7 @@ export function fieldTrashGroupsSatisfied(
   // 🆕2026-12-06（§5.8 `WX04-040`）＝両方の群に当たるカード（＜アーム/ウェポン＞）があるので、選んだ順の貪欲ではなく
   //   割り当てが存在するかで見る（旧＝［アーム/ウェポン, アーム］を選ぶと前者がアーム枠を取って不成立になった）。
   const tops: string[] = [];
-  for (const zi of selectedZones) { const top = fieldSigni[zi]?.at(-1); if (!top) return false; tops.push(top); }
+  for (const zi of selectedZones) { const top = fieldSigni[zi]?.at(-1); if (!top || isSelfTrashBanned(cardMap, top)) return false; tops.push(top); }
   if (tops.length !== groups.reduce((sum, g) => sum + g.count, 0)) return false;
   return canAssignSelectionGroups(tops, groups, cardMap);
 }
@@ -102,7 +106,7 @@ export function fieldTrashGroupsAffordable(
 ): boolean {
   // 🆕2026-12-06（§5.8 `WX04-040`）＝割り当てを探す（旧＝候補の少ない群からの貪欲）。
   const tops = [0, 1, 2].map(zi => fieldSigni[zi]?.at(-1));
-  return matchSelectionGroups(3, groups, (zi, gi) => !!tops[zi]
+  return matchSelectionGroups(3, groups, (zi, gi) => !!tops[zi] && !isSelfTrashBanned(cardMap, tops[zi])
     && (!groups[gi].filter || matchesFilter(cardOf(cardMap, tops[zi]!), groups[gi].filter))) !== null;
 }
 

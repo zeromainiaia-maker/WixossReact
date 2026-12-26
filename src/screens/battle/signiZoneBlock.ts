@@ -11,10 +11,8 @@ import type { PlayerState, SigniZoneBlock } from '../../types';
  *  - 「このターンと次のターンの間、対戦相手は《無》×5 を支払わないかぎり指定されたシグニゾーンに
  *    シグニを新たに配置できない」（WXDi-P11-009-E3）
  *
- * ⚠射程は「プレイヤーが手札／ルリグデッキから配置する経路」＝ handleSummonSigni・CPU召喚・
- *   SigniSummonZoneModal の3読み手のみ。効果による場出し（ADD_TO_FIELD 等）は対象外で、これは
- *   兄弟の配置制限（signi_deploy_power_limit／signi_deploy_count_limit／collectForcePlaceFrontZones）
- *   がいずれも同じ射程であることに合わせた既存規約。
+ * ⚠射程は**すべての配置**（手札・ルリグデッキからの召喚／効果で場に出す／他のシグニゾーンへ動かす）＝公式FAQ `WX08-032`。
+ *   engine 側は `openSigniZones` で空きゾーンを数える。
  */
 
 /** 指定ゾーンに掛かっているブロックを返す（無ければ undefined）。 */
@@ -29,6 +27,8 @@ export function addSigniZoneBlock(
 ): SigniZoneBlock[] {
   const rest = (blocks ?? []).filter(b => b.zone !== block.zone);
   const existing = (blocks ?? []).find(b => b.zone === block.zone);
+  // ゾーンが消えている印は、ほかの配置禁止が重なっても残す。
+  if (existing?.erased || block.erased) return [...rest, { zone: block.zone, erased: true }];
   // 既存が無条件禁止なら、支払い回避つきの新規で緩めない。
   if (existing && existing.colorless === undefined) return [...rest, existing];
   return [...rest, block];
@@ -70,6 +70,25 @@ export function resolveSigniZonePlacement(
 /** UI（ゾーン選択モーダル）とCPU用：盤面を変えずに「配置できるか」だけを見る。 */
 export function canPlaceInSigniZone(state: PlayerState, zoneIndex: number): boolean {
   return resolveSigniZonePlacement(state, zoneIndex).allowed;
+}
+
+/**
+ * シグニを新しく置けるシグニゾーン（空いていて、消えておらず、配置を禁止されていない）。左から順。
+ * 🔴2026-12-26（公式FAQ `WX08-032`「手札を始めとした**あらゆる領域から**出したり、**移動させたり**できない」・`WXK03-005`・`PR-K085`）＝
+ *   旧＝手札からの召喚だけが禁止を見ており、**効果で場に出す・他のシグニゾーンへ動かす**ときは消えたゾーンにも置けていた。
+ */
+export function openSigniZones(state: PlayerState): number[] {
+  return [0, 1, 2].filter(zi => !(state.field.signi[zi]?.length) && canPlaceInSigniZone(state, zi));
+}
+
+/** 効果で消されているシグニゾーンか（そこにはシグニ以外のもの＝【ウィルス】【ゲート】【トラップ】なども置けない）。 */
+export function isSigniZoneErased(state: PlayerState, zoneIndex: number): boolean {
+  return !!findSigniZoneBlock(state, zoneIndex)?.erased;
+}
+
+/** そのシグニゾーンへ置くときの支払い（《無》の回避コスト）を済ませた state。支払いが無ければそのまま。 */
+export function payZonePlacement(state: PlayerState, zoneIndex: number): PlayerState {
+  return resolveSigniZonePlacement(state, zoneIndex).state;
 }
 
 /**

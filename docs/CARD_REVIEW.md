@@ -5,6 +5,8 @@
 - 確かめ方＝`node scripts/showCard.mjs --pack <パック> アーツ`（スペルは `スペル`） で原文・CSV 列・live JSON を並べ、使われているアクションの処理を読む。
 - 書き方＝1枚1行。`OK`＝原文どおり／`BUG`＝直した（BUGFIXES 参照）／`登録`＝PLAN の `O-nn` へ／`保留`＝ルール解釈が要る。
 
+🆕**2026-12-26＝公式FAQを全カード分読んで照合した**＝表で `OK` のカードにも食い違いが見つかっている。直したカードと内容は [BUGFIXES.md](./BUGFIXES.md) の v1.029、ルールは [RULES.md](./RULES.md) `R-168`〜`R-191`。
+
 ## 種別ごとの使用経路（先に通読したもの）
 
 ### アーツ（`performArts.ts` → `queueCardEffects.ts` → `stackResolve.ts`）

@@ -341,6 +341,7 @@ export function collectSuppressedSigniTriggerNums(...states: PlayerState[]): Set
       ...(state.field.signi_magic_boxes ?? []).filter((n): n is string => !!n),
       ...(state.field.signi_seeds ?? []).filter((n): n is string => !!n),
       ...(state.field.facedown_signi ?? []).filter((n): n is string => !!n),
+      ...(state.field.facedown_under ?? []).flatMap(stack => stack ?? []),
       ...(state.field.free_zone ?? []), ...(state.field.beat_zone ?? []),
       ...(state.field.cheer ? [state.field.cheer] : []), ...(state.field.cheer_under ?? []),
     ];
@@ -725,7 +726,7 @@ export function optionalOnPlayCostStub(
     ...(cost.energyTrashGroups ? { energyTrashGroups: cost.energyTrashGroups } : {}),
     ...(cost.exceed ? { exceed: cost.exceed } : {}),
     ...(cost.fieldToDeckTop ? { fieldToDeckTop: cost.fieldToDeckTop } : {}),
-    ...(cost.fieldTrash ? { fieldTrash: cost.fieldTrash } : {}),
+    ...(cost.fieldTrash ? { fieldTrash: { ...cost.fieldTrash, bySelf: true as const } } : {}),
     ...(cost.fieldTrashGroups ? { fieldTrashGroups: cost.fieldTrashGroups } : {}),
     ...(cost.fieldToLrigTrash ? { fieldToLrigTrash: cost.fieldToLrigTrash } : {}),
     ...(cost.lrigDown ? { lrigDown: cost.lrigDown } : {}),
@@ -744,9 +745,26 @@ export function optionalOnPlayCostStub(
     // 🆕§5.3 `O-201`＝「すべて」形は枚数ではなく `'ALL'` で運ぶ（`OptionalCostSpec` 側が対応済み）。
     ...(cost.energyTrashAll ? { energyTrash: { count: 'ALL' as const } } : {}),
     // 🆕§5.3 `O-68`①＝場のシグニも同じ 'ALL' 規約で運ぶ（新しい支払い経路は作らない）。
-    ...(cost.fieldTrashAll ? { fieldTrash: { count: 'ALL' as const } } : {}),
+    ...(cost.fieldTrashAll ? { fieldTrash: { count: 'ALL' as const, bySelf: true as const } } : {}),
     ...(cost.trashToDeckBottom ? { trashToDeckBottom: cost.trashToDeckBottom } : {}),
   } as StubAction;
+}
+
+/** 「次に【出】能力を発動する場合、発動コストは〈色〉×N 減る」をエナのコストから引く（`WXK04-075-E1`）。 */
+export function applyNextOnPlayCostReduction(
+  energy: { color: string; count: number }[] | undefined,
+  reduction: { color: string; count: number } | undefined,
+): { color: string; count: number }[] {
+  if (!energy?.length || !reduction || reduction.count <= 0) return energy ?? [];
+  let left = reduction.count;
+  return energy
+    .map(e => {
+      if (left <= 0 || e.color !== reduction.color) return e;
+      const cut = Math.min(left, e.count);
+      left -= cut;
+      return { ...e, count: e.count - cut };
+    })
+    .filter(e => e.count > 0);
 }
 
 /**
@@ -770,6 +788,14 @@ export function wrapOptionalOnPlay(
       eff, reduceCtx.my, reduceCtx.op, reduceCtx.cardMap,
       reduceCtx.sourceCardNum, reduceCtx.turnPhase, reduceCtx.effectivePowers,
     );
+  }
+  // 🔴2026-12-26（`WXK04-075`）＝「次に【出】能力を発動する場合、発動コストは《赤×1》減る」もここで引く（旧＝手札から出したときの支払い画面だけ＝
+  //   CPU と効果で場に出したときは軽減されなかった）。使い終わりは解決時（`stackResolve.ts`）に消す。
+  const nextCut = reduceCtx?.my.reduce_next_on_play_cost;
+  if (nextCut && eff.onPlayIcon && eff.cost?.energy?.some(e => e.color === nextCut.color)) {
+    const { energy: _e, ...restCost } = eff.cost;
+    const energy = applyNextOnPlayCostReduction(eff.cost.energy, nextCut);
+    eff = { ...eff, cost: (energy.length > 0 ? { ...restCost, energy } : Object.keys(restCost).length > 0 ? restCost : undefined) as CardEffect['cost'] };
   }
   // 原文にコスト句があるのに parser が解釈できなかった効果は**絶対に包まない**。
   // 包むと「発動しますか？」だけ出てコストを払わずに撃ててしまう（＝踏み倒し）。
@@ -881,16 +907,24 @@ export function collectPlacedSelfOnPlayTriggers(
   const usedIds = ownerIsHost ? usedHostIds : usedGuestIds;
   const limitOk = mkLimitOk(controllerState.actions_done, usedIds);
   const isOwnerTurn = ownerId === ctx.activeUserId;
+  // 🔴2026-12-26（公式FAQ `PR-K072`）＝場に出たあと同じ効果で能力を失っても、一度トリガーした【出】は発動する
+  //   （「能力を持たないシグニとして場に出す」は最初から持っていないので誘発しない）。
+  const keptState = controllerState.abilities_removed?.includes(placedInstanceId)
+    && !controllerState.signi_placed_without_abilities_this_turn?.includes(placedInstanceId)
+    ? { ...controllerState, abilities_removed: controllerState.abilities_removed.filter(n => n !== placedInstanceId) } : controllerState;
+  const srcCtx = keptState !== controllerState
+    && !collectContinuousAbilitiesRemovedSigni(keptState, otherState, isOwnerTurn, ctx.effectsMap, ctx.cardMap, '自').has(placedInstanceId)
+    ? { ...ctx, abilityRemovedNums: undefined } : ctx;
   // 🔴2026-12-06（§5.8 `WX14-023-E1`・公式FAQ①）＝「【出】能力は発動しない」は**【出】（`onPlayIcon`）だけ**を止める。
   //   「このシグニが場に出たとき」の【自】は発動する。旧＝抑止が掛かると自分の ON_PLAY を全部捨てていた。
   const onPlayIconBlocked = isSigniOwnOnPlaySuppressed(
-    placedInstanceId, controllerState, otherState, isOwnerTurn, ctx.effectsMap, ctx.cardMap,
+    placedInstanceId, keptState, otherState, isOwnerTurn, ctx.effectsMap, ctx.cardMap,
   ) || collectContinuousAbilitiesRemovedSigni(
-    controllerState, otherState, isOwnerTurn, ctx.effectsMap, ctx.cardMap, '出',
+    keptState, otherState, isOwnerTurn, ctx.effectsMap, ctx.cardMap, '出',
   ).has(placedInstanceId);
 
   // 🔴2026-12-14＝【クロス出】【絆出】は条件を満たすときだけ（`filterIconGated`）。
-  for (const eff of filterIconGated(effsOf(ctx, placedInstanceId), controllerState, placedInstanceId, ctx.cardMap)) {
+  for (const eff of filterIconGated(effsOf(srcCtx, placedInstanceId), controllerState, placedInstanceId, ctx.cardMap)) {
     if (eff.effectType !== 'AUTO' || !eff.timing?.includes('ON_PLAY')) continue;
     if (onPlayIconBlocked && eff.onPlayIcon) continue;
     const scope = eff.triggerScope ?? 'self';
@@ -2679,12 +2713,17 @@ export function collectDrawTriggers(
       if (eff.triggerCondition?.drawByDrawerOwnEffect && !drawerState.last_draw_by_own_effect) continue;
       if (eff.activeCondition && !checkActiveCondition(eff.activeCondition, drawerState, otherState, isDrawerTurn, ctx.cardMap, topNum)) continue;
       if (eff.condition && !evalUseCondition(eff.condition, drawerState, otherState, ctx.cardMap, topNum, ctx.turnPhase, ctx.effectivePowers)) continue;
-      if (!limitOk(eff)) continue;
+      // 🔴2026-12-26（公式FAQ `WX20-026`）＝「カードを１枚引いたとき」は**引いた枚数ぶん**誘発する（2枚引けば2回）。
+      //   旧＝何枚引いても1回。「１枚以上引いたとき」（`drawBatchOnce`）だけが1回。
       const cardName = ctx.cardMap.get(topNum)?.CardName ?? topNum;
-      entries.push({
-        id: ctx.genId(), playerId: drawerId, cardNum: topNum, effectId: eff.effectId,
-        label: `${cardName} の【自】効果（ドロー時）`, effect: eff,
-      });
+      const times = eff.triggerCondition?.drawBatchOnce ? 1 : Math.max(1, drawnCount);
+      for (let k = 0; k < times; k++) {
+        if (!limitOk(eff)) break;
+        entries.push({
+          id: ctx.genId(), playerId: drawerId, cardNum: topNum, effectId: eff.effectId,
+          label: `${cardName} の【自】効果（ドロー時）`, effect: eff,
+        });
+      }
     }
   }
   return { entries, usedOncePerTurnIds };
@@ -2699,6 +2738,8 @@ export function collectOppDrawTriggers(
   reactorId: string,
   reactorState: PlayerState,
   drawerState: PlayerState,
+  /** 引いた枚数＝「対戦相手がカードを１枚引いたとき」は枚数ぶん誘発する（公式FAQ `PR-423`＝3枚引けば3回）。 */
+  drawnCount = 1,
 ): { entries: StackEntry[]; usedOncePerTurnIds: string[] } {
   const entries: StackEntry[] = [];
   const usedOncePerTurnIds: string[] = [];
@@ -2725,12 +2766,15 @@ export function collectOppDrawTriggers(
       if (eff.triggerCondition?.drawByDrawerOwnEffect && !drawerState.last_draw_by_own_effect) continue;
       if (eff.activeCondition && !checkActiveCondition(eff.activeCondition, reactorState, drawerState, reactorIsTurn, ctx.cardMap, topNum)) continue;
       if (eff.condition && !evalUseCondition(eff.condition, reactorState, drawerState, ctx.cardMap, topNum, phase, ctx.effectivePowers)) continue;
-      if (!limitOk(eff)) continue;
       const cardName = ctx.cardMap.get(topNum)?.CardName ?? topNum;
-      entries.push({
-        id: ctx.genId(), playerId: reactorId, cardNum: topNum, effectId: eff.effectId,
-        label: `${cardName} の【自】効果（対戦相手ドロー時）`, effect: eff,
-      });
+      const times = eff.triggerCondition?.drawBatchOnce ? 1 : Math.max(1, drawnCount);
+      for (let k = 0; k < times; k++) {
+        if (!limitOk(eff)) break;
+        entries.push({
+          id: ctx.genId(), playerId: reactorId, cardNum: topNum, effectId: eff.effectId,
+          label: `${cardName} の【自】効果（対戦相手ドロー時）`, effect: eff,
+        });
+      }
     }
   }
   return { entries, usedOncePerTurnIds };
@@ -2910,12 +2954,16 @@ export function collectCharmToTrashTriggers(
       if (relevant < (eff.triggerCondition?.minCount ?? 1)) continue;
       if (eff.activeCondition && !checkActiveCondition(eff.activeCondition, controllerState, otherState, isControllerTurn, ctx.cardMap, topNum)) continue;
       if (eff.condition && !evalUseCondition(eff.condition, controllerState, otherState, ctx.cardMap, topNum, ctx.turnPhase, ctx.effectivePowers)) continue;
-      if (!limitOk(eff)) continue;
+      // 🔴2026-12-26＝「【チャーム】１枚が…置かれたとき」も置かれた枚数ぶん（旧＝同時に2枚でも1回）。「N枚以上」は1回。
       const cardName = ctx.cardMap.get(topNum)?.CardName ?? topNum;
-      entries.push({
-        id: ctx.genId(), playerId: controllerId, cardNum: topNum, effectId: eff.effectId,
-        label: `${cardName} の【自】効果（チャームトラッシュ時）`, effect: eff,
-      });
+      const times = (eff.triggerCondition?.minCount ?? 1) > 1 ? 1 : relevant;
+      for (let k = 0; k < times; k++) {
+        if (!limitOk(eff)) break;
+        entries.push({
+          id: ctx.genId(), playerId: controllerId, cardNum: topNum, effectId: eff.effectId,
+          label: `${cardName} の【自】効果（チャームトラッシュ時）`, effect: eff,
+        });
+      }
     }
   }
   return { entries, usedOncePerTurnIds };
@@ -3866,16 +3914,21 @@ export function collectHandAddedTriggers(
             const ho = eff.triggerCondition?.handOwner ?? 'self';
             if (ho === 'self' && !handIsWatcherOwn) continue;
             if (ho === 'opponent' && handIsWatcherOwn) continue;
-            if (matchingMoved(eff, grp.moved).length < (eff.triggerCondition?.minCount ?? 1)) continue;
-            const used = usedCount(watcherState.actions_done, eff)
-              + usedCount(usedIds, eff);
-            if (used >= max) break;
-            if (eff.usageLimit === 'once_per_turn' || eff.usageLimit === 'twice_per_turn') usedIds.push(usageIdOf(eff));
+            const matched = matchingMoved(eff, grp.moved).length;
+            if (matched < (eff.triggerCondition?.minCount ?? 1)) continue;
             const cardName = cardOf(ctx.cardMap, topNum)?.CardName ?? topNum;
-            entries.push({
-              id: ctx.genId(), playerId: watcherId, cardNum: topNum, effectId: eff.effectId,
-              label: `${cardName} の【自】効果（手札移動時）`, effect: eff,
-            });
+            // 🔴2026-12-26＝「カード１枚が手札に加えられたとき」も加わった枚数ぶん（旧＝同時に何枚でも1回）。
+            //   「１枚以上」の印刷能力は《ターン１回》つきの1枚だけ・付与の「合計１枚以上」は下のループで1回。
+            for (let k = 0; k < ((eff.triggerCondition?.minCount ?? 1) > 1 ? 1 : matched); k++) {
+              const used = usedCount(watcherState.actions_done, eff)
+                + usedCount(usedIds, eff);
+              if (used >= max) break;
+              if (eff.usageLimit === 'once_per_turn' || eff.usageLimit === 'twice_per_turn') usedIds.push(usageIdOf(eff));
+              entries.push({
+                id: ctx.genId(), playerId: watcherId, cardNum: topNum, effectId: eff.effectId,
+                label: `${cardName} の【自】効果（手札移動時）`, effect: eff,
+              });
+            }
           }
         }
       }
@@ -4206,8 +4259,9 @@ export function collectLifeClothAddedTriggers(
     const watcherState = watcherIsHost ? hostState : guestState;
     const otherState = watcherIsHost ? guestState : hostState;
     const added = addedByOwner.find(g => g.ownerId === watcherId)?.nums ?? [];
-    // 対象2枚はいずれも「カード1枚が加えられたとき」＝1枚ちょうど。複数枚同時追加は発火しない。
-    if (added.length !== 1) continue;
+    // 🔴2026-12-26（公式FAQ `WX08-015`＝2枚加えられたら2回発動）＝「カード1枚が加えられたとき」は枚数ぶん誘発する。
+    //   旧＝「1枚ちょうど」と読んで、同時に2枚以上だと1回も誘発しなかった。
+    if (added.length === 0) continue;
     const usedIds = watcherIsHost ? usedHostIds : usedGuestIds;
     const limitOk = mkLimitOk(watcherState.actions_done, usedIds);
     const watcherIsTurn = watcherId === ctx.activeUserId;
@@ -4225,12 +4279,14 @@ export function collectLifeClothAddedTriggers(
         if (to === 'opponent' && watcherIsTurn) continue;
         if (eff.activeCondition && !checkActiveCondition(eff.activeCondition, watcherState, otherState, watcherIsTurn, ctx.cardMap, topNum)) continue;
         if (eff.condition && !evalUseCondition(eff.condition, watcherState, otherState, ctx.cardMap, topNum, ctx.turnPhase, ctx.effectivePowers)) continue;
-        if (!limitOk(eff)) continue;
         const cardName = cardOf(ctx.cardMap, topNum)?.CardName ?? topNum;
-        entries.push({
-          id: ctx.genId(), playerId: watcherId, cardNum: topNum, effectId: eff.effectId,
-          label: `${cardName} の【自】効果（ライフクロス追加時）`, effect: eff, triggeringCardNum: added[0],
-        });
+        for (const addedNum of added) {
+          if (!limitOk(eff)) break;
+          entries.push({
+            id: ctx.genId(), playerId: watcherId, cardNum: topNum, effectId: eff.effectId,
+            label: `${cardName} の【自】効果（ライフクロス追加時）`, effect: eff, triggeringCardNum: addedNum,
+          });
+        }
       }
     }
   }
@@ -5387,6 +5443,8 @@ export function collectOppArtsUseTriggers(
    *   `affectedByOppArtsFilter` を持つ効果は**発火させない**（fail-closed）。旧挙動の無条件発火へは戻さない。
    */
   affectedOwnSigni?: string[],
+  /** 片方だけ集める＝`use`（使用したとき）／`affected`（効果を受けたとき）。省略＝両方。 */
+  kind?: 'use' | 'affected',
 ): { entries: StackEntry[]; usedIds: string[] } {
   const entries: StackEntry[] = [];
   // 🆕usageLimit（《ターン１回》《ターン２回》）＝**この collector だけ判定が無かった**
@@ -5403,6 +5461,7 @@ export function collectOppArtsUseTriggers(
       // §5.3 O-113: 「あなたの〈フィルタ〉のシグニ1体が対戦相手のアーツの**効果を受けたとき**」。
       // ⚠**usageLimit の消化より前**に弾く（受けていない回で《ターン1回》を使い切らせない）。
       const affFilter = eff.triggerCondition?.affectedByOppArtsFilter;
+      if (kind && (kind === 'affected') !== !!affFilter) continue;
       // 🆕§5.3 `O-130`＝帰結の「**その**シグニ」＝**効果を受けたシグニ**。受け皿は新設せず
       //   既存の `triggeringCardNum`（→ `targetsTriggerSource`）へ載せる（`WXK11-019-E2`）。
       //   🔴載せないと帰結が「相手のシグニ1体を選ぶ」に落ちて**向きが逆**になる（旧 live がそうだった）。
@@ -6739,6 +6798,8 @@ export function collectLrigUnderMovedTriggers(
  */
 export function collectDeckShuffledTriggers(
   ctx: TrigCtx, shufflerId: string, shufflerState: PlayerState,
+  /** シャッフルした回数＝1つの効果で2回シャッフルしたら2回誘発する（公式FAQ `PR-470A`）。 */
+  shuffleCount = 1,
 ): { entries: StackEntry[]; usedOncePerTurnIds: string[] } {
   const entries: StackEntry[] = [];
   const usedOncePerTurnIds: string[] = [];
@@ -6748,12 +6809,14 @@ export function collectDeckShuffledTriggers(
     for (const eff of effsOf(ctx, topNum)) {
       if (eff.effectType !== 'AUTO' || !eff.timing?.includes('ON_DECK_SHUFFLED')) continue;
       if ((eff.triggerScope ?? 'self') !== 'self') continue;
-      if (!limitOk(eff)) continue;
       const cardName = cardOf(ctx.cardMap, topNum)?.CardName ?? topNum;
-      entries.push({
-        id: ctx.genId(), playerId: shufflerId, cardNum: topNum, effectId: eff.effectId,
-        label: `${cardName} の【自】効果（デッキシャッフル時）`, effect: eff,
-      });
+      for (let k = 0; k < shuffleCount; k++) {
+        if (!limitOk(eff)) break;
+        entries.push({
+          id: ctx.genId(), playerId: shufflerId, cardNum: topNum, effectId: eff.effectId,
+          label: `${cardName} の【自】効果（デッキシャッフル時）`, effect: eff,
+        });
+      }
     }
   }
   return { entries, usedOncePerTurnIds };

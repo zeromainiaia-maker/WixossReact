@@ -55,6 +55,7 @@ const CONVENTION_TURN_SCOPED_STATE = {
   //   ⚠**ターンを跨がせない**＝跨ぐと次ターンの最初の効果解決で before/after の長さ差が出ず無害だが、
   //     ログが際限なく伸びるだけなので毎ターン捨てる。
   signi_banished_log_this_turn: { boundaries: ['turn-end'], reset: undefined, reason: 'signi banished by effects during the current turn (read as a before/after diff)' },
+  signi_placed_without_abilities_this_turn: { boundaries: ['turn-end'], reset: undefined, reason: 'signi placed as a signi without abilities this turn' },
   signi_replayed_this_turn: { boundaries: ['turn-end'], reset: undefined, reason: 'signi replayed through the check zone during the current turn (read as a diff by detectPlacedSigni)' },
   // 🆕§5.3 `O-185`＝「このターン、あなたはそれらを使用してもよい」の許可は、そのターンだけ。
   trash_spells_usable_this_turn: { boundaries: ['turn-end'], reset: undefined, reason: 'permission to use the named trash spells lasts for the current turn' },
@@ -216,6 +217,7 @@ const IRREGULAR_TURN_SCOPED_STATE = {
   //   ずっとドライブ状態**だった＝次のターンの【ライド】（「ドライブ状態でない場合に使用できる」）がコストを払って空振りした（自己対戦のログで発見）。
   lrig_riding_signi: { boundaries: ['turn-end'], reset: undefined, reason: 'lrig rides last until end of turn (every ride text says so)' },
   temp_power_mods: { boundaries: ['turn-end'], reset: [], reason: 'until-end-of-turn power modifiers; stored on the modified signi owner, so both players must expire' },
+  left_field_attrs: { boundaries: ['turn-end'], reset: undefined, reason: 'level/power just before leaving the field; only the same turn reads it (a card picked from trash on a later turn uses its printed level)' },
   temp_level_mods: { boundaries: ['turn-end'], reset: [], reason: 'until-end-of-turn level modifiers; same owner-side storage as temp_power_mods' },
   turn_energy_all_multi_ena: { boundaries: ['turn-end'], reset: undefined, reason: 'all energy cards gain multi-ena for the current turn' },
   keyword_grants: { boundaries: ['turn-end'], reset: undefined, reason: 'this-turn keyword grants; longer grants live in keyword_grants_until_opp_turn' },
@@ -300,6 +302,7 @@ const IRREGULAR_TURN_SCOPED_STATE = {
   keyword_abilities_removed: { boundaries: ['turn-end'], reset: undefined, reason: 'keyword-scoped ability loss; same lifetime as abilities_removed' },
   // 「効果によって得ている能力」だけの喪失（§5.3 `O-130`）も同じ期限。
   granted_abilities_removed: { boundaries: ['turn-end'], reset: undefined, reason: 'loss of effect-granted abilities only; same lifetime as abilities_removed' },
+  abilities_gain_blocked: { boundaries: ['turn-end'], reset: undefined, reason: 'cannot newly gain abilities (WX18-042 on effect-immune signi); same lifetime as abilities_removed' },
   // 直前に手札へ戻した【トラップ】が居たゾーン（§5.3 `O-59`）。同じ解決内でしか使わないが、残骸をターンへ跨がせない。
   trap_removed_zones: { boundaries: ['turn-end'], reset: undefined, reason: 'zone memory for re-setting a trap where it was; must not cross turns' },
   // 🔴「このターン次にアタックしたとき無効にされる」＝型コメントに期間が書いてあるのに**失効地点が1つも
@@ -1022,7 +1025,10 @@ export function consumeLifeBurstDouble(state: PlayerState): { repeatCount: 1 | 2
 // 🆕2026-12-06（§5.8 `WX05-019`）＝境界で作り直した能力の喪失に時点を刻み、切れた記録を消す（`engine/abilityStamps.ts`）。
 export function clearTurnEndScopedState(state: PlayerState): PlayerState {
   // イノセンスで止めていた長い効果を戻してから失効を掛ける（`engine/innocence.ts`）。
-  const resumed = restoreInnocence(state);
+  let resumed = restoreInnocence(state);
+  // チェックゾーンに留まっている札はターン終了時にトラッシュへ（ターンを終える側は `clearEndingPlayerTurnState` が済ませている）。
+  const rest = resumed.field.check_rest;
+  if (rest?.length) resumed = { ...resumed, trash: [...resumed.trash, ...rest], field: { ...resumed.field, check_rest: [] } };
   return pruneAbilityStamps(resumed, clearTurnEndScopedStateRaw(resumed));
 }
 

@@ -232,14 +232,13 @@ WX12-Re13-E1	base/both	自がCHOOSE あなたのシグニ1体をバニッシュ�
 WX20-062-TRAP	base/both	自が相シグニから1→GRANT_KEYWORD
 WXDi-CP02-047-E1	base/both	自が相シグニから1→POWER_MODIFY ⇒ 自が相シグニから1→POWER_MODIFY ⇒ 自が相シグニから1→POWER_MODIFY
 
-## P8 枚数：選ばせる枚数が、原文のどこにも出てこない（13）
+## P8 枚数：選ばせる枚数が、原文のどこにも出てこない（12）
 WX25-P2-047-E1	base/both	自が相ルリグ・相シグニから2→GRANT_KEYWORD
 WX06-028-E1	base/both	自が相シグニから2→BANISH
 WX26-P2-023-E2	base/both	自が相手札から5（断れる）→TRASH
 WXDi-P06-083-E2	base/both	自が自トラッシュから3（断れる）→PLACE_UNDER_SOURCE_SIGNI
 WDK08-L11-E1	base/both	自が相シグニから2（断れる）→STUB ⇒ 自がCHOOSE 発動する（コスト: 《赤》＋《赤》）(不可)・スキップから1→
 WX09-019-E2	base/both	自が相シグニから2（断れる）→BANISH
-WXEX1-19-E2	base/both	自が自トラッシュから3→STUB
 WDA-F03-13-BURST	base/both	自が相エナから2→TRASH
 WX16-016-E1	base/both	自が自手札から4→TRASH ⇒ 相が相手札から4→TRASH
 WXEX1-53-E2	base/decline	自が相シグニから1→STUB ⇒ 自が自トラッシュから2→TRANSFER_TO_DECK

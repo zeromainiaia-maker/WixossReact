@@ -1,6 +1,7 @@
 // ガード応答ダイアログ（自分が攻撃されたとき・バースト処理中は非表示）。BattleScreen.tsx から Stage 1 で抽出。
 import { createPortal } from 'react-dom';
 import type { PlayerState } from '../../../types';
+import { isSelfTrashBanned } from '../../../engine/zoneColors';
 import { LRIG_BARRIER_CARD, countBarrierTokens } from '../../../engine/execUtils';
 import { collectOppGuardExtraColorlessCost, collectOppExtraGuardFromHand, collectGuardAlternativeCost, collectGuardTrashSelfSigni, type ContinuousBlockResult } from '../../../engine/effectEngine';
 import { C } from '../../../components/BoardComponents';
@@ -101,7 +102,7 @@ export function GuardResponseDialog(p: GuardResponseDialogProps) {
                 && guardCardCountInHand >= guardAltEnaGuard.guardCardCount;
               // 🆕§5.3 `O-543`＝何も捨てない代替2種（能力を失う／能力を持つシグニを場からトラッシュ）。
               const guardAltLoseAbility = !guardDisabledByOpp && !!my.guard_alt_lose_ability_this_turn;
-              const guardAltTrashSigni = !guardDisabledByOpp ? collectGuardTrashSelfSigni(my, effectsMap) : [];
+              const guardAltTrashSigni = !guardDisabledByOpp ? collectGuardTrashSelfSigni(my, effectsMap).filter(n => !isSelfTrashBanned(battleCardMap, n)) : [];
               // 🔑§5.6 `C-2`＝**ガードに使える手札は `guardableHandIndices` 1本**（CPU も同じ関数を見る）。
               const guardCards = guardableHandIndices({
                 responder: my, attacker: op, cardMap: battleCardMap, effectsMap,

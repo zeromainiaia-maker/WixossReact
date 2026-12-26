@@ -8,6 +8,7 @@ import type { CardEffect, StubAction } from '../../types/effects';
 import { calcContinuousBlockedActions, calcFieldPowers, checkActiveCondition, collectInfectedActivateBlockedSigni, isKizunaActive } from '../../engine/effectEngine';
 import { analyzeBeatSigniCost, beatSigniCostCount, evalUseCondition, getCardNum, cardOf, matchesFilter, isHandGainBlockedForCost } from '../../engine/effectExecutor';
 import { countAcce } from '../../utils/acce';
+import { isSelfTrashBanned } from '../../engine/zoneColors';
 import { fieldTrashGroupsAffordable, fieldTrashSelectableZones } from './fieldLimit';
 import { payLrigDownCost } from './lrigDownCost';
 import { canPayUnderAnySigniTrash, canPayUnderSelfTrash } from './underAnySigniCost';
@@ -290,18 +291,16 @@ export function listActivatableSigniEffects(p: SigniActivateGateInput): CardEffe
     deckTrashAffordable(my, e.cost) &&
     removeOppVirusAffordable(op, e.cost?.removeOppVirus) &&
     // fieldTrash: 場からトラッシュ可能なシグニ（excludeSelf=自身を除く）が必要数いないと支払えない
-    !(e.cost?.fieldTrash && [0, 1, 2].filter(zi => {
-      const ftTop = my.field.signi[zi]?.at(-1);
-      if (!ftTop) return false;
-      if (e.cost!.fieldTrash!.excludeSelf && zi === zoneIndex) return false;
-      return !e.cost!.fieldTrash!.filter || matchesFilter(cardOf(cardMap, ftTop), e.cost!.fieldTrash!.filter);
-    }).length < e.cost.fieldTrash.count) &&
+    !(e.cost?.fieldTrash && !e.cost.fieldTrash.upToCount
+      && fieldTrashSelectableZones(e.cost.fieldTrash, my, cardMap, zoneIndex).length < e.cost.fieldTrash.count) &&
+    // 🔴2026-12-26（公式FAQ `WX04-046`・`WX07-033`）＝「このシグニを場からトラッシュに置く：」も、自分で置けない間は払えない。
+    !(e.cost?.trash_self && isSelfTrashBanned(cardMap, topNum)) &&
     // fieldBanish: バニッシュできるシグニ（excludeSelf=自身を除く）が必要数いないと支払えない（§5.3 `O-67`）。
     // ⚠行き先はエナゾーンだが**可否の軸は fieldTrash と同じ**（候補が必要数いるか）。
-    !(e.cost?.fieldBanish && fieldTrashSelectableZones(e.cost.fieldBanish, my, cardMap, zoneIndex).length < e.cost.fieldBanish.count) &&
+    !(e.cost?.fieldBanish && fieldTrashSelectableZones(e.cost.fieldBanish, my, cardMap, zoneIndex, true).length < e.cost.fieldBanish.count) &&
     // 🆕fieldToDeckTop: デッキの一番上へ置けるシグニが必要数いないと支払えない（§5.3 `O-256`）。
     //   ⚠行き先はデッキの上だが**可否の軸は fieldTrash と同じ**（候補が必要数いるか）。
-    !(e.cost?.fieldToDeckTop && fieldTrashSelectableZones(e.cost.fieldToDeckTop, my, cardMap, zoneIndex).length < e.cost.fieldToDeckTop.count) &&
+    !(e.cost?.fieldToDeckTop && fieldTrashSelectableZones(e.cost.fieldToDeckTop, my, cardMap, zoneIndex, true).length < e.cost.fieldToDeckTop.count) &&
     // fieldTrashGroups: 各グループ（異クラス）を満たすシグニ構成が場にないと支払えない
     !(e.cost?.fieldTrashGroups && !fieldTrashGroupsAffordable(e.cost.fieldTrashGroups, my.field.signi, cardMap)) &&
     // beat_signi: 【ビート】にできるシグニが必要数いないと払えない。

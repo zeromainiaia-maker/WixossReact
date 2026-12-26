@@ -11,7 +11,7 @@ import { canUseArtsCondition, CPU_PLAYER_ID } from '../battleUtils';
 import { cardNameUseBlocked } from '../cardNameUseBlock';
 import { reduceBattle } from '../controller/battleController';
 import { queueCardEffects as queueCardEffectsImpl } from '../controller/queueCardEffects';
-import { encoreCostOf, paidEnergyColorsOf, handDiscardHistoryRecord } from '../costs';
+import { encoreCostOf, paidEnergyColorsOf, handDiscardHistoryRecord, remainingNextArtsReductions } from '../costs';
 import { type EnergyPayEntry, planEnergyPayment } from '../energyPaySource';
 import { removeKeyToLrigTrash } from '../keyZone';
 import { payUseTimeCost, resolveUseTimeCost } from '../useTimeCost';
@@ -164,7 +164,7 @@ export const performArts = async (
       // 【チェイン】の「次に使用するアーツ」軽減を消費（タスク12(xciii)。スペル版と同型）。
       // ⚠このアーツ自身が新しい【チェイン】を宣言する場合は効果解決（COST_REDUCTION）が
       //   このあと走って積み直すので、ここで消しても次の1枚ぶんは残る。
-      next_arts_cost_reduction: undefined,
+      next_arts_cost_reduction: remainingNextArtsReductions(my.next_arts_cost_reduction, card.Color),
       // §6.4 O-10（続き510）＝「対戦相手のターンにアーツを使用する場合…減り、ターン終了時まで、この能力を失う」
       // （`WXK03-071-E1`）の消費。⚠刻まないと**同じターンに何度でも軽減される**（軽減は回数無制限になる）。
       ...(oppTurnArtsReductionIds.length > 0

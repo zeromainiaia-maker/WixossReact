@@ -2,6 +2,7 @@ import { isResonaType } from '../../utils/cardType';
 import { clearSigniMarks } from '../../engine/signiZoneMove';
 import { cardOf } from '../../engine/effectExecutor';
 import { matchesFilter } from '../../engine/execUtils';
+import { isSelfTrashBanned } from '../../engine/zoneColors';
 import { collectResonanceExtraAttackPhaseCondition } from '../../engine/effectEngine';
 import { cheerCardOf } from '../../engine/cheerZoneView';
 import { pairedFaceBlocksSummon } from '../../engine/resonaZone';
@@ -109,7 +110,8 @@ export function resonaPaymentOptions(
     // 「あなたの場にある〜」＝チアゾーンも「場」（`O-542`(a)）＝添字3で末尾に足す。
     return [0, 1, 2, RESONA_CHEER_INDEX].flatMap(zoneIndex => {
       const top = resonaFieldCardAt(state, zoneIndex);
-      return top && matchesFilter(cardOf(cardMap, top), payment.filter) ? [zoneIndex] : [];
+      // 🔴2026-12-26（公式FAQ `WX07-033`③）＝自分で場からトラッシュに置けないシグニは出現条件に使えない。
+      return top && (payment.destination === 'lrig_trash' || !isSelfTrashBanned(cardMap, top)) && matchesFilter(cardOf(cardMap, top), payment.filter) ? [zoneIndex] : [];
     });
   }
   const cards = payment.zone === 'hand' ? state.hand : state.energy;

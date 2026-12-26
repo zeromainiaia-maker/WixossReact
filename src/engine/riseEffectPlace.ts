@@ -1,3 +1,4 @@
+import { openSigniZones } from '../screens/battle/signiZoneBlock';
 import { clearSigniMarks } from './signiZoneMove';
 import { hasRiseIcon } from '../utils/riseIcon';
 import type { CardData, PlayerState } from '../types';
@@ -73,7 +74,7 @@ export function riseDestZonesForEffect(cardNum: string, state: PlayerState, card
   if (!req) return [];
   const my = withoutCard(state, cardNum);
   if (req.materials.length > 0 && !canPayRiseMaterials(my, req, cardMap)) return [];
-  if (req.base.kind === 'empty') return [0, 1, 2].filter(zi => !(my.field.signi[zi]?.length));
+  if (req.base.kind === 'empty') return openSigniZones(my);
   if (riseFieldTotal(req.base) === 1) {
     const filter = req.base.groups[0].filter;
     return [0, 1, 2].filter(zi => {

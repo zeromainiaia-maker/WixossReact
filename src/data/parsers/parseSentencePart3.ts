@@ -44,6 +44,13 @@ import { parseSentencePart4 } from './parseSentencePart4';
  * （§5.3 `O-60` 第35バッチ・2026-09-03）。公開枚数は**同じ文**の「デッキの上からカードをN枚公開/見る」から取る。
  * ⚠取れないときは `undefined` を返し、呼び出し側は payload 無しの STUB を返す（engine は fail-closed）。
  */
+/** 「この方法でゲームから除外した／エナゾーンに置いたシグニと同じ名前の」＝実際に動いたときだけ（公式FAQ `WXK09-015`・`WXK10-019`）。 */
+function movedToOf(t: string): { requireMovedTo?: 'excluded' | 'energy' } {
+  if (/この方法でゲームから除外したシグニと同じ名前/.test(t)) return { requireMovedTo: 'excluded' };
+  if (/この方法でエナゾーンに置いたシグニと同じ名前/.test(t)) return { requireMovedTo: 'energy' };
+  return {};
+}
+
 function parseRevealPickToEnergy(t: string): { revealCount?: number; pickFilter: TargetFilter; remainderTo: 'deck_top' | 'trash' } | undefined {
   // 公開枚数は**前の文**にあることが多い（この文だけ渡されるケース）＝取れなくても payload は返す。
   // engine は前段 `LOOK_AND_REORDER` の結果（`lastProcessedCards`）を優先して使う。
@@ -2157,7 +2164,7 @@ export function parseSentencePart3(t: string): EffectAction | null {
     if (twoTurns && /新たに場に出せない/.test(t)) {
       // 「（この方法で〜置いた）シグニと同じ名前の」「それと同じ名前の」＝直前の対象と同名を禁止。
       if (/と同じ名前のシグニを新たに場に出せない/.test(t)) {
-        return { type: 'SIGNI_DEPLOY_BAN', owner: 'opponent', turns: 2, namesFromTargets: true } as SigniDeployBanAction;
+        return { type: 'SIGNI_DEPLOY_BAN', owner: 'opponent', turns: 2, namesFromTargets: true, ...movedToOf(t) } as SigniDeployBanAction;
       }
       // 「自分の、シグニとスペルの効果によって」＝出自限定（通常召喚とアーツ/ルリグ/キーの効果は禁止されない）。
       if (/自分の、?シグニとスペルの効果によってシグニを新たに場に出せない/.test(t)) {
@@ -2817,7 +2824,7 @@ export function parseSentencePart3(t: string): EffectAction | null {
   //   `次の対戦相手のターン終了時まで` を通していなかった。どちらも `turns:2`（このターン＋次のターン）。
   if (t.match(/^次の対戦相手のターン(?:終了時まで|の間|、)/) && t.includes('場に出せない')) {
     if (/と同じ名前のシグニを新たに場に出せない/.test(t)) {
-      return { type: 'SIGNI_DEPLOY_BAN', owner: 'opponent', turns: 2, namesFromTargets: true } as SigniDeployBanAction;
+      return { type: 'SIGNI_DEPLOY_BAN', owner: 'opponent', turns: 2, namesFromTargets: true, ...movedToOf(t) } as SigniDeployBanAction;
     }
     const pwDR = t.match(/パワー([０-９\d万]+)以上/);
     return pwDR

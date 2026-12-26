@@ -332,6 +332,8 @@ function filterJa(f?: any): string {
     const colors = ([] as string[]).concat(f.color);
     parts.push(colors.length === 1 && colors[0] === '無' ? '無色の' : `《${colors.join('・')}》の`);
   }
+  if (f.colorOtherThanDeclared) parts.push('宣言した色ではない色を持つ');
+  if (f.colorNotDeclaredColor) parts.push('宣言された色を持たない');
   if (f.colorExclude) parts.push(`《${[].concat(f.colorExclude).join('・')}》以外の`);
   if (f.cardClass) parts.push(`＜${[].concat(f.cardClass).join('・')}＞の`);
   if (f.cardClassExclude) parts.push(`＜${[].concat(f.cardClassExclude).join('・')}＞ではない`);
@@ -404,7 +406,7 @@ function filterJa(f?: any): string {
   //   （このリポの意味照合は逆翻訳を読むので、描かないフィルタは「無い」のと区別できない）。
   if (f.levelLtOwnLrig) parts.push('あなたのセンタールリグより低いレベルを持つ');
   if (f.superlative) parts.push(`最も${f.superlative.key === 'level' ? 'レベル' : 'パワー'}の${f.superlative.dir === 'max' ? '高い' : '低い'}`);
-  if (f.powerLteLastProcessed) parts.push('直前に処理したシグニのパワー以下の');
+  if (f.powerLteLastProcessed) parts.push(`直前に処理したシグニのパワー以下の${f.zeroIfNoneProcessed ? '（1枚も無ければパワー0以下の）' : ''}`);
   // 🆕§5.3 `O-311`＝「この方法でデッキに移動したシグニと同じパワーの」（`WX24-P4-048-E2`）。描かないと限定が監査面から消える。
   if (f.powerEqLastProcessed) parts.push('この方法で処理したシグニと同じパワーの');
   if (f.powerLtLastProcessed) parts.push('（その後）そのシグニよりパワーの低い');
@@ -1310,7 +1312,7 @@ function condJa(c?: any): string {
       //   異なるシグニが３体ある場合」が**ただの3体以上**に見えて原文照合で気づけなかった。
       return `${ownerJa(c.owner)}場に${c.excludeSelf ? '他の' : ''}${c.distinctNames ? 'それぞれ名前の異なる' : ''}${c.distinctLevels ? 'それぞれレベルの異なる' : ''}${filterJa(c.filter)}${(c.filter?.isResona || c.filter?.cardType === 'レゾナ') ? 'レゾナ' : 'シグニ'}が${c.minCount && c.minCount > 1 ? numJa(c.minCount) + '体以上' : ''}いる`;
     // 🆕minCount（2026-08-31・`WX20-040-E2`）＝「N枚以上」まで描く（逆翻訳は必ず JSON のフィールドから描く）。
-    case 'HAS_TRAP_IN_FIELD': return `${ownerJa(c.owner)}場に【トラップ】が${(c.minCount ?? 1) > 1 ? `${c.minCount}枚以上` : ''}${c.negate ? 'ない' : 'ある'}`;
+    case 'HAS_TRAP_IN_FIELD': return `${ownerJa(c.owner)}場に${c.anyFacedown ? '裏向きのカード' : '【トラップ】'}が${(c.minCount ?? 1) > 1 ? `${c.minCount}枚以上` : ''}${c.negate ? 'ない' : 'ある'}`;
     case 'HAS_KEY_IN_FIELD': return c.operator && c.value !== undefined
       ? `${ownerJa(c.owner)}場にキーが${numJa(c.value)}枚${opJa(c.operator)}`
       : `${ownerJa(c.owner)}場にキーがある`;
@@ -1446,7 +1448,7 @@ function condJa(c?: any): string {
     }
     case 'CENTER_LRIG_ATTACKED_THIS_TURN': return `このターン${c.owner === 'opponent' ? '対戦相手の' : 'あなたの'}センタールリグがアタックしてい${c.negate ? 'なかった' : 'た'}`;
     case 'THIS_CARD_HAS_UNDER': {
-      const n = (c.minCount ?? 1) > 1 ? `${numJa(c.minCount!)}枚以上` : '';
+      const n = (c.minCount ?? 1) > 1 ? `${numJa(c.minCount!)}枚${c.maxCount === c.minCount ? '' : '以上'}` : '';
       const subj = c.subject === 'center_lrig' ? 'あなたのセンタールリグ' : c.subject === 'lrig' ? 'このルリグ' : 'このシグニ';
       return c.filter
         ? `${subj}の下に${filterJa(c.filter)}${c.filter?.cardType === 'シグニ' ? 'シグニ' : 'カード'}が${n}${c.negate ? '無い' : 'ある'}`
@@ -1753,7 +1755,7 @@ function actionJa(a?: Action, effectType?: string): string {
     }
     // 🆕**2026-08-31 続き752**＝`targetsLastProcessed`（「**それ**を手札に戻す」）を描く。
     //   落とすと「別のシグニを選べる」実装と同じ文になり、過剰実行が原文照合に映らない（`WX25-P1-002-E1`）。
-    case 'BOUNCE': return `${a.targetsLastProcessed ? 'それ（直前に処理したシグニ）' : targetJa(a.target)}を手札に戻す${a.optional ? '（してもよい）' : ''}${a.opponentSelects && a.target?.owner === 'opponent' ? '（相手が選ぶ）' : ''}`;
+    case 'BOUNCE': return `${a.targetsLastProcessed ? 'それ（直前に処理したシグニ）' : targetJa(a.target)}を手札に戻す${a.requireMovedToHand ? '（実際に手札へ移動したものだけを「この方法で手札に移動したシグニ」と数える）' : ''}${a.optional ? '（してもよい）' : ''}${a.opponentSelects && a.target?.owner === 'opponent' ? '（相手が選ぶ）' : ''}`;
     case 'SEND_TO_ENERGY': return `${targetJa(a.target)}をエナゾーンに置く${a.opponentSelects && a.target?.owner === 'opponent' ? '（相手が選ぶ）' : ''}${a.optional ? '（してもよい）' : ''}`;
     // ATTACH_ACCE: シグニを別シグニの【アクセ】にする。fromHand=手札から（デコレ）／省略時=エナゾーンから（アクセクラフト）
     case 'ATTACH_ACCE': {
@@ -3159,6 +3161,7 @@ function actionJa(a?: Action, effectType?: string): string {
       const supLPC = (a.stages || []).some((s: any) => s.then === 'field' && s.suppressOnPlay) ? '。その【出】能力は発動しない' : '';
       const processedScopeLPC = a.lastProcessedFrom === 'field'
         ? '（以降の「この方法で処理したカード」は場に出したカードだけを指す）'
+        : a.lastProcessedFrom === 'beat' ? '（以降の「この方法で処理したカード」は【ビート】にしたカードだけを指す）'
         : '';
       // §6.4 O-2: `opponentResponds` を落とすと「相手のデッキを**自分が**見て選ぶ」と同じ文になる（偽陰性）。
       const pickerLPC = a.opponentResponds ? '対戦相手はその中から' : 'その中から';
@@ -3633,7 +3636,7 @@ function actionJa(a?: Action, effectType?: string): string {
       // 🆕意味照合 段2（2026-09-07）＝**5領域を書き分ける**。旧実装は `hand` 以外を全部「エナゾーン」と
       //   訳しており、engine が hand/energy しか守れないことと**同じ嘘で一致**していた。
       // 🆕§5.3 `O-485`（2026-09-16）＝ルリグデッキ・ルリグトラッシュ。落とすと生のキー名が逆翻訳に出る。
-      const ZONE_JA: Record<string, string> = { hand: '手札', energy: 'エナゾーン', deck: 'デッキ', trash: 'トラッシュ', life: 'ライフクロス', lrig_deck: 'ルリグデッキ', lrig_trash: 'ルリグトラッシュ' };
+      const ZONE_JA: Record<string, string> = { hand: '手札', energy: 'エナゾーン', deck: 'デッキ', trash: 'トラッシュ', life: 'ライフクロス', lrig_deck: 'ルリグデッキ', lrig_trash: 'ルリグトラッシュ', check: 'チェックゾーン' };
       const zonesJa = a.zones.map((z: string) => ZONE_JA[z] ?? z).join('と');
       // 🆕§5.3 `O-555`(m)＝`startsNextTurn`＝「次の対戦相手のターンの間」（このターンは含まない）。
       const periodJa = a.startsNextTurn ? '次の対戦相手のターンの間、' : a.turns >= 2 ? 'このターンと次のターンの間、' : 'このターン、';
@@ -3699,7 +3702,8 @@ function actionJa(a?: Action, effectType?: string): string {
       // 🆕§5.3 `O-314`＝`fromNextTurn`（次のターンだけ）／`bySource:'normal_summon'`（手札から）。
       const whenDB = a.fromNextTurn ? '次のターンの間'
         : (a.turns ?? 1) >= 2 ? 'このターンと次のターンの間' : 'このターン';
-      const scopeDB = a.namesFromTargets ? 'それと同じ名前の'
+      const scopeDB = a.requireMovedTo ? `この方法で${a.requireMovedTo === 'excluded' ? 'ゲームから除外した' : 'エナゾーンに置いた'}シグニと同じ名前の`
+        : a.namesFromTargets ? 'それと同じ名前の'
         : a.bySource === 'signi_or_spell_effect' ? '自分の、シグニとスペルの効果によって'
         : a.bySource === 'normal_summon' ? '手札から'
         : '';
@@ -4718,7 +4722,7 @@ function actionJa(a?: Action, effectType?: string): string {
         const gazBody = a.burstAction
           ? actionJa(a.burstAction)
           : '対戦相手のシグニ1体を対象とし、それをバニッシュする（※ペイロード欠落＝engine の既定値）';
-        return `あなたのすべての領域にある${a.burstAdditive ? '' : '【ライフバースト】を持たない'}${gazSubj}は`
+        return `あなたの${a.burstScope === 'lifeAndCheck' ? 'ライフクロスとチェックゾーン' : 'すべての領域'}にある${a.burstAdditive ? '' : '【ライフバースト】を持たない'}${gazSubj}は`
           + `【ライフバースト】「${gazBody}」を得る${a.burstAdditive ? '（既にある【ライフバースト】に追加する）' : ''}`;
       }
       // 🆕**§5.3 `O-240`（2026-09-04）＝全領域への《トラップアイコン》付与。**
@@ -5008,7 +5012,7 @@ function actionJa(a?: Action, effectType?: string): string {
       if (preventDmgMap[a.id]) return preventDmgMap[a.id];
       // 保護系STUB（対戦相手の効果によって〜されない・engine実装済み）の原文意味文。条件/duration は周辺の activeCondition 側で描画。
       if (a.id === 'PREVENT_NON_FIELD_MOVE_BY_OPP' || a.id === 'PREVENT_ZONE_MOVE_BY_OPP') {
-        const ZONE_JA: Record<string, string> = { hand: '手札', energy: 'エナゾーン', deck: 'デッキ', trash: 'トラッシュ', life: 'ライフクロス', lrig_deck: 'ルリグデッキ', lrig_trash: 'ルリグトラッシュ' };
+        const ZONE_JA: Record<string, string> = { hand: '手札', energy: 'エナゾーン', deck: 'デッキ', trash: 'トラッシュ', life: 'ライフクロス', lrig_deck: 'ルリグデッキ', lrig_trash: 'ルリグトラッシュ', check: 'チェックゾーン' };
         const DEST_JA: Record<string, string> = { trash: 'トラッシュ', deck: 'デッキ', hand: '手札', energy: 'エナゾーン', field: '場', exile: 'ゲーム外' };
         const rule = a.zoneMoveImmunity;
         const zones = rule?.zones?.length
@@ -6031,6 +6035,11 @@ function actionJa(a?: Action, effectType?: string): string {
         BOUNCE_SIGNI_ZONE_CARD:
           '対戦相手のシグニゾーンからカード1枚（シグニ・付いているカード・下にあるカード・裏向きのカード）を対象とし、それを手札に戻してもよい',
         INTERNAL_SIGNI_ZONE_CARD_TO_HAND: '選んだシグニゾーンのカード1枚を手札に戻す',
+        // 2026-12-26（公式FAQ `WXK06-030`）＝シグニゾーンの「カード」1枚を先に対象にし、条件を満たしたらトラッシュへ。
+        SELECT_SIGNI_ZONE_CARD: '対戦相手のシグニゾーンからカード1枚（シグニ・付いているカード・下にあるカード・裏向きのカード）を対象とする',
+        TRASH_ONE_CARD_EITHER_PLAYER: 'いずれかのプレイヤーの、センタールリグの下から対象のカード1枚をルリグトラッシュに置くか、シグニゾーンかエナゾーンから対象のカード1枚をトラッシュに置くか、ライフクロス1枚をトラッシュに置く',
+        INTERNAL_PICK_SIGNI_ZONE_CARD: '選んだシグニゾーンのカード1枚を対象にする',
+        TRASH_STORED_SIGNI_ZONE_CARD: '対象にしたシグニゾーンのカードをトラッシュに置く',
         // 🆕§5.3 `O-299` 第262バッチ（2026-09-11・`WXDi-P00-038-E1`）＝離場を裏向きで置換し、
         //   **次の次の自分のメインフェイズ開始時**に（同じゾーンが空なら）表向きへ戻す【常】宣言。
         //   判定は `collectLeaveSubstituteOptions` の `selfFacedown` 軸＋
@@ -7451,7 +7460,7 @@ function effJa(e: Eff): string {
     }
     // ON_DRAW の「ドローフェイズ以外で引いたとき」限定（WXDi-D09-P19/WXDi-P05-062）
     if (t === 'ON_DRAW' && e.triggerCondition?.outsideDrawPhase) {
-      s = 'ドローフェイズ以外であなたがカードを１枚引いたとき';
+      s = `ドローフェイズ以外であなたがカードを１枚${e.triggerCondition.drawBatchOnce ? '以上' : ''}引いたとき`;
     }
     // ON_DRAW triggerScope:any_opp（対戦相手が引いたとき）＋位相/効果限定（WXDi-P04-038/WXDi-P15-091/WD22-029-G/PR-423）
     if (t === 'ON_DRAW' && e.triggerScope === 'any_opp') {

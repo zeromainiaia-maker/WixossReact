@@ -23,7 +23,16 @@ export interface ZoneColoredMap extends Map<string, CardData> {
   zoneColors?: ZoneColorFn;
   /** この表の色を計算した盤面。 */
   coloredFor?: readonly [PlayerState, PlayerState];
+  /**
+   * 🆕2026-12-26（公式FAQ `WX04-046`・`WX07-033`）＝**持ち主が自分で場からトラッシュに置けないシグニ**（個体番号）。
+   * 止まるのは、リムーブ・「：」の左のコスト・レゾナの出現条件・アタック制限の解除コスト。
+   * 《コードアート　Ａ・Ｃ・Ｇ》は「カードの効果を除き」＝効果で置くのは可。《羅星　アルファード》は効果でも不可（engine の `ownSelfTrashPreventNums`）。
+   */
+  selfTrashBanned?: ReadonlySet<string>;
 }
+/** 持ち主がコストやリムーブで場からトラッシュに置けないシグニか（カード表に載せた集合を読む）。 */
+export const isSelfTrashBanned = (cardMap: Map<string, CardData>, id: string | undefined): boolean =>
+  !!id && ((cardMap as ZoneColoredMap).selfTrashBanned?.has(id) ?? false);
 type RefState = Pick<PlayerState, 'moved_card_refs'> | undefined;
 const baseNum = (id: string): string => id.split('#')[0];
 

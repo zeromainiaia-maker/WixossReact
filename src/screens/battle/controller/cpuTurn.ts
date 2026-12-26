@@ -1,6 +1,7 @@
 import { arrivedIdentityMaps } from '../../../engine/nameRuleImmunity';
 import { energyAddedIo } from './energyAddedCommit';
 import { quotedNames } from '../../../engine/movedNamesLog';
+import { autoUpkeepPays, clearUpkeep, payAllUpkeep } from '../upkeepCost';
 import { collectDrawPhaseRefreshTriggers } from '../drawPhaseRefresh';
 import { additionalUseCostOf, cpuAdditionalUseCostPicks } from '../additionalUseCost';
 import { canSigniAttack } from '../signiAttackGate';
@@ -277,8 +278,9 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
     drawerState: PlayerState,
     otherState: PlayerState,
     isDrawPhaseDraw = false,
+    drawnCount = 1,
   ): { entries: StackEntry[]; usedOncePerTurnIds: string[] } =>
-    pureCollectDrawTriggers(mkTrigCtx(), drawerId, drawerState, otherState, isDrawPhaseDraw);
+    pureCollectDrawTriggers(mkTrigCtx(), drawerId, drawerState, otherState, isDrawPhaseDraw, drawnCount);
 
 
   const matchesAllZoneBurstGrant = (
@@ -1114,19 +1116,17 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
     if ((newCpuSt.refresh_count_this_turn ?? 0) > 0) appendBattleLogs(['[CPU] リフレッシュ（デッキを再構築）']);
     // UPKEEP_OR_NO_UP: CPUは支払えるなら自動で支払いセンタールリグをアップする
     if (newCpuSt.lrig_upkeep_condition) {
-      const payCountCpu = newCpuSt.lrig_upkeep_condition === 'pay_colorless3' ? 3 : 1;
-      if (newCpuSt.energy.length >= payCountCpu) {
-        const paidCpu = newCpuSt.energy.slice(-payCountCpu);
-        newCpuSt = { ...newCpuSt, energy: newCpuSt.energy.slice(0, -payCountCpu), trash: [...newCpuSt.trash, ...paidCpu],
-          lrig_upkeep_condition: undefined, field: { ...newCpuSt.field, lrig_down: false } };
-        appendBattleLogs([`[CPU] センタールリグのアップ条件：《無》×${payCountCpu}を支払いアップ`]);
-      } else if (newCpuSt.lrig_upkeep_condition === 'discard_or_colorless1' && newCpuSt.hand.length > 0) {
-        const discardedCpu = newCpuSt.hand.slice(0, 1);
-        newCpuSt = { ...newCpuSt, hand: newCpuSt.hand.slice(1), trash: [...newCpuSt.trash, ...discardedCpu],
-          lrig_upkeep_condition: undefined, field: { ...newCpuSt.field, lrig_down: false } };
-        appendBattleLogs([`[CPU] センタールリグのアップ条件：手札を1枚捨ててアップ：${quotedNames(discardedCpu, battleCardMap)}`]);
+      const paysCpu = autoUpkeepPays(newCpuSt);
+      const paidCpu = paysCpu ? payAllUpkeep(newCpuSt, paysCpu) : null;
+      if (paidCpu) {
+        newCpuSt = paidCpu.state;
+        for (const p of paidCpu.paid) {
+          appendBattleLogs([p.mode === 'energy'
+            ? `[CPU] センタールリグのアップ条件：《無》×${p.cards.length}を支払いアップ`
+            : `[CPU] センタールリグのアップ条件：手札を1枚捨ててアップ：${quotedNames(p.cards, battleCardMap)}`]);
+        }
       } else {
-        newCpuSt = { ...newCpuSt, lrig_upkeep_condition: undefined };
+        newCpuSt = clearUpkeep(newCpuSt);
         appendBattleLogs(['[CPU] センタールリグのアップ条件（未払い）→ダウン状態でターン開始']);
       }
     }
@@ -1138,7 +1138,7 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
     // 呼ぶが、**CPU 経路には無かった**＝live 13効果／13カードが CPU のターン開始ドローで発火しない。
     // ⚠効果ドローは中央 diff ブロック（`resolveStackNext`）が両プレイヤー分を拾うので、**穴はターンドローだけ**。
     if (drawCount > 0) {
-      const dtCpu = collectDrawTriggers(bs.active_user_id ?? CPU_PLAYER_ID, cpuAfterUp, huSt, true);
+      const dtCpu = collectDrawTriggers(bs.active_user_id ?? CPU_PLAYER_ID, cpuAfterUp, huSt, true, drawCount);
       upEntries.push(...dtCpu.entries);
       if (dtCpu.usedOncePerTurnIds.length > 0) {
         cpuAfterUp = { ...cpuAfterUp, actions_done: [...(cpuAfterUp.actions_done ?? []), ...dtCpu.usedOncePerTurnIds] };

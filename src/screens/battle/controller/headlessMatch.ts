@@ -39,6 +39,7 @@ import { resolvePendingSigniBattleFor as resolvePendingSigniBattleForImpl } from
 import { makeRuleChecks, createRuleCheckMemo, type RuleCheckMemo } from './ruleChecks';
 import { resolveStackStep } from './stackResolve';
 import { consumeLifeCrashReplaceDecision } from '../lifeCrashReplace';
+import { acceExcessOf } from '../acceExcess';
 import { planLimitExcess, pickLimitExcessZone, limitExcessNeedsChoice, limitExcessReason, limitRuleBeforeStack } from '../limitExcess';
 import { powerZeroBeforeStack } from '../powerZeroRule';
 
@@ -442,7 +443,14 @@ export function createHeadlessMatch(initial: BattleStateRow, d: HeadlessMatchDep
       owner: bs.host_state, opponent: bs.guest_state, cardMap: ctx.cardMap, effectsMap: ctx.effectsMap,
       isOwnerTurn: bs.active_user_id === bs.host_id, prevLevels: memo.settledLevelsRef.current.host_state,
     });
-    if (!limitExcessNeedsChoice(plan)) return false;
+    if (!limitExcessNeedsChoice(plan)) {
+      // 付けられる枚数を超えた【アクセ】（画面では `AcceExcessModal` が持ち主に問う）。
+      const acce = acceExcessOf({ owner: bs.host_state, opponent: bs.guest_state, cardMap: ctx.cardMap, effectsMap: ctx.effectsMap, isOwnerTurn: bs.active_user_id === bs.host_id });
+      if (!acce) return false;
+      actor = 'host';
+      await makeRuleChecks(ctx, { loading: false, isCpuBattle: true, memo }).applyAcceExcessRule('host_state', bs.host_id, acce.zone, acce.cards[0]);
+      return true;
+    }
     const pick = pickLimitExcessZone(plan);
     if (pick === null) return false;
     actor = 'host';

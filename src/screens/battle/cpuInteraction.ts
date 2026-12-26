@@ -633,12 +633,13 @@ export function pickCpuVirusZone(
 ): number | null {
   const virus = target.field.signi_virus ?? [0, 0, 0];
   const hasSigni = (zi: number) => (target.field.signi[zi]?.length ?? 0) > 0;
+  const ok = (zi: number) => !inter.allowedZones || inter.allowedZones.includes(zi);
   if (ctx) {
     const top = (zi: number) => target.field.signi[zi]?.at(-1);
     const value = (zi: number) => { const t = top(zi); return t ? cardValue(t, ctx) : -Infinity; };
     const power = (zi: number) => { const t = top(zi); return t ? (ctx.powers?.get(t) ?? (parseInt(cardOf(ctx.cardMap, t)?.Power ?? '', 10) || 0)) : 0; };
     const delta = inter.powerDeltaOnZone;
-    const zones = [0, 1, 2].filter(zi => delta !== undefined || (virus[zi] ?? 0) === 0);
+    const zones = [0, 1, 2].filter(zi => ok(zi) && (delta !== undefined || (virus[zi] ?? 0) === 0));
     if (zones.length === 0) return null;
     if (ctx.targetIsCpu) {
       return [...zones].sort((a, b) => (Number(hasSigni(a)) - Number(hasSigni(b))) || (value(a) - value(b)))[0];
@@ -647,11 +648,11 @@ export function pickCpuVirusZone(
     return [...zones].sort((a, b) => (kills(b) - kills(a)) || (Number(hasSigni(b)) - Number(hasSigni(a))) || (value(b) - value(a)))[0];
   }
   if (inter.powerDeltaOnZone !== undefined) {
-    return [0, 1, 2].find(zi => hasSigni(zi) && (virus[zi] ?? 0) === 0)
-      ?? [0, 1, 2].find(zi => hasSigni(zi))
-      ?? 0;
+    return [0, 1, 2].find(zi => ok(zi) && hasSigni(zi) && (virus[zi] ?? 0) === 0)
+      ?? [0, 1, 2].find(zi => ok(zi) && hasSigni(zi))
+      ?? [0, 1, 2].find(ok) ?? 0;
   }
-  return [0, 1, 2].find(zi => (virus[zi] ?? 0) === 0) ?? null;
+  return [0, 1, 2].find(zi => ok(zi) && (virus[zi] ?? 0) === 0) ?? null;
 }
 
 /** 🆕2026-12-04＝【ライズ】の置き先＝候補のうち印刷パワーが一番低いシグニの上（強いシグニを場に残す）。 */

@@ -1,5 +1,6 @@
 import type { CardData, PlayerState } from '../../types';
 import { type AttackBanEnv, signiAttackBanCost } from './signiAttackBan';
+import { clearZoneOnSigniLeave } from './leaveFieldZone';
 import { fieldTrashSelectableZones, fieldTrashSelectionSatisfied } from './fieldLimit';
 
 export interface AttackFieldTrashPayment {
@@ -80,40 +81,29 @@ export function payAttackFieldTrashCost(
  */
 function trashSelectedZones(state: PlayerState, selectedZones: number[]): AttackFieldTrashPayment | null {
   const signi = [...state.field.signi] as (string[] | null)[];
-  const down = [...(state.field.signi_down ?? [false, false, false])];
-  const frozen = [...(state.field.signi_frozen ?? [false, false, false])];
-  const charms = [...(state.field.signi_charms ?? [null, null, null])];
-  const acce = [...(state.field.signi_acce ?? [null, null, null])];
+  let field = state.field;
   const movedCards: string[] = [];
+  const lrigTrash: string[] = [];
   const trashedSigniNums: string[] = [];
 
   for (const zone of selectedZones) {
     const stack = signi[zone];
     if (!stack?.length) return null;
-    const top = stack.at(-1)!;
-    trashedSigniNums.push(top);
-    movedCards.push(...stack);
-    if (charms[zone]) movedCards.push(charms[zone]!);
-    if (acce[zone]) movedCards.push(...acce[zone]!);
+    trashedSigniNums.push(stack.at(-1)!);
     signi[zone] = null;
-    down[zone] = false;
-    frozen[zone] = false;
-    charms[zone] = null;
-    acce[zone] = null;
+    // 🆕2026-12-26＝後始末は全部の離れ方と同じ1本（旧＝【ソウル】とゾーンの印が、空になったゾーンに残っていた）。
+    const left = clearZoneOnSigniLeave(field, zone);
+    field = left.field;
+    movedCards.push(...stack, ...left.trash);
+    lrigTrash.push(...left.lrigTrash);
   }
 
   return {
     state: {
       ...state,
-      field: {
-        ...state.field,
-        signi,
-        signi_down: down,
-        signi_frozen: frozen,
-        signi_charms: charms,
-        signi_acce: acce,
-      },
+      field: { ...field, signi },
       trash: [...state.trash, ...movedCards],
+      ...(lrigTrash.length ? { lrig_trash: [...state.lrig_trash, ...lrigTrash] } : {}),
       last_cost_trashed_cards: [...(state.last_cost_trashed_cards ?? []), ...movedCards],
     },
     trashedSigniNums,

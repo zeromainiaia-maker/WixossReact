@@ -3,6 +3,7 @@ import { AbilityAwareEffects, applyContinuousBaseLevelOverride, applyDeclaredZon
 import { type ExecCtx } from '../../../engine/effectExecutor';
 import { type BattleStateRow, type CardData, type PendingEffect, type PlayerState } from '../../../types';
 import { type CardEffect } from '../../../types/effects';
+import { fieldSigniStacks } from '../../../engine/cheerZoneView';
 
 /**
  * 🆕2026-10-26＝**効果を解決するときの保護・常時効果の材料**（「対戦相手の効果を受けない」・バニッシュ耐性・配置先の保護…）。
@@ -70,6 +71,13 @@ export function effectProtectionMaterials({ ownerState, otherState, isOwnerTurn,
   // 解決中効果のソースカード種別が耐性対象に該当する場合、その美巧シグニを全保護パスへ反映する。
   const immuneSourceType = cardMap.get(sourceCardNum)?.Type ?? '';
   const otherEffectImmuneNums = collectEffectImmuneSigni(otherState, ownerStateForCtx, cardMap, effectsMap, !isOwnerTurn, immuneSourceType, sourceCardNum, effectType);
+  // 🆕2026-12-26（公式FAQ `WX09-016`）＝ダウンしたら耐性が付くシグニ（「ダウン状態のシグニは～を受けない」）＝全部ダウンとみなして集め直した差分。
+  const downGated = fieldSigniStacks(otherState).some(z => (effectsMap.get(z?.at(-1) ?? '') ?? [])
+    .some(e => e.action.type === 'GRANT_PROTECTION' && (e.action as { subjectFilter?: { isDown?: boolean } }).subjectFilter?.isDown));
+  const otherImmuneWhenDownNums = downGated
+    ? new Set([...collectEffectImmuneSigni({ ...otherState, field: { ...otherState.field, signi_down: [true, true, true], cheer_down: true } },
+      ownerStateForCtx, cardMap, effectsMap, !isOwnerTurn, immuneSourceType, sourceCardNum, effectType)].filter(n => !otherEffectImmuneNums.has(n)))
+    : undefined;
   // 🆕**§5.3 `O-284`（2026-09-08）＝自分側の完全効果耐性も対で計算する。**
   //   🔴上の1本だけだと「**対戦相手の効果が自分側を侵すか**」しか判定されず、
   //     `sourceOwner:'any'`（`WX17-001-E1`「自身以外の効果を受けない」）は**自分の効果に対して素通り**だった。
@@ -97,7 +105,7 @@ export function effectProtectionMaterials({ ownerState, otherState, isOwnerTurn,
   const treatAsClassAllZones = collectTreatAsClassAllZones(ownerStateForCtx, otherState, effectsMap, cardMap);
   const deckTrashLevel1Nums = collectDeckTrashLevel1Nums(ownerStateForCtx, otherState, effectsMap, cardMap);
   const declaredCardMap1 = applyContinuousBaseLevelOverride(applyDeclaredZoneClassOverride(cardMap, ownerStateForCtx, otherState), ownerStateForCtx, otherState, effectsMap, isOwnerTurn, lookingCards);
-  return { ownerStateForCtx, ctxPowers, declaredCardMap1, otherProtectedZones, otherProtectedZoneRules, otherProtectedSigniNumsM, otherAttackNegationProtectedNums, otherDownProtectedNumsM, otherBounceProtectedNumsM, otherBanishProtectedNumsM, ownBanishProtectedNumsM, otherTrashFieldProtectedNumsM, ownSelfTrashPreventNums, otherAbilityGainProtectedNums, otherEffectImmuneNums, ownEffectImmuneNums, contBlockedCtx, allColorSigniNums, fieldSigniExtraColors, oppTrashColorLoss, treatAsClassAllZones, deckTrashLevel1Nums };
+  return { ownerStateForCtx, ctxPowers, declaredCardMap1, otherProtectedZones, otherProtectedZoneRules, otherProtectedSigniNumsM, otherAttackNegationProtectedNums, otherDownProtectedNumsM, otherBounceProtectedNumsM, otherBanishProtectedNumsM, ownBanishProtectedNumsM, otherTrashFieldProtectedNumsM, ownSelfTrashPreventNums, otherAbilityGainProtectedNums, otherEffectImmuneNums, otherImmuneWhenDownNums, ownEffectImmuneNums, contBlockedCtx, allColorSigniNums, fieldSigniExtraColors, oppTrashColorLoss, treatAsClassAllZones, deckTrashLevel1Nums };
 }
 
 /** 🆕2026-10-26＝上の材料を `ExecCtx` の欄へ詰めたもの（`resolveStackStep` と同じ詰め方）。`ownerState`／`cardMap` も差し替える。 */
@@ -108,7 +116,7 @@ export function effectProtectionCtxFields(m: ReturnType<typeof effectProtectionM
     otherAttackNegationProtectedNums: m.otherAttackNegationProtectedNums, otherDownProtectedNums: m.otherDownProtectedNumsM,
     otherBounceProtectedNums: m.otherBounceProtectedNumsM, otherBanishProtectedNums: m.otherBanishProtectedNumsM, ownBanishProtectedNums: m.ownBanishProtectedNumsM,
     otherTrashFieldProtectedNums: m.otherTrashFieldProtectedNumsM, ownSelfTrashPreventNums: m.ownSelfTrashPreventNums,
-    otherAbilityGainProtectedNums: m.otherAbilityGainProtectedNums, otherEffectImmuneNums: m.otherEffectImmuneNums, ownEffectImmuneNums: m.ownEffectImmuneNums,
+    otherAbilityGainProtectedNums: m.otherAbilityGainProtectedNums, otherEffectImmuneNums: m.otherEffectImmuneNums, otherImmuneWhenDownNums: m.otherImmuneWhenDownNums, ownEffectImmuneNums: m.ownEffectImmuneNums,
     deckToEnergyBlocked: m.contBlockedCtx.forSelf.has('DECK_TO_ENERGY'),
     signiFieldPlaceByEffectBlocked: m.contBlockedCtx.forSelf.has('SIGNI_FIELD_PLACE_BY_EFFECT'), allColorSigniNums: m.allColorSigniNums,
     fieldSigniExtraColors: m.fieldSigniExtraColors, oppTrashColorLoss: m.oppTrashColorLoss, treatAsClassAllZones: m.treatAsClassAllZones,

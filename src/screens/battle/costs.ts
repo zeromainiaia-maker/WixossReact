@@ -1378,6 +1378,15 @@ export function applyNextArtsCostReduction(
 }
 
 /**
+ * アーツを使ったあとに残る予約（2026-12-26・`WXK01-060-E1`「次に**緑の**アーツを使用する場合」）。
+ * 色つきの予約は、その色を持たないアーツを使っても消えない（旧＝どのアーツを使っても全部消えていた）。
+ */
+export function remainingNextArtsReductions<T extends { targetColor?: string }>(reductions: T[] | undefined, cardColor?: string): T[] | undefined {
+  const left = (reductions ?? []).filter(r => r.targetColor && !(cardColor ?? '').includes(r.targetColor));
+  return left.length > 0 ? left : undefined;
+}
+
+/**
  * 🆕**「このターン、次にあなたが使用するルリグの【起】能力の使用コストは《無》減る」**の適用
  * （2026-09-06・§5.3 `O-259` 第7バッチ・`WX25-CD1-17-E1`）。
  *
@@ -1646,21 +1655,7 @@ export function parseCoinCost(costStr: string): number {
  *   引き算を1箇所（この関数）に集約して両方へ流す。文字列側だけ直すと**枚数が合わずに確定できなくなる**。
  * ⚠**色が一致するぶんだけ引く**（`《赤×1》` は赤のコストにしか効かない）。
  */
-export function applyNextOnPlayCostReduction(
-  energy: { color: string; count: number }[] | undefined,
-  reduction: { color: string; count: number } | undefined,
-): { color: string; count: number }[] {
-  if (!energy?.length || !reduction || reduction.count <= 0) return energy ?? [];
-  let left = reduction.count;
-  return energy
-    .map(e => {
-      if (left <= 0 || e.color !== reduction.color) return e;
-      const cut = Math.min(left, e.count);
-      left -= cut;
-      return { ...e, count: e.count - cut };
-    })
-    .filter(e => e.count > 0);
-}
+export { applyNextOnPlayCostReduction } from '../../engine/triggerCollect';
 
 export function coinPayableFor(
   state: { coin_use_restriction?: string },

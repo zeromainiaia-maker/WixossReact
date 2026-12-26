@@ -1,6 +1,7 @@
 import { probeCondition } from './routeProbe';
+import { isSigniZoneErased, openSigniZones, resolveSigniZonePlacement } from '../screens/battle/signiZoneBlock';
 import { askQueuedAdditionalCost } from './effectUseGate';
-import { movedRefCardMap } from './zoneColors';
+import { isSelfTrashBanned, movedRefCardMap } from './zoneColors';
 import { clearSigniMarks } from './signiZoneMove';
 import { hasFrameIcon, hasRiseIcon } from '../utils/riseIcon';
 import { noPairSharesColor } from '../utils/pairwiseColors';
@@ -13,7 +14,7 @@ import { allZoneBurstGrantMatches } from '../screens/battle/allZoneBurst';
 import type { AbilitySource, BanishDestination, PlayerState, CardData, PendingInteractionDef, TargetScope, TurnPhase } from '../types';
 import { grantedEffectsOf } from './grantedStore';
 import { cardClassMatches, signiClassesOf } from './cardClasses';
-import { fieldSigniStacks, cheerCardOf, isZoneFrozen } from './cheerZoneView';
+import { fieldSigniStacks, cheerCardOf, isZoneFrozen, signiDownOf, placeUnderFieldSigni } from './cheerZoneView';
 import { privateLine, isInPublicZone } from './hiddenInfo';
 import { hasShadowLrig, getShadowScopes, getFieldGrantedShadowScopes, evaluateShadowScope, decodeShadowKeyword, textHasKeyword, isKeywordAbilityRemoved, normalizeKeywordName } from '../utils/keywords';
 import { enforceResonaZoneRule, lrigDeckCardsOf, resonaLeaveDestination } from './resonaZone';
@@ -36,7 +37,7 @@ import { computeEffectiveLrigLimit } from '../screens/battle/lrigLimit';
 import { matchesTrashArtsFromLrigDeckCost } from '../screens/battle/artsTrashCost';
 import { fieldTrashGroupsAffordable } from '../screens/battle/fieldLimit';
 import { underAnySigniCostCandidates } from '../screens/battle/underAnySigniCost';
-import { acceCardsAt, cloneAcceSlots, hasAcceAt, signiZoneCards } from '../utils/acce';
+import { acceCardsAt, cloneAcceSlots, facedownCardCount, hasAcceAt, signiZoneCards } from '../utils/acce';
 import { countEnergyPlacedThisTurn } from './energyPlacement';
 import { signiPlaceableByLevel } from './placeLevelGate';
 import { signiPlaceableByLimit } from './placeLimitGate';
@@ -148,6 +149,11 @@ export interface ExecCtx {
   // 解決中効果のソース種別が耐性対象に該当する相手(otherState)シグニ。FREEZE/POWER_MODIFY等の対象から除外する。
   // （バニッシュ/バウンス/ダウン/トラッシュ/能力消失/能力付与は各専用保護セットへ別途 union 済み）
   otherEffectImmuneNums?: Set<string>;
+  /**
+   * 🆕2026-12-26（公式FAQ `WX09-016`）＝**ダウンしたら「効果を受けない」になる**相手のシグニ（「ダウン状態のシグニは～を受けない」）。
+   *   効果の途中でダウンしたら、その効果の続き（「ダウンして凍結する」の凍結）から受けなくなる（`withDownStateImmunity`）。
+   */
+  otherImmuneWhenDownNums?: Set<string>;
   /**
    * 🆕**自分側の完全効果耐性**（2026-09-08・§5.3 `O-284`）＝`sourceOwner:'any'` の耐性は
    * **自分の効果が自分の場を侵す経路**にも効く（`WX17-001-E1`「自身以外の効果を受けない」）。
@@ -333,7 +339,7 @@ export function resolveCountRef(n: NumberOrRef, ctx: ExecCtx, fromZone?: CountFr
   }
   if (n.$ref === 'last_processed_level_sum') {
     return (ctx.lastProcessedCards ?? []).reduce((sum, cardNum) => {
-      const level = Number.parseInt(cardOf(ctx.cardMap, cardNum)?.Level ?? '', 10);
+      const level = processedLevelOf(cardNum, ctx.ownerState, ctx.otherState, ctx.cardMap);
       return sum + (Number.isFinite(level) ? level : 0);
     }, 0);
   }
@@ -390,6 +396,10 @@ export function zoneCardsOf(
   otherSt: PlayerState,
   sourceCardNum?: string,
 ): string[] {
+  // `any`＝持ち主を書いていない「【トラップ】の数」等＝両者ぶん（効果元の下・出現条件は持ち主を見ないので1回だけ）。
+  if (fromZone.owner === 'any' && fromZone.zone !== 'under' && fromZone.zone !== 'appearance_cost') {
+    return (['self', 'opponent'] as const).flatMap(o => zoneCardsOf({ ...fromZone, owner: o }, ownerSt, otherSt, sourceCardNum));
+  }
   const state = fromZone.owner === 'self' ? ownerSt : otherSt;
   return fromZone.zone === 'under'
     ? underCardsOfSource(ownerSt, sourceCardNum)
@@ -449,7 +459,7 @@ export function signiZoneNonSigniCards(state: PlayerState, zoneIdx: number): str
   const slots = (arr: (string[] | null)[] | undefined): string[] => [...(arr?.[zoneIdx] ?? [])];
   return [
     ...slot(f.facedown_signi), ...slot(f.signi_traps), ...slot(f.signi_magic_boxes), ...slot(f.signi_seeds),
-    ...slot(f.signi_charms), ...slots(f.signi_acce), ...slots(f.signi_facedown_attached),
+    ...slot(f.signi_charms), ...slots(f.signi_acce), ...slots(f.signi_facedown_attached), ...slots(f.facedown_under),
     ...under,
   ];
 }
@@ -479,6 +489,7 @@ export function stripSigniZoneNonSigniCards(state: PlayerState, zoneIdx: number)
         ...f,
         signi: nextSigni,
         facedown_signi: clearSlot(f.facedown_signi, null),
+        facedown_under: clearSlot(f.facedown_under, null),
         signi_traps: clearSlot(f.signi_traps, null),
         signi_magic_boxes: clearSlot(f.signi_magic_boxes, null),
         signi_seeds: clearSlot(f.signi_seeds, null),
@@ -496,6 +507,14 @@ export function stripSigniZoneNonSigniCards(state: PlayerState, zoneIdx: number)
  * どのスロットに居るかを自分で探す（呼び出し側はカード instanceId だけを持てばよい）。
  * ⚠見つからなければ `ok:false` で state を変えない（fail-closed）。
  */
+/** 選択肢に出すシグニゾーンの「シグニではないカード」の名前＝相手の裏向きのカードは中身を見せない（【チャーム】は誰でも見てよい＝公式FAQ `WXDi-P11-009`）。 */
+export function signiZoneCardLabel(cardNum: string, state: PlayerState, owner: Owner, ctx: ExecCtx): string {
+  const f = state.field;
+  const facedown = [f.facedown_signi, f.signi_traps, f.signi_magic_boxes, f.signi_seeds].map(a => a?.indexOf(cardNum) ?? -1).find(i => i >= 0)
+    ?? f.signi_facedown_attached?.findIndex(s => s?.includes(cardNum)) ?? -1;
+  if (facedown >= 0 && owner === 'opponent') return `裏向きのカード（${['左', '中央', '右'][facedown]}のシグニゾーン）`;
+  return `${cardOf(ctx.cardMap, cardNum)?.CardName ?? cardNum}（付いているカード・下にあるカード等）`;
+}
 export function pluckSigniZoneNonSigniCard(state: PlayerState, cardNum: string): { state: PlayerState; ok: boolean } {
   const f = state.field;
   const single = (['facedown_signi', 'signi_traps', 'signi_magic_boxes', 'signi_seeds', 'signi_charms'] as const);
@@ -504,10 +523,14 @@ export function pluckSigniZoneNonSigniCard(state: PlayerState, cardNum: string):
     const idx = arr?.findIndex(v => v === cardNum) ?? -1;
     if (arr && idx >= 0) {
       const next = [...arr]; next[idx] = null;
+      // 裏向きのカードが離れたら、その下のカードはルール処理でトラッシュへ。
+      const left = key === 'facedown_signi' ? f.facedown_under?.[idx] : undefined;
+      if (left?.length) return { ok: true, state: { ...state, trash: [...state.trash, ...left],
+        field: { ...f, [key]: next, facedown_under: f.facedown_under!.map((u, i) => (i === idx ? null : u)) } } };
       return { state: { ...state, field: { ...f, [key]: next } }, ok: true };
     }
   }
-  const multi = (['signi_acce', 'signi_facedown_attached'] as const);
+  const multi = (['signi_acce', 'signi_facedown_attached', 'facedown_under'] as const);
   for (const key of multi) {
     const arr = f[key];
     const idx = arr?.findIndex(slot => (slot ?? []).includes(cardNum)) ?? -1;
@@ -662,7 +685,7 @@ function underCardsOfSource(ownerSt: PlayerState, sourceCardNum?: string): strin
 export function maxCardLevel(cardNums: string[] | undefined, ctx: ExecCtx): number {
   if (!cardNums || cardNums.length === 0) return 0;
   return Math.max(0, ...cardNums.map(n =>
-    Number.parseInt(cardOf(ctx.cardMap, n)?.Level ?? '0', 10) || 0));
+    processedLevelOf(n, ctx.ownerState, ctx.otherState, ctx.cardMap) || 0));
 }
 
 /** 🆕2026-12-22＝CHOOSE の選択肢に「どちらの場の何番目のゾーンか」を付ける（画面が盤面と同じ並びで出すため）。 */
@@ -673,7 +696,7 @@ export function zoneAt(side: 'self' | 'opponent', index: number): { zone?: { sid
 /** 「それらのレベルの合計」族。0／欠損レベルは呼び出し側の levelUnavailable で fail-closed にする。 */
 export function sumCardLevels(cardNums: string[] | undefined, ctx: ExecCtx): { sum: number; unavailable: boolean } {
   if (!cardNums || cardNums.length === 0) return { sum: 0, unavailable: true };
-  const levels = cardNums.map(n => Number.parseInt(cardOf(ctx.cardMap, n)?.Level ?? '0', 10) || 0);
+  const levels = cardNums.map(n => processedLevelOf(n, ctx.ownerState, ctx.otherState, ctx.cardMap) || 0);
   return { sum: levels.reduce((total, level) => total + level, 0), unavailable: levels.some(level => level <= 0) };
 }
 
@@ -707,7 +730,8 @@ export interface OptionalCostSpec {
   /** 異なるフィルタの組でエナから置く（「《A》1枚と《B》1枚と…」）。支払いはグループごとに1ステップへ分解する。 */
   energyTrashGroups?: { count: number; filter?: TargetFilter }[];
   /** `count:'ALL'`＝「すべてのシグニを場からトラッシュに置く」（§5.3 `O-68`①・`EffectCost.fieldTrashAll`）。 */
-  fieldTrash?: { count: number | 'ALL'; filter?: TargetFilter; excludeSelf?: boolean };
+  /** `bySelf`＝「：」の左の使用コスト（自分で場からトラッシュに置けないシグニでは払えない）。 */
+  fieldTrash?: { count: number | 'ALL'; filter?: TargetFilter; excludeSelf?: boolean; bySelf?: true };
   /** field.signi_traps はシグニゾーンと別領域なので fieldTrash と分ける。 */
   fieldTrapTrash?: { count: number; excludeSource?: boolean };
   fieldToDeckBottom?: { count: number; filter?: TargetFilter; excludeSelf?: boolean };
@@ -1014,6 +1038,9 @@ export function canAffordOptionalCostSpec(spec: OptionalCostSpec, ctx: ExecCtx):
     };
     const matching = fieldCandidates(ctx.ownerState, filter, ctx.cardMap)
       .filter(n => !spec.fieldTrash!.excludeSelf || !ctx.sourceCardNum || n !== ctx.sourceCardNum);
+    // 🔴2026-12-26（公式FAQ `WX04-046`・`WX07-033`）＝自分で置けないシグニは数えない。「すべて」は1体でも置けなければ払えない。
+    const stuck = matching.filter(n => ctx.ownSelfTrashPreventNums?.has(n) || (spec.fieldTrash!.bySelf && isSelfTrashBanned(ctx.cardMap, n))).length;
+    if (stuck > 0 && (spec.fieldTrash.count === 'ALL' || matching.length - stuck < spec.fieldTrash.count)) return false;
     // 'ALL'＝「すべて」＝在庫が何枚でも払える（`handDiscard`／`energyTrash` の 'ALL' と同じ規約）。
     if (spec.fieldTrash.count !== 'ALL' && matching.length < spec.fieldTrash.count) return false;
   }
@@ -1217,7 +1244,7 @@ export function optionalCostPaySteps(spec: OptionalCostSpec): EffectAction[] {
       },
     } as EffectAction] : []),
     ...(spec.fieldTrash ? [{
-      type: 'TRASH', asCost: true,
+      type: 'TRASH', asCost: true, ...(spec.fieldTrash.bySelf ? { bySelf: true } : {}),
       target: {
         type: 'SIGNI', owner: 'self', count: spec.fieldTrash.count,
         filter: {
@@ -1901,6 +1928,15 @@ export function unplaceableCardsFor(pending: PendingInteractionDef, ctx: ExecCtx
       ignoreRise: (pending.thenAction as { ignoreRise?: boolean }).ignoreRise }));
 }
 
+/** シグニゾーンへ置くときの支払い（「《無》×５を支払わないかぎり配置できない」）を済ませ、払ったらログに残す。 */
+export function payZoneEntry(ctx: ExecCtx, owner: 'self' | 'opponent', zoneIndex: number): ExecCtx {
+  const key = owner === 'opponent' ? 'otherState' : 'ownerState';
+  const paid = resolveSigniZonePlacement(ctx[key], zoneIndex);
+  return paid.paidColorless > 0
+    ? addLog({ ...ctx, [key]: paid.state }, `シグニゾーン${zoneIndex + 1}に配置するため《無》×${paid.paidColorless}を支払う`)
+    : ctx;
+}
+
 export function needsInteraction(ctx: ExecCtx, pendingIn: PendingInteractionDef): ExecResult {
   const unplaceable = unplaceableCardsFor(pendingIn, ctx);
   let pending: PendingInteractionDef = unplaceable.length > 0
@@ -1913,6 +1949,19 @@ export function needsInteraction(ctx: ExecCtx, pendingIn: PendingInteractionDef)
     const placingTurn = pending.owner === 'opponent' ? !(ctx.isOwnerTurn ?? true) : (ctx.isOwnerTurn ?? true);
     const forced = collectForcePlaceFrontZones(facing, placing, ctx.cardMap, ctx.effectsMap, !placingTurn);
     if (forced.size > 0) pending = { ...pending, allowedZones: [...forced].sort() };
+  }
+  // 🔴2026-12-26（公式FAQ `WX08-032`・`WXK03-005`）＝消えた／配置を禁止されたシグニゾーンは選べない。
+  if ((pending.type === 'SELECT_ZONE' || (pending.type === 'SELECT_SIGNI_ZONE' && !pending.riseOnto))) {
+    const placing = pending.owner === 'opponent' ? ctx.otherState : ctx.ownerState;
+    if (placing.signi_zone_blocks?.length) {
+      const open = openSigniZones(placing);
+      const base = pending.allowedZones ?? [0, 1, 2];
+      pending = { ...pending, allowedZones: base.filter(zi => open.includes(zi)) };
+    }
+  }
+  if (pending.type === 'SELECT_VIRUS_ZONE') {
+    const side = pending.owner === 'opponent' ? ctx.otherState : ctx.ownerState;
+    if (side.signi_zone_blocks?.some(b => b.erased)) pending = { ...pending, allowedZones: [0, 1, 2].filter(zi => !isSigniZoneErased(side, zi)) };
   }
   return { done: false, ownerState: ctx.ownerState, otherState: ctx.otherState, logs: ctx.logs, pending, lastProcessedCards: ctx.lastProcessedCards, lastProcessedCount: ctx.lastProcessedCount, lastLookTrashedCards: ctx.lastLookTrashedCards, storedTargetCards: ctx.storedTargetCards, fieldTrashCostCards: ctx.fieldTrashCostCards, trapActivated: ctx.trapActivated, trapSetOwners: ctx.trapSetOwners, abilitySource: ctx.abilitySource, lastAbilitySource: ctx.abilitySource ?? ctx.lastAbilitySource };
 }
@@ -2019,7 +2068,7 @@ export function matchesFilter(
   // ⚠場のシグニの `abilities_removed`（効果で能力を失った）は state が要るので fieldCandidates 側で加算する。
   if (filter.noAbilities !== undefined) {
     const blankTxt = (s?: string) => { const t = (s ?? '').trim(); return t === '' || t === '-'; };
-    const noAb = (card.effects?.length ?? 0) === 0 && blankTxt(card.EffectText) && blankTxt(card.BurstText);
+    const noAb = (card.effects?.length ?? 0) === 0 && blankTxt(card.EffectText) && blankTxt(card.BurstText) && card.gainedLifeBurstAt === undefined;
     if (filter.noAbilities !== noAb) return false;
   }
   if (filter.nonColorless) {
@@ -2036,7 +2085,7 @@ export function matchesFilter(
   }
   if (filter.hasIcon !== undefined && !cardHasAbilityIcon(card, filter.hasIcon)) return false;
   if (filter.hasLifeBurst !== undefined) {
-    const hasLB = !!card.BurstText && card.BurstText !== '-';
+    const hasLB = (!!card.BurstText && card.BurstText !== '-') || card.gainedLifeBurstAt !== undefined;   // 効果で得た【ライフバースト】も「持つ」（公式FAQ WX02-002）
     if (filter.hasLifeBurst !== hasLB) return false;
   }
   // 🆕限定条件（`Restriction` 列＝「ユヅキ限定」等）にこの語を含むか（`SP15-001-E1`）。
@@ -2213,7 +2262,12 @@ export function hasNoAbility(
   effects?: CardEffect[],
 ): boolean {
   // 能力を失っている＝印刷の能力は無い（🆕2026-12-06＝失った後に得た能力があれば「能力を持つ」）。
-  if (holder?.abilities_removed?.includes(cardNum)) return !hasGainedAbility(cardNum, holder);
+  // 🆕2026-12-26（公式FAQ `WXEX1-11`）＝「すべての領域にある…カードは【ライフバースト】を持つ」で得たものも能力。能力を失った後に出た効果なら残る。
+  const burstAt = cardOf(cardMap, cardNum)?.gainedLifeBurstAt;
+  if (holder?.abilities_removed?.includes(cardNum)) {
+    return !hasGainedAbility(cardNum, holder) && !(burstAt !== undefined && grantSurvives(perCardLossOf(holder, cardNum), burstAt));
+  }
+  if (burstAt !== undefined) return false;
   // 🆕2026-12-06（§5.8 `WX14-023-E3`・公式FAQ⑤）＝**他のカードの効果で得た能力も「能力を持つ」**。
   //   🔴旧＝印刷の能力だけで判定＝能力を得たバニラも「能力を持たない」になっていた。
   if (hasGainedAbility(cardNum, holder)) return false;
@@ -2460,25 +2514,7 @@ export function addBarrierTokens(freeZone: string[] | undefined, base: string, c
   return fz;
 }
 
-/**
- * `deck_signi_level_override`（「このターン、あなたのデッキにある〈クラス〉のシグニのレベルは N になる」）を
- * 適用した**デッキ内シグニの実効レベル**。該当しなければ `undefined`（＝素の `card.Level` を使う）。
- *
- * 🔴**この関数が入るまで `deck_signi_level_override` は setter しか無い死フィールドだった**（§6.4 O-34(c)）＝
- *   3枚のカードが書き込むのに読み手が1つも無く、デッキ探索/公開のレベルフィルタが一切見ていなかった。
- *   `WXK07-034-E1` は①でレベルを4にしてから②で「レベル4のシグニが2枚めくれるまで公開」する**自己完結の
- *   コンボ**なので、読み手が無いと②が本来の当たり札を素通りする（＝過少）。
- * ⚠**クラス `'*'` は全シグニ**（`WXK07-034-E1`＝クラス指定なし）。それ以外は `CardClass` の部分一致で、
- *   `card_class_overrides`（場のカード向け）はデッキ内カードには効かないので見ない。
- * ⚠適用先は**そのプレイヤーのデッキにあるシグニだけ**＝場・手札・トラッシュのレベル参照には効かない
- *   （原文が「デッキにある」と限定しているため）。呼び出し側は必ず deck 由来のカードで呼ぶこと。
- */
-export function deckSigniOverrideLevel(state: PlayerState, card: CardData | undefined): number | undefined {
-  const ov = state.deck_signi_level_override;
-  if (!ov || !card || !isSigniCard(card)) return undefined;
-  if (ov.class !== '*' && !(card.CardClass ?? '').includes(ov.class)) return undefined;
-  return ov.level;
-}
+export { deckSigniOverrideLevel } from './effectEngine';
 
 // フリーゾーンからバリアトークンを1個取り除く（先頭の該当インスタンス）。
 export function removeOneBarrierToken(freeZone: string[] | undefined, base: string): string[] {
@@ -2887,8 +2923,11 @@ export function trashCandidates(state: PlayerState, filter: TargetFilter | undef
   const historyGate = filter?.discardedFromHandThisTurn
     ? new Set(state.turn_hand_discarded_cards ?? [])
     : undefined;
+  // 🔴2026-12-26（公式FAQ `WX19-006`）＝場を離れたシグニの下のカードや付いていたカードがトラッシュに置かれるのは
+  //   ルール処理＝いまの効果の処理が終わってから。それまでは効果でトラッシュから選べない。
+  const notYet = state.rule_trashed_in_effect;
   return state.trash.filter(n =>
-    (!historyGate || historyGate.has(n))
+    !notYet?.includes(n) && (!historyGate || historyGate.has(n))
     && matchesFilter(cardMap.get(n), filter, undefined, undefined, allZoneClassOverrides));
 }
 
@@ -3534,7 +3573,7 @@ function evalConditionBase(cond: Condition, ctxIn: ExecCtx): boolean {
       //   ⚠`any` のときは**両者の合計**ではなく「どちらかが N 枚以上」（従来の some と同じ向き）。
       const trapStates = cond.owner === 'any' ? [s, o] : [st(cond.owner)];
       const need = cond.minCount ?? 1;
-      const hasTrap = trapStates.some(state => (state.field.signi_traps ?? []).filter(Boolean).length >= need);
+      const hasTrap = trapStates.some(state => (cond.anyFacedown ? facedownCardCount(state.field) : (state.field.signi_traps ?? []).filter(Boolean).length) >= need);
       return cond.negate ? !hasTrap : hasTrap;
     }
     case 'HAS_KEY_IN_FIELD': {
@@ -3901,7 +3940,7 @@ function evalConditionBase(cond: Condition, ctxIn: ExecCtx): boolean {
         if (!cond.filter) return true;
         return matchesFilter(cardOf(ctx.cardMap, cn), cond.filter);
       });
-      const hasMatch = unders.length >= (cond.minCount ?? 1);
+      const hasMatch = unders.length >= (cond.minCount ?? 1) && unders.length <= (cond.maxCount ?? Infinity);
       return cond.negate ? !hasMatch : hasMatch;
     }
     case 'LRIG_LEVEL_EQ_OPP': {
@@ -4705,6 +4744,7 @@ export function clearOnFieldAcquiredState(state: PlayerState, cardNum: string, o
       abilities_removed_next_turn: dropArr(state.abilities_removed_next_turn),
       abilities_removed_until_next_own_turn: dropKey(state.abilities_removed_until_next_own_turn),
       granted_abilities_removed: dropArr(state.granted_abilities_removed),
+      abilities_gain_blocked: dropKey(state.abilities_gain_blocked),
     }),
     attack_phase_level_overrides: dropKey(state.attack_phase_level_overrides),
     base_level_overrides_until_opp_turn: dropKey(state.base_level_overrides_until_opp_turn),
@@ -4750,6 +4790,23 @@ export function clearForIdentityChange(state: PlayerState, cardNums: readonly st
  *   修正がそのまま復活し、パワー-8000 を受けて消えたシグニが戻った瞬間からパワー0以下のまま居座った（自己対戦で STALL）。
  * ⚠`keepAcquired`＝場の中での移動（シグニゾーン→チアゾーン）は同じシグニのまま＝落とさない。
  */
+/**
+ * 場のシグニ（一番上）を、別の場のシグニ `host` の下へ置く。🆕2026-12-26（公式FAQ `WDK15-013`）＝**元の下にあったカードもすべて一緒に host の下へ移る**
+ *   （旧＝下のカードはトラッシュへ落ちていた）。付いていた【チャーム】【アクセ】【ソウル】は従来どおりルール処理の置き場へ（`removeFromField`）。
+ * host が場にいなければ `null`。
+ */
+export function moveFieldSigniUnder(state: PlayerState, cardNum: string, host: string): PlayerState | null {
+  const stack = fieldSigniStacks(state).find(s => s?.at(-1) === cardNum);
+  if (!stack || host === cardNum) return null;
+  const unders = stack.slice(0, -1);
+  const bare: PlayerState = unders.length === 0 ? state : { ...state, field: {
+    ...state.field,
+    signi: state.field.signi.map(s => (s?.at(-1) === cardNum ? [cardNum] : s)) as (string[] | null)[],
+    ...(cheerCardOf(state) === cardNum ? { cheer_under: [] } : {}),
+  } };
+  return placeUnderFieldSigni(removeFromField(cardNum, bare), host, [...unders, cardNum]);
+}
+
 export function removeFromField(cardNum: string, state: PlayerState, opts?: { keepAcquired?: boolean }): PlayerState {
   const zoneIdx = state.field.signi.findIndex(s => s?.at(-1) === cardNum);
   const newSigni = state.field.signi.map((stack, i) => {
@@ -4840,6 +4897,7 @@ export function removeFromField(cardNum: string, state: PlayerState, opts?: { ke
     facedown_revealed_just: revealedFacedown.length > 0 ? revealedFacedown : undefined,
     hand: revealedFacedown.length > 0 ? [...state.hand, ...revealedFacedown] : state.hand,
     trash: extraTrash.length > 0 ? [...state.trash, ...extraTrash] : state.trash,
+    ...(extraTrash.length > 0 ? { rule_trashed_in_effect: [...(state.rule_trashed_in_effect ?? []), ...extraTrash] } : {}),
     lrig_trash: extraLrigTrash.length > 0 ? [...state.lrig_trash, ...extraLrigTrash] : state.lrig_trash,
     field: {
       ...(zoneIdx >= 0 ? clearSigniMarks(state.field, zoneIdx) : state.field),
@@ -4866,8 +4924,8 @@ export function removeFromField(cardNum: string, state: PlayerState, opts?: { ke
  * 🔴旧＝全体トラッシュ（`TRASH_ALL_SIGNI_AND_KEY`／`MASS_TRASH`）はゾーンを直接空にしていた＝付いていたカードがゾーンに残った
  *   （自己対戦で《台風一過》の後に【アクセ】だけが空のゾーンに残った）。
  */
-export function removeAllFieldSigni(state: PlayerState): { state: PlayerState; tops: string[] } {
-  const tops = fieldSigniStacks(state).map(stack => stack?.at(-1)).filter((n): n is string => !!n);
+export function removeAllFieldSigni(state: PlayerState, stays: (n: string) => boolean = () => false): { state: PlayerState; tops: string[] } {
+  const tops = fieldSigniStacks(state).map(stack => stack?.at(-1)).filter((n): n is string => !!n && !stays(n));
   let next = state;
   for (const top of tops) next = removeFromField(top, next);
   return { state: next, tops };
@@ -4957,11 +5015,45 @@ export const EFFECT_IMMUNE_ACTION_TYPES: ReadonlySet<string> = new Set([
 ]);
 
 /** そのシグニがいまの効果を受けないか（相手側＝`otherEffectImmuneNums`／自分側＝`ownEffectImmuneNums`）。 */
+/** 「ターン終了時まで、能力を失い、新たに得られない」（場のシグニを名指す形）。 */
+export function blocksGainOfImmune(action: { type: string }): boolean {
+  const a = action as { type: string; noNewGain?: boolean; until?: string; keywords?: string[]; grantedOnly?: boolean };
+  return a.type === 'REMOVE_ABILITIES' && !!a.noNewGain && a.until === 'UNTIL_END_OF_TURN' && !a.keywords?.length && !a.grantedOnly;
+}
+
+/** 効果の途中でダウンしたシグニに「ダウン状態のシグニは効果を受けない」を効かせる（`otherImmuneWhenDownNums`）。 */
+export function withDownStateImmunity(ctx: ExecCtx): ExecCtx {
+  if (!ctx.otherImmuneWhenDownNums?.size) return ctx;
+  const now = [...ctx.otherImmuneWhenDownNums].filter(n => !ctx.otherEffectImmuneNums?.has(n) && signiDownOf(ctx.otherState, n) === true);
+  if (now.length === 0) return ctx;
+  const list = (cur?: string[]) => [...(cur ?? []), ...now];
+  return {
+    ...ctx,
+    otherEffectImmuneNums: new Set([...(ctx.otherEffectImmuneNums ?? []), ...now]),
+    otherBanishProtectedNums: new Set([...(ctx.otherBanishProtectedNums ?? []), ...now]),
+    otherDownProtectedNums: list(ctx.otherDownProtectedNums), otherBounceProtectedNums: list(ctx.otherBounceProtectedNums),
+    otherTrashFieldProtectedNums: list(ctx.otherTrashFieldProtectedNums), otherProtectedSigniNums: list(ctx.otherProtectedSigniNums),
+    otherAbilityGainProtectedNums: list(ctx.otherAbilityGainProtectedNums),
+  };
+}
+
 export function isEffectImmuneTarget(action: { type: string }, cardNum: string, ctx: ExecCtx): boolean {
   if (ctx.openTargeting) return false;
   if (!EFFECT_IMMUNE_ACTION_TYPES.has(action.type)) return false;
+  // 🔴2026-12-26（公式FAQ `WX18-042`）＝「能力を失い、**新たに得られない**」の後半は「効果を受けない」シグニにも効く＝対象にして処理する
+  //   （失わせるかは `removeAbilitiesFrom` が1体ずつ決める）。
+  if (blocksGainOfImmune(action)) return false;
   if (ctx.otherEffectImmuneNums?.has(cardNum) && fieldSigniStacks(ctx.otherState).some(z => z?.at(-1) === cardNum)) return true;
   return !!ctx.ownEffectImmuneNums?.has(cardNum) && fieldSigniStacks(ctx.ownerState).some(z => z?.at(-1) === cardNum);
+}
+
+/**
+ * 🆕2026-12-26（公式FAQ `WXEX1-28`・`WX03-049`・`WX11-002`）＝場のシグニを**動かす**処理（トラッシュ・デッキ・裏向き・配置替え・
+ *   【チャーム】にする ほか）で、そのシグニが「効果を受けない」ために動かないか。対戦相手が自分で選んだときも動かない。
+ * ⚠体数の上限（`WXK11-074` のFAQ）とシグニゾーンを消すのはルールの処理＝ここを通さない。
+ */
+export function isImmovableByEffect(cardNum: string, ctx: ExecCtx): boolean {
+  return isEffectImmuneTarget({ type: 'BOUNCE' }, cardNum, ctx);
 }
 
 export function dropShadowedTargets(candidates: string[], scope: TargetScope, ctx: ExecCtx): string[] {
@@ -5427,7 +5519,7 @@ export function canAddToSelection(
   // 🔴`minCount`（下限）も途中では見ない（2026-12-04）＝確定時に `satisfiesSelectionConstraint` が要求する。
   //   旧は1枚目の時点で「まだ N 枚に届かない」と弾き、**何枚選んでも選択が空**になっていた
   //   （`WX21-Re18-E1`「エナを２枚以上トラッシュ」＝コストも5分岐も1つも起きない無言 no-op。UI でも1枚目がクリックできない）。
-  const { totalLevelExact, totalLevelMax, totalPowerExact, totalPowerMax, minCount: _minCount, ...setConstraint } = constraint;
+  const { totalLevelExact, totalLevelMax, totalPowerExact, totalPowerMax, minCount: _minCount, minCountUnlessNone: _minUnlessNone, ...setConstraint } = constraint;
   if (!satisfiesSelectionConstraint(next, setConstraint, cardMap)) return false;
   const nextCards = constraintCards(next, constraint, cardMap);
   const sum = nextCards.reduce((total, card) => {
@@ -5867,6 +5959,16 @@ export function fieldLevelOf(cardNum: string, a: PlayerState, b: PlayerState | u
   if (!Number.isFinite(base)) return NaN;
   const side = [a, b].find(st => st && fieldSigniStacks(st).some(x => x?.at(-1) === cardNum));
   return side ? Math.max(0, base + (side.temp_level_mods ?? []).filter(m => m.cardNum === cardNum).reduce((s, m) => s + m.delta, 0)) : base;
+}
+
+/**
+ * 「この方法で〜したシグニ」のレベル（2026-12-26・公式FAQ `WXEX2-22`「そのシグニが場にあったときのレベルを参照」）＝
+ * 場にいれば実効レベル、場を離れていれば離れる直前のレベル（`left_field_attrs`）、場にいたことが無ければ印刷値。
+ */
+export function processedLevelOf(cardNum: string, a: PlayerState, b: PlayerState | undefined, cardMap: Map<string, CardData>): number {
+  const onField = [a, b].some(st => st && fieldSigniStacks(st).some(x => x?.at(-1) === cardNum));
+  const left = onField ? undefined : (a.left_field_attrs?.[cardNum] ?? b?.left_field_attrs?.[cardNum])?.level;
+  return left ?? fieldLevelOf(cardNum, a, b, cardMap);
 }
 
 /**

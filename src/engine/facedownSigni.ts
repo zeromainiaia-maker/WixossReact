@@ -25,12 +25,48 @@ export function moveFieldSigniFacedown(
   // 1ゾーンに保持できる裏向きカードは1枚。既存の裏向きカードを失わないよう空振りにする。
   if (facedown[zoneIndex]) return { state };
 
-  const removed = removeFromField(cardNum, state);
+  // 公式FAQ `WXDi-P05-037` ほか＝付いているカードはトラッシュ等へ置かれるが、**下にあるカードは裏向きのカードの下に残る**。
+  const under = state.field.signi[zoneIndex]!.slice(0, -1);
+  const lone = state.field.signi.map((s, zi) => (zi === zoneIndex ? [cardNum] : s));
+  const removed = removeFromField(cardNum, under.length ? { ...state, field: { ...state.field, signi: lone } } : state);
   facedown[zoneIndex] = cardNum;
+  const facedownUnder = under.length ? [...(state.field.facedown_under ?? [null, null, null])] : undefined;
+  if (facedownUnder) facedownUnder[zoneIndex] = under;
   return {
-    state: { ...removed, field: { ...removed.field, facedown_signi: facedown } },
+    state: { ...removed, field: { ...removed.field, facedown_signi: facedown, ...(facedownUnder ? { facedown_under: facedownUnder } : {}) } },
     target: { cardNum, zoneIndex },
   };
+}
+
+/**
+ * 裏向きのカードを表向きにした後始末。
+ * - 下に残っていたカードは、表向きになったシグニの下に戻る。裏向きのカードがゾーンから離れていれば、下のカードはトラッシュへ（ルール処理）。
+ * - 公式FAQ `WXDi-P07-050`＝「このターン、シグニを場に出せない」の間は、表向きになったシグニはルール処理でトラッシュに置かれる。
+ */
+export function settleFlippedSigni(state: PlayerState, flipped: readonly string[]): PlayerState {
+  let s = state;
+  const slots = s.field.facedown_under;
+  if (slots?.some(v => v?.length)) {
+    const next = [...slots];
+    const signi = [...s.field.signi] as (string[] | null)[];
+    const lost: string[] = [];
+    slots.forEach((under, zi) => {
+      if (!under?.length || s.field.facedown_signi?.[zi]) return;
+      next[zi] = null;
+      const top = signi[zi]?.at(-1);
+      if (top && flipped.includes(top)) signi[zi] = [...under, ...signi[zi]!];
+      else lost.push(...under);
+    });
+    s = { ...s, trash: lost.length ? [...s.trash, ...lost] : s.trash, field: { ...s.field, signi, facedown_under: next } };
+  }
+  const banned = (s.signi_deploy_bans ?? []).some(b => b.turnsRemaining > 0 && !b.fromNextTurn
+    && !b.cardNames && !b.bySource && b.powerGte === undefined);
+  if (banned) for (const n of flipped) {
+    if (!s.field.signi.some(z => z?.at(-1) === n)) continue;
+    const removed = removeFromField(n, s);
+    s = { ...removed, trash: [...removed.trash, n] };
+  }
+  return s;
 }
 
 /** 「この方法で裏向きにした」対象だけを現在ターン終了時の復帰対象へ登録する。 */
@@ -97,6 +133,7 @@ export function resolveTurnEndFacedownReturns(state: PlayerState): TurnEndFacedo
       field: { ...state.field, signi, facedown_signi: facedown },
       turn_end_facedown_signi_returns: undefined,
   };
+  nextState = settleFlippedSigni(nextState, flipped);
 
   // 二重遅延の1段目：このターン終了時点で実在する自シグニをすべて裏向きにする。
   // 複数の同予約があっても、最初の予約が移した後は field.signi が空になるため同じカードを重複登録しない。
@@ -157,11 +194,11 @@ export function resolveSecondMainFacedownReturns(
     discard += target.oppDiscard;
   }
   return {
-    state: {
+    state: settleFlippedSigni({
       ...state,
       field: { ...state.field, signi, facedown_signi: facedown },
       pending_second_main_facedown_returns: rest.length > 0 ? rest : undefined,
-    },
+    }, flipped),
     flipped,
     discard,
   };
@@ -181,11 +218,11 @@ export function resolveOpponentAttackFacedownReturns(state: PlayerState): TurnEn
     flipped.push(target.cardNum);
   }
   return {
-    state: {
+    state: settleFlippedSigni({
       ...state,
       field: { ...state.field, signi, facedown_signi: facedown },
       pending_opponent_attack_facedown_returns: undefined,
-    },
+    }, flipped),
     flipped,
     trashed: [],
     facedown: [],
@@ -208,7 +245,7 @@ export function flipFacedownSigniFaceUp(
   signi[zoneIndex] = [cardNum];
   facedown[zoneIndex] = null;
   return {
-    state: { ...state, field: { ...state.field, signi, facedown_signi: facedown } },
+    state: settleFlippedSigni({ ...state, field: { ...state.field, signi, facedown_signi: facedown } }, [cardNum]),
     flipped: true,
   };
 }

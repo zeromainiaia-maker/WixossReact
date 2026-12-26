@@ -267,7 +267,8 @@ export function makeBoardDiffCollector(deps: BoardDiffDeps): BoardDiffCollector 
         const before = dsIsHost ? bs.host_state : bs.guest_state;
         const after = dsIsHost ? afterHost : afterGuest;
         if (!detectDeckShuffled(before, after)) continue;
-        const ds = collectDeckShuffledTriggers(dsOwnerId, after);
+        const ds = collectDeckShuffledTriggers(dsOwnerId, after,
+          (after.deck_shuffled_count ?? 0) - (before.deck_shuffled_count ?? 0));
         entries.push(...ds.entries);
         if (ds.usedOncePerTurnIds.length > 0) {
           if (dsIsHost) h = { ...h, actions_done: [...(h.actions_done ?? []), ...ds.usedOncePerTurnIds] };
@@ -398,8 +399,9 @@ export function makeBoardDiffCollector(deps: BoardDiffDeps): BoardDiffCollector 
       reactorId: string,
       reactorState: PlayerState,
       drawerState: PlayerState,
+      drawnCount: number,
     ): { entries: StackEntry[]; usedOncePerTurnIds: string[] } =>
-      pureCollectOppDrawTriggers(mkTrigCtx(), reactorId, reactorState, drawerState);
+      pureCollectOppDrawTriggers(mkTrigCtx(), reactorId, reactorState, drawerState, drawnCount);
     // ON_SIGNI_DOWN / ON_SIGNI_BECOMES_UP のインライン収集（タスク16[C]機構①・collectFreezeInline と同型）。
     // before は bs.host_state/guest_state。byEffect＝効果起因か（中央diff＝true／アタックダウンは
     // performSigniAttack 側で byEffect:false のまま直接 pure collector を呼ぶ）。
@@ -457,8 +459,9 @@ export function makeBoardDiffCollector(deps: BoardDiffDeps): BoardDiffCollector 
     const collectDeckShuffledTriggers = (
       shufflerId: string,
       shufflerState: PlayerState,
+      shuffleCount: number,
     ): { entries: StackEntry[]; usedOncePerTurnIds: string[] } =>
-      pureCollectDeckShuffledTriggers(mkTrigCtx(), shufflerId, shufflerState);
+      pureCollectDeckShuffledTriggers(mkTrigCtx(), shufflerId, shufflerState, shuffleCount);
     // ON_SIGNI_BANISH_OPPONENT_BY_EFFECT 収集（C1・triggerCollect.ts。ここは薄いラッパ）。
     const collectBanishOppByEffectTriggers = (
       banisherCardNum: string,
@@ -686,14 +689,16 @@ export function makeBoardDiffCollector(deps: BoardDiffDeps): BoardDiffCollector 
         const dt = collectDrawTriggers(bs.host_id, h, g, false,
           (h.cards_drawn_by_effect_this_turn ?? 0) - (beforeHost.cards_drawn_by_effect_this_turn ?? 0));
         entries.push(...dt.entries); useHost(dt.usedOncePerTurnIds);
-        const odt = collectOppDrawTriggers(bs.guest_id, g, h);
+        const odt = collectOppDrawTriggers(bs.guest_id, g, h,
+          (h.cards_drawn_by_effect_this_turn ?? 0) - (beforeHost.cards_drawn_by_effect_this_turn ?? 0));
         entries.push(...odt.entries); useGuest(odt.usedOncePerTurnIds);
       }
       if ((g.cards_drawn_by_effect_this_turn ?? 0) > (beforeGuest.cards_drawn_by_effect_this_turn ?? 0)) {
         const dt = collectDrawTriggers(bs.guest_id, g, h, false,
           (g.cards_drawn_by_effect_this_turn ?? 0) - (beforeGuest.cards_drawn_by_effect_this_turn ?? 0));
         entries.push(...dt.entries); useGuest(dt.usedOncePerTurnIds);
-        const odt = collectOppDrawTriggers(bs.host_id, h, g);
+        const odt = collectOppDrawTriggers(bs.host_id, h, g,
+          (g.cards_drawn_by_effect_this_turn ?? 0) - (beforeGuest.cards_drawn_by_effect_this_turn ?? 0));
         entries.push(...odt.entries); useHost(odt.usedOncePerTurnIds);
       }
 

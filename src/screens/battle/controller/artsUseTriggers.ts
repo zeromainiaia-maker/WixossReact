@@ -5,7 +5,7 @@ import {
   collectOppArtsUseTriggers as pureCollectOppArtsUseTriggers,
   type TrigCtx,
 } from '../../../engine/triggerCollect';
-import type { BattleStateRow, CardData, PlayerState, StackEntry } from '../../../types';
+import type { BattleStateRow, CardData, PendingEffect, PlayerState, StackEntry } from '../../../types';
 
 /**
  * 🆕**アーツ使用トリガーの収集（§5.3 `O-131` の2本）を画面から出した**（§5.7 `S-5c` の下ごしらえ・2026-09-18）。
@@ -39,15 +39,45 @@ const artsCardType = (deps: ArtsUseDeps, cardNum: string): string | undefined =>
  */
 export function collectArtsUseForResolution(deps: ArtsUseDeps, p: {
   artsOwnerId: string; artsCardNum: string; effectId: string;
-  afterHost: PlayerState; afterGuest: PlayerState;
+  /** 使用した時点の盤面（対話で止まっていないとき）。 */
+  beforeHost: PlayerState; beforeGuest: PlayerState;
+  /** 対話で止まったアーツが、使用した時点で集めておいた分（`PendingEffect.artsUseCollected`）。 */
+  collected?: ArtsUseCollected;
 }): { entries: StackEntry[]; usedIds: string[]; casterIsHost: boolean } | null {
   const cardType = artsCardType(deps, p.artsCardNum);
   if (cardType !== 'アーツ' || p.effectId === 'DELAYED_TRIGGER') return null;
   const casterIsHost = p.artsOwnerId === deps.bs.host_id;
-  const casterState = casterIsHost ? p.afterHost : p.afterGuest;
-  const casterOpState = casterIsHost ? p.afterGuest : p.afterHost;
-  return { ...pureCollectArtsUseTriggers(
-    deps.trigCtx(), p.artsOwnerId, casterState, casterOpState, deps.bs.active_user_id === p.artsOwnerId, p.artsCardNum), casterIsHost };
+  return { ...(p.collected?.own ?? ownAtUse(deps, p)), casterIsHost };
+}
+
+type ArtsUseCollected = NonNullable<PendingEffect['artsUseCollected']>;
+interface AtUse { artsOwnerId: string; artsCardNum: string; beforeHost: PlayerState; beforeGuest: PlayerState }
+
+/**
+ * 🔴2026-12-26（公式FAQ `WXK03-071`）＝**「アーツを使用したとき」は使用した時点の盤面で誘発する**＝そのアーツで場を離れたシグニの能力も発動する。
+ *   旧＝アーツを処理し終えた盤面から集めていたので、そのアーツでバニッシュされたシグニの能力が発動しなかった
+ *   （スペルは `spellUse.collectSpellUseTriggers` が使用時に集めている＝同じ向き）。
+ */
+function ownAtUse(deps: ArtsUseDeps, p: AtUse): { entries: StackEntry[]; usedIds: string[] } {
+  const casterIsHost = p.artsOwnerId === deps.bs.host_id;
+  return pureCollectArtsUseTriggers(deps.trigCtx(), p.artsOwnerId,
+    casterIsHost ? p.beforeHost : p.beforeGuest, casterIsHost ? p.beforeGuest : p.beforeHost,
+    deps.bs.active_user_id === p.artsOwnerId, p.artsCardNum);
+}
+
+/** 反応する側（使用者の相手）の収集。`kind`＝使用したとき／効果を受けたとき（判定する盤面が違う）。 */
+function reactorTriggers(deps: ArtsUseDeps, artsOwnerId: string, host: PlayerState, guest: PlayerState,
+  kind: 'use' | 'affected', affected?: string[]): { entries: StackEntry[]; usedIds: string[] } {
+  const reactorIsHost = artsOwnerId !== deps.bs.host_id;
+  const reactorId = reactorIsHost ? deps.bs.host_id : deps.bs.guest_id;
+  return pureCollectOppArtsUseTriggers({ ...deps.trigCtx(), meId: reactorId },
+    reactorIsHost ? host : guest, reactorIsHost ? guest : host, deps.bs.active_user_id === reactorId, affected, kind);
+}
+
+/** アーツが最初に対話で止まるとき、使用した時点の「アーツを使用したとき」を集めて保留に載せる（アーツでなければ何も載せない）。 */
+export function artsUseCollectedPatch(deps: ArtsUseDeps, p: AtUse & { effectId: string }): { artsUseCollected?: ArtsUseCollected } {
+  if (artsCardType(deps, p.artsCardNum) !== 'アーツ' || p.effectId === 'DELAYED_TRIGGER') return {};
+  return { artsUseCollected: { own: ownAtUse(deps, p), opp: reactorTriggers(deps, p.artsOwnerId, p.beforeHost, p.beforeGuest, 'use') } };
 }
 
 /**
@@ -79,17 +109,16 @@ export function collectOppArtsUseForResolution(deps: ArtsUseDeps, p: {
   autoTargetedCards?: string[];
   /** 🆕2026-12-06＝対話で止まる前に受けていたシグニ（`PendingEffect.oppArtsAffectedSigni`）。 */
   alreadyAffected?: string[];
+  /** 対話で止まったアーツが、使用した時点で集めておいた分（`PendingEffect.artsUseCollected`）。 */
+  collected?: ArtsUseCollected;
 }): { entries: StackEntry[]; usedIds: string[]; iAmHost: boolean } | null {
   const cardType = artsCardType(deps, p.artsCardNum);
   if (cardType !== 'アーツ' || p.effectId === 'DELAYED_TRIGGER') return null;
   // 反応する側＝使用者の相手（`iAmHost` は「反応する側が host か」の意味で返す＝呼び手の書き方を変えない）
   const iAmHost = p.artsOwnerId !== deps.bs.host_id;
-  const reactorId = iAmHost ? deps.bs.host_id : deps.bs.guest_id;
-  const myStateForTrigger = iAmHost ? p.afterHost : p.afterGuest;
-  const opStateForTrigger = iAmHost ? p.afterGuest : p.afterHost;
   const affectedOwnSigni = [...new Set([...(p.alreadyAffected ?? []), ...collectOppArtsAffectedOwnSigni(
-    iAmHost ? p.beforeHost : p.beforeGuest, myStateForTrigger, p.autoTargetedCards ?? [])])];
-  const collected = pureCollectOppArtsUseTriggers(
-    { ...deps.trigCtx(), meId: reactorId }, myStateForTrigger, opStateForTrigger, deps.bs.active_user_id === reactorId, affectedOwnSigni);
-  return { ...collected, iAmHost };
+    iAmHost ? p.beforeHost : p.beforeGuest, iAmHost ? p.afterHost : p.afterGuest, p.autoTargetedCards ?? [])])];
+  const use = p.collected?.opp ?? reactorTriggers(deps, p.artsOwnerId, p.beforeHost, p.beforeGuest, 'use');
+  const affected = reactorTriggers(deps, p.artsOwnerId, p.afterHost, p.afterGuest, 'affected', affectedOwnSigni);
+  return { entries: [...use.entries, ...affected.entries], usedIds: [...use.usedIds, ...affected.usedIds], iAmHost };
 }

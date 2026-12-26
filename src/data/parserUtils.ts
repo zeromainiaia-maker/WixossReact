@@ -761,7 +761,8 @@ export function parseDynamicCountLimit(text: string): Partial<TargetFilter> {
     return { levelLteZoneCount: { zone: 'acce', owner: 'self' } };
   }
   if (/【トラップ】の数以下のレベル/.test(text)) {
-    return { levelLteZoneCount: { zone: 'trap', owner: 'self' } };
+    // 持ち主を書いていない＝両者の場の【トラップ】を数える（公式FAQ `WXEX1-67`）。
+    return { levelLteZoneCount: { zone: 'trap', owner: /あなたの(?:場にある)?【トラップ】の数/.test(text) ? 'self' : 'any' } };
   }
   return {};
 }

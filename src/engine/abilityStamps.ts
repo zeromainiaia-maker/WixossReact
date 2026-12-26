@@ -80,6 +80,8 @@ export function keywordGrantAt(state: Pick<PlayerState, 'ability_stamps'> | unde
 
 /** センタールリグの能力喪失の時点のキー（`ability_stamps`）。 */
 const LRIG_LOSS_KEY = 'lrig_loss';
+/** 🆕2026-12-26（公式FAQ `WXEX1-26`）＝「基本リミットはNになる」（`lrig_base_limit_override`）を適用した時点のキー。 */
+export const BASE_LIMIT_KEY = 'lrig_base_limit';
 
 /** ルリグの喪失（センタールリグの `lrig_abilities_disabled`・対戦相手の【常】による喪失＋その札の `abilities_removed`）。 */
 export function lrigLossOf(
@@ -160,6 +162,7 @@ const FIELD_GRANT_STORES = ['field_grants_active', 'field_grants_next_turn', 'fi
 /** 刻みが要る新しい記録があるか（1つでもあれば時計を進める）。 */
 function needsStamp(before: PlayerState, after: PlayerState): boolean {
   if (after.lrig_abilities_disabled && (!before.lrig_abilities_disabled || after.ability_stamps?.[LRIG_LOSS_KEY] === undefined)) return true;
+  if (after.lrig_base_limit_override !== undefined && (before.lrig_base_limit_override !== after.lrig_base_limit_override || after.ability_stamps?.[BASE_LIMIT_KEY] === undefined)) return true;
   for (const num of after.abilities_removed ?? []) {
     if (!(before.abilities_removed ?? []).includes(num) || after.abilities_removed_info?.[num]?.t === undefined) return true;
   }
@@ -223,6 +226,7 @@ function stampSide(before: PlayerState, after: PlayerState, t: number, enterT: n
     }
   }
   if (st.lrig_abilities_disabled && (!before.lrig_abilities_disabled || stamps[LRIG_LOSS_KEY] === undefined)) stamps[LRIG_LOSS_KEY] = t;
+  if (st.lrig_base_limit_override !== undefined && (before.lrig_base_limit_override !== st.lrig_base_limit_override || stamps[BASE_LIMIT_KEY] === undefined)) stamps[BASE_LIMIT_KEY] = t;
   st = { ...st, ability_stamps: stamps };
   // 付与された効果。
   for (const store of EFFECT_STORES) {
@@ -353,6 +357,7 @@ export function pruneAbilityStamps(before: PlayerState, after: PlayerState): Pla
   if (after.lrig_abilities_disabled) {
     stamps[LRIG_LOSS_KEY] = (before.lrig_abilities_disabled ? after.ability_stamps?.[LRIG_LOSS_KEY] : undefined) ?? clock + 0.5;
   }
+  if (after.lrig_base_limit_override !== undefined && after.ability_stamps?.[BASE_LIMIT_KEY] !== undefined) stamps[BASE_LIMIT_KEY] = after.ability_stamps[BASE_LIMIT_KEY];
   const hasInfo = Object.keys(info).length > 0;
   const hasStamps = Object.keys(stamps).length > 0;
   return {

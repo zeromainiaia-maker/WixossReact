@@ -604,6 +604,7 @@ export interface StackedSigniSlotProps {
   trapCardNum?: string | null;
   seedCardNum?: string | null;
   faceDownCardNum?: string | null; // 裏向きでシグニゾーンに置かれたカード（WXDi-P10-034）
+  faceDownUnderCount?: number; // その下に残っている表向きのカードの枚数
   magicBoxCardNum?: string | null;
   statusKeywords?: string[];
   hasGate?: boolean;
@@ -617,7 +618,7 @@ export interface StackedSigniSlotProps {
   flipped?: boolean;
 }
 
-export function StackedSigniSlot({ stack, cards, width = 82, height = 82, label, actions, isDown = false, isFrozen = false, isArmored = false, soulCardNum = null, abilityMark, effectivePowers, charmCardNum, facedownAttachedNums, acceCardNums, virusCount = 0, chokkinCount = 0, isMe, trapCardNum, seedCardNum, faceDownCardNum, magicBoxCardNum, statusKeywords = [], hasGate = false, hasHastarliq = false, isDrive = false, isPuppet = false, isAwakened = false, levelMark, flipped = false }: StackedSigniSlotProps) {
+export function StackedSigniSlot({ stack, cards, width = 82, height = 82, label, actions, isDown = false, isFrozen = false, isArmored = false, soulCardNum = null, abilityMark, effectivePowers, charmCardNum, facedownAttachedNums, acceCardNums, virusCount = 0, chokkinCount = 0, isMe, trapCardNum, seedCardNum, faceDownCardNum, faceDownUnderCount = 0, magicBoxCardNum, statusKeywords = [], hasGate = false, hasHastarliq = false, isDrive = false, isPuppet = false, isAwakened = false, levelMark, flipped = false }: StackedSigniSlotProps) {
   const [showModal, setShowModal] = useState(false);
   const [showCharmModal, setShowCharmModal] = useState(false);
   const [showFacedownModal, setShowFacedownModal] = useState(false);
@@ -682,7 +683,7 @@ export function StackedSigniSlot({ stack, cards, width = 82, height = 82, label,
             if (trapCardNum) marks.push({ key: 'trap', icon: '🪤', text: iconLabels.zoneTrap, color: '#ffd700', testId: trapPeek.canPeek ? 'my-trap-marker' : 'op-trap-marker', onTap: trapPeek.canPeek ? () => setShowTrapPeek(true) : undefined });
             if (magicBoxCardNum) marks.push({ key: 'mb', icon: '📦', text: iconLabels.zoneMagicBox, color: '#bb88ff', onTap: isMe ? () => setShowMBPeek(true) : undefined });
             if (seedCardNum) marks.push({ key: 'seed', icon: '🌱', text: iconLabels.zoneSeed, color: '#44ff88' });
-            if (faceDownCardNum) marks.push({ key: 'fd', icon: '🂠', text: '裏向き', color: '#aaccee' });
+            if (faceDownCardNum) marks.push({ key: 'fd', icon: '🂠', text: faceDownUnderCount ? `裏向き（下に${faceDownUnderCount}枚）` : '裏向き', color: '#aaccee' });
             if (virusCount > 0) marks.push({ key: 'virus', icon: '🦠', text: iconLabels.zoneVirus, color: '#ff8888' });
             if (hasGate) marks.push({ key: 'gate', icon: '🚪', text: iconLabels.zoneGate, color: '#9fd0ff', title: 'THE DOOR【ゲート】' });
             if (hasHastarliq) marks.push({ key: 'hastarliq', icon: '🐙', text: 'ハスターリク', color: '#66ddcc', title: '【ハスターリク】' });
@@ -1363,6 +1364,7 @@ export function PlayerField({ state, cards, isMe, getSigniZoneActions, getLrigDe
             trapCardNum={state.field.signi_traps?.[rawIdx] ?? null}
             seedCardNum={state.field.signi_seeds?.[rawIdx] ?? null}
             faceDownCardNum={state.field.facedown_signi?.[rawIdx] ?? null}
+            faceDownUnderCount={state.field.facedown_under?.[rawIdx]?.length ?? 0}
             magicBoxCardNum={state.field.signi_magic_boxes?.[rawIdx] ?? null}
             statusKeywords={getSigniStatusKeywords(s, cards, grantedKeywords, lostNums, state.keyword_abilities_removed, dynamicKeywords, state.field_keyword_grants_active, cardOf(s?.at(-1)))}
             isDrive={!!s?.length && (state.lrig_riding_signi ?? []).includes(s[s.length - 1])}

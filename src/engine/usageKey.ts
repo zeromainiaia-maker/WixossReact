@@ -41,16 +41,32 @@ export function withUsageKeys(effects: CardEffect[], instId: string): CardEffect
   return out;
 }
 
-/** 新しく場に出たシグニは新しいカード＝前に場にいたときの回数の記録を消す（同じ書き込みで使った分は残す）。 */
+const lrigZones = (s: PlayerState): string[][] => [s.field.lrig ?? [], s.field.assist_lrig_l ?? [], s.field.assist_lrig_r ?? []];
+/**
+ * 新しく場に出たルリグ（センター・アシスト）の番号＝直前のどのルリグの重なりにも無かった札が一番上に来た。
+ * 公式FAQ `WXK01-001`・`WXK02-003`＝別のルリグにグロウしてから同じルリグが再び場に出たら、《ゲーム１回》をもう一度使える。
+ */
+function arrivedLrigNums(before: PlayerState, after: PlayerState): string[] {
+  const was = new Set(lrigZones(before).flat());
+  return lrigZones(after).map(z => z.at(-1)).filter((n): n is string => !!n && n.includes('#') && !was.has(n)).map(n => n.split('#')[0]);
+}
+
+/** 新しく場に出たシグニ・ルリグは新しいカード＝前に場にいたときの回数の記録を消す（同じ書き込みで使った分は残す）。 */
 export function resetUsageOfArrivals(before: PlayerState | null | undefined, after: PlayerState): PlayerState {
   if (!before?.field || !after.field || (!before.actions_done?.length && !before.game_actions_done?.length)) return after;
   const tops = (s: PlayerState) => fieldSigniStacks(s).map(z => z?.at(-1)).filter((n): n is string => !!n && n.includes('#'));
   const was = new Set(tops(before));
-  const arrived = tops(after).filter(n => !was.has(n));
-  if (arrived.length === 0) return after;
+  // 同じ場所へ出直したシグニ（チェックゾーン経由）も新しいカード＝公式FAQ `WXK07-018`。
+  const replayed = new Set((after.signi_replayed_this_turn ?? []).slice((before.signi_replayed_this_turn ?? []).length));
+  const arrived = tops(after).filter(n => !was.has(n) || replayed.has(n));
+  const lrigs = arrivedLrigNums(before, after);
+  // 🆕2026-12-26（公式FAQ `PR-K026`）＝キー・シグニがセンタールリグに与えている能力（`…-E1-G`）も、グロウ後は新しいルリグの能力。
+  const center = after.field.lrig?.at(-1);
+  const newCenter = !!center && lrigs.includes(center.split('#')[0]) && center !== before.field.lrig?.at(-1);
+  if (arrived.length === 0 && lrigs.length === 0) return after;
   const drop = (prev: string[] | undefined, now: string[] | undefined): string[] | undefined => {
     if (!prev?.length || !now?.length) return now;
-    const old = prev.filter(id => arrived.some(n => id.endsWith(`@${n}`)));
+    const old = prev.filter(id => arrived.some(n => id.endsWith(`@${n}`)) || (!id.includes('@') && (lrigs.some(n => id.startsWith(`${n}-`)) || (newCenter && /-E\d+-G\d*$/.test(id)))));
     if (old.length === 0) return now;
     const out = [...now];
     for (const id of old) { const i = out.indexOf(id); if (i >= 0) out.splice(i, 1); }

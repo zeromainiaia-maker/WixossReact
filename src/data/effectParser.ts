@@ -4452,11 +4452,10 @@ const STATE_CONDITION_CLAUSES: Array<[RegExp, (g: string[]) => Condition]> = [
     //   （＝このファイル冒頭の警告「語彙を足すときはこの表だけを触る」が守られていなかった側）。
     //   実測＝「場にシグニがない場合」6カード／「エナゾーンにカードがない場合」4カード。
     // 🆕「(あなた|対戦相手)のシグニゾーンに裏向きのカードがある場合」＝**【トラップ】の存在**
-    //   （続き742-2・`WXDi-P02-070-E1`）。裏向きでシグニゾーンに置けるのは【トラップ】だけなので
-    //   受け皿は `HAS_TRAP_IN_FIELD`（`field.signi_traps` を見る＝実装済み）。
+    //   （続き742-2・`WXDi-P02-070-E1`）。🔴2026-12-26＝公式FAQ：裏向きになったシグニ・【シード】【チャーム】も当たる（`anyFacedown`）。
     //   条件が落ちて**無条件に1枚引く**過剰効果になっていた。
     [/(あなた|対戦相手)のシグニゾーンに裏向きのカードがある場合/,
-      g => ({ type: 'HAS_TRAP_IN_FIELD', owner: g[0] === '対戦相手' ? 'opponent' : 'self' })],
+      g => ({ type: 'HAS_TRAP_IN_FIELD', owner: g[0] === '対戦相手' ? 'opponent' : 'self', anyFacedown: true })],
     [/(あなた|対戦相手)の場にシグニがない場合/,
       g => ({ type: 'FIELD_COUNT', owner: g[0] === '対戦相手' ? 'opponent' : 'self', operator: 'eq', value: 0 })],
     [/(あなた|対戦相手)のエナゾーンに(?:ある)?カードがない場合/,
@@ -13923,7 +13922,7 @@ function normalizeLifeCrashAsDamage(action: EffectAction, blockText: string | un
 
 /**
  * 🆕2026-12-04＝「レベルの異なる（それぞれ同じレベルの）＜X＞のシグニ**N枚を探して**」（「まで」が無い）は
- * **0枚かN枚**＝1枚だけは探せない（公式FAQ `WX17-003`）。`selectionConstraint.minCountUnlessNone` を付ける。
+ * **0枚かN枚**＝途中の枚数では探せない（公式FAQ `WX17-003`）。`selectionConstraint.minCountUnlessNone` を付ける。
  * ⚠「N枚まで探して」は付けない（`WD07-006` ほか）。
  */
 function normalizeSearchExactConstrained(action: EffectAction, blockText: string): void {
@@ -13936,11 +13935,13 @@ function normalizeSearchExactConstrained(action: EffectAction, blockText: string
     seen.add(node as object);
     if (Array.isArray(node)) { for (const x of node) walk(x); return; }
     const rec = node as Record<string, unknown>;
-    const sc = rec.selectionConstraint as { distinct?: string; same?: string; minCountUnlessNone?: number } | undefined;
-    if (rec.type === 'SEARCH' && sc && (sc.distinct || sc.same) && typeof rec.maxCount === 'number' && rec.maxCount >= 2) {
+    const sc = rec.selectionConstraint as { groups?: unknown; minCountUnlessNone?: number } | undefined;
+    // 🆕2026-12-26（公式FAQ `WXEX1-03`・`WXK05-029`）＝絞り込みの無い「＜X＞のシグニ７枚を探して」も同じ。
+    //   ⚠「AのシグニN枚とBのシグニM枚を探して」（`groups`）は片方だけでもよい（公式FAQ `WX02-050`）。
+    if (rec.type === 'SEARCH' && !sc?.groups && typeof rec.maxCount === 'number' && rec.maxCount >= 2) {
       const n = rec.maxCount;
       const zen = String(n).replace(/[0-9]/g, d => String.fromCharCode(d.charCodeAt(0) + 0xFEE0));
-      if (new RegExp(`(?:${n}|${zen})枚を?探し`).test(blockText)) sc.minCountUnlessNone = n;
+      if (new RegExp(`(?:${n}|${zen})枚を?探し`).test(blockText)) rec.selectionConstraint = { ...(sc ?? {}), minCountUnlessNone: n };
     }
     for (const k of KEYS) if (k in rec) walk(rec[k]);
   };
@@ -13953,7 +13954,8 @@ function normalizeSearchExactConstrained(action: EffectAction, blockText: string
  * 🔴旧＝処理（`BANISH`／`DOWN`／`SEND_TO_ENERGY`）が対象の候補から効果を受けないシグニを外し、条件は処理したカードを見ていた
  *   ＝耐性のあるシグニは対象にすらできず、追加の処理も起きなかった。
  * ⇒ 対象を先に宣言する形（`SELECT_TARGET_ONLY` → `STORE_LAST_PROCESSED_TARGETS` → 処理 `targetsStored` → 条件 `targetsStored`）へ組み替える。
- * ⚠色で問う条件だけ（感染・チャームなど場の状態を問う形は、耐性があれば追加の処理も同じ対象に効かないので変えない）。
+ * 🆕2026-12-26＝「追加で」の無い形・レベルで問う形も同じ（`WXDi-P01-013`「それがレベル２以下のシグニの場合、対戦相手は手札を１枚捨てる」）。
+ * ⚠色とレベルで問う条件だけ（感染・チャームなど場の状態を問う形は、耐性があれば追加の処理も同じ対象に効かないので変えない）。
  */
 /**
  * 🆕2026-12-04＝「エナゾーンから〜N枚を対象とし」（「まで」なし）の `ENERGY_CARD{count:N}` に `exactCount` を付ける
@@ -13979,8 +13981,8 @@ function markExactEnergyTargets(action: EffectAction, blockText: string): void {
 }
 
 function normalizeTargetThenIfColor(action: EffectAction, blockText: string): void {
-  if (!/対象とし、[^。]*。(?:その後、)?それが[^。]*のシグニの場合、追加で/.test(blockText)) return;
-  const VERBS = ['BANISH', 'DOWN', 'SEND_TO_ENERGY'];
+  if (!/対象とし、[^。]*。(?:その後、)?それが[^。]*のシグニの場合、(?!代わりに)/.test(blockText)) return;
+  const VERBS = ['BANISH', 'DOWN', 'SEND_TO_ENERGY', 'TRANSFER_TO_DECK'];
   const KEYS = ['steps', 'then', 'else', 'action', 'choices', 'abilities', 'effect',
     'continuation', 'thenAction', 'afterSearch'] as const;
   const seen = new WeakSet<object>();
@@ -13994,10 +13996,10 @@ function normalizeTargetThenIfColor(action: EffectAction, blockText: string): vo
       const steps = rec.steps as Record<string, unknown>[];
       for (let i = 0; i + 1 < steps.length; i++) {
         const a = steps[i]; const c = steps[i + 1];
-        const t = a.target as { type?: string; owner?: string; count?: unknown } | undefined;
-        const cond = (c?.condition ?? undefined) as { type?: string; filter?: { color?: unknown }; targetsStored?: boolean } | undefined;
+        const t = (a.target ?? a.source) as { type?: string; owner?: string; count?: unknown } | undefined;
+        const cond = (c?.condition ?? undefined) as { type?: string; filter?: { color?: unknown; level?: unknown }; targetsStored?: boolean } | undefined;
         if (!VERBS.includes(a.type as string) || a.targetsStored || t?.type !== 'SIGNI' || t.count !== 1) continue;
-        if (c.type !== 'CONDITIONAL' || cond?.type !== 'LAST_PROCESSED_MATCHES' || !cond.filter?.color || cond.targetsStored) continue;
+        if (c.type !== 'CONDITIONAL' || cond?.type !== 'LAST_PROCESSED_MATCHES' || !(cond.filter?.color || cond.filter?.level) || cond.targetsStored) continue;
         const sel = { type: 'STUB', id: 'SELECT_TARGET_ONLY', selectTarget: { ...t } };
         const store = { type: 'STUB', id: 'STORE_LAST_PROCESSED_TARGETS' };
         steps.splice(i, 2, sel, store, { ...a, targetsStored: true }, { ...c, condition: { ...cond, targetsStored: true } });
@@ -23741,6 +23743,8 @@ function parseBlock(cardNum: string, block: string, index: number): CardEffect |
         //   `WXDi-P05-062-E1`）。engine は `collectDrawTriggers` の `outsideDrawPhase && isDrawPhaseDraw`
         //   で実装済みなのに parser が一度も出しておらず、**毎ターンの通常ドローでも発火**していた。
         if (/ドローフェイズ以外で/.test(trigText)) drCond.outsideDrawPhase = true;
+        // 🆕2026-12-26＝「１枚以上引いたとき」は何枚でも1回（「１枚引いたとき」は枚数ぶん＝公式FAQ `WX20-026`）。
+        if (/[０-９\d]+枚以上引いたとき/.test(trigText)) drCond.drawBatchOnce = true;
         if (Object.keys(drCond).length > 0) extractedTriggerCondObj = { ...(extractedTriggerCondObj ?? {}), ...drCond };
       }
       // 🆕**対戦相手のドローに反応する形**（§5.3 `O-133` B群 第8バッチ・実測2効果）＝
@@ -29480,7 +29484,7 @@ function repairSemanticBatch234(effects: CardEffect[]): void {
               type: 'STUB', id: 'SELECT_TARGET_ONLY',
               selectTarget: {
                 type: 'SIGNI', owner: 'opponent', count: 1, upToCount: false,
-                filter: { cardType: 'シグニ', levelLteZoneCount: { zone: 'trap', owner: 'self' } },
+                filter: { cardType: 'シグニ', levelLteZoneCount: { zone: 'trap', owner: 'any' } },
               },
               abortIfNoCandidate: true,
             },
@@ -29492,7 +29496,7 @@ function repairSemanticBatch234(effects: CardEffect[]): void {
                 type: 'BOUNCE',
                 target: {
                   type: 'SIGNI', owner: 'opponent', count: 1, upToCount: false,
-                  filter: { cardType: 'シグニ', levelLteZoneCount: { zone: 'trap', owner: 'self' } },
+                  filter: { cardType: 'シグニ', levelLteZoneCount: { zone: 'trap', owner: 'any' } },
                 },
                 optional: false,
                 targetsStored: true,
@@ -30811,7 +30815,7 @@ function repairSemanticBatch242(effects: CardEffect[]): void {
         }
         break;
       case 'PR-K043-E2':
-        if (effect.action.type === 'SEARCH') effect.action.selectionConstraint = { totalLevelExact: 5 };
+        if (effect.action.type === 'SEARCH') effect.action.selectionConstraint = { totalLevelExact: 5, minCountUnlessNone: 2 };
         break;
       case 'PR-K078-BURST':
         if (effect.action.type === 'TRANSFER_TO_HAND') {
@@ -32747,12 +32751,12 @@ export function parseCardEffects(card: CardData): CardEffect[] {
     if (/ダウン状態で場に出/.test(`${card.EffectText ?? ''}${card.BurstText ?? ''}`)) {
       normalizeAddToFieldAsDown(e.action, abilityBlockTextOf(card, e.effectId));
     }
-    // 🆕2026-12-04＝「レベルの異なる…N枚を探して」＝0枚かN枚（前置ガード＝`abilityBlockTextOf` は重い）。
-    if (/(?:異なる|同じレベルの)[^。]*枚を?探し/.test(`${card.EffectText ?? ''}${card.BurstText ?? ''}`)) {
+    // 「N枚を探して」＝0枚かN枚（前置ガード＝`abilityBlockTextOf` は重い）。
+    if (/[2-9２-９]枚を?探し/.test(`${card.EffectText ?? ''}${card.BurstText ?? ''}`)) {
       normalizeSearchExactConstrained(e.action, abilityBlockTextOf(card, e.effectId));
     }
     // 🆕2026-12-04＝「対象とし、〜。それが〈色〉のシグニの場合、追加で」＝対象を先に宣言する形へ（公式FAQ `WX21-011`）。
-    if (/それが[^。]*のシグニの場合、追加で/.test(`${card.EffectText ?? ''}${card.BurstText ?? ''}`)) {
+    if (/それが[^。]*のシグニの場合、(?!代わりに)/.test(`${card.EffectText ?? ''}${card.BurstText ?? ''}`)) {
       normalizeTargetThenIfColor(e.action, abilityBlockTextOf(card, e.effectId));
     }
     // 🆕2026-12-04＝「エナゾーンから〜N枚を対象とし」（「まで」なし）＝ちょうど N 枚（R-70・公式FAQ `WD20-006`）。

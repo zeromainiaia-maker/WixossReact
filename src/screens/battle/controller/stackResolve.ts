@@ -12,7 +12,7 @@ import { type CardEffect } from '../../../types/effects';
 import { refreshForcesTurnEnd, refreshTurnEndDiscardCount } from '../refreshTurnEnd';
 import { applyForcedTurnEnd } from '../turnScopedState';
 import { type BattleAction } from './battleController';
-import { collectArtsUseForResolution, collectOppArtsUseForResolution, oppArtsAffectedSoFar } from './artsUseTriggers';
+import { artsUseCollectedPatch, collectArtsUseForResolution, collectOppArtsUseForResolution, oppArtsAffectedSoFar } from './artsUseTriggers';
 import { type BoardDiffCollector, makeBoardDiffCollector } from './boardDiffTriggers';
 import { makeFillDeployCaps, makeTrigCtx } from './execCtxDeps';
 import { effectProtectionMaterials } from './effectProtectionCtx';
@@ -127,7 +127,10 @@ export function resolveStackStep(bs: BattleStateRow, input: StackResolveDeps): S
   if (!entry) return { entryId: null, action: { type: 'SET_STACK', stack: null }, logs };
   const ownerIsHost = entry.playerId === bs.host_id;
   // 🆕§5.3 `O-555`(b)＝「次に〜したとき」の遅延トリガーはここで外す（解決した＝1回使った）。
-  const ownerBase = consumeDelayedOnceByKey(ownerIsHost ? bs.host_state : bs.guest_state, entry.delayedOnceKey);
+  const ownerBase0 = consumeDelayedOnceByKey(ownerIsHost ? bs.host_state : bs.guest_state, entry.delayedOnceKey);
+  // 🔴2026-12-26（公式FAQ `WXK04-075`）＝「次に【出】能力を発動する場合、発動コストは《赤×1》減る」は、コストの無い【出】の発動でも使い終わる。
+  const ownerBase = ownerBase0.reduce_next_on_play_cost && entry.effect.onPlayIcon && entry.effect.timing?.includes('ON_PLAY')
+    ? { ...ownerBase0, reduce_next_on_play_cost: undefined } : ownerBase0;
   // 🆕2026-12-23＝《ターンN回》を解決時に数える項目（`usageOnResolve`）＝使い切っていれば発動しない（公式FAQ `WX24-P2-051`・`WXK02-080`）。
   if (entry.usageOnResolve && usageLeft(ownerBase, entry.effect) <= 0) {
     logs.push(`${cardOf(deps.cardMap, entry.cardNum)?.CardName ?? entry.cardNum}の能力はこのターンの回数を使い切っているため発動しない`);
@@ -149,7 +152,7 @@ export function resolveStackStep(bs: BattleStateRow, input: StackResolveDeps): S
   const who = entry.playerId === deps.userId ? '自分' : '相手';
   logs.push(...[`[${who}] ${entry.label}`]);
   // 🆕2026-10-26＝保護・常時効果の材料は `effectProtectionCtx.ts` へ移設（CPU の先読みも同じ関数を使う）。
-  const { ownerStateForCtx, ctxPowers, declaredCardMap1, otherProtectedZones, otherProtectedZoneRules, otherProtectedSigniNumsM, otherAttackNegationProtectedNums, otherDownProtectedNumsM, otherBounceProtectedNumsM, otherBanishProtectedNumsM, ownBanishProtectedNumsM, otherTrashFieldProtectedNumsM, ownSelfTrashPreventNums, otherAbilityGainProtectedNums, otherEffectImmuneNums, ownEffectImmuneNums, contBlockedCtx, allColorSigniNums, fieldSigniExtraColors, oppTrashColorLoss, treatAsClassAllZones, deckTrashLevel1Nums } = effectProtectionMaterials({
+  const { ownerStateForCtx, ctxPowers, declaredCardMap1, otherProtectedZones, otherProtectedZoneRules, otherProtectedSigniNumsM, otherAttackNegationProtectedNums, otherDownProtectedNumsM, otherBounceProtectedNumsM, otherBanishProtectedNumsM, ownBanishProtectedNumsM, otherTrashFieldProtectedNumsM, ownSelfTrashPreventNums, otherAbilityGainProtectedNums, otherEffectImmuneNums, otherImmuneWhenDownNums, ownEffectImmuneNums, contBlockedCtx, allColorSigniNums, fieldSigniExtraColors, oppTrashColorLoss, treatAsClassAllZones, deckTrashLevel1Nums } = effectProtectionMaterials({
     ownerState, otherState, isOwnerTurn, cardMap: deps.cardMap, effectsMap: deps.effectsMap, turnPhase: bs.turn_phase,
     sourceCardNum: entry.cardNum, effectType: entry.effect.effectType,
   });
@@ -158,7 +161,7 @@ export function resolveStackStep(bs: BattleStateRow, input: StackResolveDeps): S
   //   BottomSubstitute`／`banishRedirectOpts.turnPhase`）、いずれも**フェイズ不明なら成立させない側へ
   //   倒す**設計なので、渡し忘れると「engine は正しいのに実UIでは丸ごと不発」になり計器にも映らない。
   //   golden ハーネス（`src/verify/main.ts`）は `currentPhase:'MAIN'` を手で埋めるため緑のまま通る。
-  const ctx: ExecCtx = { ownerState: ownerStateForCtx, otherState, cardMap: declaredCardMap1, logs: [], currentPhase: bs.turn_phase ?? undefined, effectivePowers: ctxPowers, sourceCardNum: entry.cardNum, sourceEffectId: entry.effectId, triggeringCardNum: entry.triggeringCardNum, leftFieldUnderCards: entry.leftFieldUnderCards, sourceLeftZoneIdx: entry.sourceLeftZoneIdx, triggeringKeyword: entry.triggeringKeyword, battleAttackerCardNum: entry.battleAttackerCardNum, banishedSigniPower: entry.banishedSigniPower, otherProtectedZones, otherProtectedZoneRules, otherProtectedSigniNums: otherProtectedSigniNumsM, otherAttackNegationProtectedNums, otherDownProtectedNums: otherDownProtectedNumsM, otherBounceProtectedNums: otherBounceProtectedNumsM, otherBanishProtectedNums: otherBanishProtectedNumsM, ownBanishProtectedNums: ownBanishProtectedNumsM, otherTrashFieldProtectedNums: otherTrashFieldProtectedNumsM, ownSelfTrashPreventNums, otherAbilityGainProtectedNums, otherEffectImmuneNums: otherEffectImmuneNums, ownEffectImmuneNums, deckToEnergyBlocked: contBlockedCtx.forSelf.has('DECK_TO_ENERGY'), signiFieldPlaceByEffectBlocked: contBlockedCtx.forSelf.has('SIGNI_FIELD_PLACE_BY_EFFECT'), allColorSigniNums, fieldSigniExtraColors, oppTrashColorLoss, treatAsClassAllZones, deckTrashLevel1Nums };
+  const ctx: ExecCtx = { ownerState: ownerStateForCtx, otherState, cardMap: declaredCardMap1, logs: [], currentPhase: bs.turn_phase ?? undefined, effectivePowers: ctxPowers, sourceCardNum: entry.cardNum, sourceEffectId: entry.effectId, triggeringCardNum: entry.triggeringCardNum, leftFieldUnderCards: entry.leftFieldUnderCards, sourceLeftZoneIdx: entry.sourceLeftZoneIdx, triggeringKeyword: entry.triggeringKeyword, battleAttackerCardNum: entry.battleAttackerCardNum, banishedSigniPower: entry.banishedSigniPower, otherProtectedZones, otherProtectedZoneRules, otherProtectedSigniNums: otherProtectedSigniNumsM, otherAttackNegationProtectedNums, otherDownProtectedNums: otherDownProtectedNumsM, otherBounceProtectedNums: otherBounceProtectedNumsM, otherBanishProtectedNums: otherBanishProtectedNumsM, ownBanishProtectedNums: ownBanishProtectedNumsM, otherTrashFieldProtectedNums: otherTrashFieldProtectedNumsM, ownSelfTrashPreventNums, otherAbilityGainProtectedNums, otherEffectImmuneNums: otherEffectImmuneNums, otherImmuneWhenDownNums, ownEffectImmuneNums, deckToEnergyBlocked: contBlockedCtx.forSelf.has('DECK_TO_ENERGY'), signiFieldPlaceByEffectBlocked: contBlockedCtx.forSelf.has('SIGNI_FIELD_PLACE_BY_EFFECT'), allColorSigniNums, fieldSigniExtraColors, oppTrashColorLoss, treatAsClassAllZones, deckTrashLevel1Nums };
   ctx.isOwnerTurn = isOwnerTurn;
   if (entry.abilityEffectId) ctx.abilitySource = { cardNum: entry.cardNum, effectId: entry.abilityEffectId };
   // EFFECTIVE_LRIG_LIMIT_GTE（WXDi-P11-010A）は実効リミット計算に deps.effectsMap を要る。
@@ -249,7 +252,8 @@ export function resolveStackStep(bs: BattleStateRow, input: StackResolveDeps): S
         artsOwnerId: entry.playerId, artsCardNum: entry.cardNum, effectId: entry.effectId,
         beforeHost: bs.host_state, beforeGuest: bs.guest_state, afterHost: hostAcc, afterGuest: guestAcc,
       });
-      if (affected) pendingAcc = { ...pendingAcc, oppArtsAffectedSigni: affected };
+      pendingAcc = { ...pendingAcc, ...(affected ? { oppArtsAffectedSigni: affected } : {}), ...artsUseCollectedPatch(artsDeps, {
+        artsOwnerId: entry.playerId, artsCardNum: entry.cardNum, effectId: entry.effectId, beforeHost: bs.host_state, beforeGuest: bs.guest_state }) };
     }
     // インタラクション中はスタック（残キュー）を保持
     stackAcc = newStack;
@@ -471,7 +475,7 @@ export function collectResolvedEffectTriggers(bs: BattleStateRow, deps: Resolved
   // §5.3 `O-131`＝収集は `collectArtsUseForResolution` の1本（resume 経路と同じ関数を見る）。
   const au = deps.collectArtsUseForResolution({
     artsOwnerId: entry.playerId, artsCardNum: entry.cardNum, effectId: entry.effectId,
-    afterHost: hostState, afterGuest: guestState,
+    beforeHost: bs.host_state, beforeGuest: bs.guest_state,
   });
   if (au) {
     if (au.entries.length > 0) {

@@ -140,6 +140,8 @@ export interface CardData {
   effects?: import('./effects').CardEffect[];
   /** 盤面のカード表だけが持つ＝エナのカードがいま【マルチエナ】を持つか（印刷と違うときだけ・`engine/enaMulti.ts`）。 */
   multiEna?: boolean;
+  /** 盤面のカード表だけが持つ＝「すべての領域にある…カードは【ライフバースト】を持つ」で得ている（値＝その効果が場に出た時刻・`colorChange.ts`）。印刷の `LifeBurst` は変えない。 */
+  gainedLifeBurstAt?: number;
   hasCrossIcon?: boolean;
   crossConditionText?: string;
 }
@@ -244,6 +246,8 @@ export type BanishSubstituteOptionState =
 export interface SigniZoneBlock {
   zone: number;
   colorless?: number;
+  /** シグニゾーンごと消えている（「シグニゾーン１つを消す」）＝シグニ以外のものも置けない。 */
+  erased?: boolean;
 }
 
 /**
@@ -448,6 +452,8 @@ export interface PlayerState {
     signi_magic_boxes?: (string | null)[]; // [zone0, zone1, zone2] 【マジックボックス】のCardNum（裏向き設置中）
     signi_seeds?:  (string | null)[]; // [zone0, zone1, zone2] 【シード】のCardNum（設置済み・未開花）
     facedown_signi?: (string | null)[]; // [zone0, zone1, zone2] 裏向きでシグニゾーンに置かれたカード（WXDi-P10-034）。表向きにするまで inert（パワー/能力/アタック無し・場のシグニとして扱わない）。次の自メインフェイズ開始時に表向き分岐（pending_facedown_flip）
+    /** 🆕2026-12-26（公式FAQ `WXDi-P05-037`・`WXDi-P07-010`・`WXDi-P09-034`）＝裏向きになったシグニの**下にあったカード**（表向きのまま裏向きのカードの下に残る）。 */
+    facedown_under?: (string[] | null)[];
     signi_armor?:  boolean[];         // [zone0, zone1, zone2] true=血晶武装状態（場を離れるまで維持）
     puppet_signi?: string[];          // 傀儡状態でこの場に出ている（持ち主＝対戦相手の）シグニのインスタンスID。場を離れると持ち主のトラッシュへ回収される（WDK17-007）
     free_zone?:    string[];          // フリーゾーン（バリアトークン等を置く汎用ゾーン）
@@ -763,6 +769,12 @@ export interface PlayerState {
    * 寿命は `abilities_removed` と同じ turn-end（`turnScopedState.ts` に登録済み）。
    */
   granted_abilities_removed?: string[];
+  /**
+   * 🆕2026-12-26（公式FAQ `WX18-042`）＝**能力は失わないが、新たに能力を得られない**シグニ → その時点（`ability_clock`）。
+   * 「能力を失い、新たに得られない」を「効果を受けない」シグニに使ったとき（前半はテキストの変更＝受けない・後半は受ける）。
+   * 【アクセ】やレイヤーから得続けている能力も失う。ターン終了時まで。
+   */
+  abilities_gain_blocked?: Record<string, number>;
   /**
    * 「次のターンの間」能力を失うシグニの**予約**（§6.4 O-3）。
    *
@@ -1246,6 +1258,10 @@ export interface PlayerState {
    * ⚠**`_this_turn` 命名**＝`TURN_SCOPED_STATE_FIELDS` の規約抽出に載せてターン終了で捨てる。
    */
   signi_replayed_this_turn?: string[];
+  /** 🆕2026-12-26＝「能力を持たないシグニとして」場に出たシグニ（【出】が誘発しない）。場に出たあとで能力を失ったものと分ける（公式FAQ `PR-K072`）。 */
+  signi_placed_without_abilities_this_turn?: string[];
+  /** いま処理中の効果の間にルール処理でトラッシュへ置いたカード（場を離れたシグニの下・【チャーム】【アクセ】）。次の効果の処理が始まるときに消す。 */
+  rule_trashed_in_effect?: string[];
 
   // 絆を獲得したカード名一覧（ゲーム中に失われない。【絆】アイコン能力の発動条件として参照）
   bonds?: string[];
@@ -2203,6 +2219,8 @@ export interface PlayerState {
   // 'pay_colorless3': 《無》3枚支払わないかぎりアップしない
   // 'discard_or_colorless1': 手札1枚捨てるか《無》1枚支払わないかぎりアップしない
   lrig_upkeep_condition?: 'pay_colorless1' | 'pay_colorless3' | 'discard_or_colorless1';
+  /** 2つ目以降のアップ条件（公式FAQ `WXDi-P13-075`＝受けた回数だけ支払わないとアップしない）。読み手は `battle/upkeepCost.ts`。 */
+  lrig_upkeep_more?: NonNullable<PlayerState['lrig_upkeep_condition']>[];
   // DISCARD_BY_POWER_MATCH: 起動コスト支払い後に捨てたシグニのパワーを記録（次のexecStub呼び出しで参照）
   last_discarded_signi_power?: number;
   // levelLteDiscardSigni: handDiscardSigniコストで捨てたシグニのレベルを記録（「この方法で捨てたシグニのレベル以下」WX22-046/WXK10-044 等）
@@ -2744,6 +2762,7 @@ export type PendingInteractionDef =
       remainingZones: number;      // 残り選択ゾーン数
       upTo?: boolean;              // true=「～つまで」（配置をやめられる）
       powerDeltaOnZone?: number;   // 選択ゾーンのシグニへのパワー修正。指定時はウィルス済みゾーンも選択可（WD19-009）
+      allowedZones?: number[];     // 置けるゾーン（消えたシグニゾーンを除く）。省略＝どこでも
       continuation?: EffectAction;
     }
   | {
@@ -2784,6 +2803,10 @@ export type PendingInteractionDef =
       suppressOnPlay?: boolean;
       /** 🆕2026-12-21（PLAN `O-600`）＝相手の《ギロッポン》の正面＝配置し直すなら、このどれかに1体は置く。 */
       requireFrontZones?: number[];
+      /** 🆕2026-12-26＝「効果を受けない」シグニがいて動かせないゾーン（その番号には割り当てられない）。 */
+      fixedZones?: number[];
+      /** 新しくシグニを置けないゾーン（消えている・配置禁止）＝いまいるシグニがそのままいるのは可。 */
+      noEnterZones?: number[];
       continuation?: EffectAction;
     };
 
@@ -2820,6 +2843,8 @@ export interface PendingEffect {
    *   ⚠旧＝完了した段の差分しか見ず、対話より前のステップで受けた影響（「ダウンする。その後、手札を捨てる」のダウン）を数えていなかった。
    */
   oppArtsAffectedSigni?: string[];
+  /** 🆕2026-12-26（公式FAQ `WXK03-071`）＝**アーツを使用した時点の盤面で集めた「アーツを使用したとき」**（使用者／相手）。処理し終えたら積む。 */
+  artsUseCollected?: { own: { entries: StackEntry[]; usedIds: string[] }; opp: { entries: StackEntry[]; usedIds: string[] } };
   leftFieldUnderCards?: string[]; // ON_LEAVE_FIELD 発火元の離場直前の下カード（対話pause越し参照用）
   // 🆕§5.3 `O-272`＝離場直前のシグニゾーン添字（「正面にあった」の解決用・対話pause越し参照）。
   sourceLeftZoneIdx?: number;

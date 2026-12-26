@@ -298,7 +298,7 @@ export type ActiveCondition =
   //   「あなたの場に他にシグニがないかぎり」（`WXDi-P01-040-E1`）の受け皿。両評価器（`checkActiveCondition` /
   //   `evalConditionForContinuous` / `execUtils.evalCondition`）に実装済み。
   | { type: 'HAS_CARD_IN_FIELD'; owner: Owner; filter: TargetFilter; excludeSelf?: boolean; minCount?: number; distinctNames?: boolean; distinctColors?: boolean; distinctLevels?: boolean; distinctClasses?: boolean; excludeClasses?: string[]; distinctPhraseJa?: 'kinds'; negate?: boolean; includeLrigs?: boolean; /** 🆕2026-12-04＝効果元が**対象に取れる**シグニだけ数える（【シャドウ】を除く・`dropShadowedTargets`）。「（１体のシグニだけに使用することはできない）」の使用条件 */ onlyTargetable?: boolean; /** 🆕2026-12-04＝「同じパワーを持つシグニN体」＝実効パワーが同じものの一番大きい組の数を minCount と比べる（`WX13-013`） */ samePower?: boolean }
-  | { type: 'HAS_TRAP_IN_FIELD'; owner: Owner; negate?: boolean; minCount?: number } // シグニゾーンに裏向きの【トラップ】がある／ない。🆕minCount（2026-08-31・Condition 側と対で更新）
+  | { type: 'HAS_TRAP_IN_FIELD'; owner: Owner; negate?: boolean; minCount?: number; /** 裏向きのカード全部（裏向きのシグニ・【シード】【チャーム】等も）を数える（公式FAQ `WXDi-P02-070`）。 */ anyFacedown?: boolean } // シグニゾーンに裏向きの【トラップ】がある／ない。🆕minCount（2026-08-31・Condition 側と対で更新）
   | { type: 'HAS_KEY_IN_FIELD'; owner: Owner; operator?: CompareOp; value?: number }
   | { type: 'FIELD_LEVEL_SUM'; owner: Owner; target: 'signi' | 'lrig'; operator?: CompareOp; value?: number; compareTo?: 'opponent'; parity?: 'odd' | 'even'; metric?: 'level' | 'power'; lrigRole?: 'all' | 'center' | 'assist'; filter?: TargetFilter /* 🆕O-308④ 合計に数えるシグニを絞る（target:'signi' 専用） */ }
   | { type: 'LRIG_TEAM_COUNT'; owner: Owner; team: string; operator: CompareOp; value: number }
@@ -361,7 +361,7 @@ export type ActiveCondition =
   //   `WXDi-CP02-094-E1`「このターンにあなたのデッキから**＜ブルアカ＞の**カードが1枚以上トラッシュに置かれていた場合」）。
   //   省略時は従来どおり枚数カウンタ `deck_to_trash_count_this_turn` を見る。
   | { type: 'SELF_DECK_TO_TRASH_THIS_TURN'; owner: Owner; minCount?: number; filter?: TargetFilter }
-  | { type: 'THIS_CARD_HAS_UNDER'; filter?: TargetFilter; minCount?: number; subject?: 'signi' | 'lrig' | 'center_lrig' } // このシグニの下にカードがN枚以上あるかぎり（省略=1。filter指定時は一致カードを数える）。subject:'lrig'＝**このルリグの下**（グロウで積んだ `field.lrig` スタック）
+  | { type: 'THIS_CARD_HAS_UNDER'; filter?: TargetFilter; minCount?: number; /** 「N枚あるかぎり」＝ちょうどN枚（公式FAQ `WXK05-035`） */ maxCount?: number; subject?: 'signi' | 'lrig' | 'center_lrig' } // このシグニの下にカードがN枚以上あるかぎり（省略=1。filter指定時は一致カードを数える）。subject:'lrig'＝**このルリグの下**（グロウで積んだ `field.lrig` スタック）
   | { type: 'SELF_HAS_KEYWORD'; keyword: string; subject?: 'self' | 'center_lrig' } // 自身またはセンタールリグが【keyword】を持っているかぎり
   | { type: 'HAS_BOND'; cardName?: string }                    // 絆アイコン：このカード名との絆を獲得している（cardName省略=このカード自身）
   | { type: 'SUBSCRIBER_COUNT'; operator: CompareOp; value: number }  // 登録者数条件（N万人以上等）
@@ -577,7 +577,7 @@ export type Condition =
   //   とは参照先が違う（あちらは効果の実行結果・こちらはコスト支払い＝`last_cost_trashed_cards`）。
   | { type: 'COST_TRASHED_MATCHES'; filter: TargetFilter; verbJa?: 'discard' | 'trash'; minCount?: number; distinctColors?: boolean }
   | { type: 'HAS_CARD_IN_FIELD'; owner: Owner; filter: TargetFilter; excludeSelf?: boolean; minCount?: number; distinctNames?: boolean; distinctColors?: boolean; distinctLevels?: boolean; distinctClasses?: boolean; excludeClasses?: string[]; distinctPhraseJa?: 'kinds'; negate?: boolean; includeLrigs?: boolean; /** 🆕2026-12-04＝効果元が**対象に取れる**シグニだけ数える（【シャドウ】を除く・`dropShadowedTargets`）。「（１体のシグニだけに使用することはできない）」の使用条件 */ onlyTargetable?: boolean; /** 🆕2026-12-04＝「同じパワーを持つシグニN体」＝実効パワーが同じものの一番大きい組の数を minCount と比べる（`WX13-013`） */ samePower?: boolean } // distinctColors=true は一致シグニが持つ色の種類数を minCount と比較。negate=true は「場に〈X〉が**ない**場合」（この条件系には NOT ラッパが無いのでここで否定を表す。§6.4 O-11）
-  | { type: 'HAS_TRAP_IN_FIELD'; owner: Owner; negate?: boolean; minCount?: number } // field.signi_traps の存在条件。negate=true は「場に【トラップ】がない場合」。🆕minCount＝「【トラップ】がN枚以上ある場合」（省略=1・2026-08-31 `WX20-040-E2`）
+  | { type: 'HAS_TRAP_IN_FIELD'; owner: Owner; negate?: boolean; minCount?: number; /** 裏向きのカード全部（裏向きのシグニ・【シード】【チャーム】等も）を数える（公式FAQ `WXDi-P02-070`）。 */ anyFacedown?: boolean } // field.signi_traps の存在条件。negate=true は「場に【トラップ】がない場合」。🆕minCount＝「【トラップ】がN枚以上ある場合」（省略=1・2026-08-31 `WX20-040-E2`）
   | { type: 'HAS_KEY_IN_FIELD'; owner: Owner }                 // キーゾーン（key_piece / key_piece_extra）にキーが1枚以上ある
   | { type: 'FIELD_LEVEL_SUM'; owner: Owner; target: 'signi' | 'lrig'; operator?: CompareOp; value?: number; compareTo?: 'opponent'; parity?: 'odd' | 'even'; metric?: 'level' | 'power'; lrigRole?: 'all' | 'center' | 'assist'; filter?: TargetFilter /* 🆕O-308④ 合計に数えるシグニを絞る（target:'signi' 専用） */ }
   | { type: 'ALL_FIELD_SIGNI_MATCH'; owner: Owner; filter: TargetFilter } // 「あなたの場にあるすべてのシグニが＜C＞/《X》の場合」＝場の全シグニ（頂点）が filter 一致。1体以上必須（空盤面は false＝空振り発火しない）。WX25-CP1-042 等
@@ -646,7 +646,7 @@ export type Condition =
    *   既定で書くと**常に false** になる（`WXDi-D05-004-E2`／`WXDi-P02-023-E2`／`WXDi-P03-023-E2` は
    *   条件ごと落ちて**多段閾値が両方とも無条件**に実行されていた）。
    */
-  | { type: 'THIS_CARD_HAS_UNDER'; filter?: TargetFilter; negate?: boolean; minCount?: number; subject?: 'signi' | 'lrig' | 'center_lrig' } // 🆕subject:'center_lrig'＝効果元によらず**あなたのセンタールリグの下**（`SPK06-05` の使用条件）
+  | { type: 'THIS_CARD_HAS_UNDER'; filter?: TargetFilter; negate?: boolean; minCount?: number; maxCount?: number; subject?: 'signi' | 'lrig' | 'center_lrig' } // 🆕subject:'center_lrig'＝効果元によらず**あなたのセンタールリグの下**（`SPK06-05` の使用条件）
   | { type: 'LRIG_LEVEL_EQ_OPP' }                             // 自分のセンタールリグのレベルが対戦相手のセンタールリグと同じ場合
   | { type: 'LRIG_LEVEL_CMP_OPP'; operator: 'lt' | 'lte' | 'gt' | 'gte' } // 自分のセンタールリグのレベルが対戦相手のセンタールリグ より低い/以下/より高い/以上 の場合（WXK07-025/WXK10-068。EQ の不等号版）
   | { type: 'LRIG_NAME_CONTAINS'; owner: Owner; name: string } // センタールリグのカード名が name を含む場合
@@ -1669,6 +1669,8 @@ export interface TargetFilter {
    *   `OPP_DECLARE_COLOR` が相手側へ刻んだ宣言色がそのまま読める（`effectExecutor.ts:2569`）。
    */
   colorNotDeclaredColor?: boolean;
+  /** 「宣言した色ではない色を持つ」（`WXEX1-07-E2`）＝宣言した色のほかに別の色も持つ多色のカードを含む・無色は含まない。 */
+  colorOtherThanDeclared?: boolean;
   // 自分の場のルリグ（センター→左アシスト→右アシスト）の指定番目と共通色。
   // 指定位置にルリグがいなければ空ヒット（WXDi-P15-005 の固定3段用）。
   colorMatchesLrigIndex?: number;
@@ -1919,6 +1921,8 @@ export interface TargetFilter {
   levelLteHandCount?: boolean; // レベルが効果使用者の現在の手札枚数以下。0枚なら level.max=0
   levelLteUnderSelfCount?: boolean; // レベルが効果元シグニの下にあるカード枚数以下。効果元不在は空ヒット、0枚なら level.max=0
   powerLteLastProcessed?: boolean; // パワーが直前に処理したシグニ（lastProcessedCards[0]）の実効パワー以下 → powerRange.max に解決（「ダウンしたそのシグニのパワー以下」WD04-018）
+  /** `powerLteLastProcessed` とだけ組み合わせる＝参照するシグニが1枚も無いとき「パワー0以下」と読む（公式FAQ `WDK08-Y07`＝手札から公開しなかった場合）。 */
+  zeroIfNoneProcessed?: boolean;
   /**
    * パワーが直前に処理したシグニ（`lastProcessedCards[0]`）の実効パワーの**半分以下** → `powerRange.max` に解決。
    * 「パワーが**この方法で捨てたシグニのパワーの半分以下**の対戦相手のシグニ」（`WDK10-015-E1`・§5.3 `O-320`）。
@@ -2597,6 +2601,11 @@ export interface BounceAction {
    */
   targetsLastProcessed?: boolean;
   fixedCardNums?: string[];
+  /**
+   * 🆕2026-12-26（公式FAQ `WX24-P3-026`）＝後段が「この方法で**手札に移動した**シグニ」を読む形。
+   * 手札に戻る代わりにトラッシュなどへ行った札は「処理した札」に数えない。
+   */
+  requireMovedToHand?: boolean;
 }
 
 export interface BanishAction {
@@ -2747,6 +2756,7 @@ export interface TrashAction {
   target: EffectTarget;
   destination?: 'trash' | 'lrig_trash'; // 場からの移動先。省略時は従来どおりトラッシュ
   asCost?: boolean; // true = 効果処理ではなくコスト支払いによる field→trash（ON_TRASH byEffect を発火させない原因追跡用）
+  bySelf?: boolean; // true = 「：」の左の使用コスト（《コードアート　Ａ・Ｃ・Ｇ》が止める＝`isSelfTrashBanned`）。「〜してもよい」の代価は効果なので付けない
   opponentSelects?: boolean; // 「対戦相手は自分の〜1枚を対象とし、それをトラッシュに置く」：対戦相手が自分のカードを選んでトラッシュ（target.owner='opponent'。WX04-009）
   bestEffort?: boolean; // true = 対象がなくても後続SEQUENCEをスキップしない（「手札を1枚捨て、カードをN枚引く（捨てられなくても引く）」の捨て。WDK06-R20/WDK14-022）
   optional?: boolean; // true =「捨ててもよい」（スキップ可。スキップ時は後続の CONDITIONAL(IS_MY_TURN)=「そうした場合」を実行しない。WXDi-D08-013/P14-084）
@@ -3170,6 +3180,8 @@ export interface PreventRefreshAction {
 
 export interface ChooseAction {
   type: 'CHOOSE';
+  /** 🆕2026-12-26（公式FAQ `WX25-P3-028`）＝何も起きない選択肢も選べる（「どちらかのデッキの上から６枚」＝0枚のデッキも選べる）。 */
+  allowNoEffectChoice?: boolean;
   choose_count: number; // N個選ぶ（upTo=trueなら最大N個）
   from_count: number;   // M個の選択肢から
   choices: ChoiceOption[];
@@ -3927,7 +3939,7 @@ export interface LookPickChainAction {
    * ⚠`targetsLastProcessed` 系（`GRANT_KEYWORD` 等）は帰結が場のシグニなので**この旗が無くても偶然正しい**。
    *   絞りたいのは「カードデータを直接読む」帰結。
    */
-  lastProcessedFrom?: 'field';
+  lastProcessedFrom?: 'field' | 'beat';   // 'beat'＝「この方法で【ビート】にしたシグニ」（`WDK14-008-E1`）
 }
 
 export interface RevealAndPickAction {
@@ -4492,8 +4504,8 @@ export interface ZoneMoveImmunityAction {
 //   あるカード」（`WXK10-004-E1` / `WXEX2-22-E1`）は手札・エナ・デッキ・トラッシュ・ライフだけではない。
 //   🔴無いと**ルリグデッキのアーツ除外**（`execExile` の `LRIG_DECK_CARD`）と**ルリグトラッシュからの移動**
 //     （`zoneTargetCandidates` / `execTransferToDeck` の `LRIG_TRASH_CARD`）が素通りする。
-// ⚠**チェックゾーンは入れない**＝カードが留まらない解決中の一時ゾーンで、移動地点が無い（過剰な語彙を作らない）。
-export type OppMoveImmunityZone = 'hand' | 'energy' | 'deck' | 'trash' | 'life' | 'lrig_deck' | 'lrig_trash';
+// 🔴2026-12-26（公式FAQ `WXEX2-22`＝《自縄自縛》）＝**チェックゾーンも「場以外の領域」**＝そこから場へ戻せず、ターン終了時まで留まる。
+export type OppMoveImmunityZone = 'hand' | 'energy' | 'deck' | 'trash' | 'life' | 'lrig_deck' | 'lrig_trash' | 'check';
 
 /** 相手効果によるゾーン移動保護が区別する移動先。 */
 export type OppMoveDestination = 'trash' | 'deck' | 'hand' | 'energy' | 'field' | 'exile';
@@ -4749,6 +4761,8 @@ export interface SigniDeployBanAction {
   turns: number;
   /** 直前に対象化／処理したカードと**同じ名前**のシグニに限定する（「それと同じ名前のシグニ」）。 */
   namesFromTargets?: boolean;
+  /** 「この方法で〈ゲームから除外した／エナゾーンに置いた〉シグニ」＝対象が実際にその領域へ動いたときだけ禁止する。 */
+  requireMovedTo?: 'excluded' | 'energy';
   /**
    * 配置の出自で限定する（「自分の、シグニとスペルの効果によって」）。
    * 🆕`'normal_summon'`＝**手札からの通常召喚**（§5.3 `O-314`・`WXK05-001-E2`）。
@@ -7848,6 +7862,7 @@ export interface StubAction {
   };
   burstFilter?: TargetFilter; // GRANT_ALL_ZONE_LIFEBURST: 付与対象の絞り込み（省略時=全カード。例: ＜怪異＞シグニ限定=WX17-036）
   burstAction?: EffectAction; // GRANT_ALL_ZONE_LIFEBURST: 付与する【ライフバースト】のアクション（省略時=相手シグニ1体バニッシュ=WD14-001）
+  burstScope?: 'lifeAndCheck'; // GRANT_ALL_ZONE_LIFEBURST: ライフクロスとチェックゾーンにあるカードだけ（WXDi-P08-008。省略時=すべての領域）
   burstAdditive?: boolean;    // GRANT_ALL_ZONE_LIFEBURST: ネイティブ【ライフバースト】を持つカードにも付与分を追加（両方を好きな順で使用）。例: WX02-002（すべての領域のカードが追加で【エナチャージ１】）
   /**
    * IGNORE_LRIG_RESTRICTION_ARTS: 限定条件を無視できるカード種。
@@ -8306,6 +8321,8 @@ export interface CardEffect {
      *   **移動した枚数だけ発動する**（4枚戻れば4回）。無い（「１枚以上」「N枚以上」）は1回。
      */
     movedToDeckPerCard?: boolean;
+    /** 🆕2026-12-26＝「カードを**１枚以上**引いたとき」（ON_DRAW）＝何枚引いても1回。無ければ引いた枚数ぶん誘発する（公式FAQ `WX20-026`）。 */
+    drawBatchOnce?: boolean;
     /**
      * 🆕**「このシグニが**正面にある**シグニ１体をバニッシュしたとき」**（§5.3 `O-60` 第62バッチ・
      * 2026-09-03・`WD17-001-E2` の引用能力）＝`banishedNotFront` の**正の向き**。

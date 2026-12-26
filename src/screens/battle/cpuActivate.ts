@@ -619,7 +619,7 @@ export function pickCpuFieldTrashZones(p: {
     return [parseInt(card?.Level ?? '0', 10) || 0,
       cardStrength(card, p.effectsOf?.(top) ?? [], 'field', undefined, p.policy)] as const;
   };
-  const zones = fieldTrashSelectableZones(ft, p.actor, p.cardMap, p.sourceZone ?? undefined)
+  const zones = fieldTrashSelectableZones(ft, p.actor, p.cardMap, p.sourceZone ?? undefined, !p.effect.cost?.fieldTrash)
     .sort((a, b) => strength(a)[0] - strength(b)[0] || strength(a)[1] - strength(b)[1] || a - b);
   // ⚠**「N体まで」（`upToCount`）は `fieldTrash` にしかない**＝他の2キーは必ず N 体払う。
   const upTo = p.effect.cost?.fieldTrash?.upToCount ?? false;

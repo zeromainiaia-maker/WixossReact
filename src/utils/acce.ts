@@ -27,7 +27,7 @@ export function acceCardsAt(field: Field, zoneIdx: number): string[] {
 
 /**
  * 🆕2026-12-13（§5.8 キーフォーマットのレベル4・公式FAQ `WXK11-017`）＝**「あなたのシグニゾーンにあるカード」**の全部。
- * 場のシグニとその下のカード、付いている【アクセ】【チャーム】【ソウル】と裏向きのカード、シグニゾーンに置かれた【トラップ】【シード】。
+ * 場のシグニとその下のカード、付いている【アクセ】【チャーム】【ソウル】と裏向きのカード、シグニゾーンに置かれた【トラップ】【シード】【マジックボックス】・裏向きになったシグニとその下のカード。
  * 【ウィルス】と【ゲート】はカードではないので数えない。
  * 🔴旧＝スタックだけ数えていた（`signi_zone_all`）／【トラップ】【シード】を数えていなかった（`FIELD_ATTACHED_COUNT` の `zone`）。
  */
@@ -41,8 +41,24 @@ export function signiZoneCards(field: Field): string[] {
     out.push(...(field.signi_facedown_attached?.[zi] ?? []));
     const trap = field.signi_traps?.[zi]; if (trap) out.push(trap);
     const seed = field.signi_seeds?.[zi]; if (seed) out.push(seed);
+    const box = field.signi_magic_boxes?.[zi]; if (box) out.push(box);
+    const fd = field.facedown_signi?.[zi]; if (fd) out.push(fd);
+    out.push(...(field.facedown_under?.[zi] ?? []));
   }
   return out;
+}
+
+/**
+ * 🆕2026-12-26（公式FAQ `WXDi-P02-070`）＝「シグニゾーンにある**裏向きのカード**」の枚数。
+ * 裏向きになったシグニ・【トラップ】・【シード】・【チャーム】・【マジックボックス】・裏向きで付けたカード。
+ */
+export function facedownCardCount(field: Field): number {
+  let n = 0;
+  for (let zi = 0; zi < 3; zi++) {
+    for (const slot of [field.facedown_signi, field.signi_traps, field.signi_seeds, field.signi_charms, field.signi_magic_boxes]) if (slot?.[zi]) n++;
+    n += field.signi_facedown_attached?.[zi]?.length ?? 0;
+  }
+  return n;
 }
 
 export function hasAcceAt(field: Field, zoneIdx: number): boolean {

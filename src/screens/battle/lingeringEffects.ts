@@ -63,7 +63,7 @@ const EXTRA_LINGERING = new Set([
   'game_guard_barrier_act', 'coin_ability_extra_game_uses', 'extra_attack_phases_this_turn',
   'pending_extra_attack_phase_start_effects', 'turn_end_draw_count',
   'pending_opponent_attack_facedown_returns', 'pending_second_main_facedown_returns',
-  'lrig_upkeep_condition',
+  'lrig_upkeep_condition', 'lrig_upkeep_more',
 ]);
 const EXTRA_NOT_LINGERING = new Set([
   'declared_number', 'declared_card_name', 'declared_class', 'declared_colors', 'declared_color',

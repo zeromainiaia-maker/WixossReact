@@ -52,6 +52,7 @@ import { removeKeyToLrigTrash } from './keyZone';
 import { cardLimitCost, fieldLimitCost, signiLimitCost } from '../../engine/signiLimitCost';
 import { canGrowNow, declaredSigniOverride, effectiveLrigClass, listGrowCandidates, meetsRestriction } from './growLogic';
 import { computeEffectiveLrigLimit } from './lrigLimit';
+import { isSelfTrashBanned } from '../../engine/zoneColors';
 import { getResonaSummonCandidate, payResonaAppearanceAndPlace, type ResonaPaymentSelection, type ResonaSummonCandidate } from './resonaSummon';
 import { placeRiseComplex } from '../../engine/riseEffectPlace';
 import { listRiseSummonPlans, payRiseMaterials, type RiseSelection, riseConsumedZones } from './riseSummon';
@@ -439,7 +440,7 @@ export function listCpuRemoves(ctx: CpuMoveCtx, blockedSelf: ReadonlySet<string>
   const out: Extract<CpuMove, { kind: 'remove' }>[] = [];
   for (let zone = 0; zone < 3; zone++) {
     const top = s.field.signi[zone]?.at(-1);
-    if (!top) continue;
+    if (!top || isSelfTrashBanned(ctx.cardMap, top)) continue;
     const after = removeSigniSim(s, zone);
     const enabled = listCpuDeploys({ ...ctx, actor: after }).some(m => !before.has(`${m.id}@${m.zone}`));
     if (enabled) out.push({ kind: 'remove', zone, id: top });

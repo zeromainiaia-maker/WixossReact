@@ -1,10 +1,10 @@
 import { energyAddedIo } from './energyAddedCommit';
 import { quotedNames } from '../../../engine/movedNamesLog';
+import { clearUpkeep, payAllUpkeep, type UpkeepPay } from '../upkeepCost';
 import type {BattleStateRow, PlayerState, StackEntry, EffectStack, TurnPhase} from '../../../types';
 import { fieldSigniStacks } from '../../../engine/cheerZoneView';
 import {calcContinuousBlockedActions, collectHandLimits, collectInfectedNoUpZones} from '../../../engine/effectEngine';
 import {drawPhaseDraw} from '../drawPhase';
-import {handDiscardHistoryRecord} from '../costs';
 import {cardOf} from '../../../engine/effectExecutor';
 import {initStack, pushToStack} from '../../../engine/effectStack';
 import {collectDrawTriggers as pureCollectDrawTriggers, collectTurnTriggers as pureCollectTurnTriggers} from '../../../engine/triggerCollect';
@@ -33,18 +33,8 @@ export interface PhaseAdvanceUi {
   openEndDiscard: (count: number) => void;
 }
 
-/** センタールリグのアップ条件の支払い（`picks`＝プレイヤーが選んだカード。足りない分は後ろから自動）。 */
-export interface UpkeepPay { mode: 'energy' | 'discard'; picks: string[] }
-
-/** 支払うカード＝選んだもの（領域に無い番号は捨てる）を優先し、足りなければ後ろから補う。 */
-export function payUpkeepCards(zone: readonly string[], picks: readonly string[], count: number): string[] {
-  const chosen = [...new Set(picks)].filter(n => zone.includes(n)).slice(0, count);
-  for (let i = zone.length - 1; i >= 0 && chosen.length < count; i--) if (!chosen.includes(zone[i])) chosen.push(zone[i]);
-  return chosen;
-}
-
 // 🆕§5.7 `S-5c` 第3段（2026-09-18）＝人間のフェイズ進行（`doPhaseAdvance`・683行）を `BattleScreen` から**逐語で移設**。
-export async function doPhaseAdvance(upkeepPay: UpkeepPay | undefined, c: PerformCtx, ui: PhaseAdvanceUi): Promise<void> {
+export async function doPhaseAdvance(upkeepPay: readonly UpkeepPay[] | undefined, c: PerformCtx, ui: PhaseAdvanceUi): Promise<void> {
   // ── 注入された材料を**画面と同じ名前**で取り出す（下の本体は画面から逐語で移設＝名前を変えない）──
   const { bs, cardMap: battleCardMap, effectsMap, effectivePowers, isHost } = c;
   const user = { id: c.userId };
@@ -79,8 +69,9 @@ export async function doPhaseAdvance(upkeepPay: UpkeepPay | undefined, c: Perfor
     drawerState: PlayerState,
     otherState: PlayerState,
     isDrawPhaseDraw = false,
+    drawnCount = 1,
   ): { entries: StackEntry[]; usedOncePerTurnIds: string[] } =>
-    pureCollectDrawTriggers(mkTrigCtx(), drawerId, drawerState, otherState, isDrawPhaseDraw);
+    pureCollectDrawTriggers(mkTrigCtx(), drawerId, drawerState, otherState, isDrawPhaseDraw, drawnCount);
 
   // いずれかのチェックゾーンにカードがある間はフェーズ移動不可
   if (my.field.check || op.field.check) return;
@@ -123,21 +114,16 @@ export async function doPhaseAdvance(upkeepPay: UpkeepPay | undefined, c: Perfor
       if ((newMyState.refresh_count_this_turn ?? 0) > (turnStartState.refresh_count_this_turn ?? 0)) appendBattleLogs(['リフレッシュ（デッキを再構築）']);
       // UPKEEP_OR_NO_UP: コストを支払ったらアップ、そうでなければダウンのままクリア
       if (newMyState.lrig_upkeep_condition) {
-        if (upkeepPay) {
-          const payCount = newMyState.lrig_upkeep_condition === 'pay_colorless3' ? 3 : 1;
-          if (upkeepPay.mode === 'energy') {
-            const paid = payUpkeepCards(newMyState.energy, upkeepPay.picks, payCount);
-            newMyState = { ...newMyState, energy: newMyState.energy.filter(n => !paid.includes(n)), trash: [...newMyState.trash, ...paid],
-              lrig_upkeep_condition: undefined, field: { ...newMyState.field, lrig_down: false } };
-            appendBattleLogs([`センタールリグのアップ条件：《無》×${payCount}を支払いアップ`]);
-          } else {
-            const discarded = payUpkeepCards(newMyState.hand, upkeepPay.picks, 1);
-            newMyState = { ...newMyState, ...handDiscardHistoryRecord(newMyState, discarded), hand: newMyState.hand.filter(n => !discarded.includes(n)), trash: [...newMyState.trash, ...discarded],
-              lrig_upkeep_condition: undefined, field: { ...newMyState.field, lrig_down: false } };
-            appendBattleLogs([`センタールリグのアップ条件：手札を1枚捨ててアップ：${quotedNames(discarded, battleCardMap)}`]);
+        const paidUpkeep = upkeepPay ? payAllUpkeep(newMyState, upkeepPay) : null;
+        if (paidUpkeep) {
+          newMyState = paidUpkeep.state;
+          for (const p of paidUpkeep.paid) {
+            appendBattleLogs([p.mode === 'energy'
+              ? `センタールリグのアップ条件：《無》×${p.cards.length}を支払いアップ`
+              : `センタールリグのアップ条件：手札を1枚捨ててアップ：${quotedNames(p.cards, battleCardMap)}`]);
           }
         } else {
-          newMyState = { ...newMyState, lrig_upkeep_condition: undefined };
+          newMyState = clearUpkeep(newMyState);
           appendBattleLogs(['センタールリグのアップ条件（未払い）→ルリグはダウン状態でターン開始']);
         }
       }
@@ -156,7 +142,7 @@ export async function doPhaseAdvance(upkeepPay: UpkeepPay | undefined, c: Perfor
         oppWrite = { key: opKey, state: { ...opBase, actions_done: [...(opBase.actions_done ?? []), ...startRes.usedOpIds] } };
       }
       if (!drawBlocked) {
-        const dt = collectDrawTriggers(bs.active_user_id ?? user.id, newMyState, op, true);
+        const dt = collectDrawTriggers(bs.active_user_id ?? user.id, newMyState, op, true, effectiveDrawCount);
         startEntries.push(...dt.entries);
         if (dt.usedOncePerTurnIds.length > 0) {
           newMyState = { ...newMyState, actions_done: [...(newMyState.actions_done ?? []), ...dt.usedOncePerTurnIds] };

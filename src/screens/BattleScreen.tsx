@@ -138,6 +138,7 @@ import { applyExceedCostUsed, collectExceedCostTriggers, exceedPaidCardsOf } fro
 import {effectResolving, handCardActions, opTrashCardActions, opLrigTrashCardActions, trashCardActions, energyCardActions, lrigDeckCardActions, signiZoneActions, lrigFieldActions, keyPieceActions, assistActions, type CardActionCtx, type CardActionHandlers, type FieldActionCtx, type FieldActionHandlers} from './battle/cardActions';
 import {makeBoardDiffCollector, type BoardDiffCollector} from './battle/controller/boardDiffTriggers';
 // 🆕§5.7 `S-5d` 第3段（2026-09-19）＝盤面の材料（カード表・効果表・有効パワー）の本体。
+import { isSelfTrashBanned } from '../engine/zoneColors';
 import {buildBattleCardMap, buildBaseEffectsMap, buildAugmentedEffectsMap, buildEffectivePowers} from './battle/controller/battleMaterials';
 // 🆕§5.7 `S-5d` 第3段（2026-09-19）＝ルール処理8本の本体（画面の `useEffect` から回る受け皿）。
 import {makeRuleChecks, createRuleCheckMemo} from './battle/controller/ruleChecks';
@@ -156,7 +157,8 @@ import {performArts as performArtsImpl} from './battle/controller/performArts';
 import {performKeyPiece as performKeyPieceImpl} from './battle/controller/performKeyPiece';
 import {executeHandActivated as executeHandActivatedImpl, executeTrashActivated as executeTrashActivatedImpl, type OffFieldActor} from './battle/controller/offFieldActivateExec';
 import {performSigniAttack as performSigniAttackImpl} from './battle/controller/performSigniAttack';
-import {doPhaseAdvance as doPhaseAdvanceImpl, type UpkeepPay} from './battle/controller/phaseAdvance';
+import {doPhaseAdvance as doPhaseAdvanceImpl} from './battle/controller/phaseAdvance';
+import type { UpkeepPay } from './battle/upkeepCost';
 import {confirmEndDiscard as confirmEndDiscardImpl} from './battle/controller/endDiscard';
 import {handleCutinPass as handleCutinPassImpl} from './battle/controller/cutinPass';
 import {cpuTurnAction as cpuTurnActionImpl} from './battle/controller/cpuTurn';
@@ -177,6 +179,8 @@ import {performRemove} from './battle/controller/performRemove';
 import {planLimitExcess, limitExcessNeedsChoice, limitExcessReason, limitRuleBeforeStack} from './battle/limitExcess';
 import { powerZeroBeforeStack } from './battle/powerZeroRule';
 import {LimitExcessModal} from './battle/modals/LimitExcessModal';
+import {AcceExcessModal} from './battle/modals/AcceExcessModal';
+import {acceExcessOf} from './battle/acceExcess';
 import {normalizeCpuDeckPlan} from './battle/cpuDeckPlan';
 // 🆕§5.7 `S-5d` 第2段（2026-09-19）＝CPU の対話応答の振り分け（純関数）。
 import {decideCpuInteractionResponse} from './battle/cpuInteractionRespond';
@@ -710,6 +714,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
       (s.field.signi_soul   ?? []).forEach(n => n && nums.add(getCardNum(n)));
       (s.field.signi_seeds  ?? []).forEach(n => n && nums.add(getCardNum(n)));
       (s.field.facedown_signi ?? []).forEach(n => n && nums.add(getCardNum(n))); // 裏向きシグニ（WXDi-P10-034）のカードデータをロード
+      (s.field.facedown_under ?? []).forEach(u => u?.forEach(n => nums.add(getCardNum(n)))); // その下に残ったカード
       // signi_acce: 手札/エナから装着されたアクセカード自身のロードに必須（装着でhand/energyから外れるため
       //   これを走査しないと自身のON_ACCE_ATTACH能力等がeffectsMapから脱落する。WXK05-041デコレ）。
       allAcceCards(s.field).forEach(n => nums.add(getCardNum(n)));
@@ -2363,7 +2368,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
 
   // フェイズ進行（実処理）。upkeepPay: UPKEEP_OR_NO_UPのコストを支払ってアップする場合に指定
   // 🆕§5.7 `S-5c` 第3段（2026-09-18）＝本体（683行）は `controller/phaseAdvance.ts` へ逐語で移設。画面は材料と UI（捨て札モーダル）を渡すだけ。
-  const doPhaseAdvance = async (upkeepPay?: UpkeepPay) =>
+  const doPhaseAdvance = async (upkeepPay?: UpkeepPay[]) =>
     doPhaseAdvanceImpl(upkeepPay, performCtx(), { openEndDiscard });
 
   // エンドフェイズ手札捨て選択の確定処理
@@ -2380,9 +2385,9 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
     : confirmEndDiscardImpl(performCtx(), { pendingEndDiscard, selectedEndDiscard, closeEndDiscard, loading });
 
   // UPKEEP_OR_NO_UP: アップ条件のコストを支払ってセンタールリグをアップする
-  const handleUpkeepPay = (pay: UpkeepPay) => {
+  const handleUpkeepPay = (pays: UpkeepPay[]) => {
     setShowUpkeepPayConfirm(false);
-    doPhaseAdvance(pay);
+    doPhaseAdvance(pays);
   };
   // UPKEEP_OR_NO_UP: コストを支払わずセンタールリグをダウンのままにする
   const handleUpkeepDecline = () => {
@@ -2754,6 +2759,11 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
     // 🆕2026-12-23（`O-612`）＝パワー0以下のシグニが片付く前に問わない。
     && !powerZeroBeforeStack(bs, battleCardMap, effectsMap, { current: ruleMemoRef.current.lastBanishedKeyRef.current })
     ? limitExcessPlan : null;
+  // 🆕2026-12-26（公式FAQ `WX16-031`）＝付けられる枚数を超えた【アクセ】＝持ち主が選ぶ（リミット超過の問いが先）。
+  const acceExcessAsk = !limitExcessAsk && bs.global_phase === 'PLAYING' && !bs.pending_effect && !bs.pending_spell
+    && (!bs.effect_stack || limitRuleBeforeStack(bs, battleCardMap, effectsMap, ruleMemoRef.current.settledLevelsRef.current))
+    && !my.field.check && !op.field.check
+    ? acceExcessOf({ owner: my, opponent: op, cardMap: battleCardMap, effectsMap, isOwnerTurn: isMyTurn }) : null;
 
 
   // アシストグロウ候補（各ゾーンごとに、lrig_deck からアシストルリグを検索）
@@ -3419,6 +3429,11 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
     await applyLimitExcessRule(my, isHost ? 'host_state' : 'guest_state', user.id, [zoneIndex], limitExcessAsk ? limitExcessReason(limitExcessAsk) : 'リミット超過');
   };
 
+  const handleAcceExcessPick = async (zone: number, card: string) => {
+    if (loading) return;
+    await ruleChecks().applyAcceExcessRule(isHost ? 'host_state' : 'guest_state', user.id, zone, card);
+  };
+
   // refs を常に最新の関数インスタンスに同期（Rules of Hooks 対応）
   doPhaseAdvanceRef.current                = doPhaseAdvance;
   checkLimitExcessRef.current              = checkLimitExcessRule;
@@ -3750,7 +3765,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
   // 🆕§5.3 `O-543`（`WX26-P1-073-E1` が付与する能力）＝「代わりにこのシグニを場からトラッシュに置く」。
   const handleGuardWithTrashSelfSigni = async (signiNum: string) => {
     if (!my.field.lrig_attacked || loading) return;
-    if (!collectGuardTrashSelfSigni(my, effectsMap).includes(signiNum)) return;
+    if (!collectGuardTrashSelfSigni(my, effectsMap).includes(signiNum) || isSelfTrashBanned(battleCardMap, signiNum)) return;
     setLoading(true);
     try {
       const removed = removeFromField(signiNum, my);
@@ -4344,6 +4359,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
 
       {/* リムーブ選択モーダル */}
       <LimitExcessModal ctx={modalCtx} plan={limitExcessAsk} onPick={handleLimitExcessPick} />
+      <AcceExcessModal ctx={modalCtx} excess={acceExcessAsk} onPick={handleAcceExcessPick} />
       <RemoveZoneModal ctx={modalCtx} showRemoveModal={showRemoveModal} setShowRemoveModal={setShowRemoveModal} selectedRemoveZones={selectedRemoveZones} toggleRemoveZone={toggleRemoveZone} handleRemove={handleRemove} />
 
       {/* シグニ召喚ゾーン選択 */}

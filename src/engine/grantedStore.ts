@@ -103,13 +103,28 @@ export function grantedEffectsOf(
   return effectsSurvivingLoss([...pick(state.granted_effects), ...pick(state.granted_effects_until_opp_turn)], perCardLossOf(state, num));
 }
 
+/**
+ * 🔴2026-12-26（公式FAQ `WX14-042`）＝同じ能力を2つ得たら、《ターン１回》などの回数はそれぞれで数える。
+ *   回数は効果の番号で数えるので、既に同じ番号の能力を得ていれば番号に `~2` `~3` を付けて区別する（旧＝2つ得ても1回しか使えなかった）。
+ */
+export function distinctGrants(existing: readonly CardEffect[], added: readonly CardEffect[]): CardEffect[] {
+  const ids = new Set(existing.map(e => e.effectId));
+  return added.map(e => {
+    let id = e.effectId;
+    if (e.usageLimit) for (let n = 2; ids.has(id); n++) id = `${e.effectId}~${n}`;
+    ids.add(id);
+    return id === e.effectId ? e : { ...e, effectId: id };
+  });
+}
+
 /** 札（個体）に得た能力を積む（既定＝このターン）。時点は `stampAbilityRecords` が刻む。 */
 export function withGrantedEffect(
   state: PlayerState, nums: string[], effect: CardEffect, store: 'granted_effects' | 'granted_effects_until_opp_turn' = 'granted_effects',
 ): PlayerState {
   if (nums.length === 0) return state;
   const granted = { ...(state[store] ?? {}) };
-  for (const n of nums) granted[n] = [...(granted[n] ?? []), effect];
+  const other = state[store === 'granted_effects' ? 'granted_effects_until_opp_turn' : 'granted_effects'] ?? {};
+  for (const n of nums) granted[n] = [...(granted[n] ?? []), ...distinctGrants([...(granted[n] ?? []), ...(other[n] ?? [])], [effect])];
   return { ...state, [store]: granted };
 }
 

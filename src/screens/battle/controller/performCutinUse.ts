@@ -10,9 +10,9 @@ import { collectAbilityActivatedTriggers as pureCollectAbilityActivatedTriggers,
 import { resolvePendingExiles, pendingRespondsOpponent } from '../../../engine/execUtils';
 import { collectResolvedEffectTriggers } from './stackResolve';
 import { makeBoardDiffCollector } from './boardDiffTriggers';
-import { collectArtsUseForResolution, collectOppArtsUseForResolution, oppArtsAffectedSoFar } from './artsUseTriggers';
+import { artsUseCollectedPatch, collectArtsUseForResolution, collectOppArtsUseForResolution, oppArtsAffectedSoFar } from './artsUseTriggers';
 import { applyForcedTurnEnd, closeSpellCheckZone } from '../turnScopedState';
-import { encoreCostOf, handDiscardHistoryRecord, paidEnergyColorsOf, parseGrowCost } from '../costs';
+import { encoreCostOf, handDiscardHistoryRecord, paidEnergyColorsOf, parseGrowCost, remainingNextArtsReductions } from '../costs';
 import { encorePayable, payEncoreZones } from '../encoreCost';
 import { planEnergyPayment, type EnergyPayEntry } from '../energyPaySource';
 import { payUnderSelfTrash } from '../underAnySigniCost';
@@ -237,7 +237,7 @@ export const performCutinUse = async (
               //   ③相手ターンの軽減（`WXK03-071-E1`「〜減り、この能力を失う」）がカットイン画面のコストに入るのに失効しない＝何度でも軽減。
               actions_done: [...(p.actor.actions_done ?? []), 'USE_ARTS'],
               // 🆕2026-12-04＝【チェイン】の予約は次に使うアーツで消費する（カットインで使ったアーツも「次のアーツ」・公式FAQ WX14-005）。
-              next_arts_cost_reduction: undefined,
+              next_arts_cost_reduction: remainingNextArtsReductions(p.actor.next_arts_cost_reduction, cutinCard.Color),
               // 「対戦相手のターンにアーツを使用する場合…この能力を失う」もアーツを使ったときだけ。
               ...cutinOppTurnArtsReductionLost(p.actor, casterState, ctx.bs.active_user_id === p.actorId, ctx.cardMap, ctx.effectsMap),
             }),
@@ -504,10 +504,12 @@ export const performCutinUse = async (
         pending: result.done ? null : ({ sourcePlayerId: p.actorId, sourceCardNum: cutinInstanceId, effectId: cutinEff.effectId, interaction: result.pending, ...abilitySourcePatch(result),
           ...(pendingRespondsOpponent(result.pending) ? { respondPlayerId: p.actorId === ctx.bs.host_id ? ctx.bs.guest_id : ctx.bs.host_id } : {}), ...(result.storedTargetCards ? { storedTargetCards: result.storedTargetCards } : {}),
           // 🆕2026-12-06（§5.8 `WX05-020-E2`）＝止まるまでに相手のアーツの効果を受けた反応側のシグニを持ち越す（完了は対話の続きの側）。
-          ...(() => { const a = oppArtsAffectedSoFar({ bs: cutinPaidBs, cardMap: ctx.cardMap, userId: ctx.userId, isHost: ctx.isHost, trigCtx: cutinTrigCtx }, {
-            artsOwnerId: p.actorId, artsCardNum: cutinInstanceId, effectId: cutinEff.effectId,
-            beforeHost: cutinPaidBs.host_state, beforeGuest: cutinPaidBs.guest_state, afterHost: hostState, afterGuest: guestState });
-            return a ? { oppArtsAffectedSigni: a } : {}; })() } satisfies PendingEffect),
+          ...(() => {
+            const deps = { bs: cutinPaidBs, cardMap: ctx.cardMap, userId: ctx.userId, isHost: ctx.isHost, trigCtx: cutinTrigCtx };
+            const used = { artsOwnerId: p.actorId, artsCardNum: cutinInstanceId, effectId: cutinEff.effectId, beforeHost: cutinPaidBs.host_state, beforeGuest: cutinPaidBs.guest_state };
+            const a = oppArtsAffectedSoFar(deps, { ...used, afterHost: hostState, afterGuest: guestState });
+            return { ...(a ? { oppArtsAffectedSigni: a } : {}), ...artsUseCollectedPatch(deps, used) };
+          })() } satisfies PendingEffect),
         ...(cutinStackChanged ? { effectStack: cutinStack } : {}),
         ...(cutinBeginNextTurn ? { beginNextTurn: cutinBeginNextTurn } : {}),
         // 🆕発動中の効果欄＝盤面の `pending_spell` は相手のスペル＝発動元はこのカットイン。

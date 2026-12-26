@@ -42,6 +42,7 @@ export function locate(r: BattleStateRow) {
     (s.field.signi_magic_boxes ?? []).forEach((id, z) => put(id, `${side}マジックボックス${z}`));
     (s.field.signi_seeds ?? []).forEach((id, z) => put(id, `${side}シード${z}`));
     (s.field.facedown_signi ?? []).forEach((id, z) => put(id, `${side}裏向きシグニ${z}`));
+    (s.field.facedown_under ?? []).forEach((ids, z) => (ids ?? []).forEach(id => put(id, `${side}裏向きシグニの下${z}`)));
     (s.excluded ?? []).forEach(id => put(id, `${side}除外`));
     (s.lrig_deck ?? []).forEach(id => put(id, `${side}ルリグデッキ`));
     (s.facedown_lrig_zone_cards ?? []).forEach(id => put(id, `${side}ルリグゾーン裏向き`));

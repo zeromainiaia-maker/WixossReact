@@ -157,7 +157,7 @@ export function canActivateLrigEffect(
   // fieldBanish: コストでバニッシュできる自分のシグニが必要数いないと払えない（§5.3 `O-67`）。
   // ⚠発生源はルリグなので `excludeSelf`（＝効果元シグニを除く）は効かない＝sourceZone は渡さない。
   if (eff.cost?.fieldBanish
-    && fieldTrashSelectableZones(eff.cost.fieldBanish, my, cardMap).length < eff.cost.fieldBanish.count) return false;
+    && fieldTrashSelectableZones(eff.cost.fieldBanish, my, cardMap, undefined, true).length < eff.cost.fieldBanish.count) return false;
   // 🆕**fieldTrash**（§5.3 `O-271`）＝ルリグ【起】にはこの検算も支払いも1行も無く、**踏み倒して撃てた**。
   // ⚠**`upToCount`（「N体まで」）は0体でも成立する**ので候補数で止めない＝止めると原文より狭くなる。
   if (eff.cost?.fieldTrash && !eff.cost.fieldTrash.upToCount
@@ -187,7 +187,7 @@ export function canActivateLrigEffect(
   // 🆕**fieldToLrigTrash**（§5.7 `S-31` ② 第4段・`WX07-001-E2`「レゾナ1体を場からルリグトラッシュに置く」）＝
   //   🔴**検算も支払いも無く踏み倒せた**。⚠**候補の軸は `fieldTrash` と同じ**（行き先だけが違う）。
   if (eff.cost?.fieldToLrigTrash
-    && fieldTrashSelectableZones(eff.cost.fieldToLrigTrash, my, cardMap).length < eff.cost.fieldToLrigTrash.count) return false;
+    && fieldTrashSelectableZones(eff.cost.fieldToLrigTrash, my, cardMap, undefined, true).length < eff.cost.fieldToLrigTrash.count) return false;
   // 🆕**trashArtsFromLrigDeck**（§5.7 `S-31` ② 第4段・live 5効果）＝徴収できるアーツが足りなければ撃てない。
   //   ⚠候補は **engine・UI・CPU と同じ funnel**（`trashArtsFromLrigDeckCandidates`）。
   if (eff.cost?.trashArtsFromLrigDeck

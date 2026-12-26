@@ -7,7 +7,7 @@ import { isResonaType, isSigniCard, isSigniType } from '../utils/cardType';
 import type { PlayerState, TargetScope, SigniZoneBlock, CardData } from '../types';
 import { fieldSigniStacks, isZoneFrozen, placeUnderFieldSigni } from './cheerZoneView';
 import { cardLimitCost, zoneLimitCost } from './signiLimitCost';
-import { addSigniZoneBlock } from '../screens/battle/signiZoneBlock';
+import { addSigniZoneBlock, canPlaceInSigniZone, isSigniZoneErased, openSigniZones } from '../screens/battle/signiZoneBlock';
 import { parseCardEffects } from '../data/effectParser';
 import type {
   EffectAction, StubAction, TrashAction, AddToFieldAction, SequenceAction, PlaceUnderSourceSigniAction, TransferToHandAction, EnergyChargeAction, Owner, } from '../types/effects';
@@ -17,7 +17,7 @@ import { textHasKeyword } from '../utils/keywords';
 import { effectiveCardOf, nameRuleScopeCards } from './nameIdentityRules';
 import {
   done, doneFailed, addLog, finitePowerDelta, logCardLabel, needsInteraction, ownerState, setOwnerState,
-  removeFromField, fieldCandidates, kwCtxFor, selectOrInteract, splitColors, banishDestination, banishRedirectOpts,
+  removeFromField, stripSigniZoneNonSigniCards, moveFieldSigniUnder, fieldCandidates, kwCtxFor, selectOrInteract, splitColors, banishDestination, banishRedirectOpts,
   getCardNum, cardOf,
   createTokenInstanceId,
   resolveTokenBase,
@@ -29,7 +29,7 @@ import {
   trapIconEffectOf,
   lrigZoneTops,
   liveEffectsOf, recordEffectSpellUse, queueEffectSpellUse, declareQueuedSpellModes, dropShadowedTargets, fieldLevelOf,
- addVirusJust, isEffectImmuneTarget, showOppHand, withAbilitySource, zoneAt, clearForIdentityChange } from './execUtils';
+ addVirusJust, isEffectImmuneTarget, isImmovableByEffect, showOppHand, withAbilitySource, zoneAt, clearForIdentityChange } from './execUtils';
 import { allAcceCards } from '../utils/acce';
 import { lrigDeckCardsOf } from './resonaZone';
 import { applyCoinGain, COIN_CAP_LOG } from './coinGain';
@@ -47,11 +47,21 @@ import {
   resolveOpponentAttackFacedownReturns,
   flipFacedownSigniFaceUp,
   scheduleTurnEndFacedownReturns,
+  settleFlippedSigni,
 } from './facedownSigni';
+
+/** 「基本パワーは N になる」＝前の基本パワー変更だけを置き換え、＋／－の修正は残す（`POWER_SET` と同じ）。 */
+function withBasePowerSet<T extends { cardNum: string; delta: number; srcCardNum?: string; baseSet?: boolean }>(
+  mods: T[] | undefined, cardNum: string, value: number, ctx: ExecCtx,
+): T[] {
+  const base = parseInt(cardOf(ctx.cardMap, cardNum)?.Power ?? '0', 10) || 0;
+  return [...(mods ?? []).filter(m => !(m.cardNum === cardNum && m.baseSet)),
+    { cardNum, delta: finitePowerDelta(value - base), srcCardNum: ctx.sourceCardNum, baseSet: true } as T];
+}
 
 /** 裏向きのカードを置けるシグニゾーン（すでに裏向きカード／【シード】があるゾーンを除く・空いているゾーンが先）。 */
 function facedownPlaceZones(state: PlayerState): number[] {
-  return [0, 1, 2].filter(zi => !state.field.facedown_signi?.[zi] && !state.field.signi_seeds?.[zi])
+  return [0, 1, 2].filter(zi => !state.field.facedown_signi?.[zi] && !state.field.signi_seeds?.[zi] && !isSigniZoneErased(state, zi))
     .sort((x, y) => Number(!!state.field.signi[x]?.length) - Number(!!state.field.signi[y]?.length));
 }
 
@@ -573,7 +583,7 @@ export function execStubPart2(
       const allFieldCTP = dropShadowedTargets([
         ...fieldSigniStacks(ctx.ownerState).map(stack => stack?.at(-1)).filter((c): c is string => !!c),
         ...fieldSigniStacks(ctx.otherState).map(stack => stack?.at(-1)).filter((c): c is string => !!c),
-      ].filter(cn => cn !== selfCnCTP), 'both_field', ctx);
+      ], 'both_field', ctx);   // 公式FAQ `WXDi-P09-051`＝このシグニ自身も対象にできる
       if (allFieldCTP.length === 0) return done(addLog(ctx, 'コピー対象シグニなし'));
       // 対象選択の pause を跨いでも期限 payload を落とさない。
       const contCTP: StubAction = { ...stub, type: 'STUB', id: 'COPY_TARGET_POWER' };
@@ -585,13 +595,11 @@ export function execStubPart2(
       });
     }
     const targetPwCTP = ctx.effectivePowers?.get(targetCnCTP) ?? parseInt(ctx.cardMap.get(targetCnCTP)?.Power ?? '0', 10);
-    const selfPwCTP = ctx.effectivePowers?.get(selfCnCTP) ?? parseInt(ctx.cardMap.get(selfCnCTP)?.Power ?? '0', 10);
-    // ⚠「∞」の札（Infinity）が混ざると差分が ±Infinity／NaN になる＝有限に収める（`finitePowerDelta`）。
-    const deltaCTP = finitePowerDelta(targetPwCTP - selfPwCTP);
-    const modCTP = { cardNum: selfCnCTP, delta: deltaCTP, srcCardNum: ctx.sourceCardNum };
-    const newOwnerCTP = stub.copyTargetPowerUntilOppTurnEnd
-      ? { ...ctx.ownerState, power_mods_until_opp_turn: [...(ctx.ownerState.power_mods_until_opp_turn ?? []), modCTP] }
-      : { ...ctx.ownerState, temp_power_mods: [...(ctx.ownerState.temp_power_mods ?? []), modCTP] };
+    // 🔴2026-12-26（公式FAQ `WXDi-P09-051`・`PR-K021`）＝変わるのは**基本パワーだけ**＝既に掛かっている＋／－はそのまま残る。
+    //   旧＝いまの実効パワーとの差を足していた＝＋3000 が掛かったシグニが「対象と同じ値」で止まっていた。
+    const keyCTP = stub.copyTargetPowerUntilOppTurnEnd ? 'power_mods_until_opp_turn' as const : 'temp_power_mods' as const;
+    const modsCTP = withBasePowerSet(ctx.ownerState[keyCTP], selfCnCTP, targetPwCTP, ctx);
+    const newOwnerCTP = { ...ctx.ownerState, [keyCTP]: modsCTP };
     return done(addLog({ ...ctx, ownerState: newOwnerCTP },
       `${ctx.cardMap.get(selfCnCTP)?.CardName ?? selfCnCTP}のパワーを${targetPwCTP}にコピー（${ctx.cardMap.get(targetCnCTP)?.CardName ?? targetCnCTP}から）`));
   }
@@ -773,14 +781,9 @@ export function execStubPart2(
     const frontCnPEFS = srcZonePEFS >= 0 ? ctx.otherState.field.signi[srcZonePEFS]?.at(-1) : undefined;
     if (!frontCnPEFS || !ctx.sourceCardNum) return done(addLog(ctx, '前シグニなし'));
     const frontPwPEFS = ctx.effectivePowers?.get(frontCnPEFS) ?? parseInt(ctx.cardMap.get(frontCnPEFS)?.Power ?? '0', 10);
-    const selfPwPEFS = ctx.effectivePowers?.get(ctx.sourceCardNum) ?? parseInt(ctx.cardMap.get(ctx.sourceCardNum)?.Power ?? '0', 10);
-    const deltaPEFS = frontPwPEFS - selfPwPEFS;
-    if (deltaPEFS !== 0) {
-      const modsPEFS = [...(ctx.ownerState.temp_power_mods ?? []), { cardNum: ctx.sourceCardNum, delta: deltaPEFS }];
-      return done(addLog({ ...ctx, ownerState: { ...ctx.ownerState, temp_power_mods: modsPEFS } },
-        `パワーを前シグニの${frontPwPEFS}に設定`));
-    }
-    return done(addLog(ctx, `パワー既に${frontPwPEFS}（前シグニと同値）`));
+    return done(addLog({ ...ctx, ownerState: { ...ctx.ownerState,
+      temp_power_mods: withBasePowerSet(ctx.ownerState.temp_power_mods, ctx.sourceCardNum, frontPwPEFS, ctx) } },
+      `基本パワーを正面のシグニの${frontPwPEFS}にする`));
   }
   // 捨てたシグニのパワーだけ自場シグニ1体をパワーアップ（SELECT自場→自己再帰）
   if (stub.id === 'POWER_UP_BY_DISCARDED_SIGNI_POWER') {
@@ -831,7 +834,7 @@ export function execStubPart2(
     // シグニをフィールドへ（空きゾーンへ順番に配置）
     const fieldRSTF = [...newOwnerRSTF.field.signi] as (string[] | null)[];
     for (const cn of signiRSTF) {
-      const emptyZoneRSTF = fieldRSTF.findIndex(z => !z || z.length === 0);
+      const emptyZoneRSTF = openSigniZones({ ...newOwnerRSTF, field: { ...newOwnerRSTF.field, signi: fieldRSTF } })[0] ?? -1;
       if (emptyZoneRSTF >= 0) {
         fieldRSTF[emptyZoneRSTF] = [cn];
         const di = newOwnerRSTF.deck.indexOf(cn);
@@ -1010,7 +1013,7 @@ export function execStubPart2(
     const seenLTSTF = [...new Set([deckLTSTF[0], deckLTSTF[deckLTSTF.length - 1]])];
     const restLTSTF = { type: 'STUB', id: 'INTERNAL_LOOKED_REST_TO_HAND', value: JSON.stringify(seenLTSTF) } as StubAction as EffectAction;
     const signiLTSTF = seenLTSTF.filter(cn => isSigniCard(cardOf(ctx.cardMap, cn)));
-    const zoneLTSTF = ctx.ownerState.field.signi.some(z => !z || z.length === 0);
+    const zoneLTSTF = openSigniZones(ctx.ownerState).length > 0;
     if (signiLTSTF.length === 0 || !zoneLTSTF) return exec(restLTSTF, ctx);
     return needsInteraction(addLog(ctx, 'デッキの一番上と一番下を見る（シグニを1枚まで場に出し、残りを手札に加える）'), {
       type: 'SEARCH', visibleCards: signiLTSTF, lookedCards: seenLTSTF, maxPick: 1, optional: true,
@@ -1660,6 +1663,7 @@ export function execStubPart2(
       : (ctx.lastProcessedCards?.[0] ?? ctx.ownerState.trash.at(-1));
     if (!cnFTCZ) return done(addLog(ctx, 'トラッシュにカードなし'));
     const sFTCZ = ctx.ownerState;
+    if (!canPlaceInSigniZone(sFTCZ, 1)) return done(addLog(ctx, '中央のシグニゾーンにはシグニを配置できない'));
     const newTrashFTCZ = sFTCZ.trash.filter(c => c !== cnFTCZ);
     const newSigniFTCZ = [...sFTCZ.field.signi] as (string[] | null)[];
     // 中央ゾーン(index=1)に配置。既存シグニはバニッシュしてエナへ
@@ -1771,6 +1775,7 @@ export function execStubPart2(
   if (stub.id === 'PLACE_VIRUS_CENTER') {
     const sOtherPVC = ctx.otherState;
     const virusPVC = [...(sOtherPVC.field.signi_virus ?? [0, 0, 0])];
+    if (isSigniZoneErased(sOtherPVC, 1)) return done(addLog(ctx, '中央のシグニゾーンが消えているため【ウィルス】を置けない'));
     if ((virusPVC[1] ?? 0) > 0) return done(addLog(ctx, '中央シグニゾーンには既に【ウィルス】がある'));
     virusPVC[1] = 1;
     const newSOtherPVC: PlayerState = { ...sOtherPVC, field: { ...sOtherPVC.field, signi_virus: virusPVC } };
@@ -1786,7 +1791,7 @@ export function execStubPart2(
     if (neededPV2 === 0) return done(addLog(ctx, '相手のウィルスは既に2個以上'));
     let placedPV2 = 0;
     for (let i = 0; i < 3 && placedPV2 < neededPV2; i++) {
-      if ((virusPV2[i] ?? 0) === 0) { virusPV2[i] = 1; placedPV2++; }
+      if ((virusPV2[i] ?? 0) === 0 && !isSigniZoneErased(ctx.otherState, i)) { virusPV2[i] = 1; placedPV2++; }
     }
     const newOtherPV2: PlayerState = { ...ctx.otherState, field: { ...ctx.otherState.field, signi_virus: virusPV2 } };
     const newOwnerPV2: PlayerState = { ...ctx.ownerState, opp_virus_placed_just: addVirusJust(ctx.ownerState.opp_virus_placed_just, placedPV2) };
@@ -1880,8 +1885,9 @@ export function execStubPart2(
       }
       if (!ctx.lastProcessedCards?.length) return done(ctx);
     }
-    const targets = ctx.lastProcessedCards?.length ? ctx.lastProcessedCards :
-      fieldSigniStacks(ctx.otherState).map(stack => stack?.at(-1)).filter((c): c is string => !!c);
+    // 2026-12-26（公式FAQ `WXEX2-06`）＝「効果を受けない」シグニはカードの情報を変えられない＝《サーバント　ＺＥＲＯ》にもならない。
+    const targets = (ctx.lastProcessedCards?.length ? ctx.lastProcessedCards :
+      fieldSigniStacks(ctx.otherState).map(stack => stack?.at(-1)).filter((c): c is string => !!c)).filter(n => !isImmovableByEffect(n, ctx));
     if (targets.length === 0) return done(addLog(ctx, '対象なし'));
     // card_identity_overrides_this_turn: instanceId → 'WXDi-P07-TK01-A' に設定
     // battleCardMapがこれを解決し、power=1000/class=精元/color=無/abilities=なし が適用される
@@ -2387,9 +2393,14 @@ export function execStubPart2(
     if (!fieldTopsPSUS.includes(hostPSUS)) return done(addLog(ctx, '下に置く先のシグニが場にいない'));
     const isSigniPSUS = isSigniCard(cardOf(ctx.cardMap, srcPSUS));
     if (isSigniPSUS && !fieldTopsPSUS.includes(srcPSUS)) return done(addLog(ctx, 'このシグニが場にいない'));
-    // シグニは場を離れる（下のカード・付いていた札はルール処理でトラッシュ＝`removeFromField`）。
-    const fromPSUS = isSigniPSUS ? { ...ctx, ownerState: removeFromField(srcPSUS, ctx.ownerState) } : ctx;
-    return exec({ type: 'STUB', id: 'INTERNAL_PLACE_SELF_UNDER_SIGNI', value: hostPSUS } as StubAction, fromPSUS);
+    // シグニは場を離れ、下にあったカードごと置き先の下へ移る（付いていた札はルール処理でトラッシュ）。
+    if (isSigniPSUS) {
+      const movedPSUS = moveFieldSigniUnder(ctx.ownerState, srcPSUS, hostPSUS);
+      if (!movedPSUS) return done(addLog(ctx, '下に置く先のシグニが場にいない'));
+      return done(addLog({ ...ctx, ownerState: movedPSUS },
+        `${ctx.cardMap.get(srcPSUS)?.CardName ?? srcPSUS}を${ctx.cardMap.get(hostPSUS)?.CardName ?? hostPSUS}の下に配置`));
+    }
+    return exec({ type: 'STUB', id: 'INTERNAL_PLACE_SELF_UNDER_SIGNI', value: hostPSUS } as StubAction, ctx);
   }
   // 🏁**`CONDITIONAL_PER_TRASH` は撤去した**（2026-09-05 §5.3 `O-60` 第74バッチ）＝
   //   **live 0 の死んだ枝**。アビリティブロックの原文に `トラッシュにN枚以上` を当てて
@@ -2648,7 +2659,7 @@ export function execStubPart2(
       // 既に【トラップ】があるゾーンを選ぶと元のカードはトラッシュへ行く＝ラベルで明示する
       label: trapsAT[zi] ? `ゾーン${zi + 1}に【トラップ】設置（既存の【トラップ】をトラッシュ）` : `ゾーン${zi + 1}に【トラップ】設置`,
       action: ({ type: 'STUB', id: 'INTERNAL_PICK_TO_TRAP', value: cardAT, count: zi } as StubAction) as EffectAction,
-      available: true,
+      available: !isSigniZoneErased(ctx.ownerState, zi),
     }));
     // 🔴**札の名前を書かない**＝`game_logs` は部屋で1本で相手へ同期される（閲覧者ごとの絞り込みは無い）。
     //   【トラップ】は**裏向き**で設置するものなので、ここに名前を出すと相手に中身が割れる（golden `§5.1 V-285`）。
@@ -3377,7 +3388,7 @@ export function execStubPart2(
       id: `seed_zone_${zi}`, ...zoneAt('self', zi),
       label: `ゾーン${zi + 1}に【シード】設置`,
       action: ({ type: 'STUB', id: 'INTERNAL_SET_SEED', value: zi, seedCards: [pickedISD] } as StubAction) as EffectAction,
-      available: true,
+      available: !isSigniZoneErased(ctx.ownerState, zi),
     }));
     return needsInteraction(addLog({ ...ctx, ownerState: newOwnerISD }, 'シード設置ゾーンを選択'), {
       type: 'CHOOSE', options: zoneOptsISD, count: 1,
@@ -3425,7 +3436,7 @@ export function execStubPart2(
       id: `seeds_zone_${zi}`, ...zoneAt('self', zi),
       label: `ゾーン${zi + 1}に【シード】設置`,
       action: ({ type: 'STUB', id: 'INTERNAL_SET_SEED', value: zi, seedCards: [headISPL] } as StubAction) as EffectAction,
-      available: true,
+      available: !isSigniZoneErased(ctx.ownerState, zi),
     }));
     // 🆕🔴**§5.1 `V-286`＝【シード】は裏向きで置く**（原文の注記「（【シード】であるカードは…裏向きで置くことができ）」）＝
     //   **共有ログに札の名前を書かない**（`game_logs` は部屋で1本＝相手の画面に出る。先行例＝`V-285`【トラップ】）。
@@ -3530,6 +3541,9 @@ export function execStubPart2(
       //   ＝シードのカードが消えた（自己対戦の `VANISH`＝《満開の巫女　ユキ》の【起】で、シグニのいるゾーンのシードを選んだ）。
       return done(addLog(ctxIBS, `開花：ゾーン${zoneIdxIBS + 1}にシグニあり（開花不可）`));
     }
+    if (!canPlaceInSigniZone(ctxIBS.ownerState, zoneIdxIBS)) {
+      return done(addLog(ctxIBS, `開花：ゾーン${zoneIdxIBS + 1}にはシグニを配置できない（開花不可）`));
+    }
     const seedCardDataIBS = ctxIBS.cardMap.get(seedCardIBS);
     // シグニ以外はトラッシュへ
     if (!seedCardDataIBS || !isSigniCard(seedCardDataIBS)) {
@@ -3604,7 +3618,7 @@ export function execStubPart2(
       id: `isth_zone_${zi}`, ...zoneAt('self', zi),
       label: `ゾーン${zi + 1}に【シード】設置`,
       action: ({ type: 'STUB', id: 'INTERNAL_SET_SEED', value: zi, seedCards: [topCardISTH] } as StubAction) as EffectAction,
-      available: true,
+      available: !isSigniZoneErased(ctx.ownerState, zi),
     }));
     // 🔴札の名前を書かない（裏向き＝`INTERNAL_SEEDS_PLACE_LOOP` と同じ理由・`V-286`）。
     return needsInteraction(addLog({ ...ctx, ownerState: newOwnerISTH, lastProcessedCards: [topCardISTH] }, 'デッキの一番上を【シード】として設置するゾーンを選択'), {
@@ -3619,6 +3633,8 @@ export function execStubPart2(
     // 🔴旧は支払いのあとで**もう一度選ばされて**いた（`O-96`/`O-220` で3度踏んだのと同じ形）。
     const fixedSFO = stub.fixedCardNums ?? (stub.targetsStored ? ctx.storedTargetCards : undefined);
     if (fixedSFO) availSFO = availSFO.filter(zi => fixedSFO.includes(seedsSFO[zi]!));
+    // 2026-12-26（公式FAQ `WXK05-050`）＝【シード】を対象にできなくても、デッキの一番上を【シード】として出す。
+    if (availSFO.length === 0 && stub.targetsStored) return exec({ type: 'STUB', id: 'INTERNAL_SEED_FROM_DECK_TOP_PLACE' } as StubAction as EffectAction, addLog(ctx, '開花する【シード】がない'));
     if (availSFO.length === 0) return done(addLog(ctx, 'シードなし'));
     // 🔴**3点契約の③後半＝選択UIを開かずに即実行する**（1つに確定しているのに問い直さない）。
     if (fixedSFO && availSFO.length === 1) {
@@ -3654,7 +3670,7 @@ export function execStubPart2(
       id: `sfdtp_zone_${zi}`, ...zoneAt('self', zi),
       label: `ゾーン${zi + 1}に【シード】設置`,
       action: ({ type: 'STUB', id: 'INTERNAL_SET_SEED', value: zi, seedCards: [topCardSFDTP] } as StubAction) as EffectAction,
-      available: true,
+      available: !isSigniZoneErased(ctx.ownerState, zi),
     }));
     // 🔴札の名前を書かない（裏向き＝`INTERNAL_SEEDS_PLACE_LOOP` と同じ理由・`V-286`）。
     return needsInteraction(addLog({ ...ctx, ownerState: newOwnerSFDTP, lastProcessedCards: [topCardSFDTP] }, 'デッキの一番上を【シード】として設置するゾーンを選択'), {
@@ -3749,13 +3765,13 @@ export function execStubPart2(
     if (stub.id === 'FACEDOWN_FLIP_TO_HAND') {
       fdFF[pfFF.zoneIndex] = null;
       // 🔴**表向きにせず手札へ＝誰も見ていない札**（`O-537`／`V-286`）＝共有ログに名前を書かない。
-      return done(addLog({ ...ctx, ownerState: { ...clearedFF, hand: [...clearedFF.hand, pfFF.cardNum], field: { ...clearedFF.field, facedown_signi: fdFF } } },
+      return done(addLog({ ...ctx, ownerState: settleFlippedSigni({ ...clearedFF, hand: [...clearedFF.hand, pfFF.cardNum], field: { ...clearedFF.field, facedown_signi: fdFF } }, []) },
         `${logCardLabel(ctx, pfFF.cardNum)}を手札に加える`));
     }
     // 表向きにする。公式FAQ＝スペルはシグニゾーンに単独で存在できない→トラッシュ／ゾーンにシグニがいれば**どちらか**をトラッシュに置く。
     //   🔴旧はゾーンのシグニを上書きしていた（下のカードごと消えた）。
     const topFF = ctx.ownerState.field.signi[pfFF.zoneIndex]?.at(-1);
-    if (isSigniCard(cardFF) && topFF && !stub.fixedCardNums) {
+    if (isSigniCard(cardFF) && topFF && !stub.fixedCardNums && canPlaceInSigniZone(ctx.ownerState, pfFF.zoneIndex)) {
       return needsInteraction(addLog(ctx, `${nameFF}を表向きにする（シグニゾーン${pfFF.zoneIndex + 1}にシグニが2体＝どちらかをトラッシュに置く）`), {
         type: 'CHOOSE', count: 1,
         options: [
@@ -3766,8 +3782,8 @@ export function execStubPart2(
     }
     fdFF[pfFF.zoneIndex] = null;
     let sFF: PlayerState = { ...clearedFF, field: { ...clearedFF.field, facedown_signi: fdFF } };
-    if (!isSigniCard(cardFF) || (topFF && stub.fixedCardNums?.includes(pfFF.cardNum))) {
-      return done(addLog({ ...ctx, ownerState: { ...sFF, trash: [...sFF.trash, pfFF.cardNum] } }, `${nameFF}を表向きにする→トラッシュへ`));
+    if (!isSigniCard(cardFF) || !canPlaceInSigniZone(ctx.ownerState, pfFF.zoneIndex) || (topFF && stub.fixedCardNums?.includes(pfFF.cardNum))) {
+      return done(addLog({ ...ctx, ownerState: settleFlippedSigni({ ...sFF, trash: [...sFF.trash, pfFF.cardNum] }, []) }, `${nameFF}を表向きにする→トラッシュへ`));
     }
     let cFF = ctx;
     if (topFF) {
@@ -3777,8 +3793,8 @@ export function execStubPart2(
     }
     const signiFF = [...sFF.field.signi] as (string[] | null)[];
     signiFF[pfFF.zoneIndex] = [pfFF.cardNum];
-    return done(addLog({ ...cFF, ownerState: { ...sFF, field: { ...sFF.field, signi: signiFF },
-      field_power_mods: [...(sFF.field_power_mods ?? []), { cardNum: pfFF.cardNum, delta: pfFF.powerBonus, srcCardNum: pfFF.sourceCardNum }] } },
+    return done(addLog({ ...cFF, ownerState: settleFlippedSigni({ ...sFF, field: { ...sFF.field, signi: signiFF },
+      field_power_mods: [...(sFF.field_power_mods ?? []), { cardNum: pfFF.cardNum, delta: pfFF.powerBonus, srcCardNum: pfFF.sourceCardNum }] }, [pfFF.cardNum]) },
       `${nameFF}を表向きにする（パワー＋${pfFF.powerBonus}）`));
   }
 
@@ -3804,8 +3820,20 @@ export function execStubPart2(
     const zoneIdxIRSZ = typeof stub.value === 'number' ? stub.value : parseInt(String(stub.value ?? '0'));
     const oppStackIRSZ = ctx.otherState.field.signi[zoneIdxIRSZ] ?? [];
     // そのゾーンのシグニをすべてトラッシュへ
-    let newOtherIRSZ = ctx.otherState;
-    for (const cn of oppStackIRSZ) {
+    // 🔴2026-12-26（公式FAQ `WXDi-P09-003`）＝シグニ以外のカード（裏向きのカード・【トラップ】【シード】等）もトラッシュへ、
+    //   【ウィルス】【ゲート】などはゲームから取り除く。旧＝シグニだけを置き、ほかはゾーンに残っていた。
+    const strippedIRSZ = stripSigniZoneNonSigniCards(ctx.otherState, zoneIdxIRSZ);
+    let newOtherIRSZ: PlayerState = { ...strippedIRSZ.state, trash: [...strippedIRSZ.state.trash, ...strippedIRSZ.removed.filter(n => !oppStackIRSZ.includes(n))] };
+    const zeroIRSZ = (a: number[] | undefined) => a?.map((v, i) => (i === zoneIdxIRSZ ? 0 : v));
+    const dropIRSZ = (a: number[] | undefined) => a?.filter(z => z !== zoneIdxIRSZ);
+    newOtherIRSZ = { ...newOtherIRSZ,
+      field: { ...newOtherIRSZ.field, signi: ctx.otherState.field.signi, signi_virus: zeroIRSZ(newOtherIRSZ.field.signi_virus) },
+      ...(newOtherIRSZ.signi_gate_zones ? { signi_gate_zones: dropIRSZ(newOtherIRSZ.signi_gate_zones) } : {}),
+      ...(newOtherIRSZ.own_gate_zones ? { own_gate_zones: dropIRSZ(newOtherIRSZ.own_gate_zones) } : {}),
+      ...(newOtherIRSZ.hastarliq_zones ? { hastarliq_zones: dropIRSZ(newOtherIRSZ.hastarliq_zones) } : {}),
+    };
+    // 一番上だけを動かす＝下のカードは `removeFromField` がトラッシュへ置く（旧＝1枚ずつ動かして下のカードが二重に置かれた）。
+    for (const cn of oppStackIRSZ.slice(-1)) {
       const removed = removeFromField(cn, newOtherIRSZ);
       newOtherIRSZ = { ...removed, trash: [...removed.trash, cn] };
     }
@@ -3813,9 +3841,9 @@ export function execStubPart2(
     // 「次の自分ターン」予約にも同じゾーンを積み、次の対戦相手ターン終了まで維持する。
     newOtherIRSZ = {
       ...newOtherIRSZ,
-      signi_zone_blocks: addSigniZoneBlock(newOtherIRSZ.signi_zone_blocks, { zone: zoneIdxIRSZ }),
+      signi_zone_blocks: addSigniZoneBlock(newOtherIRSZ.signi_zone_blocks, { zone: zoneIdxIRSZ, erased: true }),
       ...(stub.zoneBlockNextTurn ? {
-        signi_zone_blocks_next_turn: addSigniZoneBlock(newOtherIRSZ.signi_zone_blocks_next_turn, { zone: zoneIdxIRSZ }),
+        signi_zone_blocks_next_turn: addSigniZoneBlock(newOtherIRSZ.signi_zone_blocks_next_turn, { zone: zoneIdxIRSZ, erased: true }),
       } : {}),
     };
     return done(addLog({ ...ctx, otherState: newOtherIRSZ },
@@ -4645,7 +4673,7 @@ export function execStubPart2(
           { ...ctx, lastProcessedCards: [] },
         );
       }
-      const targetsSFD = autoSFD ? candsSFD : selectedSFD;
+      const targetsSFD = (autoSFD ? candsSFD : selectedSFD).filter(n => !isImmovableByEffect(n, ctx));
       let nextStateSFD = targetStateSFD;
       const movedSFD: string[] = [];
       for (const targetSFD of targetsSFD) {
@@ -4662,6 +4690,7 @@ export function execStubPart2(
     }
     const srcSFD = ctx.lastProcessedCards?.[0] ?? ctx.sourceCardNum;
     if (!srcSFD) return done(addLog(ctx, '裏向き: ソースなし'));
+    if (isImmovableByEffect(srcSFD, ctx)) return done(addLog({ ...ctx, lastProcessedCards: [] }, `${cardOf(ctx.cardMap, srcSFD)?.CardName ?? srcSFD}は効果を受けない`));
     // 自フィールドにいれば ownerState、相手フィールドにいれば otherState を移動
     const inOwnerSFD = fieldSigniStacks(ctx.ownerState).some(s => s?.includes(srcSFD));
     if (inOwnerSFD) {
@@ -4767,6 +4796,7 @@ export function execStubPart2(
     // lastProcessedCardsが既にある場合はそれを使用（他STUBから連鎖）
     const preselectedFDOS = ctx.lastProcessedCards?.[0];
     if (preselectedFDOS && fieldSigniStacks(ctx.otherState).some(s => s?.at(-1) === preselectedFDOS)) {
+      if (isImmovableByEffect(preselectedFDOS, ctx)) return done(addLog({ ...ctx, lastProcessedCards: [] }, `${cardOf(ctx.cardMap, preselectedFDOS)?.CardName ?? preselectedFDOS}は効果を受けない`));
       const movedFDOS = moveFieldSigniFacedown(ctx.otherState, preselectedFDOS);
       return done(addLog({ ...ctx, otherState: movedFDOS.state }, movedFDOS.target
         ? `${cardOf(ctx.cardMap, preselectedFDOS)?.CardName ?? preselectedFDOS}を裏向きに`

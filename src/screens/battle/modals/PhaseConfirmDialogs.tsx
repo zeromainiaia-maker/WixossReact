@@ -9,7 +9,7 @@ import { applyGrowCostReduction, canAffordEnergyCostWithSubstitutes } from '../c
 import { energyPoolCardNums } from '../energyPaySource';
 import { skipsAttackPhaseOnFirstTurn } from '../attackStepPhase';
 import type { BattleModalCtx } from './types';
-import type { UpkeepPay } from '../controller/phaseAdvance';
+import type { UpkeepPay } from '../upkeepCost';
 import { UpkeepPayDialog } from './UpkeepPayDialog';
 import { confirmColor } from '../pickStyle';
 import { backdropCancel } from '../modalBackdrop';
@@ -34,7 +34,7 @@ interface PhaseConfirmDialogsProps {
   setShowLrigAttackSkipConfirm: Dispatch<SetStateAction<boolean>>;
   growCandidates: CardData[];
   doPhaseAdvance: () => void;
-  handleUpkeepPay: (pay: UpkeepPay) => void;
+  handleUpkeepPay: (pays: UpkeepPay[]) => void;
   handleUpkeepDecline: () => void;
 }
 

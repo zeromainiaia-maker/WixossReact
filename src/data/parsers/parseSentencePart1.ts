@@ -592,7 +592,7 @@ export function parseSentencePart1(t: string, cardNum?: string): EffectAction | 
         type: 'TRASH',
         target: {
           type: 'ENERGY_CARD', owner: 'opponent', count: 'ALL',
-          filter: { colorNotDeclaredColor: true, ...(/無色ではない/.test(t) ? { nonColorless: true } : {}) },
+          filter: { ...(/色ではない色を持つ/.test(t) ? { colorOtherThanDeclared: true } : { colorNotDeclaredColor: true }), ...(/無色ではない/.test(t) ? { nonColorless: true } : {}) },
         },
         ...(oppPicksEnergy ? { opponentSelects: true } : {}),
       };
