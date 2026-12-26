@@ -7078,6 +7078,7 @@ function effJa(e: Eff): string {
         : s.replace('クラッシュ', `${kwJa}によってクラッシュ`);
     }
     if (t === 'ON_ATTACK_PHASE_START' && e.triggerScope === 'any') s = '各アタックフェイズ開始時';
+    if (t === 'ON_ATTACK_PHASE_END' && e.triggerScope === 'any') s = '各アタックフェイズ終了時';
     // 🆕2026-09-16（`O-527` の回で発見）＝`any_opp` は「**対戦相手の**アタックフェイズ開始時」。
     //   抜けていたので27効果が「あなたの」と描かれ、原文照合で「自分のターンに発火する」と誤読させていた（engine は正しい）。
     if (t === 'ON_ATTACK_PHASE_START' && e.triggerScope === 'any_opp') s = '対戦相手のアタックフェイズ開始時';
@@ -7741,7 +7742,7 @@ function effJa(e: Eff): string {
     return s;
   }).filter(Boolean).join('/');
   // 主語に反映できなかった scope のみマーカー表示
-  const scope = (e.triggerScope && e.triggerScope !== 'self' && !(e.timing || []).includes('ON_HAND_DISCARDED') && !(e.timing || []).includes('ON_SIGNI_POWER_ZERO_OR_LESS') && !(e.timing || []).includes('ON_SIGNI_FROZEN') && !(e.timing || []).includes('ON_CHARM_TO_TRASH') && !(e.timing || []).includes('ON_DRAW') && !(e.timing || []).includes('ON_MAIN_PHASE_START') && !(e.timing || []).includes('ON_ATTACK_PHASE_START') && !(e.timing || []).includes('ON_TURN_END') && !(e.timing || []).includes('ON_TURN_START') && !(e.timing || []).includes('ON_LRIG_GROW') && !(e.timing || []).includes('ON_OPP_ARTS_USE') && !(e.timing || []).includes('ON_OPP_LIFE_CRASHED') && !(e.timing || []).includes('ON_HEAVEN') && (scopeSubj === null || !(e.timing || []).some((t: string) => { const tj = timingJa[t] ?? ''; return tj.startsWith('このシグニ') || tj.startsWith('このカード'); }))) ? `〔範囲:${e.triggerScope}〕` : '';
+  const scope = (e.triggerScope && e.triggerScope !== 'self' && !(e.timing || []).includes('ON_ATTACK_PHASE_END') && !(e.timing || []).includes('ON_HAND_DISCARDED') && !(e.timing || []).includes('ON_SIGNI_POWER_ZERO_OR_LESS') && !(e.timing || []).includes('ON_SIGNI_FROZEN') && !(e.timing || []).includes('ON_CHARM_TO_TRASH') && !(e.timing || []).includes('ON_DRAW') && !(e.timing || []).includes('ON_MAIN_PHASE_START') && !(e.timing || []).includes('ON_ATTACK_PHASE_START') && !(e.timing || []).includes('ON_TURN_END') && !(e.timing || []).includes('ON_TURN_START') && !(e.timing || []).includes('ON_LRIG_GROW') && !(e.timing || []).includes('ON_OPP_ARTS_USE') && !(e.timing || []).includes('ON_OPP_LIFE_CRASHED') && !(e.timing || []).includes('ON_HEAVEN') && (scopeSubj === null || !(e.timing || []).some((t: string) => { const tj = timingJa[t] ?? ''; return tj.startsWith('このシグニ') || tj.startsWith('このカード'); }))) ? `〔範囲:${e.triggerScope}〕` : '';
   // 「〜の間」（ターン条件）は「場合、」を付けず「、」のみ。それ以外は「〜場合、」
   // 🆕2026-12-07＝「〜場合、」を解決時に確かめる条件（`resolveCondition`／`resolveActiveCondition`）も同じ位置に描く。
   const condStr = [e.condition, e.resolveCondition, e.resolveActiveCondition].filter(Boolean).map((c: any) => condJa(c)).join('、');

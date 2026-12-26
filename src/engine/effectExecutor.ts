@@ -337,7 +337,8 @@ function onlyPaysForDeclaredTarget(rest: EffectAction[]): boolean {
   if (rest.length !== 3) return false;
   const [store, pay, gate] = rest;
   if (store.type !== 'STUB' || store.id !== 'STORE_LAST_PROCESSED_TARGETS') return false;
-  if (pay.type !== 'STUB' || pay.id !== 'OPTIONAL_COST' || !Object.keys(pay).every(k => ENERGY_ONLY_COST_KEYS.has(k))) return false;
+  // 🔴2026-12-26（`WXEX1-55-E2`）＝色コストを相手シグニへ払う形も同じ（旧＝能力を持たないシグニがいなくても《白》の支払いを聞き、払っても何も起きなかった）。
+  if (pay.type !== 'STUB' || (pay.id !== 'OPTIONAL_COST' && pay.id !== 'TARGET_OPP_SIGNI_OPTIONAL_COLOR_COST') || !Object.keys(pay).every(k => ENERGY_ONLY_COST_KEYS.has(k))) return false;
   return gate.type === 'CONDITIONAL' && !gate.else
     && (gate.condition.type === 'PAID_ADDITIONAL_COST' || gate.condition.type === 'IS_MY_TURN')
     && !!(gate.then as { targetsStored?: boolean }).targetsStored;
@@ -4133,7 +4134,7 @@ function execTrash(a: TrashAction, ctx: ExecCtx): ExecResult {
           ? (s.energy_trashed_by_opp_this_turn ?? 0) + selected.length : s.energy_trashed_by_opp_this_turn,
       };
       return addLog(setOwnerState(tgt.owner, newS, c),
-        `エナから${selected.map(n => c.cardMap.get(n)?.CardName ?? n).join('・')}をトラッシュへ`);
+        selected.length > 0 ? `エナから${selected.map(n => c.cardMap.get(n)?.CardName ?? n).join('・')}をトラッシュへ` : 'エナゾーンにトラッシュへ置くカードなし');
     }
     // 「そのカード」は既にトリガーで一意に決まっており、対象を取らないため選択UIを出さず直接処理する。
     // 🆕🔴2026-09-19＝保護で移動しなかったら「処理した札なし」（「そうした場合」を成立させない）。
@@ -5340,7 +5341,8 @@ function resolveDynamicFilter(
   // color 配列は matchesFilter で OR＝「いずれかのルリグと共通する色」を素直に表す。
   if (result.colorMatchesAnyLrig || result.colorMatchesNonCenterLrig) {
     const center = ownerSt.field.lrig.at(-1);
-    const assists = [...(ownerSt.field.assist_lrig_l ?? []), ...(ownerSt.field.assist_lrig_r ?? [])];
+    // 場のルリグは一番上だけ（下に重なったルリグは「場にいるルリグ」ではない）。
+    const assists = [ownerSt.field.assist_lrig_l?.at(-1), ownerSt.field.assist_lrig_r?.at(-1)].filter((n): n is string => !!n);
     const srcLrigs = result.colorMatchesAnyLrig ? [...(center ? [center] : []), ...assists] : assists;
     // 🔴2026-12-04＝1色ずつに割り、無色を除く（旧＝「赤緑」の連結を1要素のまま渡し、「無」も色に数えていた）。
     const colors = [...new Set(srcLrigs.flatMap(n => splitCardColors(cardOf(cardMap, n)?.Color) ?? []))];
@@ -7840,6 +7842,8 @@ const SELF_ACTING_OPTIONAL_STUB_IDS = new Set<string>([
   'MOVE_TARGET_SIGNI_TO_OTHER_ZONE',   // シグニを他のシグニゾーンへ配置（WXDi-P00-068）
   'LIFE_TO_HAND_OPTIONAL',             // ライフクロス1枚を手札へ（WXDi-P11-040）
   'CONDITIONAL_TRASH_UNDER_SIGNI',     // シグニの下のカードをトラッシュへ（WXDi-P16-064）
+  // 🔴2026-12-26（`SPDi43-22-E1`）＝旧＝ここに無く「発動しますか？」に化け、色の宣言もエナのトラッシュも無しに【シャドウ】だけ付いた。
+  'DECLARE_COLOR_COND_ENERGY_TRASH',
 ]);
 
 /**
@@ -13278,6 +13282,11 @@ function execFieldSigniToAcce(a: import('../types/effects').FieldSigniToAcceActi
   const tgtOther = a.targetSigniOwner === 'opponent' ? ctx.ownerState : ctx.otherState;
   const isTgtTurn = a.targetSigniOwner === 'opponent' ? !(ctx.isOwnerTurn ?? true) : (ctx.isOwnerTurn ?? true);
   const picked = a.sourceThisCard ? ctx.sourceCardNum : a._pickedFieldSigni;
+  const hostsFor = (src: string | undefined) => fieldCandidates(tgtState, a.targetFilter, ctx.cardMap, ctx.effectivePowers, ctx.allColorSigniNums, ctx.fieldSigniExtraColors, kwCtxFor(tgtState, ctx)).filter(cn => {
+    if (cn === src) return false;
+    const zi = tgtState.field.signi.findIndex(s => s?.at(-1) === cn);
+    return zi >= 0 && canAttachAcceToHost(tgtState, tgtOther, cn, zi, ctx, isTgtTurn);
+  });
 
   if (a._reattachSelectingHost && a._reattachAcceCard) {
     const hostCands = fieldCandidates(tgtState, a.targetFilter, ctx.cardMap, ctx.effectivePowers, ctx.allColorSigniNums, ctx.fieldSigniExtraColors, kwCtxFor(tgtState, ctx))
@@ -13294,8 +13303,10 @@ function execFieldSigniToAcce(a: import('../types/effects').FieldSigniToAcceActi
   }
 
   if (!picked) {
-    const sourceCands = fieldCandidates(srcState, a.sourceFilter, ctx.cardMap, ctx.effectivePowers, ctx.allColorSigniNums, ctx.fieldSigniExtraColors, kwCtxFor(srcState, ctx));
-    if (sourceCands.length === 0) return done(addLog(ctx, 'アクセ元になる場のシグニなし'));
+    const sourceCands = fieldCandidates(srcState, a.sourceFilter, ctx.cardMap, ctx.effectivePowers, ctx.allColorSigniNums, ctx.fieldSigniExtraColors, kwCtxFor(srcState, ctx))
+      // 🔴2026-12-26（`WXEX2-19-E2`）＝付ける先（自分以外）がいるシグニだけを選べる（旧＝付ける先が無いのに選ばせ、付けていないのに1枚引いた）。
+      .filter(n => hostsFor(n).length > 0);
+    if (sourceCands.length === 0) return doneFailed(addLog(ctx, 'アクセ元になる場のシグニなし'));
     const scope: TargetScope = a.sourceOwner === 'opponent' ? 'opp_field' : 'self_field';
     return needsInteraction(addLog(ctx, 'アクセにする場のシグニを選択'), {
       type: 'SELECT_TARGET', candidates: sourceCands, count: 1, optional: false, targetScope: scope,
@@ -13303,12 +13314,8 @@ function execFieldSigniToAcce(a: import('../types/effects').FieldSigniToAcceActi
     });
   }
 
-  const hostCands = fieldCandidates(tgtState, a.targetFilter, ctx.cardMap, ctx.effectivePowers, ctx.allColorSigniNums, ctx.fieldSigniExtraColors, kwCtxFor(tgtState, ctx)).filter(cn => {
-    if (cn === picked) return false;
-    const zi = tgtState.field.signi.findIndex(s => s?.at(-1) === cn);
-    return zi >= 0 && canAttachAcceToHost(tgtState, tgtOther, cn, zi, ctx, isTgtTurn);
-  });
-  if (hostCands.length === 0) return done(addLog(ctx, 'アクセ対象なし'));
+  const hostCands = hostsFor(picked);
+  if (hostCands.length === 0) return doneFailed(addLog(ctx, 'アクセ対象なし'));
   const scope: TargetScope = a.targetSigniOwner === 'opponent' ? 'opp_field' : 'self_field';
   return needsInteraction(addLog(ctx, 'どのシグニにアクセしますか？'), {
     type: 'SELECT_TARGET', candidates: hostCands, count: 1, optional: false, targetScope: scope,
@@ -15906,7 +15913,8 @@ function resumeChooseImpl(
     //   **CHOOSE で do/skip を問う任意アクション**（キーをルリグトラッシュへ／ライフを手札へ／
     //   【トラップ】を発動／シグニを別ゾーンへ…）には同じ道が無く、**辞退しても帰結が走っていた**。
     //   ⇒ 辞退枝に `declines` を立てておけば、ここで同じ契約が通る。
-    const declined = opts.length > 0 && opts.every(o => o.declines === true);
+    // 🆕2026-12-26＝選んだ行動が「できなかった」（`doneFailed`）ときも同じ（`SPDi43-22-E1`＝宣言した色のエナが無い）。
+    const declined = (opts.length > 0 && opts.every(o => o.declines === true)) || result.didItFailed === true;
     const cont = declined ? stripDidItConditional(pending.continuation) : pending.continuation;
     if (!cont) return result;
     // 選択したアクションが処理したシグニ（公開/場出し等）を continuation の「その後、そのシグニより…」が参照できるよう lastProcessedCards を継承

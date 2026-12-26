@@ -23114,7 +23114,9 @@ function parseBlock(cardNum: string, block: string, index: number): CardEffect |
         // 🆕§5.3 `O-313`（2026-09-12）＝「**各**ターン終了時／開始時」＝**どちらのターン境界でも**発火する。
         // 🔴`triggerScope` では書けない（自分側 loop は `'self'` しか・相手側 loop は `'any'|'any_opp'` しか拾わない）＝
         //   実測 live 13効果すべてが**自分のターン終了時しか発火していなかった**。
-        if (/各ターン(?:終了|開始)時(?:に)?[、,]/.test(actionText)) {
+        // 🔴2026-12-26＝主語の無い「ターン終了時、」（相手のシグニに与える能力）も同じ＝どちらのターンでも出る。
+        //   旧＝持ち主（相手）のターンにしか出ず、その前に付与が切れて一度も発動しなかった（`WX21-043`・`WXDi-P01-062`）。
+        if (/各ターン(?:終了|開始)時(?:に)?[、,]/.test(actionText) || /(?:^|：)\s*ターン(?:終了|開始)時(?:に)?[、,]/.test(actionText)) {
           extractedTriggerCondObj = { ...(extractedTriggerCondObj ?? {}), anyTurn: true };
         }
       }
@@ -24596,7 +24598,8 @@ function parseBlock(cardNum: string, block: string, index: number): CardEffect |
       if (timing[0] === 'ON_ATTACK_PHASE_START') {
         // 「対戦相手の」=相手のアタックフェイズ→any_opp、「各」=any、それ以外（あなたの）=self
         if (/対戦相手のアタックフェイズ開始時/.test(actionText)) extractedTriggerScope = 'any_opp';
-        else if (/各アタックフェイズ開始時/.test(actionText)) extractedTriggerScope = 'any';
+        // 🔴2026-12-26＝主語の無い「アタックフェイズ開始時、」も「各」と同じ（`WXDi-P02-041`＝旧は一度も発動しなかった）。
+        else if (/各アタックフェイズ開始時/.test(actionText) || /(?:^|：)\s*アタックフェイズ開始時/.test(actionText)) extractedTriggerScope = 'any';
         else extractedTriggerScope = 'self';
         const m = actionText.match(/(?:対戦相手の|あなたの|各)?アタックフェイズ開始時[、,]\s*(.+)/s);
         if (m) actionText = m[1];

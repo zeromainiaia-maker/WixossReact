@@ -491,7 +491,7 @@ WX26-P1-106-BURST	empty/both	エナチャージ: ログ1枚／移動0件
 WX26-P2-059-E2	empty/both	ドロー: ログ1枚／移動0件
 WX26-P2-094-E1	empty/both	ドロー: ログ1枚／移動0件
 WX26-P2-104-BURST	empty/both	エナチャージ: ログ1枚／移動0件
-WXK01-013-E1	full/accept	ドロー: ログ4枚／移動3件
+WXK01-013-E1	base/decline	ドロー: ログ4枚／移動3件
 WXK01-078-E1	empty/both	ドロー: ログ1枚／移動0件
 WXK01-090-E1	empty/both	ドロー: ログ1枚／移動0件
 WXK01-102-E1	empty/both	ドロー: ログ1枚／移動0件
@@ -499,7 +499,7 @@ WXK02-089-E1	empty/both	ドロー: ログ1枚／移動0件
 WXK03-022-E1	empty/both	ドロー: ログ1枚／移動0件
 WXK04-014-E1	empty/both	ドロー: ログ1枚／移動0件
 WXK04-051-E1	empty/both	ドロー: ログ1枚／移動0件
-WXK05-005-E1	base/decline	エナチャージ: ログ4枚／移動1件
+WXK05-005-E1	base/decline	ドロー: ログ3枚／移動1件
 WXK05-025-E1	empty/both	ドロー: ログ1枚／移動0件
 WXK05-045-E1	empty/both	ドロー: ログ1枚／移動0件
 WXK06-028-E2	base/decline	ドロー: ログ5枚／移動4件
@@ -513,7 +513,7 @@ WD03-014-E1	empty/both	ドロー: ログ1枚／移動0件
 WD06-009-BURST	empty/both	ドロー: ログ1枚／移動0件
 WD12-018-BURST	empty/both	エナチャージ: ログ1枚／移動0件
 WD20-004-E1	empty/both	ドロー: ログ1枚／移動0件
-WD21-004-E1	base/decline	ドロー: ログ2枚／移動1件
+WD21-004-E1	empty/both	ドロー: ログ1枚／移動0件
 WDK05-R01-E2	empty/both	ドロー: ログ1枚／移動0件
 WDK05-R08-E1	empty/both	ドロー: ログ1枚／移動0件
 WDK07-E09-E2	empty/both	ドロー: ログ1枚／移動0件

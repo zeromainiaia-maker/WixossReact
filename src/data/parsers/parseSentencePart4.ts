@@ -2240,12 +2240,18 @@ export function parseSentencePart4(t: string): EffectAction | null {
     return { type: 'STUB', id: 'LRIG_UNDER_CARD_OP' } as StubAction;
 
   // ---- 対戦相手の手札をN枚見ないで選び、公開させる ----
-  if (t.match(/対戦相手の手札を[１-９\d０-９]*枚見ないで選び/))
-    return { type: 'STUB', id: 'PEEP_HAND' } as StubAction;
+  // 🔴2026-12-26（`WX24-P4-105-E1`）＝旧＝手札を全部公開していた。見ないで選んだ1枚だけを公開する。
+  if (t.match(/対戦相手の手札を[１1]枚見ないで選び/))
+    return { type: 'STUB', id: 'REVEAL_OPP_HAND_CARD' } as StubAction;
 
   // ---- 場にそのカードと共通する色を持つルリグがいる場合、捨てさせる ----
   if (t.match(/場にそのカードと共通する色を持つルリグがいる場合.*捨てさせる/))
-    return { type: 'STUB', id: 'REVEALED_CARD_COLOR_DISCARD' } as StubAction;
+    // 🔴2026-12-26＝旧＝自分の手札を捨てていた。捨てさせるのは公開した対戦相手のカード。
+    return { type: 'SEQUENCE', steps: [
+      { type: 'STUB', id: 'STORE_LAST_PROCESSED_TARGETS' } as StubAction,
+      { type: 'CONDITIONAL', condition: { type: 'LAST_PROCESSED_MATCHES', filter: { colorMatchesAnyLrig: true } },
+        then: { type: 'TRASH', target: { type: 'HAND_CARD', owner: 'opponent', count: 1, blind: false }, targetsStored: true } },
+    ] } as EffectAction;
 
   // ---- 手札からカードをN枚まで好きな順番でデッキの一番下に置く ----
   {

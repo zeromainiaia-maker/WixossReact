@@ -922,31 +922,40 @@ export function execStubPart2(
   // トラッシュから3ゾーンへ分配（lastProcessedCards→各ゾーンへ）
   // TRIPLE_ZONE_DISTRIBUTE_FROM_TRASH: トラッシュから3枚選んでエナ/手札/デッキ下に分配
   // 表示: あなたのトラッシュからカード1枚をエナゾーンに置き、1枚を手札に加え、1枚をデッキの一番下に置く
+  // 🔴2026-12-26（公式FAQ `WXEX1-19`）＝トラッシュが3枚未満でも**テキスト順に**できるところまで行う（2枚＝エナと手札）。旧＝何も起きなかった。
+  // 🔑行き先ごとに1枚ずつ選ばせる（旧＝3枚まとめて選び、選んだ順で行き先が決まることが画面に出なかった）。3枚とも決まってから動かす。
   if (stub.id === 'TRIPLE_ZONE_DISTRIBUTE_FROM_TRASH') {
     if (isOwnTrashMoveLocked('self', ctx)) return done(addLog(ctx, 'トラッシュのカードは自分の効果で移動できない'));
-    if ((ctx.lastProcessedCards?.length ?? 0) >= 3) {
-      const [toEna, toHand, toDeck] = ctx.lastProcessedCards!;
-      let sTZDFT = ctx.ownerState;
-      sTZDFT = { ...sTZDFT, trash: sTZDFT.trash.filter(c => c !== toEna && c !== toHand && c !== toDeck) };
-      sTZDFT = { ...sTZDFT, energy: [...sTZDFT.energy, toEna], hand: [...sTZDFT.hand, toHand], deck: [...sTZDFT.deck, toDeck] };
-      const nameTZDFT = [toEna, toHand, toDeck].map(c => ctx.cardMap.get(c)?.CardName ?? c).join('・');
-      return done(addLog({ ...ctx, ownerState: sTZDFT },
-        `${nameTZDFT}→エナ/手札/デッキ下`));
+    const prevTZDFT = (stub as unknown as { picked?: string[] }).picked;
+    const pickedTZDFT = [...(prevTZDFT ?? []), ...(prevTZDFT ? (ctx.lastProcessedCards ?? []).slice(0, 1) : [])];
+    const candsTZDFT = ctx.ownerState.trash.filter(c => !pickedTZDFT.includes(c));
+    if (pickedTZDFT.length < 3 && candsTZDFT.length > 0) {
+      const destTZDFT = (['INTERNAL_PICK_FOR_ENERGY', 'INTERNAL_PICK_FOR_HAND', 'INTERNAL_PICK_FOR_DECK_BOTTOM'] as const)[pickedTZDFT.length];
+      return needsInteraction(ctx, {
+        type: 'SELECT_TARGET', candidates: candsTZDFT, count: 1, optional: false, targetScope: 'self_trash',
+        thenAction: { type: 'STUB', id: destTZDFT } as EffectAction,
+        continuation: { type: 'STUB', id: stub.id, picked: pickedTZDFT } as unknown as EffectAction,
+      });
     }
-    if (ctx.ownerState.trash.length < 3) {
-      return done(addLog(ctx, 'トラッシュが3枚未満'));
-    }
-    // 自己再帰 thenAction は resumeSelectTarget の個別適用ループと非互換（lastProcessedCards が1枚ずつになり
-    // 「3枚一括」の前提が崩れて同一 SELECT_TARGET を再発行し続ける）＝thenAction は no-op にし
-    // continuation で3枚一括受け取り（INTERNAL_OPP_HAND_TO_DECK_BOTTOM_N と同型・タスク12(xii)）
-    const contTZDFT: StubAction = { type: 'STUB', id: 'TRIPLE_ZONE_DISTRIBUTE_FROM_TRASH' };
-    const noopTZDFT: StubAction = { type: 'STUB', id: 'RULE_REMINDER_TEXT' };
-    return needsInteraction(addLog(ctx, 'トラッシュから3枚選択（1枚目→エナ・2枚目→手札・3枚目→デッキ下）'), {
-      type: 'SELECT_TARGET', candidates: ctx.ownerState.trash, count: 3, optional: false,
-      targetScope: 'self_trash', thenAction: noopTZDFT as EffectAction,
-      continuation: contTZDFT as EffectAction,
-    });
+    if (pickedTZDFT.length === 0) return done(addLog({ ...ctx, lastProcessedCards: [] }, 'トラッシュにカードがない'));
+    const [toEna, toHand, toDeck] = pickedTZDFT;
+    const stTZDFT = ctx.ownerState;
+    const nameTZDFT = (c: string) => cardOf(ctx.cardMap, c)?.CardName ?? c;
+    return done(addLog({
+      ...ctx,
+      ownerState: {
+        ...stTZDFT,
+        trash: stTZDFT.trash.filter(c => !pickedTZDFT.includes(c)),
+        energy: [...stTZDFT.energy, toEna],
+        hand: toHand ? [...stTZDFT.hand, toHand] : stTZDFT.hand,
+        deck: toDeck ? [...stTZDFT.deck, toDeck] : stTZDFT.deck,
+      },
+      lastProcessedCards: pickedTZDFT,
+    }, [`${nameTZDFT(toEna)}をエナゾーンに置く`, ...(toHand ? [`${nameTZDFT(toHand)}を手札に加える`] : []),
+      ...(toDeck ? [`${nameTZDFT(toDeck)}をデッキの一番下に置く`] : [])].join('、')));
   }
+  // 表示: 選んだカードの行き先を画面に出すための印（動かすのは続きの処理）
+  if (stub.id === 'INTERNAL_PICK_FOR_ENERGY' || stub.id === 'INTERNAL_PICK_FOR_HAND' || stub.id === 'INTERNAL_PICK_FOR_DECK_BOTTOM') return done(ctx);
   // 表示: このシグニのパワー以下の対戦相手のシグニ1体を対象とし、それとこのシグニをエナゾーンに置いてもよい
   // 🆕2026-12-14（PLAN §5.3 `O-589`・`WXDi-P14-064-E1`）＝原文どおりに組み直した。
   //   🔴旧＝`lastProcessedCards[0]` を相手の対象として読んでいた＝アタックしたときには空なので、**対象を選べず・パワーの条件も無く・
@@ -1045,13 +1054,15 @@ export function execStubPart2(
   // 相手が宣言した色に応じてエナをトラッシュ（相手の宣言が必要→スキップ）
   // DECLARE_COLOR_COND_ENERGY_TRASH: 色を宣言し、エナから宣言色のカードを任意でトラッシュ
   if (stub.id === 'DECLARE_COLOR_COND_ENERGY_TRASH' || stub.id === 'OPP_DECLARE_COLOR_COND_ENERGY_TRASH') {
-    if (ctx.ownerState.energy.length === 0) return done(addLog(ctx, 'エナなし'));
+    if (ctx.ownerState.energy.length === 0) return doneFailed(addLog(ctx, 'エナなし'));
     const noopDCCET: import('../types/effects').SequenceAction = { type: 'SEQUENCE', steps: [] };
     const setColorDCCET = (c: string): StubAction => ({ type: 'STUB', id: 'INTERNAL_DCCE_TRASH_COLOR', value: c });
-    const colorOptsDCCET = ['白', '赤', '青', '緑', '黒'].map(c => ({
-      id: `dcce_${c}`, label: `${c}を宣言してエナトラッシュ`, action: setColorDCCET(c) as EffectAction, available: true,
+    const colorOptsDCCET: { id: string; label: string; action: EffectAction; available: boolean; declines?: boolean }[] = ['白', '赤', '青', '緑', '黒'].map(c => ({
+      id: `dcce_${c}`, label: `${c}を宣言してエナトラッシュ`, action: setColorDCCET(c) as EffectAction,
+      // 置けるエナが無い色を宣言しても何も起きない（「しない」と同じ）＝選べる色だけ押せる。
+      available: ctx.ownerState.energy.some(n => cardOf(ctx.cardMap, n)?.Color?.includes(c)),
     }));
-    colorOptsDCCET.push({ id: 'dcce_skip', label: 'しない', action: noopDCCET as EffectAction, available: true });
+    colorOptsDCCET.push({ id: 'dcce_skip', label: 'しない', action: noopDCCET as EffectAction, available: true, declines: true });
     return needsInteraction(addLog(ctx, '色を宣言してエナトラッシュしますか？'), {
       type: 'CHOOSE', options: colorOptsDCCET, count: 1,
     });
@@ -1072,7 +1083,7 @@ export function execStubPart2(
       const c = declaredCtxDCCE.cardMap.get(cn);
       return c?.Color?.includes(colorDCCE) ?? false;
     });
-    if (matchingDCCE.length === 0) return done(addLog(declaredCtxDCCE, `${colorDCCE}を宣言（${colorDCCE}エナなし）`));
+    if (matchingDCCE.length === 0) return doneFailed(addLog(declaredCtxDCCE, `${colorDCCE}を宣言（${colorDCCE}エナなし）`));
     if (matchingDCCE.length === 1) {
       const cn = matchingDCCE[0];
       const newOwnerDCCE: PlayerState = { ...declaredCtxDCCE.ownerState, energy: declaredCtxDCCE.ownerState.energy.filter(c => c !== cn), trash: [...declaredCtxDCCE.ownerState.trash, cn] };
@@ -1207,46 +1218,47 @@ export function execStubPart2(
   // 🔴旧実装は `EffectText + BurstText`（**カード全文**）の**最初の `＜…＞`** をクラスとして拾っていた
   //   ＝別の能力の＜クラス＞を掴みうる形だった。
   // ⚠**payload が無ければ何もしない**（fail-closed）。
+  // 🔴2026-12-26（`WX26-CP1-022`）＝①「３枚まで」なのに断れなかった ②選んだ札が1枚ずつ振り分けへ渡り、**全部が手札に入っていた**
+  //   ③手札に加える札（「１枚まで」）を選べなかった。⇒ 対象を全部選ぶ → その中から手札に加える1枚まで → 残りをエナゾーン。
   if (stub.id === 'TRASH_CLASS_TO_HAND_OR_ENERGY') {
     const specTCTHOE2 = stub.trashPickSplit;
     if (!specTCTHOE2) return done(addLog(ctx, '条件なし（未指定）'));
-    const maxCountTCTHOE2 = specTCTHOE2.maxCount;
+    if (isOwnTrashMoveLocked('self', ctx)) return done(addLog(ctx, 'トラッシュのカードは自分の効果で移動できない'));
     const candsTCTHOE2 = ctx.ownerState.trash.filter(cn =>
       !specTCTHOE2.filter || matchesFilter(cardOf(ctx.cardMap, cn), specTCTHOE2.filter));
     if (candsTCTHOE2.length === 0) return done(addLog(ctx, 'トラッシュに対象なし'));
-    const storyLabelTCTHOE2 = Array.isArray(specTCTHOE2.filter?.story)
-      ? specTCTHOE2.filter?.story.join('か') : specTCTHOE2.filter?.story;
-    const contTCTHOE2: StubAction = { type: 'STUB', id: 'INTERNAL_TRASH_CLASS_SPLIT' };
-    return needsInteraction(addLog(ctx, `トラッシュから${storyLabelTCTHOE2 ?? 'カード'}を${maxCountTCTHOE2}枚まで選択`), {
-      type: 'SELECT_TARGET', candidates: candsTCTHOE2, count: maxCountTCTHOE2, optional: false,
-      targetScope: 'self_trash', thenAction: contTCTHOE2 as EffectAction,
+    return needsInteraction(ctx, {
+      type: 'SELECT_TARGET', candidates: candsTCTHOE2, count: Math.min(specTCTHOE2.maxCount, candsTCTHOE2.length), optional: true,
+      targetScope: 'self_trash', thenAction: { type: 'STUB', id: 'RULE_REMINDER_TEXT' } as EffectAction,
+      continuation: { type: 'STUB', id: 'INTERNAL_TRASH_CLASS_SPLIT' } as EffectAction,
     });
   }
-  // INTERNAL_TRASH_CLASS_SPLIT: 選択カードを手札（1枚）＋エナ（残り）に振り分け
+  // INTERNAL_TRASH_CLASS_SPLIT: 対象にしたカードの中から1枚まで手札に加え、残りをエナゾーンに置く
   if (stub.id === 'INTERNAL_TRASH_CLASS_SPLIT') {
-    const selectedITCS = ctx.lastProcessedCards ?? [];
-    if (selectedITCS.length === 0) return done(ctx);
-    let newOwnerITCS = ctx.ownerState;
-    const remaining = [...newOwnerITCS.trash];
-    const toProcess: string[] = [];
-    for (const cn of selectedITCS) {
-      const idx = remaining.indexOf(cn);
-      if (idx >= 0) { remaining.splice(idx, 1); toProcess.push(cn); }
+    const targetsITCS = (stub as unknown as { targets?: string[] }).targets;
+    if (!targetsITCS) {
+      const chosen = (ctx.lastProcessedCards ?? []).filter(c => ctx.ownerState.trash.includes(c));
+      if (chosen.length === 0) return done(addLog({ ...ctx, lastProcessedCards: [] }, '対象を選ばなかった'));
+      return needsInteraction(ctx, {
+        type: 'SELECT_TARGET', candidates: chosen, count: 1, optional: true, targetScope: 'self_trash',
+        thenAction: { type: 'STUB', id: 'INTERNAL_PICK_FOR_HAND' } as EffectAction,
+        continuation: { type: 'STUB', id: stub.id, targets: chosen } as unknown as EffectAction,
+      });
     }
-    newOwnerITCS = { ...newOwnerITCS, trash: remaining };
-    if (toProcess.length === 0) return done(addLog({ ...ctx, ownerState: newOwnerITCS }, '対象カードなし'));
-    // 1枚目→手札、残り→エナゾーン
-    const [handCard, ...enaCards] = toProcess;
-    newOwnerITCS = {
-      ...newOwnerITCS,
-      hand: [...newOwnerITCS.hand, handCard],
-      energy: [...newOwnerITCS.energy, ...enaCards],
-    };
-    const names = [
-      `${ctx.cardMap.get(handCard)?.CardName ?? handCard}→手札`,
-      ...enaCards.map(cn => `${ctx.cardMap.get(cn)?.CardName ?? cn}→エナ`),
-    ].join('、');
-    return done(addLog({ ...ctx, ownerState: newOwnerITCS }, names));
+    const movedITCS = targetsITCS.filter(c => ctx.ownerState.trash.includes(c));
+    const handITCS = movedITCS.filter(c => (ctx.lastProcessedCards ?? []).includes(c)).slice(0, 1);
+    const enaITCS = movedITCS.filter(c => !handITCS.includes(c));
+    const nameITCS = (c: string) => cardOf(ctx.cardMap, c)?.CardName ?? c;
+    return done(addLog({
+      ...ctx,
+      ownerState: {
+        ...ctx.ownerState,
+        trash: ctx.ownerState.trash.filter(c => !movedITCS.includes(c)),
+        hand: [...ctx.ownerState.hand, ...handITCS],
+        energy: [...ctx.ownerState.energy, ...enaITCS],
+      },
+      lastProcessedCards: movedITCS,
+    }, [...handITCS.map(c => `${nameITCS(c)}を手札に加える`), ...enaITCS.map(c => `${nameITCS(c)}をエナゾーンに置く`)].join('、')));
   }
   // 「対戦相手のルリグデッキからカードを１枚**見ないで選び**公開する。
   //   それがルリグでない場合、それをルリグトラッシュに置く。」（`PR-469`③・§6.4 O-11）
@@ -2453,26 +2465,6 @@ export function execStubPart2(
   // REPEAT_BODY_SELF: 繰り返しの再帰点（`REPEAT_BODY_WHILE` が実行前に自分自身へ差し替える目印）
   // ⚠差し替えられずにここへ来たら**何もしない**（fail-closed）＝上限到達か、単体で書かれた壊れた JSON。
   if (stub.id === 'REPEAT_BODY_SELF') return done(ctx);
-  // REVEALED_CARD_COLOR_DISCARD: 公開カードの色と同じ色の手札カードを捨てる
-  if (stub.id === 'REVEALED_CARD_COLOR_DISCARD') {
-    const revCardRCCD = ctx.lastProcessedCards?.[0];
-    if (!revCardRCCD) return done(addLog(ctx, '公開カードなし'));
-    const revColorRCCD = ctx.cardMap.get(revCardRCCD)?.Color ?? '';
-    if (!revColorRCCD) return done(addLog(ctx, '公開カードの色不明'));
-    // Color列は「白黒」のような連結形式（'/'区切りではない）。多色は1色ずつに分解して照合する
-    const revColorsRCCD = splitColors(revColorRCCD);
-    const matchingRCCD = ctx.ownerState.hand.filter(cn => {
-      const col = ctx.cardMap.get(cn)?.Color ?? '';
-      // 無色など色を持たない公開カードは Color 値そのものの一致で照合
-      return revColorsRCCD.length > 0 ? revColorsRCCD.some(rc => col.includes(rc)) : col === revColorRCCD;
-    });
-    if (matchingRCCD.length === 0) return done(ctx);   // 🔴共有ログに「無い」と書かない（手札は非公開）
-    const thenRCCD: TrashAction = { type: 'TRASH', target: { type: 'HAND_CARD', owner: 'self', count: 1 } };
-    return needsInteraction(ctx, {
-      type: 'SELECT_TARGET', candidates: matchingRCCD, count: 1, optional: false,
-      targetScope: 'self_hand', thenAction: thenRCCD,
-    });
-  }
   // VIEW_AND_DISCARD_SPELL (STUB版): 手札か場のカードを見てスペルを捨てる → 手札からスペルを1枚捨てる
   // (already implemented by batch 5 VIEW_AND_DISCARD_SPELL)
   // 表示: 対戦相手のトラッシュから選んだカード1枚を、下にカードがない対戦相手のシグニ1体の下に置く

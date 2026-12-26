@@ -81,6 +81,7 @@ const VERBS: Record<string, string> = {
   MAKE_SERVANT_ZERO: '《サーバント　ＺＥＲＯ》にする', INTERNAL_APPLY_CLASS_CHANGE: 'クラスを変更する', INTERNAL_WD007_APPLY: '能力を与える',
   INTERNAL_PTSUAW_PLACE: 'シグニの下に置く', INTERNAL_LTOCT_APPLY: 'トラッシュに置く', INTERNAL_OTEC_MOVE_SELECTED: 'トラッシュに置く',
   INTERNAL_EACH_REVEAL_HAND_OPP: '公開する', INTERNAL_EACH_REVEAL_HAND_APPLY: '公開する', BLOCK_ACTION: '行動を制限する',
+  INTERNAL_PICK_FOR_ENERGY: 'エナに置く', INTERNAL_PICK_FOR_HAND: '手札に加える', INTERNAL_PICK_FOR_DECK_BOTTOM: 'デッキの一番下に置く',
   INTERNAL_DEPLOY_LIMIT_TRASH: 'トラッシュに置く', DRIVE_SIGNI_PREVENT_DOWN: 'ダウンしないようにする', BANISH_REDIRECT: 'バニッシュの行き先を変える',
 };
 

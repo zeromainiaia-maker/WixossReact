@@ -44,12 +44,14 @@ const RULES = {
   R8: '選択肢の数が原文と違う',
   R9: 'しないを選んだのに盤面が動く',
   R10: 'どの盤面でも成立しない（または必ず成立する）条件',
+  R11: 'どの盤面でも何も起きない＝検査が本体を見ていない（golden にも番号が無い）',
 };
 const hits = Object.fromEntries(Object.keys(RULES).map(k => [k, []]));
 const NO = /1つも選ばない|動かさない|そのまま戻す|出さない|選ばない|しない$|しない（|スキップ|支払わない|払わない|捨てない|置かない|使わない|skip/i;
 // 包みの中が「払いますか」だけの道は、engine が包みを解いて処理する（部品としては実行されない）＝数えない
 const ASK = /^\{"type":"STUB","id":"(OPTIONAL_COST|TARGET_OPP_SIGNI_OPTIONAL_COLOR_COST|OPTIONAL_TRASH_ENERGY_CLASS|DECLARE_COLOR_COND_ENERGY_TRASH)"|^\{"type":"SEQUENCE","steps":\[\]\}/;
 let routes = 0, capped = 0;
+const goldenSrc = fs.readFileSync('scripts/goldenTest.ts', 'utf8');
 const condSeen = new Map();
 for (const e of effects) {
   routes += e.runs.length; if (e.capped) capped++;
@@ -93,6 +95,8 @@ for (const e of effects) {
     const d = e.runs.find(r => r.path.length && NO.test(r.path.at(-1)) && r.path.filter(p => /^(対象|選択|探す)/.test(p)).length === 1 && r.diff.length);
     if (d) add('R9', `${d.path.join(' → ')} ⇒ ${d.diff.join(' / ').slice(0, 300)}`);
   }
+  // R11＝材料がそろわず何も起きないまま通った効果（`--drill` か golden で本体を動かす）
+  if (e.type !== 'CONTINUOUS' && e.runs.length && !e.runs.some(r => r.diff.length) && !goldenSrc.includes(e.id.replace(/\+\d+$/, ''))) add('R11', e.runs[0].logs.join(' / ').slice(0, 200) || '（ログなし）');
   for (const c of e.conds) if (c.real.length) {
     const key = c.c; const x = condSeen.get(key) ?? condSeen.set(key, { real: new Set(), ids: [] }).get(key);
     c.real.forEach(v => x.real.add(v)); x.ids.push(e);

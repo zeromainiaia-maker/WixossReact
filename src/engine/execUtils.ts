@@ -4479,6 +4479,12 @@ function evalConditionBase(cond: Condition, ctxIn: ExecCtx): boolean {
           const cardLevelT = parseInt(card?.Level ?? '', 10);
           if (!Number.isFinite(trigLevel) || !Number.isFinite(cardLevelT) || trigLevel !== cardLevelT) return false;
         }
+        // 🆕2026-12-26（`WX24-P4-105-E1`）＝「あなたの場にそのカードと共通する色を持つルリグがいる場合」も `matchesFilter` が読まない動的キー。
+        if (cond.filter?.colorMatchesAnyLrig) {
+          const f = ctx.ownerState.field;
+          const lrigColors = [f.lrig.at(-1), f.assist_lrig_l?.at(-1), f.assist_lrig_r?.at(-1)].flatMap(n => (n ? splitCardColors(cardOf(ctx.cardMap, n)?.Color) : undefined) ?? []);
+          if (!(splitCardColors(card?.Color) ?? []).some(c => lrigColors.includes(c))) return false;
+        }
         const cardFilter = (cond.filter?.noAbilities !== undefined
           || cond.filter?.nameEqDeclaredName || cond.filter?.levelEqDeclaredNumber || cond.filter?.levelEqTrigger)
           ? { ...cond.filter, noAbilities: undefined, nameEqDeclaredName: undefined, levelEqDeclaredNumber: undefined, levelEqTrigger: undefined }

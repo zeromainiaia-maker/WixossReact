@@ -77,7 +77,8 @@ export function shapeIssues(r: BattleStateRow, cardMap: Map<string, CardData>): 
     const ty = (id: string) => cardMap.get(numOf(ov[id] ?? id))?.Type ?? '?';
     for (const [z, arr] of [['手札', s.hand], ['デッキ', s.deck], ['エナ', s.energy], ['ライフ', s.life_cloth], ['トラッシュ', s.trash]] as [string, string[]][])
       for (const id of arr) if (LRIG_TYPES.has(ty(id)) && ty(id) !== 'レゾナ' && ty(id) !== 'クラフト') out.push(`${side}${z}にルリグデッキ系 ${id}(${ty(id)})`);
-    for (const id of s.lrig_trash) if (['シグニ', 'スペル'].includes(ty(id))) out.push(`${side}ルリグトラッシュにメイン系 ${id}(${ty(id)})`);
+    // 《レゾネーター》は原文で「場を離れる場合、代わりにルリグトラッシュに置かれる」。
+    for (const id of s.lrig_trash) if (['シグニ', 'スペル'].includes(ty(id)) && numOf(id) !== 'PR-K065B') out.push(`${side}ルリグトラッシュにメイン系 ${id}(${ty(id)})`);
     s.field.signi.forEach((st, z) => { const top = st?.at(-1); if (top && !/^(シグニ|レゾナ)/.test(ty(top))) out.push(`${side}シグニ${z}の上が ${top}(${ty(top)})`); });
     const lt = s.field.lrig.at(-1); if (lt && !['ルリグ'].includes(ty(lt))) out.push(`${side}ルリグゾーンの上が ${lt}(${ty(lt)})`);
     // 🆕付いている札が浮いている＝シグニのいないゾーンに【チャーム】【アクセ】【ソウル】が残る（場を離れる処理が後始末をしていない）

@@ -249,6 +249,7 @@ const findings: any[] = [];
 const emit = (f: any) => { findings.push(f); if (OUT) fs.appendFileSync(OUT, JSON.stringify(f) + '\n'); console.log(`  🔴 ${f.kind} ${f.detail}`); };
 
 async function play(a0: SelfPlayDeck, b0: SelfPlayDeck, seed: number, drill?: { d: Drill; place: ((s: PlayerState, m: Map<string, CardData>) => PlayerState)[]; helpers: string[]; dress: ReturnType<typeof makeDrillBuilder>['dress'] }) {
+  let firedTurn = 0;
   const targetSet = drill ? drillTarget(drill.d, drill.helpers) : targetSetArg;
   const a = withAllArts(a0, allCardMap), b = withAllArts(b0, allCardMap);
   const used = new Set([...a.mainDeck, ...a.lrigDeck, ...b.mainDeck, ...b.lrigDeck].map(n => String(n).split('#')[0]));
@@ -467,7 +468,8 @@ async function play(a0: SelfPlayDeck, b0: SelfPlayDeck, seed: number, drill?: { 
       }
     }
     fired?.after();
-    if (drill && (fired?.done(drill.d.effect.effectId) && !m.row().pending_effect && !m.row().effect_stack || m.row().turn_count >= 7 || (PUSH && !m.row().pending_effect && !m.row().effect_stack))) { reason = 'finished'; break; }
+    if (drill && firedTurn === 0 && fired?.done(drill.d.effect.effectId)) firedTurn = m.row().turn_count;
+    if (drill && (firedTurn > 0 && m.row().turn_count >= firedTurn + DRILL_TAIL && !m.row().pending_effect && !m.row().effect_stack || m.row().turn_count >= 7 || (PUSH && !m.row().pending_effect && !m.row().effect_stack))) { reason = 'finished'; break; }
     if (k === 'finished') { reason = 'finished'; if (WEAK_OUT) weakOnFinish(m.row()); break; }
     if (k === 'idle') { reason = 'idle'; once('IDLE', { kind: 'IDLE', step, turn: m.row().turn_count, detail: `phase=${m.row().turn_phase} pend=${!!m.row().pending_effect} stack=${!!m.row().effect_stack}`, logs: ctxLogs() }); break; }
     const r = m.row();
@@ -673,6 +675,8 @@ async function runPairs(from: number, to: number) {
 
 /** 🆕2026-12-26＝`--drill <効果IDのファイル>`＝効果1つにつき短い対戦を `--seeds` の数だけ（発動したら次の効果へ）。 */
 const DRILL = arg('--drill', '');
+/** 🆕`--drill-tail N`＝発動したあとも N ターン先まで続ける（与えた能力・遅れて起きる効果が本当に起きるかを見る）。 */
+const DRILL_TAIL = Number(arg('--drill-tail', '0'));
 /** 🆕`--drill` と一緒に付けると、きっかけを待たず効果をスタックへ直接積む（`selfPlayDrill.pushRow`）。 */
 const PUSH = argv.includes('--push');
 const drillIds = DRILL ? fs.readFileSync(DRILL, 'utf-8').split(/\s+/).filter(Boolean) : [];
@@ -710,7 +714,7 @@ async function runDrills(from: number, to: number) {
     const a = p0 + j * per, b = Math.min(p0 + (j + 1) * per - 1, DRILL ? n - 1 : p1);
     if (a > b) return Promise.resolve('');
     return new Promise<string>(res => {
-      const ch = spawn(process.execPath, ['--import', 'tsx', self, '--worker', '--pairs', `${a}-${b}`, '--seeds', SEEDS.join(','), '--steps', String(MAX_STEPS), '--deck-dir', DECK_DIR, ...(TARGET ? ['--target', TARGET] : []), ...(DRILL ? ['--drill', DRILL] : []), ...(PUSH ? ['--push'] : []), ...(FIRED_OUT ? ['--fired-out', FIRED_OUT] : []), ...(argv.includes('--pairs-file') ? ['--pairs-file', arg('--pairs-file', '')] : []), '--policy', POLICY, ...(POLICY_SET ? ['--policy-set', POLICY_SET] : []), '--resume-every', String(RESUME_EVERY), ...(RESUME_FRESH_MEMO ? ['--resume-fresh-memo'] : []), ...(MIRROR ? ['--mirror'] : []), '--answer-fuzz', String(ANSWER_FUZZ), ...(START.length ? ['--start', START.join(',')] : []), ...(LOGS_OUT ? ['--logs-out', LOGS_OUT] : []), ...(USE_ALL_ARTS ? ['--use-all-arts'] : []), ...(OUT ? ['--out', OUT] : []), ...(COV_OUT ? ['--cov-out', COV_OUT] : []), ...(WEAK_OUT ? ['--weak-out', WEAK_OUT] : []), ...(USE_OUT ? ['--use-out', USE_OUT] : []), ...(LINGERING_OUT ? ['--lingering-out', LINGERING_OUT] : [])], { stdio: ['ignore', 'pipe', 'inherit'] });
+      const ch = spawn(process.execPath, ['--import', 'tsx', self, '--worker', '--pairs', `${a}-${b}`, '--seeds', SEEDS.join(','), '--steps', String(MAX_STEPS), '--deck-dir', DECK_DIR, ...(TARGET ? ['--target', TARGET] : []), ...(DRILL ? ['--drill', DRILL, '--drill-tail', String(DRILL_TAIL)] : []), ...(PUSH ? ['--push'] : []), ...(FIRED_OUT ? ['--fired-out', FIRED_OUT] : []), ...(argv.includes('--pairs-file') ? ['--pairs-file', arg('--pairs-file', '')] : []), '--policy', POLICY, ...(POLICY_SET ? ['--policy-set', POLICY_SET] : []), '--resume-every', String(RESUME_EVERY), ...(RESUME_FRESH_MEMO ? ['--resume-fresh-memo'] : []), ...(MIRROR ? ['--mirror'] : []), '--answer-fuzz', String(ANSWER_FUZZ), ...(START.length ? ['--start', START.join(',')] : []), ...(LOGS_OUT ? ['--logs-out', LOGS_OUT] : []), ...(USE_ALL_ARTS ? ['--use-all-arts'] : []), ...(OUT ? ['--out', OUT] : []), ...(COV_OUT ? ['--cov-out', COV_OUT] : []), ...(WEAK_OUT ? ['--weak-out', WEAK_OUT] : []), ...(USE_OUT ? ['--use-out', USE_OUT] : []), ...(LINGERING_OUT ? ['--lingering-out', LINGERING_OUT] : [])], { stdio: ['ignore', 'pipe', 'inherit'] });
       let buf = '';
       ch.stdout.on('data', d => { buf += d; });
       ch.on('close', () => res(buf));

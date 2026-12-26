@@ -24,6 +24,6 @@
   scripts/decompileEffects.ts:5817  [GRANT_QUOTED_ACTIVATE_ABILITY]  ?? currentCardText.match(/[^。：]*?は「[\s\S]+?」を得る(?:。（[^）]*）)?/);
   scripts/decompileEffects.ts:7055  [SELF_PLACE_COIN_COST]  const noun = /このルリグが[^。]{0,100}ライフ(?:クロス)?/.test(currentEffectText) ? 'ルリグ' : 'シグニ';
   scripts/decompileEffects.ts:7056  [SELF_PLACE_COIN_COST]  s = `この${noun}が対戦相手のライフクロス1枚をクラッシュしたとき`;
-  scripts/decompileEffects.ts:7554  [SELF_PLACE_COIN_COST]  const noun = (typeof milled?.level === 'number' ? `レベル${milled.level}の` : '')
-  scripts/decompileEffects.ts:7557  [SELF_PLACE_COIN_COST]  ? `${source}${who}デッキから${noun}${mc}枚がトラッシュに置かれたとき（1枚ごとに）`
-  scripts/decompileEffects.ts:7558  [SELF_PLACE_COIN_COST]  : `${source}${who}デッキから${noun}が${mc}枚以上トラッシュに置かれたとき`;
+  scripts/decompileEffects.ts:7555  [SELF_PLACE_COIN_COST]  const noun = (typeof milled?.level === 'number' ? `レベル${milled.level}の` : '')
+  scripts/decompileEffects.ts:7558  [SELF_PLACE_COIN_COST]  ? `${source}${who}デッキから${noun}${mc}枚がトラッシュに置かれたとき（1枚ごとに）`
+  scripts/decompileEffects.ts:7559  [SELF_PLACE_COIN_COST]  : `${source}${who}デッキから${noun}が${mc}枚以上トラッシュに置かれたとき`;
