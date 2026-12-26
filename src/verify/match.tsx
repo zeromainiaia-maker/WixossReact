@@ -24,15 +24,16 @@ export interface PlayFinding { kind: string; key: string; detail: string; turn: 
 export interface PlayResult { end: string; turns: number; clicks: number; ms: number; findings: PlayFinding[]; used: Record<string, number>; cost: Record<string, number>; trail: string[] }
 interface MatchOpts { decks: [Record<string, unknown>, Record<string, unknown>]; cpu: boolean; seed: number; secs: number; mid: boolean }
 
-const HOST = 'ui-host', GUEST = 'ui-guest', ROOM = 'ui-room';
-const rng = (seed: number) => () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+export const HOST = 'ui-host', GUEST = 'ui-guest', ROOM = 'ui-room';
+export const rng = (seed: number) => () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 
-interface Shared { __db: FakeDb; __cards: CardData[]; __variants: CardData[]; __opts: MatchOpts; __left: string[] }
+export interface Shared { __db: FakeDb; __cards: CardData[]; __variants: CardData[]; __opts: MatchOpts; __left: string[] }
 const shared = () => window.parent as unknown as Shared;
 
 // ── 席（iframe の中）＝本物の対戦画面を1つ置くだけ ──────────────────────────
-interface SeatWin extends Window { __timers: Set<number>; __errors: string[]; __mut: number }
-export function runSeat(side: 'host' | 'guest') {
+export interface SeatWin extends Window { __timers: Set<number>; __errors: string[]; __mut: number }
+/** 席の窓の下ごしらえ（乱数・待ち時間の短縮・例外と描画の記録）。`useCost.tsx` も使う。 */
+export function prepareSeat(side: 'host' | 'guest') {
   const w = window as unknown as SeatWin;
   w.__errors = []; w.__timers = new Set(); w.__mut = 0;
   // 画面とエンジンの乱数を種で決める（同じ種なら同じ山になる）
@@ -50,6 +51,9 @@ export function runSeat(side: 'host' | 'guest') {
   const err = console.error.bind(console);
   console.error = (...a: unknown[]) => { if (!/^(%s a style property|Each child in a list)/.test(String(a[0]))) w.__errors.push(a.map(String).join(' ').slice(0, 300)); err(...a); };
   new MutationObserver(() => { w.__mut += 1; }).observe(document.body, { childList: true, subtree: true, attributes: true, characterData: true });
+}
+export function runSeat(side: 'host' | 'guest') {
+  prepareSeat(side);
   const id = side === 'host' ? HOST : GUEST;
   document.body.innerHTML = '<div id="seat"></div>';
   createRoot(document.getElementById('seat')!).render(
@@ -59,7 +63,7 @@ export function runSeat(side: 'host' | 'guest') {
 }
 
 // ── 親＝カードを1回だけ読み、席を並べて押す ───────────────────────────────
-async function loadCards() {
+export async function loadCards() {
   const [{ packs, tokens, variants }, ...effs] = await Promise.all([fetchCardCsvTexts(),
     ...['WX', 'WXDi', 'WX24_26', 'WXK', 'misc'].map(f => fetch(`/data/effects_${f}.json`).then(r => r.json() as Promise<Record<string, CardEffect[]>>))]);
   const eff = Object.assign({}, ...effs) as Record<string, CardEffect[]>;
@@ -74,10 +78,10 @@ const PHASE = /(フェイズへ|アーツ終了|ルリグアタックへ|ター�
 const NEVER = /(^終了$|^終了する$|↺|⟳|🔄|⚙|🚪|🐛|投了|リタイア|対戦終了|退出|部屋を|バグ|報告|設定|何手目|戻す手|デバッグ|ログアウト|公式ページ|リロード|再読み込み|ルームを|ログ|拡大|全文|さらに表示|もっと見る)/;
 const CANCEL = /^(×|✕|キャンセル|戻る|閉じる|やめる|やり直す|選び直す)|タップ.{0,4}閉じる/;
 const DECLINE = /(しない|スキップ|選ばない|いいえ|断る|払わない)/;
-interface Cand { win: SeatWin; side: string; el: HTMLElement; label: string; weight: number; cls: 'cancel' | 'phase' | 'view' | 'act' }
+export interface Cand { win: SeatWin; side: string; el: HTMLElement; label: string; weight: number; cls: 'cancel' | 'phase' | 'view' | 'act' }
 
 /** 押せる要素＝React の onClick を持ち、実際にその場所を押したとき自分が反応するもの */
-function candidates(win: SeatWin, side: string, active: boolean, tired: number, phase: string): Cand[] {
+export function candidates(win: SeatWin, side: string, active: boolean, tired: number, phase: string): Cand[] {
   let pay = 0;
   const out: Cand[] = [], doc = win.document;
   const inOverlay = (el: HTMLElement) => { for (let e: HTMLElement | null = el; e; e = e.parentElement) if (win.getComputedStyle(e).position === 'fixed') return true; return false; };
@@ -322,7 +326,7 @@ async function playMatch(o: MatchOpts): Promise<PlayResult> {
   }
   return { end, turns: row()?.turn_count ?? 0, clicks, ms: Math.round(performance.now() - t0), findings, used, cost, trail };
 }
-const sleep = (ms: number) => new Promise<void>(r => { window.setTimeout(r, ms); });
+export const sleep = (ms: number) => new Promise<void>(r => { window.setTimeout(r, ms); });
 
 export async function runMatch() {
   await loadCards();

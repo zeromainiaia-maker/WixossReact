@@ -3,6 +3,9 @@
 //   ボタンの一覧を返すだけ。⇒ どの盤面でどのボタンが出るかを golden で直接確かめられる。
 //   ⚠本文は画面にあったものをそのまま移した（引数を分解して同じ名前にしてある）。
 //   ⚠使えるかの判定は各 gate（`checkSpellUse`／`checkArtsUse`／`checkKeyPieceUse`／`listOffFieldActivatableEffects`／`planRiseSummon`）の1本＝ここで写経しない。
+import { isResonaType } from '../../utils/cardType';
+import { restCostLabels } from './costLabels';
+import { lrigDiscardGroups } from './costs';
 import { perCardRemoved, survivingEffects } from '../../engine/abilityStamps';
 import type { Dispatch, SetStateAction } from 'react';
 import type { CardAction } from '../../components/BoardComponents';
@@ -330,7 +333,7 @@ export function lrigDeckCardActions(c: CardActionCtx, h: CardActionHandlers, car
   const actions: CardAction[] = [];
 
   // ── レゾナ【出現条件】── MAIN と ATTACK_ARTS の共通支払いフロー。
-  if (cardData.Type === 'レゾナ') {
+  if (isResonaType(cardData.Type)) {   // 🔴2026-12-26＝レゾナクラフト（`シグニ/レゾナクラフト`・10枚）も（旧＝完全一致で弾き、一度も出せなかった）
     const appearanceTiming = phase === 'MAIN' ? 'MAIN'
       : (phase === 'ATTACK_ARTS' || phase === 'ATTACK_ARTS_OP') ? 'ATTACK' : null;
     const canUseWindow = (phase === 'MAIN' && isMyTurn) ||
@@ -553,6 +556,7 @@ export function signiZoneActions(c: FieldActionCtx, h: FieldActionHandlers, rawZ
             eff.cost.lrigDown ? fmtLrigDownCostLabel(eff.cost.lrigDown) : null,
             // 🆕2026-12-13＝エクシード（`WXDi-P07-050-E3`「【起】エクシード４」）。旧＝ラベルに出ず「コストなし」に見えた（§4.4-8m）。
             eff.cost.exceed ? `エクシード${eff.cost.exceed}` : null,
+            ...restCostLabels(eff.cost, ['energy', 'coin', 'discard', 'handDiscardSigni', 'energyTrash', 'discardAll', 'energyTrashAll', 'discardVariable', 'down_self', 'underSelfTrash', 'attachedOrUnderTrash', 'removeOppVirus', 'trash_self', 'bounceSelf', 'fieldExileSelf', 'trash_key', 'charmTrash', 'acceTrash', 'fieldTrash', 'fieldBanish', 'fieldDown', 'lrigDown', 'exceed']),
           ].filter(Boolean).join('・') || 'コストなし'
         : 'コストなし';
       return {
@@ -806,8 +810,10 @@ export function keyPieceActions(c: FieldActionCtx, h: FieldActionHandlers): Card
   const { openKeyActivated } = h;
   // 🔴2026-12-12＝メイン枠が空でも増設枠にキーが残りうる（メイン枠のキーだけが場を離れたとき）＝旧はそこで【起】を1つも出さなかった。
   const allKeyNums = keySlotCardNums(my);
-  if (!isMyTurn || loading || allKeyNums.length === 0) return [];
   const phase = bs.turn_phase;
+  // 🔴2026-12-26（`census:useplay`・RULES `R-30`）＝《アタックフェイズアイコン》の【起】は相手のアーツステップでも使える
+  //   （旧＝自分のターンだけ＝キーの30効果を守りに使えなかった。シグニ・ルリグ・アシスト・手札・トラッシュ・CPU は開いていた）。
+  if (loading || allKeyNums.length === 0 || (isMyTurn ? phase === 'ATTACK_ARTS_OP' : phase !== 'ATTACK_ARTS_OP')) return [];
   const result: CardAction[] = [];
   for (const keyNum of allKeyNums) {
     // 🆕2026-10-21＝判定は `keyActivateGate.canActivateKeyEffect` の1本（CPU の候補も同じ関数）。
@@ -829,6 +835,7 @@ export function keyPieceActions(c: FieldActionCtx, h: FieldActionHandlers): Card
             eff.cost.discardAll ? '手札すべて捨て' : null,
             // 🆕§5.3 `O-68`②＝ルリグデッキのアーツ徴収（支払いは `executeKeyActivated`＋`KeyActivatedModal`）。
             eff.cost.trashArtsFromLrigDeck ? `アーツ${eff.cost.trashArtsFromLrigDeck.count}枚をルリグトラッシュ` : null,
+            ...restCostLabels(eff.cost, ['energy', 'discard', 'coin', 'trash_key', 'lifeTrash', 'energyTrashAll', 'discardAll', 'trashArtsFromLrigDeck']),
           ].filter(Boolean).join('・') || 'コストなし'
         : 'コストなし';
       const cardName = battleCardMap.get(keyNum)?.CardName ?? keyNum;
@@ -852,12 +859,13 @@ export function lrigActivatedCostLabel(eff: import('../../types/effects').CardEf
   const energyTotal = (eff.cost?.energy ?? []).reduce((s, c) => s + c.count, 0);
   const exceedCost = eff.cost?.exceed ?? 0;
   const hdSigni = eff.cost?.handDiscardSigni;
-  const dg = eff.cost?.discardGroups;
+  const dg = lrigDiscardGroups(eff.cost);
   const parts: string[] = [];
   if (exceedCost > 0) parts.push(eff.cost?.exceedThisLrigOnly ? `このルリグの下から${exceedCost}枚` : `エクシード${exceedCost}${eff.cost?.exceedColors?.length ? `（${eff.cost.exceedColors.join('と')}のカード）` : ''}`);
   if (energyTotal > 0) parts.push(`エナ${energyTotal}`);
   if (eff.cost?.coin) parts.push(`コイン${eff.cost.coin}`);
   // §5.3 `O-292`＝コラボ（ライバートークン）。⚠同じルリグに【起】が並ぶので撃ち分けのためにラベルへ出す。
+  if (eff.cost?.energyTrash) parts.push(`エナ${eff.cost.energyTrash.count}枚トラッシュ`);
   if (eff.cost?.collab) parts.push(`コラボ${eff.cost.collab}`);
   if (hdSigni) parts.push(`手札${fmtHandDiscardSigniLabel(hdSigni)}シグニ×${hdSigni.count}`);
   if (dg) parts.push(`手札${dg.map(g => `${fmtDiscardFilterLabel(g.filter) || 'カード'}${g.count}枚`).join('と')}`);
@@ -868,6 +876,7 @@ export function lrigActivatedCostLabel(eff: import('../../types/effects').CardEf
   // §5.3 `O-67`＝行き先はエナゾーン。⚠同名の【起】を2つ持つルリグ（`WX25-P1-022`）を撃ち分けるため
   //   ラベルに出す（出さないと両方「コストなし」に見える＝§4.4 罠8m）。
   if (eff.cost?.fieldBanish) parts.push(`場のシグニ${eff.cost.fieldBanish.count}体バニッシュ`);
+  parts.push(...restCostLabels(eff.cost, ['energy', 'exceed', 'coin', 'energyTrash', 'collab', 'handDiscardSigni', 'discard', 'discardGroups', 'discardAll', 'energyTrashAll', 'lrigDown', 'down_self', 'fieldBanish']));
   return parts.join('・') || 'コストなし';
 }
 

@@ -384,7 +384,13 @@ import { emptyHandActivateSelections, payHandActivateCost } from '../src/screens
 import { emptyTrashActivateSelections, payTrashActivateCost } from '../src/screens/battle/trashActivateCost';
 import { trashArtsFromLrigDeckCandidates } from '../src/screens/battle/artsTrashCost';
 import { isImmovableArtsFromLrigDeck } from '../src/engine/execUtils';
-import { payDeckTrashCost } from '../src/screens/battle/deckTrashCost';
+import { payDeckTrashCost, deckTrashAffordable as deckTrashAffordable1226 } from '../src/screens/battle/deckTrashCost';
+import { COST_LABELS as COST_LABELS1226, NON_PAYMENT_COST_KEYS as NON_PAYMENT_COST_KEYS1226 } from '../src/screens/battle/costLabels';
+import { extractGrowCondition as extractGrowCondition1226, checkGrowCondition as checkGrowCondition1226, applyGrowEffect as applyGrowEffect1226 } from '../src/screens/battle/growLogic';
+import { keyPieceActions as keyPieceActions1226 } from '../src/screens/battle/cardActions';
+import { getResonaSummonCandidate as getResonaSummonCandidate1226 } from '../src/screens/battle/resonaSummon';
+import { energyPickOverlaps as energyPickOverlaps1226 } from '../src/screens/battle/energyPaySource';
+import { lrigDiscardGroups as lrigDiscardGroups1226 } from '../src/screens/battle/costs';
 import { CPU_LRIG_AUTO_PAYABLE_COST_KEYS } from '../src/screens/battle/cpuLrigActivate';
 import { buildArtsPayerCtx, checkArtsUse, hasIgnoreLrigRestriction, isArtsUseBlockedFor, listUsableArts, listBorrowedArts } from '../src/screens/battle/artsUseGate';
 import { performArts as performArtsForO586 } from '../src/screens/battle/controller/performArts';
@@ -33252,7 +33258,7 @@ test('2026-12-12 増設枠のキー（key_piece_extra）もキーとして読む
   const walk = (d: string) => { for (const f of fs.readdirSync(join(root, d), { withFileTypes: true })) {
     const rel = `${d}/${f.name}`;
     if (f.isDirectory()) { walk(rel); continue; }
-    if (!/\.(ts|tsx)$/.test(f.name) || allowMainOnly.includes(rel) || rel.endsWith('keyZone.ts') || rel.startsWith('src/types/')) continue;
+    if (!/\.(ts|tsx)$/.test(f.name) || allowMainOnly.includes(rel) || rel.endsWith('keyZone.ts') || rel.startsWith('src/types/') || rel.startsWith('src/verify/')) continue;
     const lines = fs.readFileSync(join(root, rel), 'utf-8').split(/\r?\n/);
     lines.forEach((l, i) => {
       if (!/\.field\.key_piece\b(?!_)/.test(l) || /^\s*(\/\/|\*)/.test(l)) return;
@@ -44812,7 +44818,8 @@ test('WXDi-P13-003A-E1: actual moves gate the same-instance B-face center grow',
     const noPayoff = prepareMayuEncounter(short)!;
     eq(noPayoff.movedCount, 4, 'short payment counts four actual moves');
     ok(!noPayoff.canGrow, 'fewer than five does not unlock payoff');
-    eq(noPayoff.state.field.key_piece, piece, 'failed threshold does not flip or remove piece');
+    eq(noPayoff.state.field.key_piece, null, '裏返さないピースがキーの枠に残っている');
+    ok(noPayoff.state.lrig_trash.includes(piece), '使い終わったピースはルリグトラッシュへ');
     eq(noPayoff.state.card_identity_overrides?.[piece], undefined, 'failed threshold leaves identity unchanged');
 
     const missing = mkState({ lrig: ['center-lrig'], signi: [null, null, null] });
@@ -51280,12 +51287,13 @@ test('続き394 WX22-Re03-E1②: この方法でシグニ2体をトラッシュ�
 test('続き394 WXK05-025-E2: デッキ下4枚の合計11以上だけ凍結シグニをバニッシュ', () => withSavedCursor(() => {
   const action = conditionBatchEffect('WXK05-025', 'WXK05-025-E2').action;
   const targets = ['WD01-013', 'WD01-014'];
+  // 2026-12-26＝「デッキの下から4枚」は「：」の前＝コスト。支払いが置いた札を `last_cost_deck_trashed` に記録し、本体はその合計を読む。
   const yes = mkCtx({ lrig: ['WX19-010'] }, { signi: [targets[0], targets[1], null] });
-  yes.ownerState.deck = [...fill(5), 'WD01-009', 'WD01-010', 'WD01-012', 'WD02-012'];
+  yes.ownerState.last_cost_deck_trashed = ['WD01-009', 'WD01-010', 'WD01-012', 'WD02-012'];
   yes.otherState.field.signi_frozen = [true, true, false];
   eq(run(action, yes).otherState.field.signi.filter(Boolean).length, 0, '4+3+2+2=11かつリメンバなら2体バニッシュ');
   const no = mkCtx({ lrig: ['WX19-010'] }, { signi: [targets[0], targets[1], null] });
-  no.ownerState.deck = [...fill(5), 'WD01-009', 'WD01-010', 'WD01-012', 'WD01-013'];
+  no.ownerState.last_cost_deck_trashed = ['WD01-009', 'WD01-010', 'WD01-012', 'WD01-013'];
   no.otherState.field.signi_frozen = [true, true, false];
   eq(run(action, no).otherState.field.signi.filter(Boolean).length, 2, '4+3+2+1=10ならバニッシュしない');
 }));
@@ -52229,7 +52237,9 @@ test('§5.3 O-262: 「トラッシュにあるこのカードをゲームから�
   for (const [num, effId] of ids) {
     const e = effectsMap.get(num)?.find(x => x.effectId === effId);
     ok(!!e, `${effId}: live に在る`);
-    eq(e?.cost?.trashExile?.self, true, `${effId}: 除外が**コスト**に載っている（＝踏み倒せない）`);
+    // 🔴2026-12-26＝`WX17-044-E2` は「：」のあとに「…対象とし、このカードを除外する。そうした場合」＝コストではなく効果。
+    if (num === 'WX17-044') eq((e?.action as { trapExileSelfFromTrash?: true }).trapExileSelfFromTrash, true, `${effId}: 除外は効果の中`);
+    else eq(e?.cost?.trashExile?.self, true, `${effId}: 除外が**コスト**に載っている（＝踏み倒せない）`);
     ok(e?.trashActivated, `${effId}: 入口はトラッシュ（旧は10効果すべて undefined＝恒久 no-op）`);
   }
   // ①の要点＝**採用と引き換えに凍らせていない**（PARTIAL/MANUAL は以後 parser 改善を受け取れない）。
@@ -100892,13 +100902,13 @@ test('§5.7 S-31 ② 第3段 自分の盤面・デッキから払うコスト：
   // ── ④ `deckTrash` の支払い（**新設**＝旧はどちらの経路にも1行も無かった）──
   const deckSt = mkState({});
   const beforeTop = deckSt.deck.slice(0, 2);
-  const paidDT = payDeckTrashCost(deckSt, 2);
+  const paidDT = payDeckTrashCost(deckSt, 2)!;
   eq(paidDT.state.deck.length, deckSt.deck.length - 2, '🔴デッキから引き落としていない（コストの踏み倒し）');
   eq(JSON.stringify(paidDT.state.trash.slice(-2)), JSON.stringify(beforeTop), '🔴デッキの**一番上**から置いていない');
-  eq(payDeckTrashCost(deckSt, 0).state, deckSt, 'コスト0で盤面を動かした');
-  // ⚠枚数が足りなければ**在るだけ置く**（engine の `MILL` と同じ規約＝リフレッシュは解決後のルール処理）
+  eq(payDeckTrashCost(deckSt, 0)!.state, deckSt, 'コスト0で盤面を動かした');
+  // 🔴2026-12-26（公式FAQ `WDK06-C01`）＝枚数が足りなければ**払えない**（在るだけ置くのは効果の `MILL` だけ）
   const shortSt = { ...deckSt, deck: deckSt.deck.slice(0, 1) } as PlayerState;
-  eq(payDeckTrashCost(shortSt, 3).state.deck.length, 0, '🔴デッキが足りないときの規約が `MILL` と違う');
+  eq(payDeckTrashCost(shortSt, 3), null, '🔴デッキが足りないのに払えた');
 
   // ── ⑤ 配線＝allowlist・実行・探索の3地点（1つ欠けると「撃つと言って何も起きない」になる）──
   for (const k of ['underSelfTrash', 'charmTrash', 'removeOppVirus', 'selfPowerDown', 'deckTrash', 'fieldBanish', 'fieldToDeckTop'] as const) {
@@ -107627,6 +107637,136 @@ asyncTest('2026-12-25 キーの【出】はログの見出しも【出】（WDK1
   ok(!all.includes('の【自】効果'), '【自】とは出ない');
 });
 
+// ── 2026-12-26 コストの支払い・使用条件の全件検査（`census:useplay`）で見つけたもの ──
+test('2026-12-26 ルリグ【起】の「手札を捨てる」は手札が足りないと出ない・組にして請求する', () => withSavedCursor(() => {
+  const ids = (hand: string[]) => listActivatableLrigEffects(lrigGateArgs([mkLrigAct('L-DC', { cost: { discard: 1 } as never })], { hand })).map(e => e.effectId).join();
+  eq(ids([]), '', '🔴手札0枚で提示した（踏み倒し）');
+  eq(ids([SIGNI]), 'L-DC', '1枚あれば出る');
+  eq(JSON.stringify(lrigDiscardGroups1226({ discard: 2, discardFilter: { cardType: 'シグニ' } } as never)), JSON.stringify([{ count: 2, filter: { cardType: 'シグニ' } }]), '画面・支払いが読む組');
+}));
+test('2026-12-26 デッキからトラッシュに置くコスト＝足りなければ払えない・下から置く形もある（公式FAQ WDK06-C01）', () => withSavedCursor(() => {
+  const st = mkState({}); const [a, b, c] = [st.deck[0], st.deck[1], st.deck[2]];
+  const s3 = { ...st, deck: [a, b, c] } as PlayerState;
+  ok(payDeckTrashCost(s3, 4) === null && !deckTrashAffordable1226(s3, { deckTrash: 4 }), '🔴3枚しかないのに4枚を払えた');
+  eq(payDeckTrashCost(s3, 3)!.state.deck.length, 0, 'ちょうどなら払える');
+  const bt = payDeckTrashCost(s3, 1, true)!.state;
+  eq(JSON.stringify([bt.deck, bt.trash.at(-1), bt.last_cost_deck_trashed]), JSON.stringify([[a, b], c, [c]]), '下から置く');
+  eq(listActivatableLrigEffects(lrigGateArgs([mkLrigAct('L-DT', { cost: { deckTrash: 4 } as never })], { deck: [a, b, c] })).length, 0, '🔴ルリグ【起】も提示しない');
+}));
+test('2026-12-26 「このシグニに付いている【チャーム】」は自分のチャームだけ（WXK07-073-E2）', () => withSavedCursor(() => {
+  eq(effectsMap.get('WXK07-073')?.find(e => e.effectId === 'WXK07-073-E2')?.cost?.charmTrashSelf, true, 'live に届いている');
+  const st = mkState({ signi: [SIGNI, 'WXK07-073', null] }); st.field.signi_charms = [SIGNI_L1, null, null];
+  ok(charmTrashAffordable(st, 1), '前提＝場のどこかにはある');
+  ok(!charmTrashAffordable(st, 1, 'WXK07-073'), '🔴隣のシグニのチャームで払えた');
+}));
+test('2026-12-26 1枚のエナで色のコストと「エナゾーンからトラッシュに置く」を両方は払えない（WX05-005-E2）', () => {
+  const pool = [{ origin: 'energy', energyIndex: 0 }, { origin: 'energy', energyIndex: 1 }] as never;
+  ok(energyPickOverlaps1226(pool, new Set([0]), new Set([0])), '🔴重なりを見ていない');
+  ok(!energyPickOverlaps1226(pool, new Set([0]), new Set([1])), '別の札なら払える');
+});
+test('2026-12-26 カットインの候補＝センターの下に重なっているルリグの【起】は出ない', () => withSavedCursor(() => {
+  const SPELL = findCard(c => c.Type === 'スペル'), base = mkState({});
+  const cands = (lrig: string[]) => { const me = { ...base, energy: fill(5), field: { ...base.field, lrig } } as PlayerState; return collectCutinCandidates({
+    my: me, op: mkState({}), responderId: 'ME', pendingSpell: { card_num: SPELL, caster_id: 'THEM', kind: 'spell' } as never, hostState: mkState({}), guestState: me, hostId: 'THEM',
+    turnPhase: 'MAIN', isMyTurn: false, cardMap, effectsMap, lrigClass: 'ミルルン' } as never).filter(c => c.kind === 'effect' && c.source === 'lrig_field').length; };
+  ok(cands(['WX22-008']) > 0, '前提＝一番上なら出る');
+  eq(cands(['WX22-008', LRIG_ANY]), 0, '🔴下のルリグの【起】まで使えた');
+}));
+test('2026-12-26 【出】《ダウン》＝このシグニがダウンする・ダウンしていれば払えない（WXDi-P08-042-E3）／「共通するクラスを持たない」2枚（WX25-P1-090-E2）', () => withSavedCursor(() => {
+  const sel = (o: Partial<OnPlayCostSelections> = {}): OnPlayCostSelections => ({ costIndices: new Set(), discardIndices: new Set(), energyTrashIndices: new Set(), fieldTrashZones: new Set(), beatZones: new Set(),
+    exceedIndices: new Set(), underTrashKeys: new Set(), virusZones: [], charmPicks: [], signiOnPlayCharmTrashVar: 0, selectedSigniOnPlayTrashToDeck: new Set(), selectedSigniOnPlayArtsTrash: null, ...o });
+  const pay = (num: string, id: string, st: PlayerState, o: Partial<OnPlayCostSelections> = {}) => payOnPlayCost({ cardNum: num, costEffect: effectsMap.get(num)!.find(e => e.effectId === id)!, placedState: st, placedZone: 1,
+    my: mkState(), myEnergyPayPool: [], energyPayCtx: { turnPhase: 'MAIN', isMyTurn: true, effectsMap: new Map() } as never, op: mkState(), battleCardMap: cardMap, sel: sel(o) });
+  const st = mkState({ signi: [null, 'WXDi-P08-042', null] });
+  eq(JSON.stringify(pay('WXDi-P08-042', 'WXDi-P08-042-E3', st)?.paid.field.signi_down), JSON.stringify([false, true, false]), '🔴アップのまま発動できた');
+  ok(pay('WXDi-P08-042', 'WXDi-P08-042-E3', { ...st, field: { ...st.field, signi_down: [false, true, false] } } as PlayerState) === null, '🔴ダウンしているのに払えた');
+  const greens = [...cardMap.values()].filter(c => c.Type === 'シグニ' && c.Color === '緑'), g1 = greens[0], g2 = greens.find(c => ![...'/：:'].some(() => false) && (c.CardClass ?? '').split(/[/：:]/).every(k => !(g1.CardClass ?? '').includes(k)))!;
+  const s2 = mkState({ signi: [null, 'WX25-P1-090', null] }), two = { discardIndices: new Set([0, 1]) };
+  ok(pay('WX25-P1-090', 'WX25-P1-090-E2', { ...s2, hand: [g1.CardNum, g1.CardNum] } as PlayerState, two) === null, '🔴同じクラスの2枚で払えた');
+  ok(!!g2 && pay('WX25-P1-090', 'WX25-P1-090-E2', { ...s2, hand: [g1.CardNum, g2.CardNum] } as PlayerState, two) !== null, 'クラスが別なら払える');
+}));
+asyncTest('2026-12-26 キーの【出】のコストは解決するときに請求する（WXK07-004・WXK01-028＝旧はただで発動した）', async () => {
+  const HOST = 'user-host';
+  for (const num of ['WXK07-004', 'WXK01-028']) {
+    const me = mkState({ coins: 0 }) as PlayerState, them = mkState({}) as PlayerState;
+    const row = { room_id: 'room-1', host_id: HOST, guest_id: 'user-guest', global_phase: 'PLAYING', turn_phase: 'MAIN', active_user_id: HOST, turn_count: 3,
+      host_state: me, guest_state: them, game_logs: [], updated_at: '2026-12-26T00:00:00.000Z', pending_effect: null, effect_stack: null } as unknown as BattleStateRow;
+    const persist = createMemoryPersist(row), { io } = createHeadlessIo(persist);
+    await queueCardEffects1221(num, ['AUTO'], ['ON_PLAY'], me, them, undefined, 1, [], { id: HOST, key: 'host_state' }, { bs: row, cardMap, effectsMap, cards: [], userId: HOST, isHost: true, effectivePowers: new Map(), io } as never);
+    const all = JSON.stringify(persist.current()!.effect_stack);
+    const want = effectsMap.get(num)!.filter(e => e.onPlayIcon && e.cost).length;
+    ok(want > 0 && all.split('"OPTIONAL_COST"').length - 1 >= want, `🔴${num}: 支払いを聞かずに積んだ`);
+  }
+});
+test('2026-12-26 【トラップ】の発動＝先にこのカードを除外する（WX17-044-E2）・対象の【トラップ】が無ければ除外しない', () => withSavedCursor(() => {
+  const act = effectsMap.get('WX17-044')!.find(e => e.effectId === 'WX17-044-E2')!.action;
+  const c0 = mkCtx({}, {}, 'WX17-044'); c0.ownerState.trash = ['WX17-044'];
+  ok(runEffect(act, c0).ownerState.trash.includes('WX17-044'), '🔴【トラップ】が無いのに除外した');
+}));
+test('2026-12-26 画面のコスト欄＝live に出てくる支払いキーは全部表示の書き方を持つ（足したら `costLabels.ts` にも足す）', () => {
+  const miss = new Set<string>();
+  for (const l of effectsMap.values()) for (const e of l) for (const k of Object.keys(e.cost ?? {})) if (!(k in COST_LABELS1226) && !NON_PAYMENT_COST_KEYS1226.has(k)) miss.add(`${k}:${e.effectId}`);
+  eq([...miss].slice(0, 5).join(), '', '🔴コスト欄に何も出ない支払いがある');
+});
+
+test('2026-12-26 《再会の巫女　マユ》のグロウ条件＝キーの《一途の巫女　ユキ》を下に置く（WXK05-001・旧は一度もグロウできなかった）', () => withSavedCursor(() => {
+  const cond = extractGrowCondition1226(cardMap.get('WXK05-001')!.EffectText);
+  const base = mkState({ lrig: [LRIG_ANY] }), withKey = { ...base, field: { ...base.field, key_piece: 'WXK02-006' } } as PlayerState;
+  ok(!checkGrowCondition1226(cond, base, cardMap.get(LRIG_ANY), cardMap), 'キーが無ければグロウできない');
+  ok(checkGrowCondition1226(cond, withKey, cardMap.get(LRIG_ANY), cardMap), '🔴キーがあるのにグロウできない');
+  const after = applyGrowEffect1226(cond, withKey, cardMap).state.field;
+  eq(JSON.stringify([after.key_piece ?? null, after.lrig[0]]), JSON.stringify([null, 'WXK02-006']), 'キーの枠からセンタールリグの下へ');
+}));
+test('2026-12-26 【グロウ】の条件は全部読めている（読めない文は「条件なし」になる）', () => {
+  const un: string[] = [];
+  for (const c of cardMap.values()) {
+    if (!(c.Type ?? '').includes('ルリグ') || c.CardNum.includes('#')) continue;
+    const cond = extractGrowCondition1226(c.EffectText); if (!cond) continue;
+    const empty = { ...mkState({}), lrig_deck: [], energy: [], trash: [], life_cloth: fill(7) } as PlayerState;
+    if (checkGrowCondition1226(cond, empty, undefined, cardMap) && c.CardNum !== 'WXEX1-20' /* 注釈の「（【グロウ】やグロウコストは無視される）」 */) un.push(c.CardNum);
+  }
+  eq(un.join(), '', '🔴条件を満たさない盤面でグロウできる');
+});
+test('2026-12-26 レゾナクラフトも【出現条件】で出せる（シグニ/レゾナクラフト10枚＝旧は一度も出せなかった）', () => withSavedCursor(() => {
+  const crafts = [...cardMap.values()].filter(c => c.Type === 'シグニ/レゾナクラフト' && !c.CardNum.includes('#'));
+  ok(crafts.length >= 10, `前提＝${crafts.length}枚`);
+  for (const c of crafts) {
+    const st = { ...mkState({}), hand: [SIGNI, SIGNI_L1, SIGNI], energy: [], lrig_deck: [c.CardNum] } as PlayerState;
+    ok(getResonaSummonCandidate1226(c.CardNum, st, cardMap, effectsMap, 'MAIN') !== null, `🔴${c.CardNum} ${c.CardName} が出せない`);
+    ok(getResonaSummonCandidate1226(c.CardNum, { ...st, hand: [SIGNI] } as PlayerState, cardMap, effectsMap, 'MAIN') === null, `${c.CardNum}: 材料が足りない`);
+  }
+}));
+test('2026-12-26 キーの【起】《アタックフェイズアイコン》は相手のアーツステップでも使える・シグニアタックの最中は使えない（R-30）', () => withSavedCursor(() => {
+  const handlers = { openKeyActivated: () => {} } as never;
+  const bad: string[] = []; let n = 0;
+  for (const [num, es] of effectsMap) {
+    if (cardMap.get(num)?.Type !== 'キー') continue;
+    for (const e of es) {
+      if (e.effectType !== 'ACTIVATED' || e.condition || e.resolveCondition || e.usageLimit) continue;
+      const my = { ...mkState({}), coins: 5 } as PlayerState; my.field = { ...my.field, key_piece: num };
+      const op = mkState({});
+      const shown = (turn_phase: string, isMyTurn: boolean) => keyPieceActions1226({ loading: false, isMyTurn, bs: { turn_phase, effect_stack: null, pending_effect: null } as never, my, op,
+        battleCardMap: cardMap, effectsMap: new Map([[num, [e]]]), effectivePowers: new Map(), contBlocked: { forSelf: new Set() } } as never, handlers).length > 0;
+      const atk = !!e.timing?.some(t => /^ATTACK/.test(t));
+      if (!shown(e.timing?.includes('MAIN') ? 'MAIN' : 'ATTACK_ARTS', true)) continue;   // この盤面では払えない
+      n += 1;
+      if (shown('ATTACK_ARTS_OP', false) !== atk) bad.push(`${e.effectId}:相手のアーツステップ`);
+      if (shown('MAIN', false) || shown('ATTACK_SIGNI', true) || shown('ATTACK_LRIG', true)) bad.push(`${e.effectId}:使えない時期`);
+    }
+  }
+  ok(n >= 25, `前提＝${n}効果`); eq(bad.join(' '), '', '🔴使える時期がちがう');
+}));
+test('2026-12-26 ピース《アタックフェイズ》はアーツステップだけ（R-30・旧はシグニ／ルリグアタックの最中にも使えた）', () => withSavedCursor(() => {
+  const my = { ...mkState({}), coins: 5 } as PlayerState;
+  my.field = { ...my.field, lrig: ['WD01-001#1'], assist_lrig_l: ['WD01-001#2'], assist_lrig_r: ['WD01-001#3'] };
+  const pieces = ['WX24-P1-035', 'WX24-P2-043', 'WX24-P3-043'];
+  for (const num of pieces) {
+    const usable = (turnPhase: string, isMyTurn: boolean) => checkKeyPieceUse({ card: cardMap.get(num)!, my, op: mkState({}), isMyTurn, turnPhase, cards: [...cardMap.values()], cardMap, effectsMap,
+      payer: buildArtsPayerCtx({ actor: my, opponent: mkState({}), isActorTurn: isMyTurn, turnPhase: turnPhase as never, cardMap, effectsMap }) } as never).placeable;
+    ok(usable('ATTACK_ARTS', true) && usable('ATTACK_ARTS_OP', false), `前提＝${num} はアーツステップで使える`);
+    ok(!usable('ATTACK_SIGNI', true) && !usable('ATTACK_LRIG', true), `🔴${num} がアタックの最中に使える`);
+  }
+}));
 asyncTest('2026-12-13 ピースの「使用する際、追加でエクシード４」も使用時に払う（WXDi-P03-005・反転＝払わなければ減らない）', async () => {
   const HOST = 'user-host', GUEST = 'user-guest';
   const cm = new InstanceMap<CardData>(cardMap);
@@ -109323,7 +109463,7 @@ test('O-603 印の付いた全効果＝対象は処理の前に全部選び、�
         const c = mkCtx({ signi: ['白', '赤', '黒'].map((col, i) => pools[3].find(x => x.Color === col)!.CardNum + `#s${i}`) as never },
           { signi: plains.slice(0, 3).map((x, i) => `${x.CardNum}#o${i}`) as never, down: [false, false, false] }, cn);
         c.cardMap = new InstanceMap<CardData>(cardMap as Map<string, CardData>); c.effectsMap = new InstanceMap<CardEffect[]>(effectsMap); c.isOwnerTurn = true;
-        c.ownerState = { ...c.ownerState, hand: pools.map(q => q[0].CardNum), trash: pools.map(q => q[1].CardNum), is_betting: true, bet_coins: 2, lrig_trash: [...(cardMap as Map<string, CardData>).values()].filter(x => x.Type === 'アーツ').slice(0, 5).map(x => x.CardNum),
+        c.ownerState = { ...c.ownerState, last_cost_deck_trashed: [...(cardMap as Map<string, CardData>).values()].filter(x => x.Type === 'シグニ' && x.Level === '4').slice(0, 4).map(x => x.CardNum), hand: pools.map(q => q[0].CardNum), trash: pools.map(q => q[1].CardNum), is_betting: true, bet_coins: 2, lrig_trash: [...(cardMap as Map<string, CardData>).values()].filter(x => x.Type === 'アーツ').slice(0, 5).map(x => x.CardNum),
           deck: [...c.ownerState.deck.slice(0, -4), ...[...(cardMap as Map<string, CardData>).values()].filter(x => x.Type === 'シグニ' && x.Level === '4').slice(0, 4).map(x => x.CardNum)],
           field: { ...c.ownerState.field, lrig: [[...(cardMap as Map<string, CardData>).values()].find(x => x.Type === 'ルリグ' && x.CardClass.includes('リメンバ'))!.CardNum] } } as PlayerState;
         c.otherState = { ...c.otherState, field: { ...c.otherState.field, signi_frozen: [true, true, true] } } as PlayerState;

@@ -486,12 +486,15 @@ export function pickCpuEnergyTrashIndices(p: {
   effectsOf?: (id: string) => readonly CardEffect[];
   policy?: CpuPolicy;
   reserve?: CpuEnergyReserve;
+  /** 色コストの支払いに使うエナ（同じ1枚で2つのコストは払えない）。 */
+  usedForColor?: ReadonlySet<number>;
 }): Set<number> | null {
   const spec = p.cost?.energyTrash;
   if (!spec) return new Set();
   const strength = (id: string) =>
     cardStrength(cardOf(p.cardMap, id), p.effectsOf?.(id) ?? [], 'deploy', undefined, p.policy);
   const order = p.energy.map((_, i) => i)
+    .filter(i => !p.usedForColor?.has(i))
     .filter(i => !spec.filter || matchesFilter(cardOf(p.cardMap, p.energy[i]), spec.filter))
     // 🆕2026-09-26＝作戦データの「エナの扱い」が先（温存する札は最後に落とす）。
     .sort((a, b) => (p.reserve?.payRank?.(p.energy[a]) ?? 0) - (p.reserve?.payRank?.(p.energy[b]) ?? 0)
@@ -697,7 +700,7 @@ export function* iterCpuSigniActivated(p: CpuSigniActivatedPickInput): Generator
       });
       if (!discardIndices) continue;
       // 🆕§5.7 `S-31` ② 第2段＝エナ・場から払うコスト（払えないなら候補から外す）。
-      const energyTrashIndices = pickCpuEnergyTrashIndices({
+      const energyTrashIndices = pickCpuEnergyTrashIndices({ usedForColor: costIndices,
         energy: actor.energy, cost: effect.cost, cardMap,
         effectsOf: id => effectsMap.get(getCardNum(id)) ?? [], policy: p.policy, reserve: p.energyReserve,
       });

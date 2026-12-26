@@ -1,4 +1,5 @@
 import type { CardData, PlayerState, TurnPhase } from '../../types';
+import { isResonaType } from '../../utils/cardType';
 import { CHEER_ZONE } from '../../engine/cheerZone';
 import { effectivePowerOf } from './cpuBoardEval';
 import { pickCpuAttackGeometry } from './nonFrontAttack';
@@ -524,7 +525,7 @@ export function listCpuResonas(ctx: CpuMoveCtx): Extract<CpuMove, { kind: 'reson
   const out: Extract<CpuMove, { kind: 'resona' }>[] = [];
   for (const id of s.lrig_deck) {
     const card = cardOf(ctx.cardMap, id);
-    if (card?.Type !== 'レゾナ' || usedThisTurn(s, card.CardNum)) continue;
+    if (!card || !isResonaType(card.Type) || usedThisTurn(s, card.CardNum)) continue;
     // 限定条件＝人間のルリグデッキのカードアクションと同じ（レゾナは無視の宣言を見ない）。
     if (!meetsRestriction(card.Restriction, centerClass, false)) continue;
     const candidate = getResonaSummonCandidate(id, s, ctx.cardMap, ctx.effectsMap, 'MAIN');
@@ -1038,7 +1039,7 @@ function payCpuSelfCostSim(
     const charms = [...(out.field.signi_charms ?? [null, null, null])];
     const moved: string[] = [];
     for (let zi = 0; zi < charms.length && moved.length < cost.charmTrash; zi++) {
-      if (charms[zi]) { moved.push(charms[zi]!); charms[zi] = null; }
+      if (charms[zi] && (!cost.charmTrashSelf || out.field.signi[zi]?.at(-1) === sourceCardNum)) { moved.push(charms[zi]!); charms[zi] = null; }
     }
     if (moved.length < cost.charmTrash) return null;
     out = { ...out, field: { ...out.field, signi_charms: charms }, trash: [...out.trash, ...moved] };
@@ -1050,7 +1051,9 @@ function payCpuSelfCostSim(
   }
   // 🆕§5.7 `S-31` ② 第3段＝デッキの上から落とすコスト（**支払いは本番と同じ funnel**）。
   if (cost.deckTrash !== undefined) {
-    out = payDeckTrashCost(out, cost.deckTrash).state;
+    const deckPay = payDeckTrashCost(out, cost.deckTrash, cost.deckTrashFromBottom);
+    if (!deckPay) return null;
+    out = deckPay.state;
   }
   // 🆕§5.7 `S-31` ② 第4段＝効果元を場からデッキの一番下へ（`trash_self` と行き先だけが違う）。
   if (cost.selfToDeckBottom) {

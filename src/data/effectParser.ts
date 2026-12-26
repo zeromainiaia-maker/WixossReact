@@ -748,6 +748,7 @@ function parseCost(rawCostStr: string): EffectCost | undefined {
   // 場のチャームN枚をトラッシュ → charmTrash
   const ctM = costStr.match(/(?:あなたの)?(?:場にある)?【チャーム】([０-９\d]+)枚をトラッシュに置く/);
   if (ctM) cost.charmTrash = parseNum(ctM[1]);
+  if (ctM && /このシグニに付いている【チャーム】/.test(costStr)) cost.charmTrashSelf = true;
   // 《アイコン》名 → TargetFilter（続き376d）。
   // ⚠**《ディソナアイコン》を `keyword` にしてはいけない。** `matchesFilter` の `keyword` 判定は
   //   **EffectText に「【X】/《X》」という文字列があるか**の印字ベース近似で、ディソナは

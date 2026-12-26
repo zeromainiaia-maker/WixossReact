@@ -36,7 +36,9 @@ export function fieldKeyNums(my: PlayerState): string[] {
   return [my.field.key_piece, ...(my.field.key_piece_extra ?? [])].filter((n): n is string => !!n);
 }
 
-const ACTIVATABLE_PHASES: readonly string[] = ['MAIN', 'ATTACK_ARTS', 'ATTACK_ARTS_OP', 'ATTACK_SIGNI', 'ATTACK_LRIG'];
+// 🔴2026-12-26＝使えるのはメインとアーツステップだけ（RULES `R-30`・アーツやシグニ・ルリグの【起】と同じ）。
+//   旧＝自分のシグニアタック・ルリグアタックのステップの最中にも使えた。
+const ACTIVATABLE_PHASES: readonly string[] = ['MAIN', 'ATTACK_ARTS', 'ATTACK_ARTS_OP'];
 
 /** キーの【起】1効果がいま撃てるか。 */
 export function canActivateKeyEffect(eff: CardEffect, p: KeyActivateGateInput, keyNum: string): boolean {

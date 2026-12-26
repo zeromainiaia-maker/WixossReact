@@ -1,4 +1,5 @@
 import { filterIconGated } from '../../../engine/effectEngine';
+import { wrapOptionalOnPlay } from '../../../engine/triggerCollect';
 import { initStack, pushToStack } from '../../../engine/effectStack';
 import { type EffectStack } from '../../../types';
 import { generateUUID } from '../battleUtils';
@@ -55,6 +56,13 @@ export const queueCardEffects = async (
     const isDown = zi >= 0 && (startMyState.field.signi_down?.[zi] ?? false);
     targets = targets.filter(e => !e.triggerCondition?.placedDown || isDown);
   }
+  // 🔴2026-12-26（`census:useplay`・`WXK07-004-E1/E2`・`WXK01-028-E3`）＝**コストのある【出】は、解決するときに「支払いますか？」を挟む**
+  //   （効果で場に出たシグニ・アシストルリグの【出】と同じ包み）。旧＝キーの【出】のコストを誰も請求せず、ただで発動していた。
+  targets = targets.flatMap(e => {
+    if (e.effectType !== 'AUTO' || !e.onPlayIcon || !e.cost) return [e];
+    const wrapped = wrapOptionalOnPlay(e);
+    return wrapped ? [wrapped] : [];
+  });
   if (targets.length === 0 && extraEntries.length === 0) return false;
 
   const cardName = ctx.cardMap.get(cardNum)?.CardName ?? cardNum;

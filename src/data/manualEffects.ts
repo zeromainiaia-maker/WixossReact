@@ -767,7 +767,7 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
   //   ＝**プレイヤーが選ぶ**（旧はどの入口でも先頭の【トラップ】が勝手に発動していた）。
   // ⚠**E1（スペル本体）は触らない**＝live のほうが正しいので `syncManualLive --effect` で E2 だけ届ける。
   'WX17-044': [
-    {"effectId":"WX17-044-E2","effectType":"ACTIVATED","timing":["MAIN","ATTACK_ARTS"],"cost":{"energy":[{"color":"青","count":1},{"color":"無","count":1}],"trashExile":{"self":true}},"action":{"type":"STUB","id":"ACTIVATE_TRAP","trapTargetScope":"explicit"},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL","trashActivated":true},
+    {"effectId":"WX17-044-E2","effectType":"ACTIVATED","timing":["MAIN","ATTACK_ARTS"],"cost":{"energy":[{"color":"青","count":1},{"color":"無","count":1}]},"action":{"type":"STUB","id":"ACTIVATE_TRAP","trapTargetScope":"explicit","trapExileSelfFromTrash":true},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL","trashActivated":true},
   ],
 
   // ══════════════════════════════════════════════════════════════════════════════
@@ -5923,7 +5923,7 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
   ],
   "WXK05-025": [
     {"effectId":"WXK05-025-E1","onPlayIcon":true,"effectType":"AUTO","timing":["ON_PLAY"],"action":{"type":"SEQUENCE","steps":[{"type":"DRAW","owner":"self","count":2},{"type":"TRANSFER_TO_DECK","source":{"type":"HAND_CARD","owner":"self","count":2},"shuffle":false,"position":"bottom"},{"type":"FREEZE","target":{"type":"SIGNI","owner":"opponent","count":1,"filter":{"cardType":"シグニ"},"upToCount":false}}]},"duration":"INSTANT","mandatory":true,"parseStatus":"MANUAL"},
-    {"effectId":"WXK05-025-E2","effectType":"ACTIVATED","timing":["MAIN"],"cost":{"energy":[{"color":"青","count":1}]},"action":{"type":"SEQUENCE","steps":[{"type":"MILL","owner":"self","count":4,"fromBottom":true},{"type":"CONDITIONAL","condition":{"type":"LAST_PROCESSED_LEVEL_SUM","operator":"gte","value":11},"then":{"type":"SEQUENCE","steps":[{"type":"BANISH","target":{"type":"SIGNI","owner":"opponent","count":1,"filter":{"cardType":"シグニ","isFrozen":true},"upToCount":false}},{"type":"CONDITIONAL","condition":{"type":"LRIG_STORY","owner":"self","story":"リメンバ"},"then":{"type":"BANISH","target":{"type":"SIGNI","owner":"opponent","count":1,"filter":{"cardType":"シグニ","isFrozen":true},"upToCount":false}}}]}}]},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL","usageLimit":"once_per_turn"},
+    {"effectId":"WXK05-025-E2","effectType":"ACTIVATED","timing":["MAIN"],"cost":{"energy":[{"color":"青","count":1}],"deckTrash":4,"deckTrashFromBottom":true},"action":{"type":"CONDITIONAL","condition":{"type":"LAST_PROCESSED_LEVEL_SUM","operator":"gte","value":11,"source":"cost_deck_trashed"},"then":{"type":"SEQUENCE","steps":[{"type":"BANISH","target":{"type":"SIGNI","owner":"opponent","count":1,"filter":{"cardType":"シグニ","isFrozen":true},"upToCount":false}},{"type":"CONDITIONAL","condition":{"type":"LRIG_STORY","owner":"self","story":"リメンバ"},"then":{"type":"BANISH","target":{"type":"SIGNI","owner":"opponent","count":1,"filter":{"cardType":"シグニ","isFrozen":true},"upToCount":false}}}]}},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL","usageLimit":"once_per_turn"},
   ],
   // 続き393: バニッシュ保護の発生源種別（複数可）と表記レベル制限を source of truth 化。
   "WXDi-P03-074": [

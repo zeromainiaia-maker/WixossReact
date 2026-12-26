@@ -38,7 +38,8 @@ export function prepareMayuEncounter(state: PlayerState): MayuEncounterPreparati
             [instanceId]: MAYU_ENCOUNTER_B,
           },
         }
-      : {}),
+      // 🔴2026-12-26（`census:useplay`）＝5枚に届かず裏返さないときは、使い終わったピースとしてルリグトラッシュへ（旧＝キーの枠に残り続けた）。
+      : (() => { const r = removeKeyToLrigTrash(state.field, state.lrig_trash, instanceId); return { field: r.field, lrig_trash: r.lrigTrash }; })()),
   };
   return { state: next, instanceId, movedFromHand, movedFromEnergy, movedCount, canGrow };
 }

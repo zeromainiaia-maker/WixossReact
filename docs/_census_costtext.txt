@@ -11,11 +11,11 @@
 
 | 当たり | payload無 | 場所 | 関数 | 規則 |
 |---:|---:|---|---|---|
-| 4607 | 4576 | battle/growLogic.ts:376 | listGrowCandidates | `/かつ\|と/` |
-| 75 | 74 | battle/growLogic.ts:374 | listGrowCandidates | `/カード名に《([^》]+)》を含む/` |
-| 26 | 26 | battle/lrigActivateGate.ts:197 | canActivateLrigEffect | `'【歌のカケラ】'` |
+| 4607 | 4576 | battle/growLogic.ts:362 | listGrowCandidates | `/かつ\|と/` |
+| 75 | 74 | battle/growLogic.ts:360 | listGrowCandidates | `/カード名に《([^》]+)》を含む/` |
+| 26 | 26 | battle/lrigActivateGate.ts:199 | canActivateLrigEffect | `'【歌のカケラ】'` |
 | 11 | 11 | battle/pieceCutin.ts:23 | isTeamConditionPiece | `'【使用条件】【チーム】'` |
-| 5 | 5 | battle/growLogic.ts:339 | listGrowCandidates | `/このルリグは(.+?)の?ルリグにしかグロウできない/` |
+| 5 | 5 | battle/growLogic.ts:325 | listGrowCandidates | `/このルリグは(.+?)の?ルリグにしかグロウできない/` |
 
 ## C OTHER  1規則 / 当たり 1カード
 

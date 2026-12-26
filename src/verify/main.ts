@@ -317,4 +317,6 @@ async function main() {
 // `?match`＝画面の通し対戦（`npm run play:ui`）。`?match=host` はその中の席。
 const matchSide = new URLSearchParams(location.search).get('match');
 if (matchSide !== null) void import('./match').then(m => (matchSide ? m.runSeat(matchSide as 'host' | 'guest') : m.runMatch()));
+else if (new URLSearchParams(location.search).get('use') !== null) void import('./useCost').then(m => (location.search.includes('use=seat') ? m.runUseSeat() : m.runUse()));
 else if (location.search.includes('prompts')) void import('./prompts').then(m => m.runPrompts()); else main();
+// `?use`＝コストと使用条件の検査（`npm run census:usecost -- --play`）。`?use=seat` はその中の席。

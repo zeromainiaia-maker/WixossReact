@@ -1,4 +1,5 @@
 // シグニ起動効果【起】コスト支払いモーダル（エナ/手札捨て/チャーム/エナトラッシュ/場トラッシュ/ビート等の複合コスト）。BattleScreen.tsx から Stage 1 で抽出。
+import { restCostLabels } from '../costLabels';
 import { payerAffordFields } from '../artsUseGate';
 import { createPortal } from 'react-dom';
 import { useState, type Dispatch, type SetStateAction } from 'react';
@@ -17,6 +18,7 @@ import { fieldDownCandidates } from '../fieldDownCost';
 import { energyPayEntryLabel } from '../energyPaySource';
 import type { BattleModalCtx } from './types';
 import { OppVirusPicker } from './OppVirusPicker';
+import { deckTrashAffordable } from '../deckTrashCost';
 import { oppVirusChoiceNeeded, ownCharmCandidates, ownAcceCandidates, ownCostChoiceNeeded, exceedPoolOf, exceedColorsSatisfied } from '../costs';
 import { CostCardPicker } from './CostCardPicker';
 import { CardThumb } from './CardThumb';
@@ -159,7 +161,7 @@ export function SigniActivatedModal(p: SigniActivatedModalProps) {
               // 🆕2026-12-13（§5.8 `WXK10-082`）＝可変枚数（`charmTrashVariable`）も選んだ枚数ぶん、置く【チャーム】を選ぶ（【出】の画面と同じ）。
               const actCharmNeed = (eff.cost?.charmTrash ?? 0) || (eff.cost?.charmTrashVariable ? signiActCharmTrashVar : 0);
               const actAcceNeed = eff.cost?.acceTrash ?? 0;
-              const actCharmCands = ownCharmCandidates(my);
+              const actCharmCands = ownCharmCandidates(my, eff.cost?.charmTrashSelf ? pendingSigniActivated.cardNum : undefined);
               const actAcceCands = ownAcceCandidates(my);
               const actCharmNeedSelect = ownCostChoiceNeeded(actCharmCands, actCharmNeed);
               const actAcceNeedSelect = ownCostChoiceNeeded(actAcceCands, actAcceNeed);
@@ -175,7 +177,7 @@ export function SigniActivatedModal(p: SigniActivatedModalProps) {
                 || (actExceedPicks.length === actExceedNeed && exceedColorsSatisfied(actExceedPicks, eff.cost?.exceedColors, battleCardMap));
               const virusOkAct = virusNeededAct === 0 || (op.field.signi_virus ?? []).reduce((s, v) => s + v, 0) >= virusNeededAct;
               const charmTrashNActM = eff.cost?.charmTrash ?? 0;
-              const charmOkAct = charmTrashNActM === 0 || (my.field.signi_charms ?? []).filter(Boolean).length >= charmTrashNActM;
+              const charmOkAct = charmTrashNActM === 0 || actCharmCands.length >= charmTrashNActM;
               const charmVarActCostM = eff.cost?.charmTrashVariable;
               const totalActCharmsM = (my.field.signi_charms ?? []).filter(Boolean).length;
               const charmVarActOk = !charmVarActCostM || signiActCharmTrashVar >= charmVarActCostM.min;
@@ -273,7 +275,7 @@ export function SigniActivatedModal(p: SigniActivatedModalProps) {
               const actFieldDownPicks = fieldDownPick.key === actVirusKey ? fieldDownPick.picks : [];
               const actFieldDownPickOk = !actFieldDownNeedSelect || actFieldDownPicks.length === actFieldDownCost!.count;
               const actLrigDownPickOk = !actLrigDownNeedSelect || actLrigDownPicks.length === actLrigDownCost!.count;
-              const canAfford = energyOk && discardOk && coinOkAct && virusOkAct && charmOkAct && charmVarActOk && actEnergyTrashOk && actTrashExileOk && actFieldTrashOk && actUnderTrashOk && actAttachedOk && actBeatSelectOk && actLrigDownOk && actLrigDownPickOk && actFieldDownPickOk && actVirusSelectOk && actCardSelectOk && actExceedOk;
+              const canAfford = energyOk && discardOk && deckTrashAffordable(my, eff.cost) && coinOkAct && virusOkAct && charmOkAct && charmVarActOk && actEnergyTrashOk && actTrashExileOk && actFieldTrashOk && actUnderTrashOk && actAttachedOk && actBeatSelectOk && actLrigDownOk && actLrigDownPickOk && actFieldDownPickOk && actVirusSelectOk && actCardSelectOk && actExceedOk;
 
               return (
                 <>
@@ -299,7 +301,7 @@ export function SigniActivatedModal(p: SigniActivatedModalProps) {
                           eff.cost?.bounceSelf ? 'このシグニを手札に戻す' : null,
                           eff.cost?.fieldExileSelf ? '場にあるこのシグニをゲームから除外' : null,
                           eff.cost?.trash_key ? 'このキーをルリグトラッシュ' : null,
-                          charmTrashNActM > 0 ? `チャーム${charmTrashNActM}枚トラッシュ（現在${totalActCharmsM}枚）` : null,
+                          charmTrashNActM > 0 ? `${eff.cost?.charmTrashSelf ? 'このシグニに付いている' : ''}チャーム${charmTrashNActM}枚トラッシュ（現在${actCharmCands.length}枚）` : null,
                           charmVarActCostM ? `チャーム${charmVarActCostM.min}枚以上トラッシュ（現在${totalActCharmsM}枚）` : null,
                           actEnergyTrashCost ? `エナ${fmtDiscardFilterLabel(actEnergyTrashCost.filter) || 'シグニ'}${actEnergyTrashCost.count}枚トラッシュ` : null,
                           actTrashExileCost?.self ? 'このカードをゲームから除外' : actTrashExileCost ? `トラッシュから${actTrashExileCost.count ?? 1}枚ゲーム除外` : null,
@@ -307,6 +309,7 @@ export function SigniActivatedModal(p: SigniActivatedModalProps) {
                           actAttachedCost ? `シグニに付いているカードか下にあるカードを${actAttachedCost.count}枚トラッシュ` : null,
                           actFieldBanishCost ? `場から${actFieldBanishCost.excludeSelf ? '他の' : ''}${fmtDiscardFilterLabel(actFieldBanishCost.filter)}シグニ${actFieldBanishCost.count}体をバニッシュ` : null,
                           actLrigDownCost ? fmtLrigDownCostLabel(actLrigDownCost) : null,
+                          ...restCostLabels(eff.cost, ['energy', 'energyTrashAll', 'discardAll', 'discardVariable', 'discardGroups', 'discard', 'handBottomDeck', 'coin', 'down_self', 'selfPowerDown', 'removeOppVirus', 'trash_self', 'bounceSelf', 'fieldExileSelf', 'trash_key', 'charmTrash', 'charmTrashVariable', 'energyTrash', 'trashExile', 'underSelfTrash', 'attachedOrUnderTrash', 'fieldBanish', 'lrigDown', 'fieldTrash', 'fieldToDeckTop', 'fieldDown']),
                           // 🆕2026-12-25＝場から払うコストが抜けており「コスト: なし」と出ていた。
                           eff.cost?.fieldTrash ? `場から${eff.cost.fieldTrash.excludeSelf ? '他の' : ''}${fmtDiscardFilterLabel(eff.cost.fieldTrash.filter)}シグニ${eff.cost.fieldTrash.count}体${eff.cost.fieldTrash.upToCount ? 'まで' : ''}をトラッシュ` : null,
                           actFieldToDeckTopCost ? `場から${actFieldToDeckTopCost.excludeSelf ? '他の' : ''}${fmtDiscardFilterLabel(actFieldToDeckTopCost.filter)}シグニ${actFieldToDeckTopCost.count}体をデッキの一番上へ` : null,

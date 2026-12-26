@@ -10,8 +10,8 @@ import { collectCoinPaidTriggers as pureCollectCoinPaidTriggers } from '../../..
 import { type PlayerState } from '../../../types';
 import { generateUUID } from '../battleUtils';
 import { type PlayerStateKey, reduceBattle } from '../controller/battleController';
-import { activatedEnergyTrashPaidCount, exceedColorsSatisfied, exceedPoolOf, activatedDiscardCostRecord, handDiscardHistoryRecord, payRemoveOppVirus, payCharmTrash } from '../costs';
-import { type EnergyPayEntry, planEnergyPayment } from '../energyPaySource';
+import { lrigDiscardGroups, activatedEnergyTrashPaidCount, exceedColorsSatisfied, exceedPoolOf, activatedDiscardCostRecord, handDiscardHistoryRecord, payRemoveOppVirus, payCharmTrash } from '../costs';
+import { type EnergyPayEntry, energyPickOverlaps, planEnergyPayment } from '../energyPaySource';
 import { payDeckTrashCost } from '../deckTrashCost';
 import { payFieldBanishCost } from '../fieldBanishCost';
 import { payFieldDownCost } from '../fieldDownCost';
@@ -185,6 +185,9 @@ export const performLrigActivated = async (
       : null;
     // 手札シグニ捨てコスト支払い
     const discardedHandNums = [...handDiscardIndices].map(i => my.hand[i]);
+    if (energyPickOverlaps(p.energyPayPool, costIndices, energyTrashIndices)) { ctx.io.setLoading(false); return; }
+    // 選ばれた枚数が足りないまま撃たせない（画面・CPU の選び漏れを、踏み倒しではなく中止にする）
+    if (discardedHandNums.length < (lrigDiscardGroups(effect.cost)?.reduce((n, g) => n + g.count, 0) ?? effect.cost?.handDiscardSigni?.count ?? 0)) { ctx.io.setLoading(false); return; }
     const baseLGHand = my.hand.filter((_, i) => !handDiscardIndices.has(i));
     // discardAll: 手札をすべて捨てる（自動）
     const lgDiscardAllCards = effect.cost?.discardAll ? [...baseLGHand] : [];
@@ -325,7 +328,8 @@ export const performLrigActivated = async (
     // 🆕**deckTrash**（§5.7 `S-31` ② 第3段）＝**この経路にも支払いが1行も無かった**。
     //   ⚠支払いは `payDeckTrashCost` 1本（場のシグニ【起】と同じ関数＝写経しない）。
     if (effect.cost?.deckTrash) {
-      const dtPaidLg = payDeckTrashCost(paid, effect.cost.deckTrash);
+      const dtPaidLg = payDeckTrashCost(paid, effect.cost.deckTrash, effect.cost.deckTrashFromBottom);
+      if (!dtPaidLg) { ctx.io.setLoading(false); return; }
       paid = dtPaidLg.state;
       if (dtPaidLg.log) costLogs.push(dtPaidLg.log);
     }

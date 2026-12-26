@@ -1,4 +1,5 @@
 // ルリグ付与能力（GRANT_LRIG_ABILITY）発動モーダル（エナ/エクシード/手札捨て/チャーム等のコスト支払い）。BattleScreen.tsx から Stage 1 で抽出。
+import { restCostLabels } from '../costLabels';
 import { payerAffordFields } from '../artsUseGate';
 import { createPortal } from 'react-dom';
 import { useState } from 'react';
@@ -8,7 +9,8 @@ import { canSatisfyDiscardGroups } from '../../../engine/execUtils';
 import { matchesFilter } from '../../../engine/effectExecutor';
 import { collectIncreaseActCost, lrigActCostIncreaseOf } from '../../../engine/effectEngine';
 import { C } from '../../../components/BoardComponents';
-import { fmtDiscardFilterLabel, fmtHandDiscardSigniLabel, handDiscardSigniCostSatisfied, canAddHandDiscardSigniIndex, isEnergyPaymentSelectionValid, energyTrashCostSatisfied, canAddEnergyTrashIndex, trashExileCostSatisfied, canAddTrashExileIndex, exceedColorsSatisfied, exceedPoolOf, applyNextLrigActCostReduction, parseGrowCost } from '../costs';
+import { deckTrashAffordable } from '../deckTrashCost';
+import { lrigDiscardGroups, fmtDiscardFilterLabel, fmtHandDiscardSigniLabel, handDiscardSigniCostSatisfied, canAddHandDiscardSigniIndex, isEnergyPaymentSelectionValid, energyTrashCostSatisfied, canAddEnergyTrashIndex, trashExileCostSatisfied, canAddTrashExileIndex, exceedColorsSatisfied, exceedPoolOf, applyNextLrigActCostReduction, parseGrowCost } from '../costs';
 import { lrigDownCandidates, payLrigDownCost, fmtLrigDownCostLabel } from '../lrigDownCost';
 import { fieldDownCandidates } from '../fieldDownCost';
 import { oppVirusChoiceNeeded, ownCharmCandidates, ownCostChoiceNeeded } from '../costs';
@@ -19,7 +21,7 @@ import { fieldTrashSelectableZones } from '../fieldLimit';
 import { exileLrigFromLrigDeckCandidates, trashArtsFromLrigDeckCandidates } from '../artsTrashCost';
 import { isImmovableArtsFromLrigDeck } from '../../../engine/execUtils';
 import { getCardNum, cardOf } from '../../../engine/effectExecutor';
-import { energyPayEntryLabel } from '../energyPaySource';
+import { energyPayEntryLabel, energyPickOverlaps } from '../energyPaySource';
 import type { BattleModalCtx } from './types';
 import { CardThumb } from './CardThumb';
 import { confirmColor, pickCardStyle } from '../pickStyle';
@@ -94,7 +96,8 @@ export function LrigGrantedModal(p: LrigGrantedModalProps) {
               const actCostExtra = collectIncreaseActCost(op, isMyTurn, effectsMap) + lrigActCostIncreaseOf(p.ctx.activeCostMods.forMy);
               const exceedCost = eff.cost?.exceed ?? 0;
               const hdSigniCost = eff.cost?.handDiscardSigni;
-              const lgGroups = eff.cost?.discardGroups;
+              // 🔴2026-12-26（`census:useplay`）＝素の「手札をN枚捨てる」（`cost.discard`・ルリグの【起】8効果）がこの窓に無く、**1枚も捨てずに撃てた**。1組の組として同じUIへ載せる。
+              const lgGroups = lrigDiscardGroups(eff.cost);
               const lgDiscardTotal = lgGroups ? lgGroups.reduce((s, g) => s + g.count, 0) : (hdSigniCost?.count ?? 0);
               const lgGroupsLabel = lgGroups ? lgGroups.map(g => `${fmtDiscardFilterLabel(g.filter) || 'カード'}${g.count}枚`).join('と') : '';
               // 🆕§5.3 `O-259` 第7バッチ＝「次に使用するルリグの【起】能力の使用コストは《無》減る」の消費側。
@@ -157,7 +160,8 @@ export function LrigGrantedModal(p: LrigGrantedModalProps) {
                 && (!lgBeatNeedSelect || lgPick.beat.length === lgBeatCost!.otherPart);
               const lgEnergyTrashCost = eff.cost?.energyTrash;
               // ⚠枚数だけでなく**集合制約**（「それぞれレベルの異なる」等）も見る＝共有判定は `costs.ts` の1本
-              const lgEnergyTrashOk = energyTrashCostSatisfied(my.energy, selectedLrigGrantedEnergyTrash, lgEnergyTrashCost, battleCardMap);
+              const lgEnergyTrashOk = energyTrashCostSatisfied(my.energy, selectedLrigGrantedEnergyTrash, lgEnergyTrashCost, battleCardMap)
+                && !energyPickOverlaps(myEnergyPayPool, selectedLrigGrantedCost, selectedLrigGrantedEnergyTrash);
               const lgTrashExileCost = eff.cost?.trashExile;
               // ⚠集合制約まで見る（§5.3 `O-206`）＝共有判定は `costs.ts` の1本（写経しない）。
               const lgTrashExileOk = trashExileCostSatisfied(my.trash, selectedLrigGrantedTrashExile, lgTrashExileCost, battleCardMap);
@@ -206,7 +210,7 @@ export function LrigGrantedModal(p: LrigGrantedModalProps) {
               const lgExileCost = eff.cost?.exileLrigFromLrigDeck;
               const lgExileCands = exileLrigFromLrigDeckCandidates(my, lgExileCost, battleCardMap);
               const lgExileOk = !lgExileCost || selectedExileLrig.length === lgExileCost.count;
-              const canAfford = lgExileOk && canAffordEnergy && canAffordExceed && canAffordHandDiscard && charmOkLrig && virusOkLrig && virusSelectOkLrig && lgPickOk && lgEnergyTrashOk && lgTrashExileOk && lgLrigDownOk && lgLrigDownPickOk && lgFieldDownPickOk && lgFieldBanishOk && lgCollabOk && lgArtsOk;
+              const canAfford = lgExileOk && deckTrashAffordable(my, eff.cost) && canAffordEnergy && canAffordExceed && canAffordHandDiscard && charmOkLrig && virusOkLrig && virusSelectOkLrig && lgPickOk && lgEnergyTrashOk && lgTrashExileOk && lgLrigDownOk && lgLrigDownPickOk && lgFieldDownPickOk && lgFieldBanishOk && lgCollabOk && lgArtsOk;
               const lrigTop = my.field.lrig.at(-1);
               const lrigCard = battleCardMap.get(lrigTop ?? '');
 
@@ -230,6 +234,7 @@ export function LrigGrantedModal(p: LrigGrantedModalProps) {
                           lgFieldDownCost ? `アップ状態の${fmtDiscardFilterLabel({ ...lgFieldDownCost.filter, isUp: undefined })}シグニ${lgFieldDownCost.count}体をダウン` : null,
                           lgFieldBanishCost ? `場から${lgFieldBanishCost.excludeSelf ? '他の' : ''}${fmtDiscardFilterLabel(lgFieldBanishCost.filter)}シグニ${lgFieldBanishCost.count}体をバニッシュ` : null,
                           lgFieldTrashCost ? `場から${lgFieldTrashCost.excludeSelf ? '他の' : ''}${fmtDiscardFilterLabel(lgFieldTrashCost.filter)}シグニ${lgFieldTrashCost.count}体${lgFieldUpTo ? 'まで' : ''}をトラッシュ` : null,
+                          ...restCostLabels(eff.cost, ['energy', 'exceed', 'energyTrashAll', 'discardAll', 'handDiscardSigni', 'discard', 'discardGroups', 'charmTrash', 'removeOppVirus', 'energyTrash', 'trashExile', 'lrigDown', 'fieldDown', 'fieldBanish', 'fieldTrash', 'collab']),
                           lgCollabCost > 0 ? `コラボライバー${lgCollabCost}人とコラボ（ライバートークン${my.liver_tokens ?? 0}個）` : null,
                         ].filter(Boolean).join('・') || 'なし'}
                       </p>

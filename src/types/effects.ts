@@ -800,7 +800,7 @@ export type Condition =
   | { type: 'COND_STUB'; raw: string }
   | { type: 'LAST_PROCESSED_COUNT_GTE'; value: number; arrivedOnly?: boolean; verbJa?: string; negate?: boolean; omitGteJa?: boolean } // この方法で直前に処理したカード枚数がN以上。negate=true は「N枚処理しなかった」＝N未満（否定3件）。verbJa/omitGteJa は decompiler 表示専用
   | { type: 'LAST_PROCESSED_SIGNI_LEVEL_PARITY_DIFFERS_FROM_DECLARED' } // 公開されたシグニがあり、そのレベル偶奇が declared_number(偶=0/奇=1) と異なる
-  | { type: 'LAST_PROCESSED_LEVEL_SUM'; operator: CompareOp; value: number; source?: 'last_processed' | 'stored_targets' }   // lastProcessedCards（source:'stored_targets' は明示退避した対象）のシグニレベル合計とNの比較
+  | { type: 'LAST_PROCESSED_LEVEL_SUM'; operator: CompareOp; value: number; source?: 'last_processed' | 'stored_targets' | 'cost_deck_trashed' }   // lastProcessedCards（'cost_deck_trashed' はコストでデッキから置いた札／source:'stored_targets' は明示退避した対象）のシグニレベル合計とNの比較
   | { type: 'TRASHED_DISTINCT_LEVELS_GTE'; count: number; allSigniDistinct?: boolean; allSameLevel?: boolean }   // 相異なるレベルがcount種以上。allSigniDistinct は処理した全シグニのレベルが相異なる（WXK09-100）、allSameLevel はシグニ1枚以上かつ全て同レベル
   | { type: 'TRASHED_STORY_COUNT_GTE'; story: string; count: number }  // この方法でトラッシュ(lastProcessedCards)した＜story＞のシグニがcount体以上（WX03-021）
   | { type: 'LAST_PROCESSED_POWER_GTE'; value: number }  // 直前に選択/処理したシグニ(lastProcessedCards[0])のパワーがvalue以上（WX03-046「それのパワーが15000以上」）
@@ -1339,6 +1339,8 @@ export interface EffectCost {
   lifeTrash?: number;     // ライフクロス上からN枚をトラッシュに置く
   lifeToHand?: number;    // ライフクロス上からN枚を手札に加える
   deckTrash?: number;     // デッキ上からN枚をトラッシュに置く
+  deckTrashFromBottom?: true; // デッキの**下**から（`WXK05-025-E2`）
+  charmTrashSelf?: true;  // `charmTrash` を「**このシグニに付いている**【チャーム】」に限る（`WXK07-073-E2`）
   underSelfTrash?: { count: number; filter?: TargetFilter; selectionConstraint?: SelectionConstraint }; // このシグニの下から指定カードN枚をトラッシュに置く（【起】コスト）
   // あなたのシグニの下から合計N枚をトラッシュ（自分の場の全シグニを横断）。
   // fromThis＝「このシグニの下」限定（続き417）／filter＝下カードの絞り込み（続き422）。
@@ -7701,6 +7703,8 @@ export interface StubAction {
    *   `trapOp:'activate'` からの委譲を壊さない。
    */
   trapTargetScope?: 'explicit' | 'source_zone';
+  /** ACTIVATE_TRAP: 対象の【トラップ】を決めたあと、トラッシュにある効果元を除外する。できなければ発動しない（`WX17-044-E2`）。 */
+  trapExileSelfFromTrash?: true;
   /**
    * 発動する【トラップ】のゾーン（0〜2）を固定する。ルール上の誘発（`src/engine/naturalTrap.ts`）が使う。
    * 🔴そのゾーンに【トラップ】が無ければ何もしない（fail-closed＝別ゾーンを暴発させない）。

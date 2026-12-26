@@ -4352,6 +4352,7 @@ function evalConditionBase(cond: Condition, ctxIn: ExecCtx): boolean {
       // 多段分岐は前枝の処理で lastProcessedCards が上書きされるため、明示退避した対象も参照できる。
       const processed = cond.source === 'stored_targets'
         ? (ctx.storedTargetCards ?? [])
+        : cond.source === 'cost_deck_trashed' ? (ctx.ownerState.last_cost_deck_trashed ?? [])
         : (ctx.lastProcessedCards ?? []);
       // 🔴2026-12-23（公式FAQ `WD21-012`・`WX18-006`）＝レベルの読み替えができる札は1枚ずつ好きなレベルで数える
       //   （「それらのレベルが１，１，２であったとしても３，３，４として扱い」）＝作れる合計のどれかが条件に合えばよい。旧＝印刷のレベルだけ。

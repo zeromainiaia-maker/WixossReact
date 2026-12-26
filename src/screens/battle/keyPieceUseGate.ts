@@ -180,14 +180,14 @@ export function checkKeyPieceUse(p: KeyPieceUseGateInput): KeyPieceUseCheck {
     (phase === 'MAIN' && isMyTurn && (timing.includes('メインフェイズ') || !timing)) ||
     (phase === 'GROW' && isMyTurn && timing.includes('グロウフェイズ')) ||
     // CSV Timing が「アタックフェイズ」のピース14枚（メイン+アタック11／アタックのみ3）。
-    (isPiece && isMyTurn && timing.includes('アタックフェイズ')
-      && (phase === 'ATTACK_SIGNI' || phase === 'ATTACK_LRIG' || phase === 'ATTACK_ARTS')) ||
+    // 🔴2026-12-26（`census:useplay --deep`・RULES `R-30`）＝使えるのはアーツステップだけ（旧＝シグニアタック・ルリグアタックのステップの最中にも使えた）。
+    (isPiece && isMyTurn && timing.includes('アタックフェイズ') && phase === 'ATTACK_ARTS') ||
     // 🆕2026-09-26（ルール＝ユーザー確認）＝使用タイミングにアタックフェイズがあるものは、相手ターンの相手のアーツステップでも使える。
     (isPiece && !isMyTurn && timing.includes('アタックフェイズ') && phase === 'ATTACK_ARTS_OP') ||
     // 🆕2026-12-12（公式FAQ `WXK08-005`）＝「アタックフェイズの間、〜かぎり、このキーは《アタックフェイズアイコン》を得る」
     //   ＝アーツと同じタイミング（自分・相手のアタックフェイズ）で出せる。
     (!isPiece && keyGainsAttackPhaseIcon(card.CardNum, my, op, cardMap, effectsMap, phase)
-      && (isMyTurn ? (phase === 'ATTACK_SIGNI' || phase === 'ATTACK_LRIG' || phase === 'ATTACK_ARTS') : phase === 'ATTACK_ARTS_OP'));
+      && phase === (isMyTurn ? 'ATTACK_ARTS' : 'ATTACK_ARTS_OP'));
   const placeable = selfPlaceOk && phaseOk && pieceLrigCountOk(card, my, effectsMap);
   const affordable = my.coins >= cost.coinNeeded
     // §5.3 `O-245`＝キー／ピースは `coin_use_restriction` の対象（旧実装はモーダルだけが見ていた）。

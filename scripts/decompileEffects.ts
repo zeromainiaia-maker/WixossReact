@@ -959,7 +959,7 @@ function costJa(c?: any): string {
   }
   if (c.beat_signi_from_trash) parts.push(`トラッシュから${filterJa(c.beat_signi_from_trash.filter)}シグニ${c.beat_signi_from_trash.count}枚を【ビート】にする`);
   if (c.energyTrash) parts.push(`エナゾーンから${constraintJa(c.energyTrash.selectionConstraint)}${filterJa(c.energyTrash.filter)}カード${c.energyTrash.count}枚をトラッシュに置く`);
-  if (c.charmTrash != null) parts.push(`場の【チャーム】${c.charmTrash}枚をトラッシュ`);
+  if (c.charmTrash != null) parts.push(`${c.charmTrashSelf ? 'このシグニに付いている' : '場の'}【チャーム】${c.charmTrash}枚をトラッシュ`);
   if (c.charmTrashVariable) parts.push('場の【チャーム】を好きな枚数トラッシュ');
   // 🆕§5.3 `O-271`＝`upToCount`（「N体まで」）を出さないと**逆翻訳から可変枚数が消える**（原文照合で検出できなくなる）。
   if (c.fieldTrash) parts.push(`場から${c.fieldTrash.excludeSelf ? '他の' : ''}${filterJa(c.fieldTrash.filter)}シグニ${c.fieldTrash.count}体${c.fieldTrash.upToCount ? 'まで' : ''}をトラッシュ`);
@@ -991,7 +991,7 @@ function costJa(c?: any): string {
   //   旧実装は**無条件に**書いており、原文に除外の無い 11効果でも「クラフトではない」と嘶をついていた
   //   （engine 側の `Type === 'アーツ'` 完全一致と**同じ嘶で一致**していたのでどの計器にも映らなかった）。
   if (c.trashArtsFromLrigDeck) parts.push(`ルリグデッキから${c.trashArtsFromLrigDeck.color ? c.trashArtsFromLrigDeck.color + 'の' : ''}${c.trashArtsFromLrigDeck.excludeCraft ? 'クラフトではない' : ''}アーツ${c.trashArtsFromLrigDeck.count}枚をルリグトラッシュに置く`);
-  if (c.deckTrash != null) parts.push(`デッキの上からカードを${c.deckTrash}枚トラッシュに置く`);
+  if (c.deckTrash != null) parts.push(`デッキの${c.deckTrashFromBottom ? '下' : '上'}からカードを${c.deckTrash}枚トラッシュに置く`);
   // 🆕§5.3 `O-201`＝出さないと `コスト:{...}` と生JSONが漏れる（`census:stubs` C群と同じ「表示の穴」）。
   if (c.trashToDeckBottom) parts.push(`トラッシュから${filterJa(c.trashToDeckBottom.filter)}カード${c.trashToDeckBottom.count}枚をデッキの一番下に置く`);
   if (c.underSelfTrash != null) {
@@ -1530,7 +1530,7 @@ function condJa(c?: any): string {
     case 'SELF_OPTIONAL_EFFECT_TAKEN': return '自分が任意効果を実行した';
     case 'PRE_USE_COST_PAID': return (c as { minCount?: number }).minCount && (c as { minCount?: number }).minCount! > 1 ? `使用する際に追加コストを${(c as { minCount?: number }).minCount}以上支払っていた` : '使用する際に追加コストを支払っていた';
     case 'NOT_PLAYED_NON_DISSONA_SPELL_THIS_TURN': return 'このターン《ディソナ》以外のスペルを使用していない';
-    case 'LAST_PROCESSED_LEVEL_SUM': return `直前に処理したシグニのレベル合計が${numJa(c.value)}${opJa(c.operator)}`;
+    case 'LAST_PROCESSED_LEVEL_SUM': return `${c.source === 'cost_deck_trashed' ? 'この方法でトラッシュに置いた' : '直前に処理した'}シグニのレベル合計が${numJa(c.value)}${opJa(c.operator)}`;
     case 'TRASHED_DISTINCT_LEVELS_GTE': return c.allSameLevel
       ? 'この方法でトラッシュに置かれたシグニのレベルがすべて同じ'
       : c.allSigniDistinct
@@ -4887,7 +4887,7 @@ function actionJa(a?: Action, effectType?: string): string {
         //     （§4.3「計器が嘘をつく」形＝`O-60` 第59バッチの落とし穴③と同じ）。
         const scopeAT = (a as { trapTargetScope?: string }).trapTargetScope;
         if (scopeAT === 'source_zone') return 'このシグニと同じシグニゾーンにある【トラップ】1つを対象とし、それを表向きにし《トラップアイコン》を発動させる';
-        if (scopeAT === 'explicit') return 'あなたの【トラップ】1つを対象とし、それを表向きにし《トラップアイコン》を発動させる';
+        if (scopeAT === 'explicit') return `あなたの【トラップ】1つを対象とし、${(a as { trapExileSelfFromTrash?: true }).trapExileSelfFromTrash ? 'トラッシュにあるこのカードをゲームから除外する。そうした場合、' : ''}それを表向きにし《トラップアイコン》を発動させる`;
         return 'あなたの【トラップ】1つ（先頭）を表向きにし《トラップアイコン》を発動させる';
       }
       // 🆕§5.3 `O-60` 第7バッチ（2026-08-26）＝**枚数を payload から描く**。

@@ -11,7 +11,8 @@ import { fieldTrashSelectableZones } from './fieldLimit';
 import { exileLrigFromLrigDeckCandidates, trashArtsFromLrigDeckCandidates } from './artsTrashCost';
 import { canPayFieldDownCost } from './fieldDownCost';
 import { canPayTrapToHandCost } from './trapToHandCost';
-import { discardGroupsAffordable, trashExileAffordable } from './costs';
+import { discardGroupsAffordable, lrigDiscardGroups, trashExileAffordable } from './costs';
+import { deckTrashAffordable } from './deckTrashCost';
 import { isImmovableArtsFromLrigDeck } from '../../engine/execUtils';
 import { charmTrashAffordable, exceedColorsSatisfied, exceedPoolOf, removeOppVirusAffordable } from './costs';
 import { blockedByNoEmptySigniZone } from './emptyZoneGate';
@@ -164,7 +165,8 @@ export function canActivateLrigEffect(
   // 🆕**discardGroups / trashExile / beat_signi / trapToHand**（§5.7 `S-31` ② 第6段）＝
   //   🔴**ルリグ【起】にはこの4つの検算が1つも無かった**（`trashExile` は支払いだけ index 経由で通っていた）。
   //   ⚠どれも**場のシグニ【起】と同じ関数**を通す（写経しない）。
-  if (eff.cost?.discardGroups && !discardGroupsAffordable(my.hand, eff.cost.discardGroups, cardMap)) return false;
+  if (!discardGroupsAffordable(my.hand, lrigDiscardGroups(eff.cost), cardMap)) return false;
+  if (!deckTrashAffordable(my, eff.cost)) return false;
   if (eff.cost?.trashExile && !trashExileAffordable(my.trash, eff.cost.trashExile, cardMap)) return false;
   if (beatSigniCostCount(eff.cost?.beat_signi) > 0) {
     // ⚠効果元はルリグ＝`selfEligible` の判定にセンタールリグを渡す（場のシグニではない）。

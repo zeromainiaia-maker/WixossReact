@@ -14,6 +14,7 @@ import { canPayUnderAnySigniTrash, canPayUnderSelfTrash } from './underAnySigniC
 import { canPayFieldDownCost } from './fieldDownCost';
 import { canPayAttachedOrUnderTrash } from './attachedOrUnderCost';
 import { canPayExceed, charmTrashAffordable, discardGroupsAffordable, energyTrashCostSatisfied, handDiscardSigniAffordable, removeOppVirusAffordable, trashExileAffordable } from './costs';
+import { deckTrashAffordable } from './deckTrashCost';
 import { multiZoneExileAffordable } from './multiZoneExileCost';
 import { blockedByNoEmptySigniZone } from './emptyZoneGate';
 // 🆕§5.3 `O-218`（2026-09-04）＝【シード】の【起】は「場に居ないカードのコスト判定」なので
@@ -285,7 +286,8 @@ export function listActivatableSigniEffects(p: SigniActivateGateInput): CardEffe
     //     提示だけ通ると「撃てると言われたのに盤面が動かない」＝CPU が選び直して**無限ループ**になる
     //     （`cpuActivate.ts` の allowlist にこの2キーを載せられなかった理由がこれ）。
     //   ⚠支払い側と**同じ軸**の関数を通す（`costs.ts` の1本）。
-    charmTrashAffordable(my, e.cost?.charmTrash) &&
+    charmTrashAffordable(my, e.cost?.charmTrash, e.cost?.charmTrashSelf ? topNum : undefined) &&
+    deckTrashAffordable(my, e.cost) &&
     removeOppVirusAffordable(op, e.cost?.removeOppVirus) &&
     // fieldTrash: 場からトラッシュ可能なシグニ（excludeSelf=自身を除く）が必要数いないと支払えない
     !(e.cost?.fieldTrash && [0, 1, 2].filter(zi => {

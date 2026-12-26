@@ -186,6 +186,10 @@
 | R-160 | 「正面に**配置**されたとき」は、場に出たときだけでなく配置し直して正面に来たときも誘発する | `triggerCollect.ts` `collectZoneMovedTriggers`（`placedFront`） | 🔴→✅（**2026-12-26**・公式FAQ `WX24-P2-072`） |
 | R-161 | 「無色ではないカードでしか支払えない」＝無色のカードでは払えない。【マルチエナ】を得た有色のカードでは払える | `EffectCost.nonColorlessPayOnly` | 🔴→✅（**2026-12-26**・公式FAQ `WX20-027`） |
 | R-162 | 「コストか効果によって」手札を捨てたとき、は【ガード】・手札上限・レゾナの出現条件では誘発しない。原因を書かない「捨てたとき」はどれでも誘発する | `triggerCollect.ts` `collectHandDiscardTriggers`（`byRule`・`discardByCostOrEffect`） | 🔴→✅（**2026-12-26**・公式FAQ `WX25-CP1-016`） |
+| R-163 | コスト「デッキからカードをN枚トラッシュに置く」は、デッキがN枚に足りなければ払えない | `deckTrashCost.ts` `deckTrashAffordable`・`payDeckTrashCost` | 🔴→✅（**2026-12-26**・公式FAQ `WDK06-C01`・`SPK01-06`） |
+| R-164 | キーの【出】にもコストがあれば払う（払わなければ発動しない） | `queueCardEffects.ts`（`wrapOptionalOnPlay`） | 🔴→✅（**2026-12-26**・`WXK07-004`・`WXK01-028`） |
+| R-165 | 《再会の巫女　マユ》は、場の《一途の巫女　ユキ》（キー）を下に置いて初めてグロウできる | `growLogic.ts` `growCardPickOf` | 🔴→✅（**2026-12-26**・公式FAQ `WXK05-001`） |
+| R-166 | アタックフェイズに使えるもの（`R-30`）は、シグニアタック・ルリグアタックのステップの最中には使えない＝アーツステップだけ（キーの【起】・ピース・《アタックフェイズアイコン》を得たキーも同じ） | `keyActivateGate.ts`・`keyPieceUseGate.ts` | 🔴→✅（**2026-12-26**） |
 
 ## 3. 別枠（カード効果側で見つかったもの）
 

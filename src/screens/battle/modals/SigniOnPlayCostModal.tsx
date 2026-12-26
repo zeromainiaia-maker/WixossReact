@@ -1,4 +1,6 @@
 // シグニ出現時コスト付き【出】効果モーダル（エナ/手札/ライフ/チャーム/ビート等の複合コスト支払い→発動 or スキップ）。BattleScreen.tsx から Stage 1 で抽出。
+import { satisfiesSelectionConstraint } from '../../../engine/execUtils';
+import { restCostLabels } from '../costLabels';
 import { payerAffordFields } from '../artsUseGate';
 import { createPortal } from 'react-dom';
 import { useState, type Dispatch, type SetStateAction } from 'react';
@@ -11,6 +13,7 @@ import { fieldTrashGroupsSelectableZones, fieldTrashSelectableZones, fieldTrashS
 import { cardOf, matchesFilter, analyzeBeatSigniCost, beatSigniCostCount, isHandGainBlockedForCost } from '../../../engine/effectExecutor';
 import { beatSigniFromTrashCandidates, canSatisfyDiscardGroups } from '../../../engine/execUtils';
 import { C } from '../../../components/BoardComponents';
+import { deckTrashAffordable } from '../deckTrashCost';
 import { isEnergyPaymentSelectionValid, canPayExceed, exceedPoolOf, fmtHandDiscardSigniLabel, isMultiEna, energyTrashCostSatisfied, canAddEnergyTrashIndex, energyTrashGroupsSatisfied, canAddEnergyTrashGroupIndex, matchesHandDiscardSigni, handDiscardSigniCostSatisfied, applyNextOnPlayCostReduction, oppVirusChoiceNeeded, ownCharmCandidates, ownCostChoiceNeeded } from '../costs';
 import { trashArtsFromLrigDeckCandidates } from '../artsTrashCost';
 import { isImmovableArtsFromLrigDeck } from '../../../engine/execUtils';
@@ -245,10 +248,12 @@ export function SigniOnPlayCostModal(p: SigniOnPlayCostModalProps) {
               //   `selfZone` が -1 のことがある（ここで自身を要求すると払える形まで塞ぐ）。
               const beatFieldOkM = beatSigniCostCount(eff.cost?.beat_signi) === 0
                 || beatCostM.eligibleOtherZones.length >= beatCostM.otherPart;
-              const canAfford = energyOk && coinOk && exceedOk && lrigDownOk && lrigDownVariableOk && opLrigDownPickOk && lifeOk && charmOk && virusOk && virusSelectOk && opCharmSelectOk && charmVarOPOk && artsOkM && underTrashOk && beatTrashOkM && beatFieldOkM && beatSelectOk && t2dOk
+              const canAfford = energyOk && deckTrashAffordable(pState, eff.cost) && coinOk && exceedOk && lrigDownOk && lrigDownVariableOk && opLrigDownPickOk && lifeOk && charmOk && virusOk && virusSelectOk && opCharmSelectOk && charmVarOPOk && artsOkM && underTrashOk && beatTrashOkM && beatFieldOkM && beatSelectOk && t2dOk
                 && selectedSigniOnPlayDiscard.size === handNeeded
                 && discardGroupsOk
                 && handDiscardSigniOk
+                && satisfiesSelectionConstraint(eff.cost?.handToUnderSelf ? [...selectedSigniOnPlayDiscard].map(i => pState.hand[i]) : [], eff.cost?.handToUnderSelf?.selectionConstraint, battleCardMap)
+                && !(eff.cost?.down_self && (selfZoneFT >= 0 ? pState.field.signi_down?.[selfZoneFT] : pState.field.cheer_down))
                 // ⚠枚数だけでなく**集合制約**（「それぞれレベルの異なる」等）も見る＝共有判定は `costs.ts` の1本
                 && energyTrashCostSatisfied(pcEnergy, selectedSigniOnPlayEnergyTrash, eff.cost?.energyTrash, battleCardMap)
                 && energyTrashGroupsSatisfied(pcEnergy, selectedSigniOnPlayEnergyTrash, enaTrashGroups, battleCardMap)
@@ -287,6 +292,7 @@ export function SigniOnPlayCostModal(p: SigniOnPlayCostModalProps) {
                           beatTrashCostM ? `トラッシュから${filterLabel(beatTrashCostM.filter) || 'シグニ'}${beatTrashCostM.count}枚を【ビート】に` : null,
                           virusNeeded > 0 ? `相手の【ウィルス】${virusNeeded}個除去` : null,
                           coinNeeded > 0 ? `《コイン》×${coinNeeded}（所持${pState.coins ?? 0}）` : null,
+                          ...restCostLabels(eff.cost, ['energy', 'exceed', 'discard', 'discardGroups', 'handDiscardSigni', 'handToEnergy', 'handToUnderSelf', 'energyTrash', 'energyTrashGroups', 'energyTrashAll', 'fieldTrash', 'fieldTrashGroups', 'fieldToDeckTop', 'fieldToLrigTrash', 'lrigDown', 'lifeTrash', 'life_crash', 'lifeToHand', 'deckTrash', 'charmTrash', 'charmTrashVariable', 'trashArtsFromLrigDeck', 'beat_signi', 'beat_signi_from_trash', 'removeOppVirus', 'coin']),
                         ].filter(Boolean).join('・') || 'なし'}
                       </p>
                     </ModalCardHead>

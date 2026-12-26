@@ -295,7 +295,7 @@ export const performSigniActivated = async (
     // charmTrash: 自分の場のチャームN枚をトラッシュ（🆕2026-09-29 どれを置くかはプレイヤーの選択＝`sel.charmPicks`）
     const charmTrashNAct2 = effect.cost?.charmTrash ?? 0;
     if (charmTrashNAct2 > 0) {
-      const charmPaid = payCharmTrash(paid, charmTrashNAct2, sel.charmPicks);
+      const charmPaid = payCharmTrash(paid, charmTrashNAct2, sel.charmPicks, effect.cost?.charmTrashSelf ? cardNum : undefined);
       if (!charmPaid) return; // 支払い不能
       paid = charmPaid.state;
     }
@@ -371,7 +371,8 @@ export const performSigniActivated = async (
     //   🔴**この経路にも支払いが1行も無かった**＝人間も CPU も踏み倒して撃てていた。
     //   ⚠支払いは `payDeckTrashCost` 1本（ルリグ【起】と同じ関数＝写経しない）。
     if (effect.cost?.deckTrash) {
-      const dtPaid = payDeckTrashCost(paid, effect.cost.deckTrash);
+      const dtPaid = payDeckTrashCost(paid, effect.cost.deckTrash, effect.cost.deckTrashFromBottom);
+      if (!dtPaid) return;
       paid = dtPaid.state;
       if (dtPaid.log) costLogs.push(dtPaid.log);
     }

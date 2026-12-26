@@ -2860,6 +2860,12 @@ export function execStubPart2(
     }
     if (firstTrapIdxAT < 0) firstTrapIdxAT = zoneCandsAT[0] ?? -1;
     if (firstTrapIdxAT < 0) return doneFailed(addLog(ctx, 'トラップなし'));
+    // 「…対象とし、トラッシュにあるこのカードをゲームから除外する。そうした場合、それを…」（`WX17-044-E2`）
+    if (stub.trapExileSelfFromTrash) {
+      const srcEx = ctx.sourceCardNum, st0 = ctx.ownerState;
+      if (!srcEx || !st0.trash.includes(srcEx)) return doneFailed(addLog(ctx, 'このカードがトラッシュにない＝除外できない'));
+      ctx = addLog({ ...ctx, ownerState: { ...st0, trash: st0.trash.filter(n => n !== srcEx), excluded: [...(st0.excluded ?? []), srcEx] } }, 'このカードをゲームから除外');
+    }
     const trapCardAT = trapsAT[firstTrapIdxAT]!;
     const newTrapsAT = [...trapsAT] as (string | null)[];
     newTrapsAT[firstTrapIdxAT] = null;

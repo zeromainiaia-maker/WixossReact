@@ -1,4 +1,5 @@
 // アシストルリグ 起動効果モーダル（【起】コスト＝エナ＋手札捨て＋ウィルス除去）。BattleScreen.tsx から Stage 1 で抽出。
+import { restCostLabels } from '../costLabels';
 import { payerAffordFields } from '../artsUseGate';
 import { createPortal } from 'react-dom';
 import { useState, type Dispatch, type SetStateAction } from 'react';
@@ -72,6 +73,7 @@ export function AssistActivatedModal(p: AssistActivatedModalProps) {
                         energyTotal > 0 ? `エナ${energyTotal}枚` : null,
                         discardNeeded > 0 ? `手札${discardNeeded}枚` : null,
                         virusNeededAssist > 0 ? `相手の【ウィルス】${virusNeededAssist}個除去（現在${(op.field.signi_virus ?? []).reduce((s, v) => s + v, 0)}個）` : null,
+                        ...restCostLabels(eff.cost, ['down_self', 'energy', 'discard', 'removeOppVirus']),
                       ].filter(Boolean).join('・') || 'なし'}</p>
                     </ModalCardHead>
                   )}

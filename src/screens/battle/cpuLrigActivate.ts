@@ -241,7 +241,7 @@ export function* iterCpuLrigActivated(p: CpuLrigActivatedPickInput): Generator<C
       effectsOf: id => p.effectsMap.get(getCardNum(id)) ?? [], policy: p.policy, lrigLevel: cpuLrigLevelOf(p.actor, p.cardMap), field: p.actor.field,
     });
     if (!handDiscardIndices) continue;
-    const energyTrashIndices = pickCpuEnergyTrashIndices({
+    const energyTrashIndices = pickCpuEnergyTrashIndices({ usedForColor: costIndices,
       energy: p.actor.energy, cost: effect.cost, cardMap: p.cardMap,
       effectsOf: id => p.effectsMap.get(getCardNum(id)) ?? [], policy: p.policy, reserve: p.energyReserve,
     });

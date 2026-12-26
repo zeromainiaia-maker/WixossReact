@@ -22,7 +22,7 @@ import { PickZoomHost } from './battle/modals/CardThumb';
 import type {CardAction} from '../components/BoardComponents';
 import {consumeLifeCrashReplaceDecision} from './battle/lifeCrashReplace';
 import {type HandActivateSelections} from './battle/handActivateCost';
-import {isEnergyAcceActivated, listOffFieldActivatableEffects} from './battle/offFieldActivateGate';
+import {isEnergyAcceActivated, listOffFieldActivatableEffects, offFieldActivateTiming} from './battle/offFieldActivateGate';
 import {removeFromField} from '../engine/execUtils';
 import {consumeGuardAltLoseAbility} from './battle/turnScopedState';
 import {collectCutinCandidates} from './battle/cutinCandidates';
@@ -4442,9 +4442,11 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
           </button>
         )}
 
-        {/* MAINフェイズ: エナゾーンのアクセカード発動ボタン */}
+        {/* エナゾーンのアクセカード発動ボタン */}
         {/* 🆕2026-12-16＝効果の解決中（相手の応答待ちを含む）は出さない（`cardActions.ts` の `effectResolving`）。 */}
-        {isMyTurn && bs.turn_phase === 'MAIN' && !loading && !effectResolving(bs) && (() => {
+        {/* 🔴2026-12-26（`census:useplay`）＝《アタックフェイズアイコン》も持つ `WX17-033-E2` は自分・相手のアーツステップでも使える（旧＝メインだけ）。 */}
+        {offFieldActivateTiming('energy', bs.turn_phase, isMyTurn) && !loading && !effectResolving(bs) && (() => {
+          const acceTiming = offFieldActivateTiming('energy', bs.turn_phase, isMyTurn)!;
           // 🆕§5.7 `S-33`＝使えるかは CPU と同じ `listOffFieldActivatableEffects`（付け先の有無・回数制限・能力喪失）で決める。
           //   🔴旧は `actions_done` に effectId があるだけで押せなくなり、**同名のアクセ2枚目をそのターンに付けられなかった**
           //     （原文に《ターン１回》は無い）＝トラッシュ【起】で 2026-09-17 に直したのと同じ形。
@@ -4455,7 +4457,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
               cardMap: battleCardMap, effectsMap, effectivePowers, energyPool: myEnergyPayPool,
             }).map(e => e.effectId));
             for (const eff of (effectsMap.get(energyCardNum) ?? [])) {
-              if (!isEnergyAcceActivated(eff) || !eff.timing?.includes('MAIN')) continue;
+              if (!isEnergyAcceActivated(eff) || !eff.timing?.includes(acceTiming)) continue;
               acceEffects.push({ cardNum: energyCardNum, effect: eff, usable: usableIds.has(eff.effectId) });
             }
           }

@@ -161,7 +161,8 @@ export function collectCutinCandidates(p: CutinCandidateInput): CutinCandidate[]
 
   // 2. lrig_field + key_piece: ACTIVATED効果にSPELL_CUTINタイミングを持つルリグ/キー
   const lrigAndKeyIds = [
-    ...new Set(p.my.field.lrig.filter(Boolean)),
+    // 🔴2026-12-26＝一番上のルリグだけ（旧＝下に重なっているルリグの【起】までカットインで使えた）。
+    ...(p.my.field.lrig.at(-1) ? [p.my.field.lrig.at(-1)!] : []),
     ...(p.my.field.key_piece ? [p.my.field.key_piece] : []),
     ...(p.my.field.key_piece_extra ?? []),
   ];

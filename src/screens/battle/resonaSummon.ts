@@ -1,3 +1,4 @@
+import { isResonaType } from '../../utils/cardType';
 import { clearSigniMarks } from '../../engine/signiZoneMove';
 import { cardOf } from '../../engine/effectExecutor';
 import { matchesFilter } from '../../engine/execUtils';
@@ -237,7 +238,7 @@ export function getResonaSummonCandidate(
   timing: AppearanceCondition['timings'][number],
 ): ResonaSummonCandidate | null {
   const card = cardOf(cardMap, cardNum);
-  if (card?.Type !== 'レゾナ') return null;
+  if (!card || !isResonaType(card.Type)) return null;   // 🔴2026-12-26＝レゾナクラフト（`シグニ/レゾナクラフト`・10枚）も（旧＝完全一致で弾き、一度も出せなかった）
   if (pairedFaceBlocksSummon(state, cardNum)) return null;   // 両面レゾナのもう片方が出ている
   const appearance = effectsMap.get(card.CardNum)?.find(e => e.appearanceCondition)?.appearanceCondition;
   const payment = appearancePayment(appearance);

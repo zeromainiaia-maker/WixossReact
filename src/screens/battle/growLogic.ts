@@ -84,31 +84,9 @@ export function checkGrowCondition(
     return lrigColor.includes(m[1]) && lrigColor.includes(m[2]);
   }
 
-  // ルリグデッキのルリグを除外する／下に置く＝払えるだけの候補があるか（候補は `growCardPickOf` 1本）
+  // ルリグデッキのルリグを除外する／下に置く・場のキーを下に置く＝払えるだけの候補があるか（候補は `growCardPickOf` 1本）
   const pick = growCardPickOf(cond, myState, cardMap);
-  if (pick && pick.source === 'lrig_deck') return pick.candidates.length >= pick.count;
-
-  // 場にある《X》をセンタールリグの下に置く（現在のセンタールリグがXであることを確認）
-  m = cond.match(/あなたの場にある《([^》]+)》をあなたのセンタールリグの下に置く/);
-  if (m) {
-    const targetName = m[1];
-    // 現センタールリグトップまたはアシストルリグに対象カードがあるか確認
-    const centerTop = myState.field.lrig.at(-1) ? cardMap.get(myState.field.lrig.at(-1)!) : undefined;
-    if (centerTop?.CardName === targetName) return true;
-    const assistCards = [
-      ...(myState.field.assist_lrig_l ?? []),
-      ...(myState.field.assist_lrig_r ?? []),
-    ].map(id => cardMap.get(id));
-    return assistCards.some(c => c?.CardName === targetName);
-  }
-
-  // 場にあるカード名に《X》か《Y》を含むキーをセンタールリグの下に置く
-  m = cond.match(/あなたの場にあるカード名に《([^》]+)》か《([^》]+)》を含むキー/);
-  if (m) {
-    const name1 = m[1], name2 = m[2];
-    // 🔴2026-12-12＝増設枠のキーも（旧＝メイン枠だけ）。
-    return keySlotCardNums(myState).some(k => { const kc = cardMap.get(k) ?? cardOf(cardMap, k); return !!kc && (kc.CardName.includes(name1) || kc.CardName.includes(name2)); });
-  }
+  if (pick) return pick.candidates.length >= pick.count;
 
   // 認識できないパターン → 条件なし扱い（WXEX1-20の不正テキスト等）
   return true;
@@ -163,6 +141,15 @@ export function growCardPickOf(growCond: string | null, state: PlayerState, card
       candidates: keySlotCardNums(state).filter(k => { const n = cardOf(cardMap, k)?.CardName ?? ''; return n.includes(name1) || n.includes(name2); }),
     };
   }
+  // 🔴2026-12-26（`WXK05-001`・公式FAQ）＝《一途の巫女　ユキ》は**キー**。旧＝センター・アシストのルリグだけを見ていた＝一度もグロウできなかった。
+  m = growCond.match(/あなたの場にある《([^》]+)》をあなたのセンタールリグの下に置く/);
+  if (m) {
+    const name = m[1];
+    return {
+      source: 'key', dest: 'under_center', count: 1, label: 'センタールリグの下に置くキーを選択',
+      candidates: keySlotCardNums(state).filter(k => cardOf(cardMap, k)?.CardName === name),
+    };
+  }
   return null;
 }
 
@@ -194,7 +181,6 @@ export function applyGrowEffect(
       : { state: { ...base, field: { ...field, lrig: [...chosen, ...field.lrig] } }, log: `グロウ条件：${names}をセンタールリグの下に置いた` };
   }
 
-  // 場にある《X》をセンタールリグの下に置く（ユキ等：現センタールリグが対象のため追加処理不要）
   return { state, log: null };
 }
 

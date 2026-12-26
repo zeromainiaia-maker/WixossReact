@@ -1,4 +1,5 @@
 // コスト文字列の解析・軽減適用・支払可否判定（グロウ/アーツ/スペル共通）。BattleScreen.tsx から Stage 0 で抽出。
+import { fieldSigniStacks } from '../../engine/cheerZoneView';
 import type { PlayerState, CardData } from '../../types';
 import type {
   BetCostSpec, CardEffect, CostReplacementTerm, CostReplacementWhen, CostScalingCount, CostScalingTerm,
@@ -320,9 +321,9 @@ export function canAddTrashExileIndex(
  *   同じ効果を選び直して**無限ループ**になる（`cpuActivate.ts` の allowlist にこの注意書きが残っていた）。
  * ⚠**支払い側と同じ軸**＝先頭ゾーンから自動で取るので、必要なのは「チャームの総数」だけ。
  */
-export function charmTrashAffordable(my: PlayerState, count: number | undefined): boolean {
+export function charmTrashAffordable(my: PlayerState, count: number | undefined, onlyHost?: string): boolean {
   if (!count) return true;
-  return (my.field.signi_charms ?? []).filter(Boolean).length >= count;
+  return ownCharmCandidates(my, onlyHost).length >= count;
 }
 
 /**
@@ -339,8 +340,9 @@ export function removeOppVirusAffordable(op: PlayerState, count: number | undefi
  * **どれを置くかをプレイヤーが選ぶ**。旧実装は左のゾーン（アクセは先頭）から自動＝チャーム／アクセは札ごとに能力が違うのに選べなかった。
  * 候補は「場のシグニに付いている札」の cardNum。候補が N 枚ちょうど以下なら選ぶ余地が無い。
  */
-export function ownCharmCandidates(my: PlayerState): string[] {
-  return (my.field.signi_charms ?? []).filter((n): n is string => !!n);
+/** `onlyHost`＝「**このシグニに付いている**【チャーム】」（`charmTrashSelf`・`WXK07-073-E2`）のときの効果元。 */
+export function ownCharmCandidates(my: PlayerState, onlyHost?: string): string[] {
+  return (my.field.signi_charms ?? []).filter((n, zi): n is string => !!n && (!onlyHost || fieldSigniStacks(my)[zi]?.at(-1) === onlyHost));
 }
 export function ownAcceCandidates(my: PlayerState): string[] {
   return (my.field.signi_acce ?? []).flatMap(slot => (Array.isArray(slot) ? slot : slot ? [slot] : []) as string[]);
@@ -356,8 +358,8 @@ function validPicks(candidates: readonly string[], count: number, picked?: reado
   return [...picked];
 }
 /** `cost.charmTrash` の支払い。払えないなら `null`。 */
-export function payCharmTrash(my: PlayerState, count: number, picked?: readonly string[]): { state: PlayerState; moved: string[] } | null {
-  const cands = ownCharmCandidates(my);
+export function payCharmTrash(my: PlayerState, count: number, picked?: readonly string[], onlyHost?: string): { state: PlayerState; moved: string[] } | null {
+  const cands = ownCharmCandidates(my, onlyHost);
   if (cands.length < count) return null;
   const moved = validPicks(cands, count, picked) ?? cands.slice(0, count);
   const charms = (my.field.signi_charms ?? [null, null, null]).map(n => (n && moved.includes(n) ? null : n));
@@ -418,6 +420,14 @@ export function payRemoveOppVirus(op: PlayerState, count: number, zones?: readon
  * 🔑**判定は支払いUIと同じ `canSatisfyDiscardGroups`**＝**手札からちょうどその枚数を選んだ組**に
  *   割り当てが在るかを見る関数なので、**手札の部分集合を総当たりする**（枚数は最大でも2〜3枚）。
  */
+/**
+ * ルリグの【起】の手札捨てを「組」の形にそろえる＝素の `discard`（＋`discardFilter`）は1組として扱う。
+ * 🔴2026-12-26＝支払い画面・提示・支払いの3地点とも `discard` を見ておらず、8効果が手札を捨てずに撃てた。
+ */
+export function lrigDiscardGroups(cost: import('../../types/effects').EffectCost | undefined): { count: number; filter?: TargetFilter }[] | undefined {
+  return cost?.discardGroups ?? (cost?.discard ? [{ count: cost.discard, ...(cost.discardFilter ? { filter: cost.discardFilter } : {}) }] : undefined);
+}
+
 export function discardGroupsAffordable(
   hand: string[],
   groups: { count: number; filter?: TargetFilter }[] | undefined,

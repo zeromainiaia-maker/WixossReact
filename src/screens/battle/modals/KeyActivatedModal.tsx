@@ -1,4 +1,5 @@
 // キーピース 起動効果モーダル（【起】コスト＝エナ＋手札捨て支払い）。BattleScreen.tsx から Stage 1 で抽出。
+import { restCostLabels } from '../costLabels';
 import { payerAffordFields } from '../artsUseGate';
 import { createPortal } from 'react-dom';
 import { useState } from 'react';
@@ -97,6 +98,7 @@ export function KeyActivatedModal(p: KeyActivatedModalProps) {
                         artsCost ? `ルリグデッキからアーツ${artsCost.count}枚をルリグトラッシュ` : null,
                         coinNeeded > 0 ? `《コイン》×${coinNeeded}（所持${my.coins ?? 0}）` : null,
                         (eff.cost?.lifeTrash ?? 0) > 0 ? `ライフクロス${eff.cost!.lifeTrash}枚をトラッシュ（残り${my.life_cloth.length}枚）` : null,
+                        ...restCostLabels(eff.cost, ['trash_key', 'energy', 'discard', 'energyTrashAll', 'discardAll', 'trashArtsFromLrigDeck', 'coin', 'lifeTrash', 'attachedOrUnderTrash']),
                         attachedNeeded > 0 ? `シグニに付いている／下にあるカード${attachedNeeded}枚をトラッシュ` : null,
                       ].filter(Boolean).join('・') || 'なし'}</p>
                     </ModalCardHead>

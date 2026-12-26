@@ -2154,6 +2154,8 @@ export interface PlayerState {
   last_activated_discard_level_sum?: number;
   // 直前の能力コストで手札／エナ／場からトラッシュに置いたカード instance。
   last_cost_trashed_cards?: string[];
+  /** 直前の能力の**コスト**で自分のデッキからトラッシュに置いた札（`payDeckTrashCost`）。 */
+  last_cost_deck_trashed?: string[];
   // 直前の能力コストで傀儡状態のシグニを場からトラッシュに置いたか（COST_TRASHED_PUPPET。WDK17-014）。コスト支払い毎に上書き。
   last_cost_trashed_puppet?: boolean;
   // このターンに **効果によって** ダウン→アップした自分のシグニ instance（THIS_CARD_UPPED_FROM_DOWN_THIS_TURN。WX14-070）。ターン境界でリセット

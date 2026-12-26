@@ -2,6 +2,7 @@
 //   🔑**React にも DB にも触らない純関数**＝書き込み（相手の盤面を含む）・ログの出力・トリガーの収集・次のコストへの連鎖は画面が行う。
 //   ⇒ 「捨てた札の台帳」「この方法で捨てたシグニのレベル・クラス」などの記録を golden で直接確かめられる。
 //   ⚠本文は画面にあったものをそのまま移した（中断の `return` を `return null` にしただけ）。
+import { satisfiesSelectionConstraint } from '../../engine/execUtils';
 import type { CardData, PlayerState } from '../../types';
 import type { CardEffect } from '../../types/effects';
 import { cardOf, payBeatSigniCost, payBeatSigniFromTrashCost, beatSigniCostCount } from '../../engine/effectExecutor';
@@ -9,6 +10,7 @@ import { canSatisfyDiscardGroups , addVirusJust} from '../../engine/execUtils';
 import { coinLedger } from '../../engine/coinAbilityNegation';
 import { recordEnergyPlacements } from '../../engine/energyPlacement';
 import { buildEnergyPayPool, planEnergyPayment, type EnergyPayEntry } from './energyPaySource';
+import { payDeckTrashCost } from './deckTrashCost';
 import { handDiscardHistoryRecord, payRemoveOppVirus, payCharmTrash, paySelectedExceed } from './costs';
 import { payUnderAnySigniTrash } from './underAnySigniCost';
 import { payFieldToDeckTopCost } from './fieldToDeckTopCost';
@@ -77,6 +79,8 @@ export function payOnPlayCost(p: {
   const newHand = placedState.hand.filter((_, i) => !discardIndices.has(i));
   const isHandToEnergy = (cost?.handToEnergy?.count ?? 0) > 0;
   const isHandToUnder  = (cost?.handToUnderSelf?.count ?? 0) > 0;
+  // 🔴2026-12-26（`census:useplay`・`WX25-P1-090-E2`）＝「共通するクラスを持たない」2枚。旧＝同名の2枚でも払えた。
+  if (isHandToUnder && !satisfiesSelectionConstraint(handPickedNums, cost?.handToUnderSelf?.selectionConstraint, battleCardMap)) return null;
   const discardNums = (isHandToEnergy || isHandToUnder) ? [] : handPickedNums;
   // 《コインアイコン》コスト（【出】《コイン》等）
   const coinCostOPC = cost?.coin ?? 0;
@@ -152,6 +156,15 @@ export function payOnPlayCost(p: {
     if (!exceedPaid) return null;
     paid = exceedPaid;
     payLogs.push(`エクシード${exceedCostOP}を支払った`);
+  }
+  // 🔴2026-12-26（`census:useplay`・`WXDi-P08-042-E3`「【出】《ダウン》：…」）＝このシグニをダウンする。旧＝アップのまま発動できた。
+  if (cost?.down_self) {
+    const z = placedZone ?? paid.field.signi.findIndex(s => s?.at(-1) === cardNum);
+    const cheer = z < 0 && paid.field.cheer === cardNum;
+    if (cheer ? paid.field.cheer_down : z < 0 || paid.field.signi_down?.[z]) return null;
+    const down = [0, 1, 2].map(i => (paid.field.signi_down?.[i] ?? false) || i === z);
+    paid = { ...paid, field: { ...paid.field, ...(cheer ? { cheer_down: true } : { signi_down: down }) } };
+    payLogs.push('このシグニをコストでダウン');
   }
   // handToUnderSelf: 出たシグニの下に置く
   if (isHandToUnder && handPickedNums.length > 0) {
@@ -241,9 +254,10 @@ export function payOnPlayCost(p: {
   // deckTrash: デッキ上からN枚トラッシュ
   const deckTrashN = cost?.deckTrash ?? 0;
   if (deckTrashN > 0) {
-    const movedD = paid.deck.slice(0, deckTrashN);
-    paid = { ...paid, deck: paid.deck.slice(movedD.length), trash: [...paid.trash, ...movedD] };
-    payLogs.push(`デッキ上${movedD.length}枚をコストでトラッシュ`);
+    const deckPay = payDeckTrashCost(paid, deckTrashN);   // 起動能力と同じ関数＝足りなければ払えない
+    if (!deckPay) return null;
+    paid = deckPay.state;
+    if (deckPay.log) payLogs.push(deckPay.log);
   }
   // charmTrash: 自分の場のチャームN枚をトラッシュ（🆕2026-09-29 どれを置くかはプレイヤーの選択＝`charmPicks`）
   const charmTrashN = cost?.charmTrash ?? 0;

@@ -9,18 +9,24 @@ import type { PlayerState } from '../../types';
  * トラッシュに置く」ほか）。提示ゲートは `costUnparsed` ではないので通っており、
  * **逆翻訳・census・golden・smoke のどれにも映らない**形の欠落だった。
  *
- * ⚠**枚数が足りなければ在るだけ置く**＝engine の `MILL`（`Math.min(count, deck.length)`）と同じ規約。
- *   🔑リフレッシュは**効果の解決が終わった直後**にルール処理が行う（`applyRefreshOnDone`）＝ここでは触らない。
- * ⚠**`last_cost_trashed_cards` には載せない**＝あれは「**場から**コストで離れた札」の観測点で、
- *   デッキから置いた札を混ぜると `ON_TRASH` 系の判定がズレる。
+ * 🔴2026-12-26（公式FAQ `WDK06-C01`・`SPK01-06`）＝「デッキから３枚トラッシュに置くのは**コスト**なので、デッキが２枚以下の場合に
+ *   この能力を使用することはできません」。旧＝在るだけ置いて撃てた（engine の `MILL` は**効果**なので在るだけ置くのが正しい＝混ぜない）。
+ *   デッキがちょうどN枚なら払える。リフレッシュは効果の解決の直後（`applyRefreshOnDone`）＝ここでは触らない。
+ * ⚠**`last_cost_trashed_cards` には載せない**＝あれは「**場から**コストで離れた札」の観測点。デッキから置いた札は
+ *   `last_cost_deck_trashed`（「この方法でトラッシュに置かれたシグニのレベルの合計」＝`WXK05-025-E2` が読む）。
  */
-export function payDeckTrashCost(state: PlayerState, count: number | undefined): { state: PlayerState; log: string | null } {
+export function payDeckTrashCost(state: PlayerState, count: number | undefined, fromBottom?: boolean): { state: PlayerState; log: string | null } | null {
   if (!count || count <= 0) return { state, log: null };
-  const actual = Math.min(count, state.deck.length);
-  if (actual === 0) return { state, log: null };
-  const milled = state.deck.slice(0, actual);
+  if (state.deck.length < count) return null;
+  const milled = fromBottom ? state.deck.slice(-count) : state.deck.slice(0, count);
   return {
-    state: { ...state, deck: state.deck.slice(actual), trash: [...state.trash, ...milled] },
-    log: `デッキの上から${actual}枚をトラッシュに置いた（コスト）`,
+    state: { ...state, deck: fromBottom ? state.deck.slice(0, -count) : state.deck.slice(count), trash: [...state.trash, ...milled], last_cost_deck_trashed: milled },
+    log: `デッキの${fromBottom ? '下' : '上'}から${count}枚をトラッシュに置いた（コスト）`,
   };
 }
+
+type DeckCost = { deckTrash?: number; deckTrashFromBottom?: boolean } | undefined;
+/** 払えるか（提示・支払い画面の「発動」）。 */
+export const deckTrashAffordable = (state: PlayerState, cost: DeckCost) => state.deck.length >= (cost?.deckTrash ?? 0);
+/** 画面のコスト欄（無ければ null）。🔴旧＝どの画面にも出ず「コスト: なし」と見えた。 */
+export const deckTrashLabel = (cost: DeckCost) => (cost?.deckTrash ? `デッキの${cost.deckTrashFromBottom ? '下' : '上'}から${cost.deckTrash}枚トラッシュ` : null);

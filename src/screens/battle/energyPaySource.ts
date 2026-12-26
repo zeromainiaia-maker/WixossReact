@@ -192,6 +192,10 @@ export interface EnergyPaymentPlan {
  * `alsoRemoveEnergyIndices` は同じ支払いで一緒に控除する**エナゾーン専用**の index
  * （`energyTrash` コスト等。エナゾーン外は対象にならないので pool ではなく `my.energy` の index）。
  */
+/** 色コストに選んだエナと、「エナゾーンからN枚をトラッシュに置く」に選んだエナが重なっているか（1枚で2つのコストは払えない）。 */
+export function energyPickOverlaps(pool: readonly EnergyPayEntry[], costIndices: ReadonlySet<number>, trashIndices: ReadonlySet<number>): boolean {
+  return [...costIndices].some(i => { const e = pool[i]; return e?.origin === 'energy' && trashIndices.has(e.energyIndex); });
+}
 export function planEnergyPayment(
   my: PlayerState,
   pool: readonly EnergyPayEntry[],
