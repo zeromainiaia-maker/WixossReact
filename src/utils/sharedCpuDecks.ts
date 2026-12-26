@@ -43,12 +43,3 @@ export async function uploadSharedCpuDeck(deck: Deck): Promise<void> {
   }, { onConflict: 'user_id,source_deck_id' });
   if (error) throw new Error(error.message);
 }
-
-/** テストの相手（「テスト用タマ」）。 */
-export async function fetchUploadOpponent(): Promise<Deck> {
-  const { data, error } = await supabase.rpc('cpu_upload_opponent');
-  if (error) throw new Error(error.message);
-  const row = (data as DeckRow[] | null)?.[0];
-  if (!row) throw new Error('「テスト用タマ」が見つかりません');
-  return deckFromRow(row);
-}

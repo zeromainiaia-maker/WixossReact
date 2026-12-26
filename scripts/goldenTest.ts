@@ -326,7 +326,7 @@ import { FORMAT_HIGHLIGHT, FORMAT_PACKS, formatExceptionGroups, keyReprintCardNu
 import { poolsOfCardNum, type DeckFormat as GuideFormat } from '../src/utils/deckFormat';
 import { formatListToText, parseFormatList, formatChecksLrigColor, formatUsesAssistLrig, cardAllowedInFormat, cardPoolsOf, detectDeckFormat, effectiveDeckFormat, isDivaCardNum, isKeyCardNum, outOfFormatCardNums, DECK_FORMATS, DECK_FORMAT_JA } from '../src/utils/deckFormat';
 import { ALL_LRIG_FOLDER, withAllLrigFolder } from '../src/utils/deckFolders';
-import { isCpuPlayable, runUploadTrial, trialVerdict } from '../src/screens/battle/controller/cpuUploadTrial';
+import { isCpuPlayable, runUploadTrial, trialVerdict, UPLOAD_OPPONENT } from '../src/screens/battle/controller/cpuUploadTrial';
 import { applyFolderReorder, compareDeckFolders, folderLrigTypeCards, folderThumbnailOf, withEmptyLrigFolders, copyDeckName, uniqueDeckName, deckFolderOf, deckKindOf, folderFaceCard, folderThumbKey, folderThumbnailCandidates, groupDecksByFolder, groupDecksByFormat, pickRandomDeck, UNSET_FOLDER } from '../src/utils/deckFolders';
 import { DECK_FOLDER_ORDER, NON_CENTER_LRIG_TYPES } from '../src/utils/deckFolderOrder';
 import { freeZoneTokenNums, withLiverArtVariants } from '../src/screens/battle/freeZoneTokens';
@@ -113551,6 +113551,9 @@ test('2026-12-26 CPUデッキのアップロード：3戦2勝の判定・同名�
   eq(trialVerdict(['win', 'lose', 'lose']), 'fail', '🔴1勝2敗で合格した');
   eq(trialVerdict(['win', 'none', 'none']), 'fail', '🔴決着なしを勝ちに数えた');
   eq(trialVerdict(['lose', 'none']), 'fail', '残り全勝でも届かないのに続けた');
+  // テストの相手はアプリに保存した専用の写し（だれかのデッキを直しても変わらない）。
+  ok(isCpuPlayable(UPLOAD_OPPONENT, cardMap), '🔴アップロードのテスト相手が対戦に出せない');
+  eq([...UPLOAD_OPPONENT.mainDeck, ...UPLOAD_OPPONENT.lrigDeck].filter(n => !cardMap.has(n)).join(','), '', '🔴テスト相手にカードデータの無い番号がある');
   eq(uniqueDeckName('赤', []), '赤', '同名が無いのに名前を変えた');
   eq(uniqueDeckName('赤', ['赤', '赤(1)']), '赤(2)', '🔴同名のデッキに番号が付かない');
   const editor = fs.readFileSync(join(root, 'src/screens/DeckEditorScreen.tsx'), 'utf8');

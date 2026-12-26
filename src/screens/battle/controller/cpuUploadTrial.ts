@@ -1,5 +1,7 @@
 import { currentRng, mulberry32, random, setRng } from '../../../engine/rng';
+import uploadTestDeck from '../../../data/uploadTestDeck.json';
 import type { CardData, Deck } from '../../../types';
+import { deckFromRow } from '../../../utils/deckRow';
 import { deckLrigSetupProblem } from '../../../utils/deckLrigSetup';
 import { CPU_PLAYER_ID } from '../battleUtils';
 import { normalizeCpuDeckPlan, pruneCpuDeckPlan } from '../cpuDeckPlan';
@@ -13,6 +15,11 @@ import { buildHeadlessRow, type HeadlessDeck } from './headlessSetup';
  */
 export const TRIAL_GAMES = 3;
 export const TRIAL_WINS = 2;
+/**
+ * テストの相手＝**アップロード専用に保存した「テスト用タマ」**（`src/data/uploadTestDeck.json`＝2026-12-26 の写し・ユーザー指示）。
+ * カルカドールのデッキとは切り離してある＝あちらを直しても消しても合格の条件は変わらない。条件を変えるときは JSON を直す。
+ */
+export const UPLOAD_OPPONENT: Deck = deckFromRow(uploadTestDeck);
 /** 1戦の打ち切り（CPU観戦と同じ）。 */
 const MAX_STEPS = 4000;
 

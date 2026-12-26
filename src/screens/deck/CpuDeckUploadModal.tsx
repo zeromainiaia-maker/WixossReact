@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { CardData, Deck } from '../../types';
-import { fetchUploadOpponent, uploadSharedCpuDeck } from '../../utils/sharedCpuDecks';
-import { runUploadTrial, trialVerdict, TRIAL_GAMES, TRIAL_WINS, type TrialProgress, type TrialResult } from '../battle/controller/cpuUploadTrial';
+import { uploadSharedCpuDeck } from '../../utils/sharedCpuDecks';
+import { runUploadTrial, trialVerdict, UPLOAD_OPPONENT, TRIAL_GAMES, TRIAL_WINS, type TrialProgress, type TrialResult } from '../battle/controller/cpuUploadTrial';
 
 type Phase = 'ready' | 'running' | 'uploading' | 'done' | 'weak' | 'error';
 
@@ -43,8 +43,7 @@ export function CpuDeckUploadModal({ deck, cards, problem, onClose }: {
     setProgress(null);
     setPhase('running');
     try {
-      const opponent = await fetchUploadOpponent();
-      const r = await runUploadTrial({ deck, opponent, cards, onProgress: setProgress, cancelled: () => cancelRef.current });
+      const r = await runUploadTrial({ deck, opponent: UPLOAD_OPPONENT, cards, onProgress: setProgress, cancelled: () => cancelRef.current });
       if (!r || cancelRef.current) return;
       setProgress({ results: r, game: r.length, turn: 0 });
       if (trialVerdict(r) === 'pass') await upload();
