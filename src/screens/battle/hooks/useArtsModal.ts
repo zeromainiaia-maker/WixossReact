@@ -6,7 +6,6 @@ import { useDomainState } from './useDomainState';
 export interface ArtsModalState {
   showArtsModal: boolean;
   pendingArtsCard: CardData | null;
-  pendingArtsEffectiveCost: string | null;
   selectedArtsCost: Set<number>;
   selectedArtsDiscard: Set<number>;
   /** 使用時の任意支払いによるコスト**軽減**で選んだ支払い（`useTimeCost.ts` の候補 key）。タスク12(lxxxv) */
@@ -29,7 +28,6 @@ export interface ArtsModalState {
 const initialState: ArtsModalState = {
   showArtsModal: false,
   pendingArtsCard: null,
-  pendingArtsEffectiveCost: null,
   selectedArtsCost: new Set(),
   selectedArtsDiscard: new Set(),
   selectedArtsUseCostPay: new Set(),
@@ -47,7 +45,6 @@ export function useArtsModal() {
     ...state,
     setShowArtsModal: set.showArtsModal,
     setPendingArtsCard: set.pendingArtsCard,
-    setPendingArtsEffectiveCost: set.pendingArtsEffectiveCost,
     setSelectedArtsCost: set.selectedArtsCost,
     setSelectedArtsDiscard: set.selectedArtsDiscard,
     setSelectedArtsUseCostPay: set.selectedArtsUseCostPay,
@@ -56,9 +53,9 @@ export function useArtsModal() {
     setBetAmount: set.betAmount,
     setIsBoosting: set.isBoosting,
     setIsEncore: set.isEncore,
-    /** アーツ詳細（Phase2）を開く：対象カード＋減額後実効コストをセットし選択を白紙化 */
-    openArtsModal: (card: CardData, effectiveCost: string | null, fromOppLrigTrash: string | null = null) =>
-      patch({ pendingArtsCard: card, pendingArtsEffectiveCost: effectiveCost, selectedArtsCost: new Set(), selectedArtsUseCostPay: new Set(), selectedArtsEncoreUnder: new Set(), declaredArtsChooseCount: 0, isBoosting: false, showArtsModal: true, pendingArtsFromOppLrigTrash: fromOppLrigTrash }),
+    /** アーツ詳細（Phase2）を開く：対象カードをセットし選択を白紙化 */
+    openArtsModal: (card: CardData, fromOppLrigTrash: string | null = null) =>
+      patch({ pendingArtsCard: card, selectedArtsCost: new Set(), selectedArtsUseCostPay: new Set(), selectedArtsEncoreUnder: new Set(), declaredArtsChooseCount: 0, isBoosting: false, showArtsModal: true, pendingArtsFromOppLrigTrash: fromOppLrigTrash }),
     /** モーダルを閉じて選択・ベット・アンコールを全リセット（keySubstituteEnabled はキー側で別途） */
     closeArtsModal: () =>
       patch({

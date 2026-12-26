@@ -5128,13 +5128,13 @@ export function collectMarkedHandDiscardTriggers(
   // 場の記録が無い札（アタックのために捨てた分など）は、いまの場で見る。
   const rest = [...all];
   for (const cn of boards.flatMap(b => b.cards)) { const i = rest.indexOf(cn); if (i >= 0) rest.splice(i, 1); }
-  const groups = [...boards, ...(rest.length > 0 ? [{ cards: rest, self: st.field, opp: op.field }] : [])];
+  const groups: NonNullable<PlayerState['hand_discarded_just_boards']> = [...boards, ...(rest.length > 0 ? [{ cards: rest, self: st.field, opp: op.field }] : [])];
   const entries: StackEntry[] = [];
   let actionsDone = st.actions_done;
   for (const g of groups) {
     const r = collectHandDiscardTriggers(ctx, g.cards, { ...st, field: g.self, actions_done: actionsDone }, id, false,
-      { ...op, field: g.opp }, opId, undefined, !!st.hand_discarded_just_by_opp,
-      st.hand_discarded_just_cause_owner_id ?? undefined, st.hand_discarded_just_cause_card_num ?? undefined);
+      { ...op, field: g.opp ?? op.field }, opId, undefined, !g.ownCause && !!st.hand_discarded_just_by_opp,
+      g.ownCause ? id : st.hand_discarded_just_cause_owner_id ?? undefined, g.ownCause ?? st.hand_discarded_just_cause_card_num ?? undefined);
     entries.push(...r.entries);
     if (r.usedLimitIds.length > 0) actionsDone = [...(actionsDone ?? []), ...r.usedLimitIds];
   }

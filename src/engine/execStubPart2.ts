@@ -36,7 +36,7 @@ import { lrigDeckCardsOf } from './resonaZone';
 import { applyCoinGain, COIN_CAP_LOG } from './coinGain';
 import { consumeDeclaredGuardRestrictLevel } from '../screens/battle/turnScopedState';
 import { effectiveLrigClass, meetsRestriction } from '../screens/battle/growLogic';
-import { applyCostScalingTerms, costScalingOf } from '../screens/battle/costs';
+import { energyCostToString, parseGrowCost, remainingNextArtsReductions } from '../screens/battle/costs';
 // 🆕§5.3 `O-350`＝`USE_OWN_LRIG_ABILITY_FREE` の候補に**付与されたエクシード能力**を含めるための funnel。
 import { collectGrantedLrigEffects, isPlayerGrantedEffect } from '../screens/battle/lrigActivateGate';
 import { withNonAbilityKeywords } from './abilityStamps';
@@ -111,13 +111,6 @@ function applyTrapToHand(selected: string[], ctx: ExecCtx): ExecCtx & { lastProc
  */
 function trapIconSuppressed(ctx: ExecCtx): boolean {
   return ctx.ownerState.signi_trigger_abilities_suppressed_this_turn === true;
-}
-
-/** カード自身の「使用コストは…につき増える／減る」（`costScaling`）を足し引きした後のコスト文字列（項が無い・読めなければ `base` のまま）。 */
-function selfScaledCost(base: string, cardNum: string, ctx: ExecCtx, direction: 'increase' | 'decrease'): string {
-  // 増えるぶんは `askEffectUsePayment` が足す（印刷コストを払う経路はここで減るぶんだけを引く）。
-  const terms = costScalingOf(cardNum, new Map([[getCardNum(cardNum), liveEffectsOf(ctx, cardNum)]]))?.filter(t => t.direction === direction);
-  return terms ? applyCostScalingTerms(base, terms, ctx.ownerState, ctx.otherState, ctx.cardMap, ctx.effectsMap) ?? base : base;
 }
 
 export function execStubPart2(
@@ -4008,7 +4001,7 @@ export function execStubPart2(
     // 🆕**§5.3 `O-260`＝「いま使わせたカード」を控える**（上の funnel と同じ理由）。
     //   `exileAfterUse` のときは**トラッシュへ置かずに `excluded` へ**（＝置換の実効）。
     if (!stub.ownCostIncreasePaid) {
-      const askPSFIR = askEffectUsePayment(ctx, cnPSFIR, [],
+      const askPSFIR = askEffectUsePayment(ctx, cnPSFIR, { setCost: 'なし' },
         () => ({ ...stub, carriedCardNum: cnPSFIR, ownCostIncreasePaid: true } as StubAction) as EffectAction,
         { type: 'STUB', id: 'INTERNAL_NOOP' } as StubAction as EffectAction);
       if (askPSFIR) return askPSFIR;
@@ -4151,33 +4144,18 @@ export function execStubPart2(
         },
       }, `${cardUS.CardName}をこのターン、ルリグデッキにあるかのように使用できる${stub.useIgnoreCostColors ? '（コストの色を無視して支払える）' : ''}`));
     }
-    // 印刷コスト「《白》×１《赤》×２」を色の配列へ展開する（×N は 《》の**外**にある表記）。
-    // 🆕2026-12-20＝カード自身の「使用コストは…につき増える／減る」も足し引きする（`selfScaledCost`）。
-    const colorsUS: string[] = [];
-    for (const m of selfScaledCost(cardUS.Cost ?? '', cnUS, ctx, 'decrease').matchAll(/《([^》]+)》×([０-９\d]+)/g)) {
-      if (m[1] === 'コイン') continue;                       // コインはエナではない
-      const nUS = parseInt(m[2].replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)), 10);
-      for (let i = 0; i < nUS; i++) colorsUS.push(m[1]);
-    }
-    // 🆕「コストをN倍支払って使用する」＝軽減前の印刷コスト全体をN組へ増やす。
+    // 🆕「コストをN倍支払って使用する」＝印刷コスト全体をN組へ増やしてから、増減する
+    //   （公式FAQ `WXK06-005`「カードに書かれているコストに、さらにコストを追加して使用する」→ そこからカード自身の軽減を引く）。
     const multiplierUS = Math.max(1, Math.floor(stub.useSpellCostMultiplier ?? 1));
-    if (multiplierUS > 1) {
-      const printedColorsUS = [...colorsUS];
-      for (let i = 1; i < multiplierUS; i++) colorsUS.push(...printedColorsUS);
-    }
+    const baseUS = multiplierUS > 1
+      ? { setCost: energyCostToString(parseGrowCost(cardUS.Cost ?? '').filter(x => x.color !== 'コイン').map(x => ({ color: x.color, count: x.count * multiplierUS }))) }
+      : {};
     // 🆕**§5.3 `O-185`＝相手のトラッシュから使う場合は本体を `CAST_FROM_OPP_TRASH` にする。**
     //   ⚠あちらは「コストなし」型だが、**支払いはこの手前で済ませている**ので二重請求にはならない。
     //   ⚠**相手のトラッシュから取り除くのは `CAST_FROM_OPP_TRASH` の役目**（自分のトラッシュへ積み直さない）。
     // 🆕**「それの使用コストは《青×2》減る」**（§5.3 `O-259` 第3）＝展開した色配列から**同じ色を**引く。
     //   🔴**一致する色しか消えない**＝《青×2》の軽減で《無》は減らない（原文どおり／`WX14-002-E2` は
     //     《青×1》《黒×1》なので青1つと黒1つだけが消える）。⚠足りなければ在る分だけ消す（負にしない）。
-    for (const redUS of (stub.useSpellCostReduction ?? [])) {
-      for (let i = 0; i < redUS.count; i++) {
-        const idxUS = colorsUS.indexOf(redUS.color);
-        if (idxUS < 0) break;
-        colorsUS.splice(idxUS, 1);
-      }
-    }
     // 🆕**「コストの色を無視して支払える」**（§5.3 `O-259` 第5）＝色スロットをすべて《無》へ読み替える。
     //   🔑`selectOptionalCostEnergy` の `costSlotIsAny('無')` が「どのエナでも1枚」を既に持っている。
     //   🔴**枚数は減らさない**（色だけを無視する＝原文どおり）。⚠軽減（`useSpellCostReduction`）の**後**に
@@ -4207,7 +4185,7 @@ export function execStubPart2(
     //     一生見えない＝`WXDi-P13-008-E1` は2026-08 の実装以来ずっと二重請求だった。
     //   ⇒ 金額の検証は golden でも **`resumeOptionalCost` を明示的に呼ぶ**こと。
     // ⚠可否は枚数ではなく色で見る（`canPayOptionalCost`）。🆕2026-12-23＝増加コスト・【アンコール】【ベット】も含めて1つの窓で聞く。
-    const askUS = askEffectUsePayment(ctx, cnUS, colorsUS,
+    const askUS = askEffectUsePayment(ctx, cnUS, { ...baseUS, extraReductions: stub.useSpellCostReduction },
       enc => ({ ...bodyUS, ...(enc ? { effectUseEncore: true } : {}) } as StubAction) as EffectAction,
       { type: 'STUB', id: 'INTERNAL_NOOP' } as StubAction as EffectAction, !!stub.useIgnoreCostColors);
     return askUS ?? exec(bodyUS as EffectAction, ctx);
@@ -4398,7 +4376,7 @@ export function execStubPart2(
       //   払わない／払えないなら使用しない（カードは動かさない）。live＝WX05-034・WD16-023・WX08-026。
       // 🆕2026-12-23＝相手が増やしたぶん・選ぶ数で増えるぶん・【アンコール】【ベット】も同じ窓で払う（`effectUseGate.ts`）。
       if (!stub.ownCostIncreasePaid) {
-        const askPF = askEffectUsePayment(ctx, cnPF, [],
+        const askPF = askEffectUsePayment(ctx, cnPF, { setCost: 'なし' },
           enc => ({ ...stub, carriedCardNum: cnPF, ownCostIncreasePaid: true, ...(enc ? { effectUseEncore: true } : {}) } as StubAction) as EffectAction,
           { type: 'STUB', id: 'INTERNAL_EFFECT_USE_SKIP', carriedCardNum: cnPF, ...(stub.value2 === 'life' ? { value2: 'life' } : {}) } as StubAction as EffectAction);
         if (askPF) return askPF;
@@ -4494,6 +4472,8 @@ export function execStubPart2(
           };
         }
       }
+      // 「次に使うアーツのコストは減る」は、効果で使っても使い終わる（公式FAQ `WX10-004`＝実際に減ったかは問わない）。
+      if (cardPF.Type === 'アーツ') stateAfterPF = { ...stateAfterPF, next_arts_cost_reduction: remainingNextArtsReductions(stateAfterPF.next_arts_cost_reduction, cardPF.Color) };
       const execCtxPF = recordEffectSpellUse({ ...newCtxPF, ownerState: stateAfterPF, otherState: stateOtherAfterPF }, cnPF, oppOwnedPF);
       const resPF = exec(mainEffPF.action, addLog(execCtxPF, `${cardPF.CardName}を${stub.ownCostIncreasePaid ? '' : 'コストなしで'}使用`));
       return resPF;

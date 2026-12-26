@@ -67,7 +67,8 @@ export function AssistGrowModal(p: AssistGrowModalProps) {
                 <ModalTitle>アシストグロウ（{pendingAssistSide === 'l' ? '左' : '右'}）― カードを選択</ModalTitle>
                 <div style={{ overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 8 }}>
                   {getAssistGrowCandidates(pendingAssistSide).map(card => {
-                    const growCostRA = applyGrowCostReduction(card.GrowCost, collectGrowCostReductions(my, op, isMyTurn, effectsMap, battleCardMap, card.CardNum));
+                    const growCostRA = applyGrowCostReduction(card.GrowCost, [
+                      ...collectGrowCostReductions(my, op, isMyTurn, effectsMap, battleCardMap, card.CardNum), ...(my.next_assist_grow_mods?.reduction ?? [])]);
                     // 🆕`O-548`＝ルリグの下で《無×1》を払える場合は、減った額でも払えるかを見る。
                     const underSubRA = assistGrowUnderLrigSubAvailable(my, growCostRA);
                     const affordOf = (cost: string) => canAffordEnergyCostWithSubstitutes({

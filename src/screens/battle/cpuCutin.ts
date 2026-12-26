@@ -49,8 +49,8 @@ export interface CpuCutinPickInput extends Omit<CutinCandidateInput, 'responderI
   cards: CardData[];
   /** 🆕2026-12-04＝`card`＝使う札（《無》の許可色＝`colorlessPayableColorsOf` に要る）。 */
   isAffordable: (selectedNums: string[], costStr: string, card?: CardData) => boolean;
-  /** 🆕2026-12-04＝ルリグデッキのアーツの実効コスト（`artsEffectiveCostStr`）。省略時は印刷コスト。 */
-  artsCostOf?: (card: CardData) => string;
+  /** 🆕2026-12-04＝ルリグデッキのアーツの実効コスト（`useCostOf`）。省略時は印刷コスト。 */
+  artsCostOf?: (card: CardData, extraColorless: number) => string;
   /** グロウ用エナの予約（`cpuGrowReserve.ts`）。 */
   energyReserve?: CpuEnergyReserve;
   /**
@@ -116,19 +116,20 @@ export function cpuCanAutoPayCutin(effect: CardEffect | undefined, source?: Effe
 
 /**
  * 候補のエナコスト（文字列表現＝支払いモーダル `CutinModal` と同じ形）。
- * 🆕2026-12-04＝ルリグデッキのアーツは**実効コスト**（`artsEffectiveCostStr`＝軽減・【チェイン】）＋打ち消すスペルぶんの《無》
+ * 🆕2026-12-04＝ルリグデッキのアーツは**実効コスト**（`useCostOf`＝軽減・【チェイン】）＋打ち消すスペルぶんの《無》
  *   （`additionalColorlessCost`）。🔴旧＝印刷コストのまま＝打ち消すスペルぶんの《無》を払わずに使えた。
  */
-const cutinCostStr = (c: CutinCandidate, artsCostOf?: (card: CardData) => string): string =>
-  c.kind !== 'effect' ? ''
-    : `${c.source === 'lrig_deck' && artsCostOf
-      // 🆕§5.3 `O-586`＝借りた相手のアーツは色を無視して払える（`CutinModal` の `colorsFor` と同じ）。
-      ? (c.borrowedIgnoreCostColors ? ignoreArtsCostColors(artsCostOf(c.card)) : artsCostOf(c.card))
-      : energyCostToString(c.effect.cost?.energy ?? [])}`
-      + (c.additionalColorlessCost ? `《無》×${c.additionalColorlessCost}` : '');
+const cutinCostStr = (c: CutinCandidate, artsCostOf?: (card: CardData, extraColorless: number) => string): string => {
+  if (c.kind !== 'effect') return '';
+  const extra = c.additionalColorlessCost ?? 0;
+  if (c.source !== 'lrig_deck' || !artsCostOf) return energyCostToString(c.effect.cost?.energy ?? []) + (extra ? `《無》×${extra}` : '');
+  // 🆕§5.3 `O-586`＝借りた相手のアーツは色を無視して払える（`CutinModal` の `colorsFor` と同じ）。
+  const cost = artsCostOf(c.card, extra);
+  return c.borrowedIgnoreCostColors ? ignoreArtsCostColors(cost) : cost;
+};
 
 /** 候補のエナコストの合計（軽い順に並べるための鍵）。 */
-const cutinCostTotal = (c: CutinCandidate, artsCostOf?: (card: CardData) => string): number =>
+const cutinCostTotal = (c: CutinCandidate, artsCostOf?: (card: CardData, extraColorless: number) => string): number =>
   parseGrowCost(cutinCostStr(c, artsCostOf)).reduce((sum, e) => sum + e.count, 0);
 
 /** 🆕§5.6 `C-11`＝打ち消す／打ち消さないの点差（どちらも CPU 視点の盤面の点数）。 */

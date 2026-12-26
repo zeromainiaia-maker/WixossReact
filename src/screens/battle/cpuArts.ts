@@ -1,4 +1,7 @@
 import { isZoneFrozen } from '../../engine/cheerZoneView';
+import { useCostOf } from './useCost';
+import { artsSetCostOf } from './artsUseGate';
+import { ignoreArtsCostColors } from './costs';
 import type { CardData, PlayerState, TurnPhase } from '../../types';
 import type { CardEffect, EffectAction } from '../../types/effects';
 import { getCardNum, cardOf } from '../../engine/effectExecutor';
@@ -329,7 +332,7 @@ export interface CpuArtsPickInput {
   alreadyUsedNums: readonly string[];
   /** 可否の権威＝人間の支払いUIと同じ `canAffordWithExtraCost`。 */
   /** 🆕2026-12-04＝`card`＝使う札（《無》の許可色＝`colorlessPayableColorsOf` に要る）。 */
-  isAffordable: (selectedNums: string[], costStr: string, extraCosts: { color: string; count: number }[], card?: CardData) => boolean;
+  isAffordable: (selectedNums: string[], costStr: string, card?: CardData) => boolean;
   effectivePowers?: Map<string, number>;
   /**
    * 🆕§5.7 `S-4c`＝先読み（攻めのアーツだけで使う）。渡すと候補の中から**使った結果の盤面が一番良くなる**ものを選び、
@@ -414,9 +417,8 @@ export function listCpuArts(p: CpuArtsPickInput, isMyTurn: boolean): CpuArtsCand
     if (acts.some(e => hasCpuUnsupportedAction(e.action))) continue;
     const selectFor = (costStr: string) => selectEnergyIndicesForCost({
       poolNums, cards, costStr,
-      isAffordable: (selectedNums, cs) => p.isAffordable(selectedNums, cs, check.extraCosts, card),
+      isAffordable: (selectedNums, cs) => p.isAffordable(selectedNums, cs, card),
       wholeSubstitutes: payer.wholeEnergySubstitutes,
-      extraCosts: check.extraCosts,
       reserve: p.energyReserve,
     });
     const plainIndices = selectFor(check.effectiveCost);
@@ -447,6 +449,10 @@ export function listCpuArts(p: CpuArtsPickInput, isMyTurn: boolean): CpuArtsCand
     // 🆕2026-12-15（`O-592`／`O-593`）＝アンコール・ブースト・選ぶ数の宣言。形ごとに先読みで比べ、得な形を候補にする。
     const formInput = {
       card, my: actor, opponent, cardMap, effectsMap, baseCost: check.effectiveCost, blockedSelf: payer.blockedSelf,
+      costForCount: (n: number) => {
+        const cost = useCostOf({ card, my: actor, op: opponent, cardMap, effectsMap, payer, setCost: artsSetCostOf(card.CardNum, effectsMap, isMyTurn), declaredChooseCount: n });
+        return borrowedInst && (actor.opp_lrig_arts_usable_this_turn ?? []).some(e => e.cardNum === borrowedInst && e.ignoreCostColors) ? ignoreArtsCostColors(cost) : cost;
+      },
       borrowed: !!borrowedInst, keepBonus: (p.lookahead ?? p.defenseLookahead)?.planBonus,
     };
     const toCandidate = (f: CpuArtsForm, idx: Set<number>): CpuArtsCandidate =>

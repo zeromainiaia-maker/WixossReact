@@ -17,6 +17,7 @@ import { abilitySourcePatch, lingeringSourceOf, resumeSourceCtx } from '../abili
  * ⚠**`finalizePendingSpellPlacement` / `nextRespondPatch` も一緒に移した**＝
  *   画面のモジュール直下に置いてあったが、**呼び出しはこの7本の中だけ**（実測）。
  */
+import { declinedLogOf } from '../noEffectLog';
 import { calcFieldPowers, collectAllColorSigniForField, collectFieldSigniExtraColors, collectTreatAsClassAllZones, collectDeckTrashLevel1Nums, applyDeclaredZoneClassOverride, applyContinuousBaseLevelOverride } from '../../../engine/effectEngine';
 import { applyRefreshOnDone, resumeSelectTarget, resumeSearch, resumeChoose, resumeOptionalCost, resumeOpponentPayOptional, resumeLookAndReorder, resumeSelectZone, resumeSelectSigniZone, resumeSelectVirusZone, resumeRevealCards, resumeRearrangeSigni, resumeAllocatePower, getCardNum, cardOf, type ExecCtx, type ExecResult } from '../../../engine/effectExecutor';
 import { resolvePendingExiles, pendingRespondsOpponent } from '../../../engine/execUtils';
@@ -263,6 +264,8 @@ export function makeEffectInteractionHandlers(c: PerformCtx, p: EffectInteractio
       // 🔑使ったスペルをトラッシュに置いてからリフレッシュ（公式FAQ＝スペルとコストは新しいデッキに入る）。
       result = finalizePendingSpellPlacement(result, pe, battleCardMap);
       result = applyRefreshOnDone(result, battleCardMap);
+      const declined = declinedLogOf(inter, selectedOrChoiceId, result.logs);
+      if (declined) appendBattleLogs([declined], { defer: true, actor: pe.respondPlayerId ?? pe.sourcePlayerId, perspective: true });
       if (result.logs.length > 0) appendBattleLogs(result.logs, { defer: true, actor: pe.sourcePlayerId, perspective: true });
 
       const hostState  = resolvePendingExiles(ownerIsHost ? result.ownerState : result.otherState);

@@ -1,6 +1,6 @@
 import type { CardData, LifeCrashReplacement, LifeCrashReplaceOptionState, PlayerState } from '../../types';
 import type { CardEffect, StubAction } from '../../types/effects';
-import { formatCostSlot, selectOptionalCostEnergy } from '../../engine/execUtils';
+import { discardByOwnReplacement, formatCostSlot, markSelfMoved, selectOptionalCostEnergy } from '../../engine/execUtils';
 import { lrigStoreEffects } from '../../engine/grantedStore';
 
 /**
@@ -473,6 +473,7 @@ export function applyPayCostReplacement(
   /** 🆕§5.3 `O-559`＝被害側が選んだ支払いのカード。払えない組なら無視して自動。 */
   paidCards?: readonly string[],
 ): { state: PlayerState; paidJa: string } | null {
+  const source = repl.sourceCardNum ?? state.field.lrig.at(-1) ?? '';
   const picked = pickPayOption(repl, state, cardMap, payIndex);
   if (!picked) return null;
   const { option } = picked;
@@ -481,19 +482,19 @@ export function applyPayCostReplacement(
   let paid = state;
   let paidJa = '';
   if (energyPicked.length > 0) {
-    paid = {
+    paid = markSelfMoved({
       ...paid,
       energy: paid.energy.filter(n => !energyPicked.includes(n)),
       trash: [...paid.trash, ...energyPicked],
-    };
+    }, energyPicked);
     paidJa = (option.costColors ?? []).map(formatCostSlot).join('');
   } else if (option.handDiscard) {
     const spent = chosen ?? paid.hand.slice(-option.handDiscard);
-    paid = { ...paid, hand: paid.hand.filter(n => !spent.includes(n)), trash: [...paid.trash, ...spent] };
+    paid = discardByOwnReplacement(paid, undefined, spent, source);
     paidJa = `手札${spent.length}枚を捨てる`;
   } else if (option.energyTrash) {
     const spent = chosen ?? paid.energy.slice(-option.energyTrash);
-    paid = { ...paid, energy: paid.energy.filter(n => !spent.includes(n)), trash: [...paid.trash, ...spent] };
+    paid = markSelfMoved({ ...paid, energy: paid.energy.filter(n => !spent.includes(n)), trash: [...paid.trash, ...spent] }, spent, source);
     paidJa = `エナゾーンから${spent.length}枚をトラッシュに置く`;
   } else if (option.selfKeyToLrigTrash) {
     // 🆕§5.3 `O-551`＝場のこのキーをルリグトラッシュへ。
@@ -531,11 +532,12 @@ export function applyMillReplacement(
   state: PlayerState,
   index: number,
   count: number,
+  sourceCardNum?: string,
 ): { state: PlayerState; milled: string[] } {
   const milled = state.deck.slice(0, count);
   return {
     state: consumeLifeCrashReplacement(
-      { ...state, deck: state.deck.slice(count), trash: [...state.trash, ...milled] }, index),
+      markSelfMoved({ ...state, deck: state.deck.slice(count), trash: [...state.trash, ...milled] }, milled, sourceCardNum ?? state.field.lrig.at(-1)), index),
     milled,
   };
 }

@@ -61,9 +61,15 @@ export function computeEffectiveLrigLimit(
     state.lrig_limit_mod_until_own_energy_phase_end_by_source ?? {},
   ).reduce((sum, [sourceNum, delta]) => sum + (fieldTopNums.has(sourceNum) ? delta : 0), 0);
 
+  // アシストルリグに書かれているリミット（レベル2＝＋1・レベル1＝0）を足す。🔴2026-12-27（報告 `32cf7b2f`）＝旧は**いるだけで**1体につき＋1していた。
+  //   アシストの枠にいる普通のルリグ（最初のレベル0・《アンリミテッドグロウ！》のレベル3）の数値は足さない（公式FAQ `WX26-P1-049`「記載されている元々のリミットの数値は無視され」）。
+  const assistLimit = (stack: string[] | undefined): number => {
+    const top = stack?.at(-1), card = top ? lrigCardOf(state, top) : undefined;
+    return card?.Type === 'アシストルリグ' ? parseLimit(card.Limit) : 0;
+  };
+
   return (selfBaseOverride ?? basicOverride ?? copiedLimit ?? parseLimit(center?.Limit))
-    + ((state.field.assist_lrig_l ?? []).length > 0 ? 1 : 0)
-    + ((state.field.assist_lrig_r ?? []).length > 0 ? 1 : 0)
+    + assistLimit(state.field.assist_lrig_l) + assistLimit(state.field.assist_lrig_r)
     + (state.lrig_limit_mod ?? 0)
     // 「次の〈このプレイヤーの〉メインフェイズの間」（`O-588`）＝メインフェイズに入ってから終わるまで。
     + (state.lrig_limit_mod_main_phase ?? 0)

@@ -1439,6 +1439,7 @@ if (FAQ_FILE) {
   // round6 意味照合の入力。CONTINUOUS は executeEffect で観測できないので除く。
   const cards: unknown[] = [];
   for (const num of ONLY_IDS ?? (ONLY_ID ? [ONLY_ID] : [])) {
+    setRngSeed(20260920);   // 札ごとに種を戻す＝札の並び・分割（`censusTraceInvariants.mjs` の並列）で結果が変わらない
     const card = cardMap.get(num);
     const effs = (effectsMap.get(num) ?? []).filter(e => e.effectType !== 'CONTINUOUS');
     const view = (t: Trace) => ({ status: t.status, detail: t.detail, choices: t.choices, diff: t.diff.map(l => l.trim()), logs: t.logs, ...(PROMPTS ? { prompts: t.prompts } : {}) });

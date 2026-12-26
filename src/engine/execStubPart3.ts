@@ -10,7 +10,7 @@ import type { ExecCtx, ExecResult } from './execUtils';
 import { cannotLeaveFieldByEffect, clearForIdentityChange, isImmovableByEffect, signiZoneCardLabel, formatCostSlot, reservedSource, showOppHand, withAbilitySource, zoneAt } from './execUtils';
 import { randomInt } from './rng';
 import {
-  done, handDiscardedMark, addLog, addPrivateLog, needsInteraction, ownerState, setOwnerState,
+  done, handDiscardedMark, markSelfMoved, addLog, addPrivateLog, needsInteraction, ownerState, setOwnerState,
   removeFromField, moveFieldSigniUnder, fieldCandidates, kwCtxFor, selectOrInteract, canPayOptionalCost, selectOptionalCostEnergy, banishDestination, banishRedirectOpts,
   getCardNum, cardOf, shuffle, addToBeatZone,
   attachedToSigniCards, dropShadowedTargets, fieldLevelOf, unplaceableCardsFor,
@@ -2613,7 +2613,7 @@ export function execStubPart3(
       e.effectType === 'ACTIVATED' || (e.effectType === 'AUTO' && e.timing?.includes('ON_PLAY')));
     if (!mainEffTSFUL) return done(addLog(ctx, `${cardTSFUL.CardName}効果なし`));
     if (!stub.ownCostIncreasePaid) {
-      const askTSFUL = askEffectUsePayment(ctx, cnTSFUL, [],
+      const askTSFUL = askEffectUsePayment(ctx, cnTSFUL, { setCost: 'なし' },
         () => ({ ...stub, carriedCardNum: cnTSFUL, ownCostIncreasePaid: true } as StubAction) as EffectAction,
         { type: 'STUB', id: 'INTERNAL_NOOP' } as StubAction as EffectAction);
       if (askTSFUL) return askTSFUL;
@@ -6525,7 +6525,7 @@ export function execStubPart3(
     if (!paidEnergy) return done(addLog(ctx, 'アタック無効化：エナ不足で支払い不能')); // 念のため
     const newEnergy = ctx.ownerState.energy.filter(n => !paidEnergy.includes(n));
     const newOwnerODN: PlayerState = {
-      ...ctx.ownerState,
+      ...markSelfMoved(ctx.ownerState, paidEnergy),
       energy: newEnergy,
       trash: [...ctx.ownerState.trash, ...paidEnergy],
     };

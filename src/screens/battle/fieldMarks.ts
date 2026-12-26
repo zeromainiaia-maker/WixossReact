@@ -1,6 +1,6 @@
 import type { CardData, PlayerState } from '../../types';
 import type { CardEffect } from '../../types/effects';
-import { calcSigniLevels, collectContinuousAbilitiesRemovedSigni, collectContinuousLossOutsideSigni, nonAbilityFieldKeywords } from '../../engine/effectEngine';
+import { calcSigniLevels, collectLrigGrantedEffects, collectContinuousAbilitiesRemovedSigni, collectContinuousLossOutsideSigni, nonAbilityFieldKeywords } from '../../engine/effectEngine';
 import { effectsSurvivingLoss, grantSurvives, keywordGrantAt, lossOfRemoved, lrigLossOf, mergeLoss, type LossStamp } from '../../engine/abilityStamps';
 import { isAbilityGrant, isAbilityKeywordGrant, lrigStoreEffects } from '../../engine/grantedStore';
 import { fieldSigniStacks } from '../../engine/cheerZoneView';
@@ -88,7 +88,9 @@ export function collectAbilityMarks(
     const loss = contLoss ? mergeLoss(direct, contLoss) : direct;
     // プレイヤー単位の表で得た能力は、喪失の後に得たものだけ残る（`lrigStoreEffects`＝`grantedStoreWatchers` と同じ）。
     const storeAlive = lrigStoreEffects(owner).filter(e => grantSurvives(loss, e.grantedAt));
-    mark(center, loss, storeAlive.length > 0);
+    // 🔴2026-12-27（報告 `e68c5e1b`）＝場のシグニ・キーの【常】で得ている能力（`WXDi-P05-032`）。能力を失っているルリグは持たない（`contGrantedLrigAutos` と同じ）。
+    const contGained = !loss && collectLrigGrantedEffects(owner, other, ownerTurn, effectsMap, cardMap).length > 0;
+    mark(center, loss, storeAlive.length > 0 || contGained);
   }
   for (const top of [owner.field.assist_lrig_l?.at(-1), owner.field.assist_lrig_r?.at(-1)]) if (top) mark(top, lrigLossOf(owner, top));
   return out;

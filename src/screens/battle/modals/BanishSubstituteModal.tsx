@@ -49,6 +49,12 @@ export function BanishSubstituteModal(p: BanishSubstituteModalProps) {
                             ? (opt.underZoneIndex !== undefined
                               ? `《${nameOf(opt.sourceNum)}》の下から${opt.cardNums?.map(n => `《${nameOf(n)}》`).join('と') ?? `カード${opt.count}枚`}をトラッシュして回避`
                               : `このシグニの下から${opt.cardNums?.map(n => `《${nameOf(n)}》`).join('と') ?? `カード${opt.count}枚`}をトラッシュして回避`)
+                          : opt.kind === 'leave_move'
+                            ? opt.label
+                          : opt.kind === 'banish_shield'
+                            ? `《${nameOf(opt.sourceNum)}》の能力でバニッシュされない（その能力を失う）`
+                          : opt.kind === 'acce_self_trash'
+                            ? `付いている【アクセ】《${nameOf(opt.sourceNum)}》をトラッシュに置いて回避`
                           : opt.kind === 'self_down'
                             ? '代わりにこのシグニをダウンする'
                           : opt.kind === 'trash_acce'
@@ -72,7 +78,7 @@ export function BanishSubstituteModal(p: BanishSubstituteModalProps) {
                     );
                   })}
                   {/* 強制の置換（`WX22-034-E2`）は断れない＝置くカードだけを選ぶ。 */}
-                  {!pend.options.some(o => o.kind === 'trash_under' && o.mandatory) && <button onClick={() => handleBanishSubstituteChoice(null)} disabled={loading}
+                  {!pend.options.some(o => 'mandatory' in o && o.mandatory) && <button onClick={() => handleBanishSubstituteChoice(null)} disabled={loading}
                     style={{ padding: '11px 0', borderRadius: 8, border: C.borderUI, backgroundColor: C.bgButton,
                       color: C.textSub, fontSize: 14, cursor: loading ? 'default' : 'pointer' }}>
                     身代わりしない（{victimName}をバニッシュ）

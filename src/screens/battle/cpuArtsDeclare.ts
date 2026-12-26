@@ -1,7 +1,7 @@
 import type { CardData, PlayerState } from '../../types';
 import type { CardEffect } from '../../types/effects';
 import { cpuHandDiscardOrder, cpuLrigLevelOf } from './cpuHandLimit';
-import { applyCostScalingTerms, betOptionsOf, boostCostOf, coinPayableFor, declaredChooseMaxOf, declaredChooseScalingOf, encoreCostOf, energyCostToString } from './costs';
+import { betOptionsOf, boostCostOf, coinPayableFor, declaredChooseMaxOf, declaredChooseScalingOf, encoreCostOf, energyCostToString } from './costs';
 import { encoreHandCandidate, encorePayable, payEncoreZones } from './encoreCost';
 import { withCpuHandDiscard } from './cpuUseTimeCost';
 
@@ -37,6 +37,8 @@ export interface CpuArtsFormInput {
   cardMap: Map<string, CardData>;
   effectsMap: Map<string, CardEffect[]>;
   baseCost: string;
+  /** 🆕2026-12-27＝「選んだ数につきコストが増える／減る」札で n と宣言したときのコスト（`useCostOf`＝増やしてから減らす）。 */
+  costForCount: (n: number) => string;
   blockedSelf: ReadonlySet<string>;
   /** 借りた相手のアーツ（アンコールしても相手のルリグデッキへ戻るだけ＝宣言しない）。 */
   borrowed: boolean;
@@ -49,7 +51,7 @@ const blocked = (p: CpuArtsFormInput, id: string) => (p.my.blocked_actions?.incl
 export function cpuDeclaredCountForms(p: CpuArtsFormInput): CpuArtsForm[] | null {
   const terms = declaredChooseScalingOf(p.card.CardNum, p.effectsMap);
   if (!terms) return null;
-  const costFor = (n: number) => applyCostScalingTerms(p.baseCost, terms, { ...p.my, declared_choose_count: n }, p.opponent, p.cardMap) ?? p.baseCost;
+  const costFor = p.costForCount;
   if (terms.some(t => t.declaredMaxFromBet)) {
     const canBet = betOptionsOf(p.card.CardNum, p.effectsMap).variable && !blocked(p, 'BET') && coinPayableFor(p.my, 'arts');
     const maxBet = canBet ? Math.min(5, p.my.coins ?? 0) : 0;

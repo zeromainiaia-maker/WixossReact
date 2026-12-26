@@ -3214,6 +3214,11 @@ export function getAbilityBlockTexts(card: CardData): ReadonlyMap<string, string
   return map;
 }
 
+/** 検査用＝別プロセスで同じ関数を回して求めた対応表を渡す（`goldenTest.ts` が全カード分の解析を分担するため。アプリは使わない）。 */
+export function primeAbilityBlockTexts(cardNum: string, entries: [string, string][]): void {
+  if (!_abilityBlockCache.has(cardNum)) _abilityBlockCache.set(cardNum, new Map(entries));
+}
+
 /**
  * 指定効果を生んだ能力ブロックの原文を返す。特定できなければカード全文（＝従来動作）。
  * engine 側の入口は `execUtils.sourceAbilityText(ctx)`。ctx を持たない走査

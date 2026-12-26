@@ -21,7 +21,7 @@ import type {
 import type { ExecCtx, ExecResult } from './execUtils';
 import { attachedToSigniCards, detachToHand, askLrigDown, liveEffectsOf, reservationSource, restoreAbilitySource } from './execUtils';
 import {
-  done, doneFailed, processedLevelOf, fieldLevelOf, handDiscardedMark, addLog, addPrivateLog, logCardLabel, needsInteraction, payZoneEntry, ownerState, setOwnerState, shuffle, resolveNum, resolveCountRef,
+  done, doneFailed, processedLevelOf, fieldLevelOf, handDiscardedMark, markSelfMoved, discardByOwnReplacement, addLog, addPrivateLog, logCardLabel, needsInteraction, payZoneEntry, ownerState, setOwnerState, shuffle, resolveNum, resolveCountRef,
   matchesFilter, getCardNum, cardOf, splitCardColors, removeFromField, moveFieldSigniUnder, clearOnFieldAcquiredState, fieldCandidates, kwCtxFor, placeRiseOnto, riseFieldTotal, type RiseRequirement, handCandidates,
   trashCandidates, evalCondition, selectOrInteract, dropShadowedTargets, blocksGainOfImmune, isEffectImmuneTarget, withDownStateImmunity, isImmovableByEffect, cannotLeaveFieldByEffect, canPayOptionalCost, isTrashImmuneByOpponent,
   costSlotIsAny, assignEnergyToSlots, enaCostColor, splitColors,
@@ -37,7 +37,8 @@ export type { ExecCtx, ExecResult };
 export { matchesFilter, getCardNum, cardOf, removeFromField, evalUseCondition, payBeatSigniCost, payBeatSigniFromTrashCost, addToBeatZone, analyzeBeatSigniCost, beatSigniCostCount };
 import { moveFieldSigniFacedown } from './facedownSigni';
 import { applyCoinGain, COIN_CAP_LOG } from './coinGain';
-import { collectContinuousAbilitiesRemovedSigni, BANISH_SHIELD_PICK, banishShieldContenders, banishSubstitutePaidNames, gainedStub, isCrossZone, isDamageUnreplaceable, isAllSigniAbilityGainBlocked, aliveKeywordGrants, calcFieldPowers, collectBanishPreventShield, consumeBanishPreventShield, activeKeyAbilitySources, oppMoveImmunityBlocksCrash, isEffectDamagePreventedByOpp, collectFrozenBanishOverrides, collectOppSigniLeaveToTrash, leaveToTrashWindowApplies, checkActiveCondition, collectBanishSubstitutes, collectMultiAcceLimits, collectForcePlaceFrontZones, applyRearrangeFrontRequirement, extractBlockActions, getCrossConditionText, keySlotCardNums, matchesStateFilter } from './effectEngine';
+import { BANISHED_STAYED } from './boardDiff';
+import { oppPowerGuardedNums, distinctCardPicks, collectContinuousAbilitiesRemovedSigni, BANISH_SHIELD_PICK, banishShieldContenders, banishSubstitutePaidNames, gainedStub, isCrossZone, isDamageUnreplaceable, isAllSigniAbilityGainBlocked, aliveKeywordGrants, calcFieldPowers, collectBanishPreventShield, consumeBanishPreventShield, activeKeyAbilitySources, oppMoveImmunityBlocksCrash, isEffectDamagePreventedByOpp, collectFrozenBanishOverrides, collectOppSigniLeaveToTrash, leaveToTrashWindowApplies, checkActiveCondition, collectBanishSubstitutes, collectMultiAcceLimits, collectForcePlaceFrontZones, applyRearrangeFrontRequirement, extractBlockActions, getCrossConditionText, keySlotCardNums, matchesStateFilter } from './effectEngine';
 import type { BanishSubstituteOption } from './effectEngine';
 import { deployLimitBlockReason, deployLimitLogMessage, effectPlacementSource, selfRestrictBlocksPlacement, type DeployBlockReason } from './deployLimit';
 import { allowedLifeCrashCount } from './lifeCrashGate';
@@ -998,6 +999,7 @@ function findEffectLeavePowerReductionSubstitute(
   victimNum: string,
   victimState: PlayerState,
   cardMap: Map<string, import('../types').CardData>,
+  skip?: readonly string[],
 ): { protectorNum: string; reduction: number } | null {
   // 🔴**§5.3 `O-276`（2026-09-08）＝`getCardNum` を通す。** 旧実装は `cardMap.get(victimNum)` で
   //   **instance id（`WX01-043#2`）を base 化していなかった**＝同名2体目以降が victim のとき
@@ -1008,7 +1010,7 @@ function findEffectLeavePowerReductionSubstitute(
   const victimCard = cardOf(cardMap, victimNum);
   for (const stack of fieldSigniStacks(victimState)) {
     const top = stack?.at(-1);
-    if (!top || top === victimNum) continue; // 「他の」＝victim自身は除外
+    if (!top || top === victimNum || skip?.includes(top)) continue; // 「他の」＝victim自身は除外
     for (const eff of declaredContinuousEffects(top, victimState, cardMap)) {
       if (eff.effectType !== 'CONTINUOUS' || eff.action.type !== 'BANISH_SUBSTITUTE') continue;
       const ba = eff.action as import('../types/effects').BanishSubstituteAction;
@@ -1029,17 +1031,19 @@ export function applyEffectLeavePowerReductionSubstitute(
   victimNum: string,
   victimOwner: Owner,
   ctx: ExecCtx,
-): { ctx: ExecCtx; replaced: boolean } {
+  /** もう並べた宣言者（1体ずつ並べるときに飛ばす）。 */
+  skip?: readonly string[],
+): { ctx: ExecCtx; replaced: boolean; declarer?: string } {
   if (victimOwner !== 'opponent') return { ctx, replaced: false };
   const state = ownerState(victimOwner, ctx);
   if (!fieldSigniStacks(state).some(stack => stack?.at(-1) === victimNum)) return { ctx, replaced: false };
-  const sub = findEffectLeavePowerReductionSubstitute(victimNum, state, ctx.cardMap);
+  const sub = findEffectLeavePowerReductionSubstitute(victimNum, state, ctx.cardMap, skip);
   if (!sub) return { ctx, replaced: false };
   const mods = [...(state.temp_power_mods ?? []), { cardNum: sub.protectorNum, delta: -sub.reduction, byOpponent: false }];
   return {
     ctx: addLog(setOwnerState(victimOwner, { ...state, temp_power_mods: mods }, ctx),
       `${cardOf(ctx.cardMap, sub.protectorNum)?.CardName ?? sub.protectorNum}のパワー-${sub.reduction}で${cardOf(ctx.cardMap, victimNum)?.CardName ?? victimNum}の場離れを身代わり`),
-    replaced: true,
+    replaced: true, declarer: sub.protectorNum,
   };
 }
 
@@ -1108,7 +1112,7 @@ export function applyEffectLeaveSelfAbilitySubstitute(
   if (victimOwner !== 'opponent') return { ctx, replaced: false };
   const state = ownerState(victimOwner, ctx);
   const zone = state.field.signi.findIndex(stack => stack?.at(-1) === victimNum);
-  if (zone < 0) return { ctx, replaced: false };
+  if (zone < 0 || ctx.otherProtectedSigniNums?.includes(victimNum)) return { ctx, replaced: false };
   const attackerState = ownerState('self', ctx);
   // `checkActiveCondition` の isOwnerTurn は**victim オーナー視点**。ctx.isOwnerTurn は効果主視点なので反転する
   // （`collectEffectBanishSubstituteChoices` と同じ規約）。
@@ -1155,7 +1159,11 @@ export function applyEffectLeavePayLoseSelfAbilitySubstitute(
   victimNum: string,
   victimOwner: Owner,
   ctx: ExecCtx,
-): { ctx: ExecCtx; replaced: boolean } {
+  /** 払うカード（手札を捨てる枚数ぶん／エナ）。省略＝手札は先頭から・エナは自動。 */
+  paidCards?: readonly string[],
+  /** もう並べた宣言者（1体ずつ並べるときに飛ばす）。 */
+  skip?: readonly string[],
+): { ctx: ExecCtx; replaced: boolean; declarer?: string; /** 払い方の候補（1組ずつ） */ payable?: string[][]; payJa?: string } {
   if (victimOwner !== 'opponent') return { ctx, replaced: false };
   const state = ownerState(victimOwner, ctx);
   const victimZone = state.field.signi.findIndex(stack => stack?.at(-1) === victimNum);
@@ -1166,7 +1174,7 @@ export function applyEffectLeavePayLoseSelfAbilitySubstitute(
   const victimCard = cardOf(ctx.cardMap, victimNum);
   for (let zi = 0; zi < state.field.signi.length; zi++) {
     const declarer = state.field.signi[zi]?.at(-1);
-    if (!declarer) continue;
+    if (!declarer || skip?.includes(declarer)) continue;
     for (const eff of declaredContinuousEffects(declarer, state, ctx.cardMap)) {
       if (eff.effectType !== 'CONTINUOUS' || eff.action.type !== 'STUB') continue;
       const act = eff.action as import('../types/effects').StubAction;
@@ -1174,6 +1182,8 @@ export function applyEffectLeavePayLoseSelfAbilitySubstitute(
       const spec = act.leavePayLoseSelfAbility;
       if (!spec) continue;
       if (spec.loseAbility !== false && lost.includes(eff.effectId)) continue;
+      // 🆕2026-12-26（公式FAQ `WX26-CP1-047`）＝置き換え先の「このシグニはこの能力を失う」が防がれている（《中罠　デジロック》）＝置き換えられない。
+      if (spec.loseAbility !== false && ctx.otherProtectedSigniNums?.includes(declarer)) continue;
       if (!checkActiveCondition(acAll(eff)!, state, attackerState, victimOwnerTurn, ctx.cardMap, declarer)) continue;
       // ⚠victim 条件は**盤面状態込み**で見る（`matchesStateFilter`＝凍結/ダウン等）＝他軸と同じ規約。
       if (spec.victimFilter
@@ -1182,17 +1192,17 @@ export function applyEffectLeavePayLoseSelfAbilitySubstitute(
       let paidState = state;
       const paidLabels: string[] = [];
       if (spec.costColors?.length) {
-        const picked = selectOptionalCostEnergy(spec.costColors, paidState, ctx.cardMap);
+        const picked = paidCards && !spec.handDiscard ? [...paidCards] : selectOptionalCostEnergy(spec.costColors, paidState, ctx.cardMap);
         if (!picked) continue;
         const rest = [...paidState.energy];
         for (const n of picked) { const i = rest.indexOf(n); if (i >= 0) rest.splice(i, 1); }
-        paidState = { ...paidState, energy: rest, trash: [...paidState.trash, ...picked] };
+        paidState = markSelfMoved({ ...paidState, energy: rest, trash: [...paidState.trash, ...picked] }, picked);
         paidLabels.push(spec.costColors.map(formatCostSlot).join(''));
       }
       if (spec.handDiscard) {
         if (paidState.hand.length < spec.handDiscard) continue;
-        const discarded = paidState.hand.slice(0, spec.handDiscard);
-        paidState = { ...paidState, hand: paidState.hand.slice(spec.handDiscard), trash: [...paidState.trash, ...discarded] };
+        const discarded = paidCards ? [...paidCards] : paidState.hand.slice(0, spec.handDiscard);
+        paidState = discardByOwnReplacement(paidState, attackerState, discarded, declarer);
         paidLabels.push(`手札${spec.handDiscard}枚`);
       }
       if (paidLabels.length === 0) continue;   // コストの無い宣言は成立させない（タダ置換の防止）
@@ -1205,9 +1215,14 @@ export function applyEffectLeavePayLoseSelfAbilitySubstitute(
       };
       const name = cardOf(ctx.cardMap, victimNum)?.CardName ?? victimNum;
       return {
+        payable: spec.handDiscard
+          ? distinctCardPicks(state.hand, spec.handDiscard, ctx.cardMap)
+          : distinctCardPicks(state.energy, spec.costColors?.length ?? 0, ctx.cardMap)
+            .filter(ns => assignEnergyToSlots(ns.map(n => enaCostColor(cardOf(ctx.cardMap, n))), spec.costColors ?? []) !== null),
+        payJa: spec.handDiscard ? '手札から' : `${(spec.costColors ?? []).map(formatCostSlot).join('')}＝エナから`,
         ctx: addLog(setOwnerState(victimOwner, nextState, ctx),
           `${paidLabels.join('・')}を支払い、${name}の場離れを置換${spec.thenDownVictim ? 'してダウン' : '（この能力を失う）'}`),
-        replaced: true,
+        replaced: true, declarer,
       };
     }
   }
@@ -1435,7 +1450,7 @@ export function applyEffectBanishSubstituteChoice(
     const { state: dest, log } = banishDestination(
       removed, attackerState, chosen.sacrificeNum, banishRedirectOpts(ctx, state, chosen.sacrificeNum),
     );
-    return addLog(setOwnerState(victimOwner, dest, ctx),
+    return addLog(setOwnerState(victimOwner, markSelfMoved(dest, [chosen.sacrificeNum], chosen.sourceNum), ctx),
       `身代わり：${nameOf(victimNum)}の代わりに${nameOf(chosen.sacrificeNum)}${log}`);
   }
 
@@ -1448,10 +1463,10 @@ export function applyEffectBanishSubstituteChoice(
       return addLog(ctx, `身代わり：【チャーム】が既に無いため${nameOf(victimNum)}のバニッシュを回避できない`);
     }
     charms[chosen.zoneIndex] = null;
-    return addLog(setOwnerState(victimOwner, {
+    return addLog(setOwnerState(victimOwner, markSelfMoved({
       ...state, trash: [...state.trash, chosen.charmNum],
       field: { ...state.field, signi_charms: charms },
-    }, ctx), `身代わり：【チャーム】をトラッシュして${nameOf(victimNum)}のバニッシュを回避`);
+    }, [chosen.charmNum], chosen.sourceNum), ctx), `身代わり：【チャーム】をトラッシュして${nameOf(victimNum)}のバニッシュを回避`);
   }
   if (chosen.kind === 'exile_acce') {
     // 🔴行き先は**ゲーム外**（`WXDi-P09-TK03A`「代わりにこれをゲームから除外してもよい」＝障害③）。
@@ -1481,11 +1496,11 @@ export function applyEffectBanishSubstituteChoice(
     signiDUE[chosen.zoneIndex] = stackDUE.filter(n => n !== chosen.underNum);
     const downDUE = [...(state.field.signi_down ?? [false, false, false])];
     downDUE[chosen.zoneIndex] = true;
-    return addLog(setOwnerState(victimOwner, {
+    return addLog(setOwnerState(victimOwner, markSelfMoved({
       ...state, energy: state.energy.filter(n => n !== chosen.energyNum),
       trash: [...state.trash, chosen.underNum, chosen.energyNum],
       field: { ...state.field, signi: signiDUE, signi_down: downDUE },
-    }, ctx), `身代わり：${nameOf(victimNum)}をダウンし、${nameOf(chosen.underNum)}と${nameOf(chosen.energyNum)}をトラッシュに置いてバニッシュを回避`);
+    }, [chosen.underNum, chosen.energyNum], chosen.sourceNum), ctx), `身代わり：${nameOf(victimNum)}をダウンし、${nameOf(chosen.underNum)}と${nameOf(chosen.energyNum)}をトラッシュに置いてバニッシュを回避`);
   }
 
   if (chosen.kind === 'trash_acce') {
@@ -1493,9 +1508,9 @@ export function applyEffectBanishSubstituteChoice(
     if (!slotsTA[chosen.zoneIndex]?.includes(chosen.acceNum)) return addLog(ctx, `身代わり：${nameOf(victimNum)}のバニッシュを回避できない`);
     const restTA = slotsTA[chosen.zoneIndex]!.filter(n => n !== chosen.acceNum);
     slotsTA[chosen.zoneIndex] = restTA.length > 0 ? restTA : null;
-    return addLog(setOwnerState(victimOwner, {
+    return addLog(setOwnerState(victimOwner, markSelfMoved({
       ...state, trash: [...state.trash, chosen.acceNum], field: { ...state.field, signi_acce: slotsTA },
-    }, ctx), `身代わり：${nameOf(chosen.acceNum)}をトラッシュに置いて${nameOf(victimNum)}のバニッシュを回避`);
+    }, [chosen.acceNum], chosen.sourceNum), ctx), `身代わり：${nameOf(chosen.acceNum)}をトラッシュに置いて${nameOf(victimNum)}のバニッシュを回避`);
   }
 
   if (chosen.kind === 'trash_under') {
@@ -1507,7 +1522,7 @@ export function applyEffectBanishSubstituteChoice(
     }
     const signiTU = [...state.field.signi] as (string[] | null)[];
     signiTU[uz] = stackTU.filter(n => !pickedTU.includes(n));
-    return addLog(setOwnerState(victimOwner, { ...state, trash: [...state.trash, ...pickedTU], field: { ...state.field, signi: signiTU } }, ctx),
+    return addLog(setOwnerState(victimOwner, markSelfMoved({ ...state, trash: [...state.trash, ...pickedTU], field: { ...state.field, signi: signiTU } }, pickedTU, chosen.sourceNum), ctx),
       `身代わり：下の${pickedTU.map(nameOf).join('と')}をトラッシュに置いて${nameOf(victimNum)}のバニッシュを回避`);
   }
 
@@ -1518,12 +1533,11 @@ export function applyEffectBanishSubstituteChoice(
 
   if (chosen.costType === 'discardSpell') {
     const picked: string[] = [];
-    const restHand: string[] = [];
     for (const h of state.hand) {
-      if (picked.length < chosen.amount && isSpell(h) && (!chosen.cardNums || chosen.cardNums.includes(h))) picked.push(h); else restHand.push(h);
+      if (picked.length < chosen.amount && isSpell(h) && (!chosen.cardNums || chosen.cardNums.includes(h))) picked.push(h);
     }
     return addLog(setOwnerState(victimOwner,
-      { ...state, hand: restHand, trash: [...state.trash, ...picked] }, ctx),
+      discardByOwnReplacement(state, attackerState, picked, chosen.sourceNum), ctx),
       `身代わり：手札からスペル${picked.length}枚を捨てて${nameOf(victimNum)}のバニッシュを回避`);
   }
 
@@ -1581,7 +1595,7 @@ export function applyEffectBanishSubstituteChoice(
   const nextSigni = [...state.field.signi] as (string[] | null)[];
   if (srcZone >= 0 && top) nextSigni[srcZone] = [...keptUnder, top];
   return addLog(setOwnerState(victimOwner,
-    { ...state, trash: [...state.trash, ...trashed], field: { ...state.field, signi: nextSigni } }, ctx),
+    markSelfMoved({ ...state, trash: [...state.trash, ...trashed], field: { ...state.field, signi: nextSigni } }, trashed, chosen.sourceNum), ctx),
     `身代わり：${nameOf(chosen.sourceNum)}の下からスペル${trashed.length}枚をトラッシュして${nameOf(victimNum)}のバニッシュを回避`);
 }
 
@@ -1656,7 +1670,9 @@ export function applyEffectLeaveUnderCardsTrashSubstitute(
   ctx: ExecCtx,
   /** 🆕§5.3 `O-558`＝離場の原因が「対戦相手の効果」ではない（自分の効果・パワー0のルール処理）。原因を限定しない宣言（`includeBattle`）だけが効く。 */
   anyCause?: boolean,
-): { ctx: ExecCtx; replaced: boolean } {
+  /** 置くカード（省略＝先頭から）。 */
+  picked?: readonly string[],
+): { ctx: ExecCtx; replaced: boolean; /** 置くカードの候補（1組ずつ） */ payable?: string[][] } {
   if (victimOwner !== 'opponent') return { ctx, replaced: false };
   const state = ownerState(victimOwner, ctx);
   const zi = state.field.signi.findIndex(stack => stack?.at(-1) === victimNum);
@@ -1693,13 +1709,14 @@ export function applyEffectLeaveUnderCardsTrashSubstitute(
         const hMin = candidate.minUnderCards ?? (candidate.count === 'ALL' ? 1 : candidate.count);
         if (hz < 0 || hUnder.length < hMin) continue;
         const hCount = candidate.count === 'ALL' ? hUnder.length : candidate.count;
-        const hTrashed = hUnder.slice(0, hCount);
+        const hTrashed = picked ? [...picked] : hUnder.slice(0, hCount);
         const hSigni = [...state.field.signi];
-        hSigni[hz] = [...hUnder.slice(hCount), holder];
+        hSigni[hz] = [...hUnder.filter(n => !hTrashed.includes(n)), holder];
         const vName = cardOf(ctx.cardMap, victimNum)?.CardName ?? victimNum;
         const hName = cardOf(ctx.cardMap, holder)?.CardName ?? holder;
         return {
-          ctx: addLog(setOwnerState(victimOwner, { ...state, field: { ...state.field, signi: hSigni }, trash: [...state.trash, ...hTrashed] }, ctx),
+          payable: distinctCardPicks(hUnder, hCount, ctx.cardMap),
+          ctx: addLog(setOwnerState(victimOwner, markSelfMoved({ ...state, field: { ...state.field, signi: hSigni }, trash: [...state.trash, ...hTrashed] }, hTrashed, holder), ctx),
             `${vName}は場を離れる代わりに、${hName}の下のカード${hTrashed.length}枚をトラッシュに置いた`),
           replaced: true,
         };
@@ -1718,18 +1735,19 @@ export function applyEffectLeaveUnderCardsTrashSubstitute(
 
   const nextSigni = [...state.field.signi];
   const trashCount = spec.count === 'ALL' ? under.length : spec.count;
-  const trashed = under.slice(0, trashCount);
-  nextSigni[zi] = [...under.slice(trashCount), victimNum];
+  const trashed = picked ? [...picked] : under.slice(0, trashCount);
+  nextSigni[zi] = [...under.filter(n => !trashed.includes(n)), victimNum];
   const nextDown = [...(state.field.signi_down ?? [false, false, false])];
   if (spec.thenDownVictim) nextDown[zi] = true;
   const name = cardOf(ctx.cardMap, victimNum)?.CardName ?? victimNum;
   return {
+    payable: distinctCardPicks(under, trashCount, ctx.cardMap),
     ctx: addLog(setOwnerState(victimOwner,
-      {
+      markSelfMoved({
         ...state,
         field: { ...state.field, signi: nextSigni, ...(spec.thenDownVictim ? { signi_down: nextDown } : {}) },
         trash: [...state.trash, ...trashed],
-      }, ctx),
+      }, trashed, victimNum), ctx),
       `${name}は場を離れる代わりに下のカード${trashed.length}枚をトラッシュに置いた${spec.thenDownVictim ? '（ダウン）' : ''}`),
     replaced: true,
   };
@@ -1885,7 +1903,9 @@ export function applyEffectLeaveResonaSelfTrashSubstitute(
   victimNum: string,
   victimOwner: Owner,
   ctx: ExecCtx,
-): { ctx: ExecCtx; replaced: boolean } {
+  /** もう並べた宣言者（1体ずつ並べるときに飛ばす）。 */
+  skip?: readonly string[],
+): { ctx: ExecCtx; replaced: boolean; declarer?: string } {
   if (victimOwner !== 'opponent') return { ctx, replaced: false };
   const state = ownerState(victimOwner, ctx);
   const victimZone = state.field.signi.findIndex(stack => stack?.at(-1) === victimNum);
@@ -1895,7 +1915,7 @@ export function applyEffectLeaveResonaSelfTrashSubstitute(
   const victimCard = cardOf(ctx.cardMap, victimNum);
   for (let zi = 0; zi < state.field.signi.length; zi++) {
     const declarer = state.field.signi[zi]?.at(-1);
-    if (!declarer || declarer === victimNum) continue;
+    if (!declarer || declarer === victimNum || skip?.includes(declarer)) continue;
     for (const eff of declaredContinuousEffects(declarer, state, ctx.cardMap)) {
       if (eff.effectType !== 'CONTINUOUS' || eff.action.type !== 'STUB') continue;
       const act = eff.action as import('../types/effects').StubAction;
@@ -1905,13 +1925,13 @@ export function applyEffectLeaveResonaSelfTrashSubstitute(
       if (!isResonaType(victimCard?.Type)) continue;
       if (!(victimCard?.CardClass ?? '').includes('宇宙')) continue;
       const removed = removeFromField(declarer, state);
-      const nextState: PlayerState = { ...removed, trash: [...removed.trash, declarer] };
+      const nextState: PlayerState = markSelfMoved({ ...removed, trash: [...removed.trash, declarer] }, [declarer], declarer);
       const vName = victimCard?.CardName ?? victimNum;
       const dName = cardOf(ctx.cardMap, declarer)?.CardName ?? declarer;
       return {
         ctx: addLog(setOwnerState(victimOwner, nextState, ctx),
           `${dName}を場からトラッシュに置き、${vName}の場離れを置換`),
-        replaced: true,
+        replaced: true, declarer,
       };
     }
   }
@@ -2054,6 +2074,7 @@ export type LeaveSubstituteAxisId =
   | 'selfDown' | 'selfExile' | 'resonaSelfTrash'
   // 🆕§5.3 `O-299`（2026-09-11 第261バッチ）＝**離場させた側**が宣言する「行き先の差し替え」2軸と、
   //   バニッシュ限定だったアクセ対価を全離場へ広げた1軸。
+  | 'banishShield'   // 「代わりにバニッシュされず、この能力を失う」
   | 'acceExile' | 'frozenLeaveToTrash' | 'oppLeaveToTrash'
   // 🆕§5.3 `O-299`（2026-09-11 第262バッチ）＝離場を「裏向き」で置換し、次の次の自メイン開始時に戻す。
   | 'selfFacedown'
@@ -2068,10 +2089,12 @@ export interface LeaveSubstituteOption {
    *   引き直して同じキーが出せなければ、その決定は「もう成立しない」として通常の移動に倒す。
    */
   key: string;
-  /** 原文の語尾由来。`mandatory` は選択肢に出さず必ず適用する。 */
+  /** 原文の語尾由来。`mandatory` は断れない（1つだけなら聞かずに適用・2つ以上重なれば持ち主がどれを使うか選ぶ）。 */
   kind: 'mandatory' | 'optional';
   /** 🆕2026-12-24＝強制だが**どう行うか**（どのカードを置くか）を選ぶ。候補が2つ以上なら「置換しない」の無い問いを出す。 */
   pickOne?: boolean;
+  /** 🆕2026-12-26＝「**バニッシュされる**場合、代わりに」＝バニッシュそのものが無くなる（それ以外の「場を離れる場合」は、バニッシュはされた扱い）。 */
+  replacesBanish?: boolean;
   /** 対話UI／ログ用の短い説明（この置換を選ぶと何が起きるか）。 */
   label: string;
   /**
@@ -2100,7 +2123,9 @@ export function applyEffectLeaveDownProtectorSubstitute(
   victimNum: string,
   victimOwner: Owner,
   ctx: ExecCtx,
-): { ctx: ExecCtx; replaced: boolean } {
+  /** もう並べた宣言者（1体ずつ並べるときに飛ばす）。 */
+  skip?: readonly string[],
+): { ctx: ExecCtx; replaced: boolean; declarer?: string } {
   if (victimOwner !== 'opponent') return { ctx, replaced: false };
   const state = ownerState(victimOwner, ctx);
   const victimZone = state.field.signi.findIndex(stack => stack?.at(-1) === victimNum);
@@ -2110,7 +2135,7 @@ export function applyEffectLeaveDownProtectorSubstitute(
   const victimCard = cardOf(ctx.cardMap, victimNum);
   for (let zi = 0; zi < state.field.signi.length; zi++) {
     const declarer = state.field.signi[zi]?.at(-1);
-    if (!declarer) continue;
+    if (!declarer || skip?.includes(declarer)) continue;
     // 🔴**宣言者自身がアップ**でなければ払えない（原文「アップ状態のこのシグニを」）。
     if (state.field.signi_down?.[zi] === true) continue;
     for (const eff of declaredContinuousEffects(declarer, state, ctx.cardMap)) {
@@ -2131,7 +2156,7 @@ export function applyEffectLeaveDownProtectorSubstitute(
       return {
         ctx: addLog(setOwnerState(victimOwner, nextState, ctx),
           `${dName}をダウンし、${vName}の場離れを置換`),
-        replaced: true,
+        replaced: true, declarer,
       };
     }
   }
@@ -2175,13 +2200,28 @@ export function collectLeaveSubstituteOptions(
   const out: LeaveSubstituteOption[] = [];
   // 🆕§5.3 `O-558`＝原因を限定しない置換（原文「〜が場を離れる場合」）の軸だけ。
   //   ほかの軸（ルリグ／能力を失う・身代わり・ダウン・レゾナの守り）は原文が「対戦相手の効果によって」と限定している。
-  const ANY_CAUSE_AXES = new Set<string>(['acceSelfTrash', 'underCardsTrash', 'selfFacedown', 'acceExile', 'selfDeckBottom', 'selfExile',
+  const ANY_CAUSE_AXES = new Set<string>(['banishShield', 'acceSelfTrash', 'underCardsTrash', 'selfFacedown', 'acceExile', 'selfDeckBottom', 'selfExile',
     'frozenLeaveToTrash', 'oppLeaveToTrash', 'noAbilityDeckBottom']);
   const push = (
     axis: LeaveSubstituteAxisId, kind: 'mandatory' | 'optional', label: string,
     r: { ctx: ExecCtx; replaced: boolean },
-  ) => { if (r.replaced && (!opts?.anyCause || ANY_CAUSE_AXES.has(axis))) out.push({ axis, key: axis, kind, label, autoEligible: true, resultCtx: r.ctx }); };
+  ) => { if (r.replaced && (!opts?.anyCause || ANY_CAUSE_AXES.has(axis))) out.push({ axis, key: axis, kind, label, autoEligible: true, resultCtx: r.ctx, ...(axis === 'banishShield' || axis === 'acceSelfTrash' ? { replacesBanish: true } : {}) }); };
 
+  /** 同じ形の置換を持つ札が何枚あっても1枚ずつ並べる（2枚目からは誰の能力かを添える）。旧＝場の左端の1枚だけだった。 */
+  const pushEach = (axis: LeaveSubstituteAxisId, label: string, run: (skip: string[]) => { ctx: ExecCtx; replaced: boolean; declarer?: string }) => {
+    if (opts?.anyCause && !ANY_CAUSE_AXES.has(axis)) return;
+    const found: Array<{ ctx: ExecCtx; declarer: string }> = [];
+    for (let r = run([]); r.replaced && r.declarer; r = run(found.map(f => f.declarer))) found.push({ ctx: r.ctx, declarer: r.declarer });
+    for (const [i, f] of found.entries()) out.push({ axis, key: i === 0 ? axis : `${axis}@${f.declarer}`, kind: 'optional', autoEligible: true, resultCtx: f.ctx,
+      label: found.length > 1 ? `${label}（${cardOf(ctx.cardMap, f.declarer)?.CardName ?? f.declarer}）` : label });
+  };
+
+  // 🆕2026-12-26（`R-108`）＝「代わりにバニッシュされず、この能力を失う」（`WX13-031`・`WX16-001`・`WXK04-068`・`WX15-010`）も
+  //   置換の1つ＝ほかの置換と重なったら持ち主が選ぶ。旧＝必ず先に使われ、ほかの置換を選べなかった。
+  if (opts?.isBanish) {
+    const shielded = applyBanishPreventShield(victimNum, victimOwner, ctx);
+    if (shielded) push('banishShield', 'mandatory', '代わりにバニッシュされない（その能力を失う）', { ctx: shielded, replaced: true });
+  }
   // 🆕2026-12-13＝アクセ自身の強制の置換（`WXK04-031-E2`）。バニッシュのときだけ。
   if (opts?.isBanish) push('acceSelfTrash', 'mandatory', '代わりに付いている【アクセ】をトラッシュに置く',
     applyEffectLeaveAcceSelfTrashSubstitute(victimNum, victimOwner, ctx));
@@ -2192,26 +2232,49 @@ export function collectLeaveSubstituteOptions(
   // 順序を任意軸より後ろにすると「任意置換を辞退したのに強制が効かない」形の取りこぼしになる。
   push('selfAbility', 'mandatory', '代わりにこのシグニがこの能力を失う',
     applyEffectLeaveSelfAbilitySubstitute(victimNum, victimOwner, ctx));
-  push('powerReduction', 'optional', '代わりに身代わりシグニのパワーを下げる',
-    applyEffectLeavePowerReductionSubstitute(victimNum, victimOwner, ctx));
+  pushEach('powerReduction', '代わりに身代わりシグニのパワーを下げる',
+    skip => applyEffectLeavePowerReductionSubstitute(victimNum, victimOwner, ctx, skip));
   // §6.4 O-10（続き511）＝コスト付きの「代わりにこの能力を失う」。⚠**無料の軸より後ろ**に置く
   //   （自動 policy は先頭から採るので、先に置くとタダで済む置換があるのに資源を払ってしまう）。
-  push('selfAbilityPay', 'optional', '〈コスト〉を払って場離れを置換する',
-    applyEffectLeavePayLoseSelfAbilitySubstitute(victimNum, victimOwner, ctx));
+  // 🆕2026-12-26＝捨てる手札・払うエナは持ち主が選ぶ（1組ずつ並べる）。旧＝手札の先頭から自動で捨てていた（《早瀬ユウカ》`WXDi-CP02-056`）。
+  // 🆕2026-12-26（`R-108`）＝この形の能力が2つ以上あるとき（`WX25-CP1-039`＝《白》 × `WXDi-CP02-056`＝手札2枚）は両方を並べる。
+  const payDeclarers: string[] = [];
+  for (;;) {
+    const skip = [...payDeclarers];
+    const pay = applyEffectLeavePayLoseSelfAbilitySubstitute(victimNum, victimOwner, ctx, undefined, skip);
+    if (!pay.replaced || !pay.declarer || opts?.anyCause) break;
+    payDeclarers.push(pay.declarer);
+    const by = skip.length > 0 ? `@${pay.declarer}` : '';
+    if ((pay.payable?.length ?? 0) > 1) {
+      for (const nums of pay.payable!) {
+        out.push({ axis: 'selfAbilityPay', key: `selfAbilityPay${by}:${nums.join('/')}`, kind: 'optional', autoEligible: true,
+          label: `代わりに${pay.payJa}${nums.map(n => `《${cardOf(ctx.cardMap, n)?.CardName ?? n}》`).join('と')}を${pay.payJa === '手札から' ? '捨てる' : '払う'}`,
+          resultCtx: applyEffectLeavePayLoseSelfAbilitySubstitute(victimNum, victimOwner, ctx, nums, skip).ctx });
+      }
+    } else out.push({ axis: 'selfAbilityPay', key: `selfAbilityPay${by}`, kind: 'optional', autoEligible: true, resultCtx: pay.ctx,
+      label: by || pay.payJa === undefined ? `〈コスト〉を払って場離れを置換する（${cardOf(ctx.cardMap, pay.declarer)?.CardName ?? pay.declarer}）` : '〈コスト〉を払って場離れを置換する' });
+  }
   // §5.3 `O-202`（2026-09-02）＝宣言者が自分をダウンして身代わりになる。⚠無料の軸より後ろに置く。
-  push('downProtector', 'optional', '代わりに宣言者のシグニをダウンする',
-    applyEffectLeaveDownProtectorSubstitute(victimNum, victimOwner, ctx));
+  pushEach('downProtector', '代わりに宣言者のシグニをダウンする',
+    skip => applyEffectLeaveDownProtectorSubstitute(victimNum, victimOwner, ctx, skip));
   // 🆕§5.3 `O-299`（2026-09-10）＝下のカードを対価にする軸。⚠**無料の軸より後ろ**
   //   （自動 policy は先頭から採るので、先に置くとタダで済む置換があるのに札を捨ててしまう）。
-  push('underCardsTrash', 'optional', '代わりにこのシグニの下のカードをトラッシュに置く',
-    applyEffectLeaveUnderCardsTrashSubstitute(victimNum, victimOwner, ctx, opts?.anyCause));
+  // 🆕2026-12-26＝「下からカード２枚」のように全部ではないときは、置くカードを持ち主が選ぶ（旧＝下から順に自動）。
+  const underAuto = applyEffectLeaveUnderCardsTrashSubstitute(victimNum, victimOwner, ctx, opts?.anyCause);
+  if (underAuto.replaced && (underAuto.payable?.length ?? 0) > 1) {
+    for (const nums of underAuto.payable!) {
+      out.push({ axis: 'underCardsTrash', key: `underCardsTrash:${nums.join('/')}`, kind: 'optional', autoEligible: true,
+        label: `代わりに下の${nums.map(n => `《${cardOf(ctx.cardMap, n)?.CardName ?? n}》`).join('と')}をトラッシュに置く`,
+        resultCtx: applyEffectLeaveUnderCardsTrashSubstitute(victimNum, victimOwner, ctx, opts?.anyCause, nums).ctx });
+    }
+  } else push('underCardsTrash', 'optional', '代わりにこのシグニの下のカードをトラッシュに置く', underAuto);
   // 🆕§5.3 `O-299`（2026-09-11 第260バッチ）＝**場に残れる**置換なので `selfDeckBottom` 等より前。
   //   ⚠`selfDown` は資源を払わないが、盤面をまったく変えない軸（`selfAbility`／`powerReduction`）
   //   よりは損（ダウンする）なので、有料軸と同じ位置に置く。
     push('selfDown', 'optional', '代わりにこのシグニをダウンする',
     applyEffectLeaveSelfDownSubstitute(victimNum, victimOwner, ctx));
-  push('resonaSelfTrash', 'optional', '代わりに宣言者のシグニを場からトラッシュに置く',
-    applyEffectLeaveResonaSelfTrashSubstitute(victimNum, victimOwner, ctx));
+  pushEach('resonaSelfTrash', '代わりに宣言者のシグニを場からトラッシュに置く',
+    skip => applyEffectLeaveResonaSelfTrashSubstitute(victimNum, victimOwner, ctx, skip));
   // 🆕§5.3 `O-299`（2026-09-11 第262バッチ）＝**場（のゾーン）には残る**（裏向きになるだけ）ので、
   //   行き先を変える軸より前に置く。
   push('selfFacedown', 'optional', '代わりにこれを裏向きにする',
@@ -2225,7 +2288,7 @@ export function collectLeaveSubstituteOptions(
     for (const choice of collectEffectBanishSubstituteChoices(victimNum, victimOwner, ctx)
       .filter(isImplementedSubstituteCost)) {
       out.push({
-        axis: 'banishSubstitute',
+        axis: 'banishSubstitute', replacesBanish: choice.kind !== 'exile_acce',
         key: `banishSubstitute:${choice.sourceNum}:${
           choice.kind === 'sacrifice' ? choice.sacrificeNum
           : choice.kind === 'trash_charm' ? `charm${choice.zoneIndex}`
@@ -2297,12 +2360,37 @@ export function collectLeaveSubstituteOptions(
  * ⚠`optional`（原文「してもよい」）を勝手に適用しているのはこの policy であって、列挙側ではない。
  * **対話化はこの関数を差し替えるだけ**＝`collectLeaveSubstituteOptions` の結果を被害側プレイヤーへ
  * `CHOOSE{opponentResponds:true}` で出し、選ばれた option の `resultCtx` を採る（§6.4 の残作業）。
- * `mandatory` は選択肢に出さず必ず適用すること（原文に「してもよい」が無い）。
+ * `mandatory` は断れない（原文に「してもよい」が無い）。
  */
 export function autoChooseLeaveSubstitute(
   options: readonly LeaveSubstituteOption[],
 ): LeaveSubstituteOption | null {
   return options.find(o => o.autoEligible) ?? null;
+}
+
+/** バトルでバニッシュされるシグニの「場を離れる場合、代わりに〜」（`battleLeaveMoveOptions`）。 */
+export interface BattleLeaveMove { key: string; label: string; mandatory: boolean; /** 場に残る */ stays: boolean; victimState: PlayerState; logs: string[] }
+
+/**
+ * 🔴2026-12-26＝「**場を離れる場合**、代わりに〜」は原因を限定しない＝**バトルでバニッシュされるときにも効く**。
+ * 旧＝バトルの解決（`resolveSigniBattle`）が自前で持つ形しか効かず、次の3つはバトルでは一度も働かなかった
+ *   （`censusOverlap.ts` が検出）：裏向きにする（`WXDi-P00-038`）・デッキの一番下に置いてもよい（`WXDi-P08-046`）・
+ *   能力を持たない対戦相手のシグニをデッキの一番下へ（`WXEX2-30`＝原文は「アタックフェイズの間」）。
+ * 判定と適用は効果による離場と同じ列挙（`collectLeaveSubstituteOptions`）を使う。
+ */
+export function battleLeaveMoveOptions(
+  victimNum: string, victimState: PlayerState, attackerState: PlayerState, attackerIsTurnPlayer: boolean,
+  cardMap: Map<string, import('../types').CardData>, effectsMap: Map<string, CardEffect[]>, phase: string | undefined,
+): BattleLeaveMove[] {
+  const AXES: readonly LeaveSubstituteAxisId[] = ['selfFacedown', 'selfDeckBottom', 'noAbilityDeckBottom'];
+  const ctx = {
+    ownerState: attackerState, otherState: victimState, cardMap, effectsMap, logs: [],
+    isOwnerTurn: attackerIsTurnPlayer, currentPhase: phase,
+  } as unknown as ExecCtx;
+  return collectLeaveSubstituteOptions(victimNum, 'opponent', ctx, { isBanish: true, anyCause: true })
+    .filter(o => AXES.includes(o.axis))
+    .map(o => ({ key: o.key, label: o.label, mandatory: o.kind === 'mandatory', victimState: o.resultCtx.otherState, logs: o.resultCtx.logs,
+      stays: isOnFieldTop(victimNum, 'opponent', o.resultCtx) || !o.resultCtx.otherState.deck.includes(victimNum) }));
 }
 
 /** 被害側が下した決定を1件消費する（`ctx` から取り除いた新しい ctx を返す）。 */
@@ -2342,10 +2430,16 @@ export function applyEffectLeaveSubstitutes(
   const options = collectLeaveSubstituteOptions(victimNum, victimOwner, base, opts);
   const chosen = consumed.decision === undefined
     ? autoChooseLeaveSubstitute(options)
-    : (options.find(o => o.key === consumed.decision && (o.kind === 'optional' || o.pickOne))
+    : (options.find(o => o.key === consumed.decision)
        ?? options.find(o => o.kind === 'mandatory')
        ?? null);
-  return chosen ? { ctx: chosen.resultCtx, replaced: true } : { ctx: base, replaced: false };
+  if (!chosen) return { ctx: base, replaced: false };
+  if (!opts?.isBanish || chosen.replacesBanish) return { ctx: chosen.resultCtx, replaced: true };
+  // 🔴2026-12-26（公式FAQ `WXK05-024`・`WXDi-CP02-TK01A`）＝「**場を離れる**場合、代わりに〜」は、バニッシュはされた上でその先の移動だけを
+  //   置き換えている＝「バニッシュされたとき」は誘発する。旧＝置き換えたら何も起きなかったことになっていた。
+  const vs = ownerState(victimOwner, chosen.resultCtx);
+  const mark = fieldSigniStacks(vs).some(st => st?.at(-1) === victimNum) ? `${victimNum}${BANISHED_STAYED}` : victimNum;
+  return { replaced: true, ctx: setOwnerState(victimOwner, { ...vs, signi_banished_log_this_turn: [...(vs.signi_banished_log_this_turn ?? []), mark] }, chosen.resultCtx) };
 }
 
 /**
@@ -2383,13 +2477,13 @@ export function applyRuleBanishLeaveSubstitute(
  * 🔴旧は1枚ずつ「置換を見る → 移動」を繰り返していた＝置換の**元**（`WX04-052-E1`《パイモン》の【常】など）が
  *   先に場を離れると、あとの1枚の置換が成立しなくなった（「すべてのシグニをバニッシュ」でチャームを使うと選んでもバニッシュされた）。
  *   同時に移動するカードには、移動の前に存在した置換が全部効く。
- * 返り値の `replaced` に入った札は移動しない（置換済み）。`preShield` は「次にバニッシュされない」盾などを先に見る口。
+ * 返り値の `replaced` に入った札は移動しない（置換済み）。
  */
 function decideLeaveSubstitutesFirst(
   selected: readonly string[],
   ownerOf: (num: string, c: ExecCtx) => Owner,
   ctx: ExecCtx,
-  opts?: { isBanish?: boolean; preShield?: (num: string, own: Owner, c: ExecCtx) => ExecCtx | null },
+  opts?: { isBanish?: boolean },
 ): { ctx: ExecCtx; replaced: Set<string> } {
   let cur = ctx;
   const replaced = new Set<string>();
@@ -2397,8 +2491,6 @@ function decideLeaveSubstitutesFirst(
   for (const num of selected) {
     const own = owners.get(num)!;
     if (!isOnFieldTop(num, own, cur)) continue;   // 別の置換（身代わり）で先に場を離れた／場の一番上ではない
-    const shielded = opts?.preShield?.(num, own, cur);
-    if (shielded) { cur = shielded; replaced.add(num); continue; }
     const sub = applyEffectLeaveSubstitutes(num, own, cur, opts?.isBanish ? { isBanish: true } : undefined);
     cur = sub.ctx;              // ⚠(cxxx)＝置換不成立でも「決定の消費」は必ず反映する
     if (sub.replaced) replaced.add(num);
@@ -2423,7 +2515,7 @@ function isOnFieldTop(num: string, owner: Owner, ctx: ExecCtx): boolean {
  * その victim について**被害側に問うべき任意置換**があるか（`hoistLeaveSubstituteAsks` の判定）。
  *
  * - 既に決定済みなら問わない（同じ問いを2回出さない）。
- * - `mandatory` が先に成立するなら問わない＝強制置換が勝つので選択の余地が無い。
+ * - `mandatory` が1つだけなら問わない＝選択の余地が無い。2つ以上、または任意の置換と重なったら、持ち主がどれを使うか選ぶ（`R-108`）。
  * - `optional` が1つでもあれば問う。⚠`autoEligible:false`（`WX14-026` の lifeCrash）も**問う**＝
  *   対話でなら選べる（engine の自動適用ができないだけ）。ここが M1 で列挙側に載せておいた効き目。
  */
@@ -2435,9 +2527,15 @@ export function leaveSubstituteAskOptions(
 ): LeaveSubstituteOption[] {
   if (ownerState(victimOwner, ctx).leave_substitute_choices?.[victimNum] !== undefined) return [];
   const options = collectLeaveSubstituteOptions(victimNum, victimOwner, ctx, opts);
-  const picks = options.filter(o => o.pickOne);
-  if (options.length === 0 || (options[0].kind === 'mandatory' && !(options[0].pickOne && picks.length > 1))) return [];
-  return options.filter(o => o.kind === 'optional' || (o.pickOne && picks.length > 1));
+  // 🆕2026-12-26（`R-108`）＝強制の置換も2つ以上重なれば持ち主がどれを使うか選ぶ。旧＝並びの先頭が勝手に使われ、
+  //   ほかの置換（任意のものも）を選べなかった（《コードオーダー　メレドール》`WXK04-031` のアクセ ほか）。
+  //   ⚠場を離れる行き先だけを変える強制の置換は、場に残る強制の置換があるなら意味が無い＝並べない。
+  const stays = (o: LeaveSubstituteOption) => isOnFieldTop(victimNum, victimOwner, o.resultCtx);
+  const mandatory = options.filter(o => o.kind === 'mandatory'), optional = options.filter(o => o.kind === 'optional');
+  const staying = mandatory.filter(stays);
+  const forced = staying.length > 0 ? staying : mandatory.length > 1 ? mandatory : [];
+  if (forced.length + optional.length === 0 || (forced.length === 1 && optional.length === 0)) return [];
+  return [...forced, ...optional];
 }
 
 /**
@@ -2575,7 +2673,7 @@ export function execLeaveSubAsk(stub: StubAction, ctx: ExecCtx): ExecResult {
       leaveSubstituteAsk: true,
       options: [
         ...options.map(o => ({ id: o.key, label: o.label, available: true, action: decide(o.key) })),
-        ...(options.some(o => o.pickOne) ? [] : [{ id: 'none', label: '置換しない', available: true, action: decide('none') }]),
+        ...(options.some(o => o.kind === 'mandatory') ? [] : [{ id: 'none', label: '置換しない', available: true, action: decide('none') }]),
       ],
       ...(rest ? { continuation: rest } : {}),
     });
@@ -2866,7 +2964,7 @@ function execBanish(a: BanishAction, ctx: ExecCtx): ExecResult {
   function applyBanish(selected: string[], c: ExecCtx): ExecCtx {
     const ownerOfB = (n: string, cc: ExecCtx): Owner => (tgt.owner === 'any' ? sideOfFieldCard(n, cc) : tgt.owner);
     // 🆕2026-12-06＝置換（盾・身代わり・チャーム）は移動の前に全部決める（`decideLeaveSubstitutesFirst`）。
-    const pre = decideLeaveSubstitutesFirst(selected, ownerOfB, c, { isBanish: true, preShield: applyBanishPreventShield });
+    const pre = decideLeaveSubstitutesFirst(selected, ownerOfB, c, { isBanish: true });
     let cur = pre.ctx;
     // 🔴2026-12-26（公式FAQ《大剣デュランダ》×「すべてのシグニをバニッシュする」）＝まとめてのバニッシュは同時＝行き先の置換は**バニッシュする前の場**で見る。
     //   旧＝1体ずつ処理し、置換を持つシグニ（《原槍　アークエナジェ》ほか）が先に離れると、残りの対戦相手のシグニがエナゾーンへ行っていた。
@@ -3400,14 +3498,21 @@ function stampPowerModSources<T extends { ownerState: PlayerState; otherState: P
   const src = ctx.sourceCardNum;
   const side = (before: PlayerState, after: PlayerState, byOpponent: boolean): PlayerState => {
     let out = after;
+    let guard: { minus: Set<string>; plus: Set<string> } | null | undefined;
+    // 守りは**付けた時点の盤面**で見る（公式FAQ `WXK06-024`＝守りの宣言元が同じ効果で場を離れても、さかのぼって付かない）。
+    const guardedOf = (cardNum: string): { guarded?: ('minus' | 'plus')[] } => {
+      if (guard === undefined) guard = ctx.effectsMap ? oppPowerGuardedNums(after, res.ownerState, ctx.isOwnerTurn === false, ctx.effectsMap, ctx.cardMap) : null;
+      const g = guard;
+      return g ? { guarded: (['minus', 'plus'] as const).filter(d => g[d].has(cardNum)) } : {};
+    };
     for (const k of SOURCED_POWER_STORES) {
       const now = after[k];
       if (!now || now === before[k]) continue;
       const old = new Set<unknown>(before[k] ?? []);
-      if (!now.some(m => !old.has(m) && ((src && m.srcCardNum === undefined) || m.byOpponent === undefined))) continue;
+      if (!now.some(m => !old.has(m) && ((src && m.srcCardNum === undefined) || m.byOpponent === undefined || (byOpponent && m.guarded === undefined)))) continue;
       const srcType = srcTypeOf(ctx);
       out = { ...out, [k]: now.map(m => (old.has(m) ? m
-        : { ...m, byOpponent: m.byOpponent ?? byOpponent,
+        : { ...m, byOpponent: m.byOpponent ?? byOpponent, ...(byOpponent && m.byOpponent !== false && m.guarded === undefined ? guardedOf(m.cardNum) : {}),
           ...(src && m.srcCardNum === undefined ? { srcCardNum: src, ...(m.srcType === undefined && srcType ? { srcType } : {}) } : {}) })) };
     }
     return out;
@@ -10332,7 +10437,7 @@ function execPlaceKeyFromLrigDeck(
     const needCoins = Math.max(0, coins - (a.coinReduction ?? 0));
     const payEnergy = colors.length > 0 ? (selectOptionalCostEnergy(colors, state, ctx.cardMap) ?? []) : [];
     paidState = {
-      ...state,
+      ...markSelfMoved(state, payEnergy),
       coins: Math.max(0, (state.coins ?? 0) - needCoins),
       coins_paid_this_turn: (state.coins_paid_this_turn ?? 0) + needCoins,
       energy: state.energy.filter(n => !payEnergy.includes(n)),
@@ -16395,8 +16500,8 @@ function resumeOptionalCostImpl(
     return costSlotIsAny(slot) ? ['*'] : [slot.split('|')[0]];
   });
   const cur = addLog(
-    { ...ctx, ownerState: { ...ctx.ownerState, energy: newEnergy, trash: newTrash, coins: newCoins,
-      ...(paidColorsOC.length ? { last_cost_energy_trash_colors: [...(ctx.ownerState.last_cost_energy_trash_colors ?? []), ...paidColorsOC] } : {}) } },
+    { ...ctx, ownerState: markSelfMoved({ ...ctx.ownerState, energy: newEnergy, trash: newTrash, coins: newCoins,
+      ...(paidColorsOC.length ? { last_cost_energy_trash_colors: [...(ctx.ownerState.last_cost_energy_trash_colors ?? []), ...paidColorsOC] } : {}) }, energyNums) },
     `コスト支払い: ${[...(payOpt?.costColors ?? []).map(formatCostSlot), ...(coinCost > 0 ? [`《コイン》×${coinCost}`] : [])].join('')}`,
   );
 
@@ -16458,7 +16563,7 @@ function resumeOpponentPayOptionalImpl(
   const newOppEnergy = ctx.otherState.energy.filter(n => !energyNums.includes(n));
   const newOppTrash  = [...ctx.otherState.trash, ...energyNums];
   const cur = addLog(
-    { ...ctx, otherState: { ...ctx.otherState, energy: newOppEnergy, trash: newOppTrash } },
+    { ...ctx, otherState: markSelfMoved({ ...ctx.otherState, energy: newOppEnergy, trash: newOppTrash }, energyNums) },
     `コスト支払い: ${(payOpt?.costColors ?? []).map(formatCostSlot).join('')}`,
   );
   // 🔴**支払い枝のアクションを実行する**（§3 (cxxvii)・続き475d）。
@@ -17214,9 +17319,7 @@ function applyDirectActionImpl(action: EffectAction, cardNum: string, ctx: ExecC
       //   ここで同じ collector を呼び、防いだ回は肩代わりした側の能力を `abilities_removed` へ積む
       //   （＝同ターン中は再発動不可＝原文の「次に」の一回性）。
       //   ⚠**候補から外すのではなく適用地点で止める**＝対象には取れる（原文どおり）。
-      // ⚠**判定は `applyBanishPreventShield` 1本**（`execBanish` の選択経路と共有）。
-      const shieldedDirect = applyBanishPreventShield(cardNum, found, ctx);
-      if (shieldedDirect) return done(shieldedDirect);
+      // ⚠判定は `applyBanishPreventShield` 1本＝離場置換の1つ（`banishShield` 軸）として下の `applyEffectLeaveSubstitutes` が見る。
       // バニッシュ経路＝`ReplaceBanish` は対象外／代わりに F-3 身代わり（BANISH_SUBSTITUTE）が乗る
       const sub = applyEffectLeaveSubstitutes(cardNum, found, ctx, { isBanish: true });
       if (sub.replaced) return done(sub.ctx);

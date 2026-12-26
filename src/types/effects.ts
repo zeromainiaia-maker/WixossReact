@@ -3768,6 +3768,8 @@ export interface CostReductionAction {
   color?: string;
   reduction: EnergyCost[];
   isGrowCost?: boolean;          // true = グロウコスト対象
+  /** 🆕2026-12-26（公式FAQ `WD16-023`）＝原文が「**コスト**は減る」（「使用コスト」ではない）＝増えた「使用コスト」は減らせない。 */
+  printedCostOnly?: boolean;
   /**
    * 🆕**「このターン、次にあなたが使用するルリグの【起】能力の使用コストは《無》減る」**
    * （§5.3 `O-259` 第7バッチ・2026-09-06・`WX25-CD1-17-E1`）。

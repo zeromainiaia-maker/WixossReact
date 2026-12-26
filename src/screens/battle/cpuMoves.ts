@@ -1,4 +1,5 @@
 import type { CardData, PlayerState, TurnPhase } from '../../types';
+import { useCostOf } from './useCost';
 import { isResonaType } from '../../utils/cardType';
 import { CHEER_ZONE } from '../../engine/cheerZone';
 import { effectivePowerOf } from './cpuBoardEval';
@@ -15,7 +16,7 @@ import {
 } from '../../engine/triggerCollect';
 import { deployLimitBlockReason, deployCountCap } from '../../engine/deployLimit';
 import { isHandSigniPlayBlockedByPower } from '../../engine/blockAction';
-import { artsEffectiveCostStr, buildArtsPayerCtx, hasIgnoreLrigRestriction, payerAffordFields, payerExtraColorOf, payerForGrow, type ArtsPayerCtx } from './artsUseGate';
+import { artsSetCostOf, buildArtsPayerCtx, hasIgnoreLrigRestriction, payerAffordFields, payerExtraColorOf, payerForGrow, type ArtsPayerCtx } from './artsUseGate';
 import { listAssistGrowCandidates } from './assistGrow';
 import { isPhaseSkipped } from './attackStepPhase';
 import { canSigniAttack, collectForcedAttackZones } from './signiAttackGate';
@@ -672,7 +673,7 @@ export function cpuCutinInput(ctx: CpuMoveCtx, turnPhase: TurnPhase): {
   /** 🆕§5.6 `C-13`＝レゾナのカットインを出せるかの枠（**`cpuSummonBudget` の1本**＝`listCpuResonas` と同じ数字）。 */
   resonaBudget: CpuResonaBudget;
   /** 🆕2026-12-04＝ルリグデッキのアーツの実効コスト（人間の `CutinModal` と同じ式）。 */
-  artsCostOf: (card: CardData) => string;
+  artsCostOf: (card: CardData, extraColorless: number) => string;
 } {
   const s = ctx.actor;
   const pool = buildEnergyPayPool(s, { turnPhase, isMyTurn: false, effectsMap: ctx.effectsMap });
@@ -689,7 +690,10 @@ export function cpuCutinInput(ctx: CpuMoveCtx, turnPhase: TurnPhase): {
   const budget = cpuSummonBudget(ctx, s);
   const payerCI = buildArtsPayerCtx({ actor: s, opponent: ctx.opponent, isActorTurn: false, turnPhase, cardMap: ctx.cardMap, effectsMap: ctx.effectsMap });
   return {
-    artsCostOf: (card: CardData) => artsEffectiveCostStr(card, s, ctx.opponent, ctx.cardMap, ctx.effectsMap, payerCI),
+    artsCostOf: (card: CardData, extraColorless: number) => useCostOf({
+      card, my: s, op: ctx.opponent, cardMap: ctx.cardMap, effectsMap: ctx.effectsMap, payer: payerCI,
+      setCost: artsSetCostOf(card.CardNum, ctx.effectsMap, false), extraIncreases: extraColorless ? [{ color: '無', count: extraColorless }] : [],
+    }),
     pool, energyPoolNums: energyPoolCardNums(pool), cards: ctx.allCards, isAffordable,
     energyReserve: ctx.reserveFor(s),
     effectivePowers: calcFieldPowers(s, ctx.opponent, false, ctx.effectsMap, ctx.cardMap, turnPhase),
@@ -738,8 +742,8 @@ export function cpuArtsInput(ctx: CpuMoveCtx, turnPhase: TurnPhase): CpuArtsPick
     // 🆕§5.7 `S-31` ③＝**札ごとの使いどころ**（守り／攻め／使わない）。⚠アーツだけが窓を2つ持つ。
     plan: ctx.plan,
     // 可否の権威は人間の支払いUIと同じ `canAffordWithExtraCost`。
-    isAffordable: (selectedNums, costStr, extraCosts, card) => isEnergyPaymentSelectionValid({
-      selectedEnergyNums: selectedNums, cards: ctx.battleCards, baseCost: costStr, extraCosts, ...payerAffordFields(payer, s),
+    isAffordable: (selectedNums, costStr, card) => isEnergyPaymentSelectionValid({
+      selectedEnergyNums: selectedNums, cards: ctx.battleCards, baseCost: costStr, ...payerAffordFields(payer, s),
       // 🆕2026-12-04＝《無》の許可色（人間の `ArtsModal` と同じ）。旧＝CPU だけ見ていなかった（`WX19-004`・`WX16-006`）。
       colorlessPayableColors: card ? colorlessPayableColorsOf(card.CardNum, ctx.effectsMap, cardOf(ctx.cardMap, s.field.lrig.at(-1) ?? '')?.Color) : undefined,
       wholeSubstitutes: payer.wholeEnergySubstitutes,
@@ -762,8 +766,8 @@ export function cpuSpellInput(ctx: CpuMoveCtx, pendingSpell: boolean): CpuMainSp
     energyReserve: ctx.reserveFor(s),
     // 🆕§5.7 `S-31` ③＝「使わない」の指定。
     plan: ctx.plan,
-    isAffordable: (selectedNums, costStr, extraCosts) => isEnergyPaymentSelectionValid({
-      selectedEnergyNums: selectedNums, cards: ctx.battleCards, baseCost: costStr, extraCosts, ...payerAffordFields(payer, s),
+    isAffordable: (selectedNums, costStr) => isEnergyPaymentSelectionValid({
+      selectedEnergyNums: selectedNums, cards: ctx.battleCards, baseCost: costStr, ...payerAffordFields(payer, s),
     }),
   };
 }

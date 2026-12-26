@@ -2511,6 +2511,85 @@ function hasGrantProtection(a: EffectAction): boolean {
   return a.type === 'GRANT_PROTECTION' || (a.type === 'SEQUENCE' && a.steps.some(hasGrantProtection));
 }
 
+/**
+ * `ownerState` が支配する効果によるパワーの増減を止める保護（「対戦相手の効果によって－されない」）の対象シグニ。
+ * 読み手は2つ＝パワー計算と、修正を付けた時点での判定（`oppPowerGuardDirections`）。
+ */
+function buildPowerProtections(
+  ownerState: PlayerState, otherState: PlayerState, isOwnerTurn: boolean,
+  effectsMap: Map<string, CardEffect[]>, cardMap: Map<string, CardData>,
+): { ownerProt: PowerDeltaProtection; otherProt: PowerDeltaProtection } {
+  // 相手効果によるパワー修正を無効化するシグニ。保護能力は otherState 側から見て
+  // subjectOwner:self=otherState、opponent=ownerState。裸の「シグニ」は any で両盤面を守る。
+  const ownerPowerProtection: PowerDeltaProtection = { minus: new Set(), plus: new Set() };
+  const otherPowerProtection: PowerDeltaProtection = { minus: new Set(), plus: new Set() };
+  const otherPowerProtected = otherPowerProtection.minus!; // 既存 minus STUB 用の別名
+  const allOtherSigniProtectionSources = new Set<string>();
+  const protectionHosts = fieldSigniStacks(otherState).flatMap(s => s?.at(-1) ? [s.at(-1)!] : []);
+  const lrig = otherState.field.lrig.at(-1); if (lrig) protectionHosts.push(lrig);
+  const assistL = otherState.field.assist_lrig_l?.at(-1); if (assistL) protectionHosts.push(assistL);
+  const assistR = otherState.field.assist_lrig_r?.at(-1); if (assistR) protectionHosts.push(assistR);
+  protectionHosts.push(...activeKeyAbilitySources(otherState));
+  // 🆕**§5.3 `O-60` 第64バッチ（2026-09-04）＝`exclude`（`excludeSelf` の解決結果）を受ける。**
+  //   ⚠`matchesFilter` は `excludeSelf` を見ないので、宣言元を渡して明示的に外す
+  //   （`WX22-Re04-E2`①「あなたの**他の**＜英知＞のシグニのパワーは…減少しない」）。
+  const addMatching = (state: PlayerState, set: Set<string>, filter?: TargetFilter, only?: string, exclude?: string) => {
+    for (let zi = 0; zi < fieldSigniStacks(state).length; zi++) {
+      const top = fieldSigniStacks(state)[zi]?.at(-1);
+      if (!top || (only && top !== only)) continue;
+      if (exclude && top === exclude) continue;
+      if (!matchesStateFilter(state, zi, filter, cardMap)) continue;
+      if (!matchesFilter(cardMap.get(top.includes('#') ? top.slice(0, top.indexOf('#')) : top), filter)) continue;
+      set.add(top);
+    }
+  };
+  for (const topNum of protectionHosts) {
+    for (const eff of (effectsMap.get(topNum) ?? [])) {
+      if (eff.effectType !== 'CONTINUOUS') continue;
+      if (!checkActiveCondition(eff.activeCondition, otherState, ownerState, !isOwnerTurn, cardMap, topNum)) continue;
+      for (const act of extractContinuousStubs(eff.action)) {
+        if (act.id === 'PREVENT_POWER_MINUS_BY_OPP') otherPowerProtected.add(topNum);
+        if (act.id === 'PREVENT_ALL_SIGNI_POWER_MINUS_BY_OPP') allOtherSigniProtectionSources.add(topNum);
+        const p = act.powerModifyProtection;
+        if (!p) continue;
+        const targets: Array<[PlayerState, PowerDeltaProtection]> = [];
+        if (p.subjectOwner === 'self' || p.subjectOwner === 'any') targets.push([otherState, otherPowerProtection]);
+        if (p.subjectOwner === 'opponent' || p.subjectOwner === 'any') targets.push([ownerState, ownerPowerProtection]);
+        for (const [state, protection] of targets) {
+          const only = p.thisCardOnly && state === otherState ? topNum : undefined;
+          if (p.thisCardOnly && state !== otherState) continue;
+          const excludeSelfNum = p.subjectFilter?.excludeSelf && state === otherState ? topNum : undefined;
+          for (const direction of p.directions) addMatching(state, protection[direction]!, p.subjectFilter, only, excludeSelfNum);
+        }
+      }
+    }
+  }
+  // PREVENT_ALL_SIGNI_POWER_MINUS_BY_OPP: フィールド全シグニをprotectedセットに追加
+  // ⚠発生源ごとに「自分以外」を足す（兄弟実装 PREVENT_SIGNI_DOWN_BY_OPP_ALL と同じ形）。
+  // 発生源をまとめて除外すると、同じ能力を持つシグニが2体並んだとき互いに保護し合えなくなる。
+  for (const protectionSource of allOtherSigniProtectionSources) {
+    for (const stack of fieldSigniStacks(otherState)) {
+      const top = stack?.at(-1);
+      if (top && top !== protectionSource) otherPowerProtected.add(top);
+    }
+  }
+  return { ownerProt: ownerPowerProtection, otherProt: otherPowerProtection };
+}
+
+/**
+ * 🆕2026-12-26（公式FAQ `WXK06-024`）＝**修正を付けた時点で**、対戦相手の効果によるパワーの増減から守られているシグニ。
+ * 一度だけ付ける修正は、その時点で守られていれば付かない（あとで守りが場を離れても、さかのぼって付かない）／
+ *   守りがあとから場に出ても、もう付いている修正は消えない。
+ * `victim`＝修正を受ける側・`attacker`＝効果を使った側。
+ */
+export function oppPowerGuardedNums(
+  victim: PlayerState, attacker: PlayerState, isVictimTurn: boolean,
+  effectsMap: Map<string, CardEffect[]>, cardMap: Map<string, CardData>,
+): { minus: Set<string>; plus: Set<string> } {
+  const { otherProt } = buildPowerProtections(attacker, victim, !isVictimTurn, effectsMap, cardMap);
+  return { minus: otherProt.minus ?? new Set(), plus: otherProt.plus ?? new Set() };
+}
+
 function calcFieldPowersInner(
   myState: PlayerState,
   opState: PlayerState,
@@ -2582,60 +2661,7 @@ function calcFieldPowersInner(
     // OPP_TRASH_LOSE_COLOR_AND_CLASS: 相手が自ターン中にこの効果を持つ場合、ownerState のトラッシュが色/クラスを失う
     const oppTrashColorLoss = collectOppTrashLoseColorClass(otherState, ownerState, effectsMap, cardMap, !isOwnerTurn);
 
-    // 相手効果によるパワー修正を無効化するシグニ。保護能力は otherState 側から見て
-    // subjectOwner:self=otherState、opponent=ownerState。裸の「シグニ」は any で両盤面を守る。
-    const ownerPowerProtection: PowerDeltaProtection = { minus: new Set(), plus: new Set() };
-    const otherPowerProtection: PowerDeltaProtection = { minus: new Set(), plus: new Set() };
-    const otherPowerProtected = otherPowerProtection.minus!; // 既存 minus STUB 用の別名
-    const allOtherSigniProtectionSources = new Set<string>();
-    const protectionHosts = fieldSigniStacks(otherState).flatMap(s => s?.at(-1) ? [s.at(-1)!] : []);
-    const lrig = otherState.field.lrig.at(-1); if (lrig) protectionHosts.push(lrig);
-    const assistL = otherState.field.assist_lrig_l?.at(-1); if (assistL) protectionHosts.push(assistL);
-    const assistR = otherState.field.assist_lrig_r?.at(-1); if (assistR) protectionHosts.push(assistR);
-    protectionHosts.push(...activeKeyAbilitySources(otherState));
-    // 🆕**§5.3 `O-60` 第64バッチ（2026-09-04）＝`exclude`（`excludeSelf` の解決結果）を受ける。**
-    //   ⚠`matchesFilter` は `excludeSelf` を見ないので、宣言元を渡して明示的に外す
-    //   （`WX22-Re04-E2`①「あなたの**他の**＜英知＞のシグニのパワーは…減少しない」）。
-    const addMatching = (state: PlayerState, set: Set<string>, filter?: TargetFilter, only?: string, exclude?: string) => {
-      for (let zi = 0; zi < fieldSigniStacks(state).length; zi++) {
-        const top = fieldSigniStacks(state)[zi]?.at(-1);
-        if (!top || (only && top !== only)) continue;
-        if (exclude && top === exclude) continue;
-        if (!matchesStateFilter(state, zi, filter, cardMap)) continue;
-        if (!matchesFilter(cardMap.get(top.includes('#') ? top.slice(0, top.indexOf('#')) : top), filter)) continue;
-        set.add(top);
-      }
-    };
-    for (const topNum of protectionHosts) {
-      for (const eff of (effectsMap.get(topNum) ?? [])) {
-        if (eff.effectType !== 'CONTINUOUS') continue;
-        if (!checkActiveCondition(eff.activeCondition, otherState, ownerState, !isOwnerTurn, cardMap, topNum)) continue;
-        for (const act of extractContinuousStubs(eff.action)) {
-          if (act.id === 'PREVENT_POWER_MINUS_BY_OPP') otherPowerProtected.add(topNum);
-          if (act.id === 'PREVENT_ALL_SIGNI_POWER_MINUS_BY_OPP') allOtherSigniProtectionSources.add(topNum);
-          const p = act.powerModifyProtection;
-          if (!p) continue;
-          const targets: Array<[PlayerState, PowerDeltaProtection]> = [];
-          if (p.subjectOwner === 'self' || p.subjectOwner === 'any') targets.push([otherState, otherPowerProtection]);
-          if (p.subjectOwner === 'opponent' || p.subjectOwner === 'any') targets.push([ownerState, ownerPowerProtection]);
-          for (const [state, protection] of targets) {
-            const only = p.thisCardOnly && state === otherState ? topNum : undefined;
-            if (p.thisCardOnly && state !== otherState) continue;
-            const excludeSelfNum = p.subjectFilter?.excludeSelf && state === otherState ? topNum : undefined;
-            for (const direction of p.directions) addMatching(state, protection[direction]!, p.subjectFilter, only, excludeSelfNum);
-          }
-        }
-      }
-    }
-    // PREVENT_ALL_SIGNI_POWER_MINUS_BY_OPP: フィールド全シグニをprotectedセットに追加
-    // ⚠発生源ごとに「自分以外」を足す（兄弟実装 PREVENT_SIGNI_DOWN_BY_OPP_ALL と同じ形）。
-    // 発生源をまとめて除外すると、同じ能力を持つシグニが2体並んだとき互いに保護し合えなくなる。
-    for (const protectionSource of allOtherSigniProtectionSources) {
-      for (const stack of fieldSigniStacks(otherState)) {
-        const top = stack?.at(-1);
-        if (top && top !== protectionSource) otherPowerProtected.add(top);
-      }
-    }
+    const { ownerProt: ownerPowerProtection, otherProt: otherPowerProtection } = buildPowerProtections(ownerState, otherState, isOwnerTurn, effectsMap, cardMap);
     // 🆕**§5.3 `O-247`**＝ここまでが「対戦相手の効果によって」型の保護（＝一時修整にも効く）。
     //   これより下（`PREVENT_OPP_POWER_PLUS`）は【常】能力限定なので**必ずこの位置でコピーを取る**。
     tempModProtections.push({
@@ -3497,7 +3523,7 @@ function calcFieldPowersInner(
       ...(state.temp_power_mods ?? []),
       ...(state.power_mods_until_opp_turn ?? []),
       ...(state.power_mods_until_next_own_turn ?? []),
-    ] as Array<{ cardNum: string; delta: number; srcType?: string; srcCardNum?: string; byOpponent?: boolean; baseSet?: boolean }>) {
+    ] as Array<{ cardNum: string; delta: number; srcType?: string; srcCardNum?: string; byOpponent?: boolean; baseSet?: boolean; guarded?: ('minus' | 'plus')[] }>) {
       if (powers.has(mod.cardNum)) {
         // 「基本パワーは N になる」は＋／－の修正ではない＝増減しない保護・２倍・＋－の置き換えのどれも掛からない（公式FAQ `WX05-024`）。
         if (mod.baseSet) { powers.set(mod.cardNum, (powers.get(mod.cardNum) ?? 0) + mod.delta); continue; }
@@ -3509,7 +3535,8 @@ function calcFieldPowersInner(
         delta = outerMinus(mod.cardNum, delta);
         // 🆕**§5.3 `O-247`**＝「対戦相手の効果によって増減しない」保護。**倍率を掛けたあとの実デルタの向き**で
         //   判定する（`REPLACE_PLUS_N` で正が負へ反転した分も「減少」として止まる）。落とすので適用順は無関係。
-        if (tempModBlocked(state, mod.cardNum, delta, mod.srcCardNum, mod.byOpponent)) continue;
+        // 付けた時点の判定（`guarded`）があればそれで決める（公式FAQ `WXK06-024`）。無い記録はいまの盤面で見る。
+        if (mod.guarded ? mod.guarded.includes(delta < 0 ? 'minus' : 'plus') : tempModBlocked(state, mod.cardNum, delta, mod.srcCardNum, mod.byOpponent)) continue;
         powers.set(mod.cardNum, (powers.get(mod.cardNum) ?? 0) + delta);
       }
     }
@@ -3680,6 +3707,8 @@ export interface ActiveCostMod {
   direction: 'increase' | 'decrease';
   targetCardType: string;
   amount: EnergyCost[];
+  /** 🆕2026-12-26＝decrease用: 増えた「使用コスト」は減らせない（`CostReductionAction.printedCostOnly`）。 */
+  printedCostOnly?: boolean;
   cardColor?: string; // decrease用: 対象カードの色制限（「青のスペル」等。複数色は「青と黒」のように含む）
   /** 🆕2026-11-27（`O-548`）＝increase用: このカード名だけ（「宣言されたスペルの使用コストは《無×2》増える」）。 */
   cardName?: string;
@@ -3800,7 +3829,7 @@ export function calcActiveCostMods(
         const reductions = extractCostReductions(effect.action);
         for (const red of reductions) {
           if (red.isGrowCost) continue; // グロウコスト軽減は別経路（GROW_COST_REDUCTION）
-          ownBucket.push({ direction: 'decrease', targetCardType: red.targetCardType, amount: red.reduction, cardColor: red.color });
+          ownBucket.push({ direction: 'decrease', targetCardType: red.targetCardType, amount: red.reduction, cardColor: red.color, ...(red.printedCostOnly ? { printedCostOnly: true } : {}) });
         }
       }
     }
@@ -8261,7 +8290,7 @@ export type BanishSubstituteOption =
       /** 🆕2026-11-27＝下を捨てるシグニのゾーン（省略＝victim 自身）。 */ underZoneIndex?: number };
 
 /** `cards` から `n` 枚の選び方（同じカード名の組は1つにまとめる＝選択肢を増やしすぎない）。 */
-function distinctCardPicks(cards: string[], n: number, cardMap: Map<string, CardData>): string[][] {
+export function distinctCardPicks(cards: string[], n: number, cardMap: Map<string, CardData>): string[][] {
   const out: string[][] = [];
   const seen = new Set<string>();
   const walk = (from: number, acc: string[]) => {

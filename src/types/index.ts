@@ -227,6 +227,11 @@ export type BanishSubstituteOptionState =
   | { kind: 'exile_acce'; sourceNum: string; acceNum: string; zoneIndex: number }
   /** 🆕2026-12-24＝「代わりにこのシグニをダウンしてもよい」（`WXDi-CP02-TK01A-E2`）。 */
   | { kind: 'self_down'; sourceNum: string; zoneIndex: number }
+  /** 🆕2026-12-26＝「場を離れる場合、代わりに〜してもよい」（裏向き・デッキの一番下）。適用は `battleLeaveMoveOptions` の `key`。 */
+  | { kind: 'leave_move'; sourceNum: string; key: string; label: string }
+  /** 🆕2026-12-26（`R-108`）＝強制の置換が2つ以上重なったときだけ並べる（断れない）＝盾（その能力を失う）／付いている【アクセ】自身をトラッシュ。 */
+  | { kind: 'banish_shield'; sourceNum: string; mandatory: true }
+  | { kind: 'acce_self_trash'; sourceNum: string; mandatory: true }
   /** 🆕2026-12-24＝「代わりにそのシグニに付いている【アクセ】１枚をトラッシュに置いてもよい」（`WX17-048-E1`）。 */
   | { kind: 'trash_acce'; sourceNum: string; acceNum: string; zoneIndex: number }
   /**
@@ -581,7 +586,7 @@ export interface PlayerState {
   // cardNum=修正を受けた側／srcCardNum=修正を起こした効果元カード（ON_OPP_POWER_DECREASED の発生源限定
   //   「あなたの＜X＞のシグニの効果によって」の判定に使う。全書き込み経路では埋まらないため、
   //   **未設定＝発生源不明＝従来どおり発火**（過剰側に倒す）とし、部分実装が取りこぼし＝過少発火に化けないようにする）
-  temp_power_mods?: Array<{ cardNum: string; delta: number; srcType?: string; srcCardNum?: string; /** その効果を使ったのが、このシグニから見て対戦相手か（効果の出口で刻む） */ byOpponent?: boolean; /** §5.3 `O-576`＝「基本パワーを N にする」の修正（次の基本パワー変更だけが置き換える） */ baseSet?: boolean }>;
+  temp_power_mods?: Array<{ cardNum: string; delta: number; /** 付けた時点で「対戦相手の効果によって±されない」に守られていた向き（`oppPowerGuardedNums`） */ guarded?: ('minus' | 'plus')[]; srcType?: string; srcCardNum?: string; /** その効果を使ったのが、このシグニから見て対戦相手か（効果の出口で刻む） */ byOpponent?: boolean; /** §5.3 `O-576`＝「基本パワーを N にする」の修正（次の基本パワー変更だけが置き換える） */ baseSet?: boolean }>;
   // LEVEL_MODIFY: シグニのレベルを±する一時修正（UNTIL_END_OF_TURN）。fieldCandidates が実効レベルとして
   //   temp_power_mods と同様に適用（レベルフィルタ判定用）。ターン境界で temp_power_mods と共にクリア。
   temp_level_mods?: Array<{ cardNum: string; delta: number }>;
@@ -597,14 +602,14 @@ export interface PlayerState {
   // 次の対戦相手のターン終了時までの一時パワー修正（temp_power_modsの長期版。UNTIL_OPP_TURN_END）
   // ⚠`srcCardNum` は `execPowerModify` が既に書いている（型宣言だけ欠けていた）＝§5.3 `O-247` の
   //   「対戦相手の効果によって減少しない」保護は発生元の支配者で判定するので、ここに無いと長期版だけ素通しになる。
-  power_mods_until_opp_turn?: Array<{ cardNum: string; delta: number; srcType?: string; srcCardNum?: string; byOpponent?: boolean; baseSet?: boolean; untilTurnOf?: 'holder' | 'other' }>;
+  power_mods_until_opp_turn?: Array<{ cardNum: string; delta: number; /** 付けた時点で「対戦相手の効果によって±されない」に守られていた向き（`oppPowerGuardedNums`） */ guarded?: ('minus' | 'plus')[]; srcType?: string; srcCardNum?: string; byOpponent?: boolean; baseSet?: boolean; untilTurnOf?: 'holder' | 'other' }>;
   /**
    * 🆕**「次のあなたのターン終了時まで」のパワー修整**（2026-09-02・§5.3 `O-186`）。
    * ⚠**寿命はグローバルターン終了の残り回数（`turnEnds`）**＝`clearTurnEndScopedState` が毎回1減らし、
    *   0 になったエントリを落とす。`power_mods_until_opp_turn` の2スロット式では跨ぐ回数が足りない。
    * ⚠**`calcFieldPowers` に足すのを忘れない**（足さないと JSON に載るだけの死フラグになる）。
    */
-  power_mods_until_next_own_turn?: Array<{ cardNum: string; delta: number; srcType?: string; srcCardNum?: string; byOpponent?: boolean; baseSet?: boolean; turnEnds: number }>;
+  power_mods_until_next_own_turn?: Array<{ cardNum: string; delta: number; /** 付けた時点で「対戦相手の効果によって±されない」に守られていた向き（`oppPowerGuardedNums`） */ guarded?: ('minus' | 'plus')[]; srcType?: string; srcCardNum?: string; byOpponent?: boolean; baseSet?: boolean; turnEnds: number }>;
   /**
    * 🆕**「次のあなたのターン終了時まで」の能力喪失**（§5.3 `O-186`）＝cardNum → 残りターン終了回数。
    * ⚠**適用そのものは `abilities_removed` に載せる**（読み手はそこ1本）。この表は「延命」だけを担い、
@@ -1408,7 +1413,15 @@ export interface PlayerState {
    * 「手札を捨てたとき」の【自】は、同じ効果の続きで能力元が場を離れても誘発する（公式英語FAQ v2「[Auto]」・`WD02-007`）。
    * 印（`hand_discarded_just`）と一緒に消す。記録の無い札は「いまの場」で見る。
    */
-  hand_discarded_just_boards?: { cards: string[]; self: PlayerState['field']; opp: PlayerState['field'] }[] | null;
+  hand_discarded_just_boards?: { cards: string[]; self: PlayerState['field']; opp?: PlayerState['field'];
+    /** 捨てさせたのが**捨てた側自身のカード**（「代わりに手札を捨ててもよい」の宣言元）＝対戦相手の効果で捨てたのではない。 */
+    ownCause?: string }[] | null;
+  /**
+   * 🆕2026-12-26（公式FAQ `WXDi-P13-051`・`WXDi-P09-043`・`WXDi-CP02-056`）＝**解決中の効果が動かしたのではないカード**。
+   *   `source` あり＝自分のカードの「代わりに〜」で動いた（原因は自分のそのカード）／`source` なし＝コストの支払いで動いた（効果による移動ではない）。
+   * 書くのは `markSelfMoved`・読むのは中央の盤面差分（`boardDiffTriggers.ts`）だけ＝読んだら消す。
+   */
+  self_moved_just?: { num: string; source?: string }[] | null;
   // 上の hand_discarded_just が「**対戦相手の**効果によるもの」かどうか（このプレイヤー視点）。
   // 1回の効果解決では ctx.ownerState=効果の持ち主／ctx.otherState=その相手で固定されるため、
   // 「他方の state 側へ書いた＝相手の効果で捨てさせた」が成り立つ＝state ごとの boolean で厳密に表せる
@@ -2928,6 +2941,8 @@ export interface EffectStack {
    * 選択を挟む効果は誘発を何回かに分けて積むので、印が無いと先に積んだ分の順番が確定してしまう。
    */
   gathering?: boolean;
+  /** 🆕2026-12-27＝使った効果そのもの（アーツ・スペル・【起】）の解決が済んだら、待っている誘発を並べ直す（どちら側に足されたか）。 */
+  regroup?: { turn: boolean; opp: boolean };
 }
 
 export interface BattleStateRow {

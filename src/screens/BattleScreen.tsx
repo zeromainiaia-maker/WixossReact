@@ -259,7 +259,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
   } = useGrowModal();
   const {
     showArtsModal, setShowArtsModal, pendingArtsCard, setPendingArtsCard,
-    pendingArtsEffectiveCost, setPendingArtsEffectiveCost, selectedArtsCost, setSelectedArtsCost,
+    selectedArtsCost, setSelectedArtsCost,
     selectedArtsDiscard, setSelectedArtsDiscard, selectedArtsUseCostPay, setSelectedArtsUseCostPay, selectedArtsEncoreUnder, setSelectedArtsEncoreUnder,
     declaredArtsChooseCount, setDeclaredArtsChooseCount, betAmount, setBetAmount, isEncore, setIsEncore,
     isBoosting, setIsBoosting, openArtsModal, closeArtsModal, toggleArtsCost, pendingArtsFromOppLrigTrash,
@@ -3033,7 +3033,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
   };
   const cardActionHandlers: CardActionHandlers = {
     handleEnergyChargeFromHand, setPendingSigniSummon, openSpellCast, setBetAmount, openHandActivated,
-    castGrantedTrashSpell: (n, from) => useGrantedTrashSpell(n, from), openTrashActivated, setSelectedResonaPayment, setPendingResonaSummon, openArtsModal, openKeyModal,
+    castGrantedTrashSpell: (n, from) => useGrantedTrashSpell(n, from), openTrashActivated, setSelectedResonaPayment, setPendingResonaSummon, openArtsModal, openAssistGrow, openKeyModal,
   };
   const getMyHandCardActions = (cardNum: string, handIndex: number): CardAction[] => handCardActions(cardActionCtx, cardActionHandlers, cardNum, handIndex);
 
@@ -4295,7 +4295,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
       <GrowModal ctx={modalCtx} showGrowModal={showGrowModal} setShowGrowModal={setShowGrowModal} pendingGrowCard={pendingGrowCard} setPendingGrowCard={setPendingGrowCard} selectedGrowCost={selectedGrowCost} setSelectedGrowCost={setSelectedGrowCost} freeGrowFilter={freeGrowFilter} setFreeGrowFilter={setFreeGrowFilter} growCandidates={growCandidates} currentLrigLevel={currentLrigLevel} executeGrow={executeGrow} toggleGrowCostCard={toggleGrowCost} growPayDiscard={growPayDiscard} toggleGrowPayDiscard={toggleGrowPayDiscard} />
 
       {/* アーツ使用モーダル */}
-      <ArtsModal ctx={modalCtx} pendingArtsFromOppLrigTrash={pendingArtsFromOppLrigTrash} showArtsModal={showArtsModal} setShowArtsModal={setShowArtsModal} pendingArtsCard={pendingArtsCard} setPendingArtsCard={setPendingArtsCard} pendingArtsEffectiveCost={pendingArtsEffectiveCost} setPendingArtsEffectiveCost={setPendingArtsEffectiveCost} selectedArtsCost={selectedArtsCost} setSelectedArtsCost={setSelectedArtsCost} selectedArtsDiscard={selectedArtsDiscard} setSelectedArtsDiscard={setSelectedArtsDiscard} selectedArtsUseCostPay={selectedArtsUseCostPay} setSelectedArtsUseCostPay={setSelectedArtsUseCostPay} selectedArtsEncoreUnder={selectedArtsEncoreUnder} setSelectedArtsEncoreUnder={setSelectedArtsEncoreUnder} declaredArtsChooseCount={declaredArtsChooseCount} setDeclaredArtsChooseCount={setDeclaredArtsChooseCount} betAmount={betAmount} setBetAmount={setBetAmount} isBoosting={isBoosting} setIsBoosting={setIsBoosting} isEncore={isEncore} setIsEncore={setIsEncore} keySubstituteEnabled={keySubstituteEnabled} setKeySubstituteEnabled={setKeySubstituteEnabled} executeArts={executeArts} toggleArtsCostCard={toggleArtsCost} />
+      <ArtsModal ctx={modalCtx} pendingArtsFromOppLrigTrash={pendingArtsFromOppLrigTrash} showArtsModal={showArtsModal} setShowArtsModal={setShowArtsModal} pendingArtsCard={pendingArtsCard} setPendingArtsCard={setPendingArtsCard} selectedArtsCost={selectedArtsCost} setSelectedArtsCost={setSelectedArtsCost} selectedArtsDiscard={selectedArtsDiscard} setSelectedArtsDiscard={setSelectedArtsDiscard} selectedArtsUseCostPay={selectedArtsUseCostPay} setSelectedArtsUseCostPay={setSelectedArtsUseCostPay} selectedArtsEncoreUnder={selectedArtsEncoreUnder} setSelectedArtsEncoreUnder={setSelectedArtsEncoreUnder} declaredArtsChooseCount={declaredArtsChooseCount} setDeclaredArtsChooseCount={setDeclaredArtsChooseCount} betAmount={betAmount} setBetAmount={setBetAmount} isBoosting={isBoosting} setIsBoosting={setIsBoosting} isEncore={isEncore} setIsEncore={setIsEncore} keySubstituteEnabled={keySubstituteEnabled} setKeySubstituteEnabled={setKeySubstituteEnabled} executeArts={executeArts} toggleArtsCostCard={toggleArtsCost} />
 
       {/* スペル発動コスト選択 */}
       <SpellCastModal ctx={modalCtx} pendingSpellCast={pendingSpellCast} setPendingSpellCast={setPendingSpellCast} selectedSpellCost={selectedSpellCost} setSelectedSpellCost={setSelectedSpellCost} selectedSpellDiscard={selectedSpellDiscard} setSelectedSpellDiscard={setSelectedSpellDiscard} selectedSpellUseCostPay={selectedSpellUseCostPay} setSelectedSpellUseCostPay={setSelectedSpellUseCostPay} betAmount={betAmount} setBetAmount={setBetAmount} toggleSpellCostCard={toggleSpellCost} castSpell={castSpell} />

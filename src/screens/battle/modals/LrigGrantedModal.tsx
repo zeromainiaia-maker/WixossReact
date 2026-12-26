@@ -1,4 +1,5 @@
 // ルリグ付与能力（GRANT_LRIG_ABILITY）発動モーダル（エナ/エクシード/手札捨て/チャーム等のコスト支払い）。BattleScreen.tsx から Stage 1 で抽出。
+import { lrigActivateCostOf } from '../useCost';
 import { restCostLabels } from '../costLabels';
 import { payerAffordFields } from '../artsUseGate';
 import { createPortal } from 'react-dom';
@@ -7,10 +8,9 @@ import type { Dispatch, SetStateAction } from 'react';
 import type { CardEffect } from '../../../types/effects';
 import { canSatisfyDiscardGroups } from '../../../engine/execUtils';
 import { matchesFilter } from '../../../engine/effectExecutor';
-import { collectIncreaseActCost, lrigActCostIncreaseOf } from '../../../engine/effectEngine';
 import { C } from '../../../components/BoardComponents';
 import { deckTrashAffordable } from '../deckTrashCost';
-import { lrigDiscardGroups, fmtDiscardFilterLabel, fmtHandDiscardSigniLabel, handDiscardSigniCostSatisfied, canAddHandDiscardSigniIndex, isEnergyPaymentSelectionValid, energyTrashCostSatisfied, canAddEnergyTrashIndex, trashExileCostSatisfied, canAddTrashExileIndex, exceedColorsSatisfied, exceedPoolOf, applyNextLrigActCostReduction, parseGrowCost } from '../costs';
+import { lrigDiscardGroups, fmtDiscardFilterLabel, fmtHandDiscardSigniLabel, handDiscardSigniCostSatisfied, canAddHandDiscardSigniIndex, isEnergyPaymentSelectionValid, energyTrashCostSatisfied, canAddEnergyTrashIndex, trashExileCostSatisfied, canAddTrashExileIndex, exceedColorsSatisfied, exceedPoolOf, parseGrowCost } from '../costs';
 import { lrigDownCandidates, payLrigDownCost, fmtLrigDownCostLabel } from '../lrigDownCost';
 import { fieldDownCandidates } from '../fieldDownCost';
 import { oppVirusChoiceNeeded, ownCharmCandidates, ownCostChoiceNeeded } from '../costs';
@@ -93,7 +93,6 @@ export function LrigGrantedModal(p: LrigGrantedModalProps) {
             {(() => {
               const eff = pendingLrigGranted.effect;
               // 🆕§5.3 `O-573`＝「対戦相手のルリグの【起】能力の使用コストは《無×1》増える」も足す。
-              const actCostExtra = collectIncreaseActCost(op, isMyTurn, effectsMap) + lrigActCostIncreaseOf(p.ctx.activeCostMods.forMy);
               const exceedCost = eff.cost?.exceed ?? 0;
               const hdSigniCost = eff.cost?.handDiscardSigni;
               // 🔴2026-12-26（`census:useplay`）＝素の「手札をN枚捨てる」（`cost.discard`・ルリグの【起】8効果）がこの窓に無く、**1枚も捨てずに撃てた**。1組の組として同じUIへ載せる。
@@ -103,11 +102,7 @@ export function LrigGrantedModal(p: LrigGrantedModalProps) {
               // 🆕§5.3 `O-259` 第7バッチ＝「次に使用するルリグの【起】能力の使用コストは《無》減る」の消費側。
               //   ⚠**枚数（`energyTotal`）も軽減後の文字列から数え直す**＝文字列だけ直すと
               //     「表示は安いのに選択枚数は元のまま」で永久に払えなくなる。
-              const costStrRaw = [
-                ...(eff.cost?.energy ?? []).map(e => `《${e.color}》×${e.count}`),
-                ...(actCostExtra > 0 ? [`《無》×${actCostExtra}`] : []),
-              ].join('');
-              const costStr = applyNextLrigActCostReduction(costStrRaw, my.next_lrig_act_cost_reduction);
+              const costStr = lrigActivateCostOf(eff, my, op, isMyTurn, effectsMap, p.ctx.activeCostMods.forMy);
               const energyTotal = parseGrowCost(costStr).reduce((s2, c) => s2 + c.count, 0);
               const selectedNums = [...selectedLrigGrantedCost].map(i => myEnergyPayPool[i].cardNum);
               const canAffordEnergy = energyTotal === 0
@@ -322,7 +317,8 @@ export function LrigGrantedModal(p: LrigGrantedModalProps) {
                               my.hand, selectedLrigGrantedHandDiscard, i, hdSigniCost!, battleCardMap);
                           }
                           const isSel = selectedLrigGrantedHandDiscard.has(i);
-                          if (!isValidTarget && !isSel) return null;
+                          // 🔴2026-12-27（報告 `b281f7dd`）＝旧は「いま追加で選べない札」も消していた＝1枚選ぶと残りの手札が画面から消えた。隠すのは条件に合わない札だけ。
+                          if (!isSel && !(lgGroups ? isValidTarget : canAddHandDiscardSigniIndex(my.hand, new Set(), i, hdSigniCost!, battleCardMap))) return null;
                           return (
                             <div key={i}
                               onClick={() => {

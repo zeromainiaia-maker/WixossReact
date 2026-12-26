@@ -1,4 +1,5 @@
 import { usageIdOf } from '../../../engine/usageKey';
+import { noEffectLogOf } from '../noEffectLog';
 import { abilitySourcePatch, lingeringSourceOf } from '../abilitySourceOf';
 import { consumeDelayedOnceByKey } from '../delayedTrigger';
 import { findSigniAutoPayGate, isSigniAutoAbility, wrapSigniAutoPayGate } from '../../../engine/blockAction';
@@ -193,6 +194,8 @@ export function resolveStackStep(bs: BattleStateRow, input: StackResolveDeps): S
     }
   }
   if (result.logs.length > 0) logs.push(...result.logs);
+  const noEffect = noEffectLogOf(effectToRun, result, { owner: ownerStateForCtx, other: otherState });
+  if (noEffect) logs.push(noEffect);
 
   // FORCE_TARGET_SELF: opp_field SELECT_TARGETで強制対象シグニが候補にある場合、候補を絞る
   if (!result.done && result.pending.type === 'SELECT_TARGET' && result.pending.targetScope === 'opp_field') {

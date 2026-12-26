@@ -6,11 +6,12 @@ import { condAll } from '../../engine/effectConditions';
 import { payerAffordFields, type ArtsPayerCtx } from './artsUseGate';
 import { canUseArtsCondition, isPieceCardType } from './battleUtils';
 import {
-  addNColorToCost, applySpecificCardCostReduction, canAffordEnergyCostWithSubstitutes, coinPayableFor, colorlessPayableColorsOf,
-  computeArtsEffectiveCost, costReplacementOf, costScalingOf, keyPlaceCoinCostOf,
+  canAffordEnergyCostWithSubstitutes, coinPayableFor, colorlessPayableColorsOf,
+  keyPlaceCoinCostOf,
 } from './costs';
 import { energyPoolCardNums } from './energyPaySource';
 import { cardNameUseBlocked } from './cardNameUseBlock';
+import { useCostOf } from './useCost';
 
 /**
  * キーを場に出す／ピースを使う**提示ゲート**（§5.6 `C-7`・2026-09-17）。
@@ -125,27 +126,10 @@ export function keyPieceCostOf(p: Pick<KeyPieceUseGateInput, 'card' | 'my' | 'op
   payer: Pick<ArtsPayerCtx, 'lrigNameAliases' | 'specificCardCostReductions'> & Partial<Pick<ArtsPayerCtx, 'costModsForMy'>>;
 }): KeyPieceCost {
   const { card, my, op, cardMap, effectsMap, payer } = p;
-  const myLrig = cardMap.get(my.field.lrig.at(-1) ?? '');
-  const effCost = computeArtsEffectiveCost(
-    card, my, myLrig?.CardName, cardMap.get(op.field.lrig.at(-1) ?? '')?.Color ?? '',
-    myLrig ? parseInt(myLrig.Level ?? '0') : 0, cardMap, payer.lrigNameAliases, undefined,
-    { oppState: op, cardCostReplacements: my.card_cost_replacements, effectsMap }, costScalingOf(card.CardNum, effectsMap),
-    costReplacementOf(card.CardNum, effectsMap),
-  );
-  // 🆕2026-12-02（`PR-K085-E2` ③）＝「対戦相手の…**ピース**…の使用コストは《無×1》増える」＝ピースの使用コスト修正（増加）を足す。
-  //   🔴旧＝ピースの実効コストはコスト修正を一切読まなかった（アーツ・スペルは読む）。⚠キーは使用ではなく配置＝対象外。
-  let withMods = effCost;
-  if (isPieceCardType(card.Type)) {
-    for (const m of payer.costModsForMy ?? []) {
-      if (m.direction !== 'increase' || m.targetCardType !== 'ピース') continue;
-      if (m.cardName && m.cardName !== card.CardName) continue;
-      for (const a of m.amount) withMods = addNColorToCost(withMods, a.color, a.count);
-    }
-  }
   return {
     coinNeeded: keyPlaceCoinCostOf(card, effectsMap, my, op, cardMap),
     // §5.3 `O-259` 第2バッチ＝カード名指定の《無》軽減（常設＋**このターンだけ**の予約）。
-    effectiveCost: applySpecificCardCostReduction(withMods, card.CardName, payer.specificCardCostReductions),
+    effectiveCost: useCostOf({ card, my, op, cardMap, effectsMap, payer }),
   };
 }
 

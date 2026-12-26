@@ -21,7 +21,8 @@
 // ⚠🔴**I2〜I5 は候補出しであって判定ではない**＝精度は標本を判定して `round6/TYPE_LEDGER.md` に書く。件数をバグ数と読まない。
 // ⚠**トレースはハーネスの盤面**（汎用盤面と4変種）＝「その盤面で踏んだ経路」しか映らない。0件は「壊れていない」ではない。
 import fs from 'fs';
-import { execFileSync } from 'child_process';
+import { spawn } from 'child_process';
+import { cpus } from 'os';
 import { join } from 'path';
 
 const args = process.argv.slice(2);
@@ -40,15 +41,27 @@ if (!tracesPath) {
   // 全カードのトレースを生成（約2分）。置き場は gitignore 圏内。
   const dir = join('node_modules', '.tmp');
   fs.mkdirSync(dir, { recursive: true });
-  const idsFile = join(dir, 'traceinv_ids.txt');
   const ids = new Set();
   for (const f of ['effects_WX.json', 'effects_WXDi.json', 'effects_WX24_26.json', 'effects_WXK.json', 'effects_misc.json']) {
     for (const k of Object.keys(JSON.parse(fs.readFileSync(join('public/data', f), 'utf8')))) ids.add(k);
   }
-  fs.writeFileSync(idsFile, [...ids].join('\n'));
+  // 札ごとに独立（乱数の種も札ごと）＝分けて同時に走らせ、元の並びに戻して1つにする。結果は1プロセスのときと同じ。
+  const all = [...ids];
+  const jobs = Math.max(1, Math.min(Number(argOf('--jobs') ?? 5), Math.floor(cpus().length / 3)));
+  const parts = await Promise.all(Array.from({ length: jobs }, (_, k) => new Promise((resolve, reject) => {
+    const idsFile = join(dir, `traceinv_ids_${k}.txt`), out = join(dir, `traceinv_part_${k}.json`);
+    fs.writeFileSync(idsFile, all.filter((_x, i) => i % jobs === k).join('\n'));
+    fs.rmSync(out, { force: true });
+    spawn(process.execPath, ['--max-old-space-size=4096', 'node_modules/tsx/dist/cli.mjs', 'scripts/behaviorAudit.ts',
+      '--ids-file', idsFile, '--json-out', out], { stdio: ['ignore', 'ignore', 'inherit'] })
+      .on('error', reject)
+      .on('close', code => (code === 0 ? resolve(JSON.parse(fs.readFileSync(out, 'utf8'))) : reject(new Error(`behaviorAudit（分割 ${k}）が exit ${code}`))));
+  })));
+  const byNum = new Map(parts.flat().map(x => [x.cardNum, x]));
+  const merged = all.map(n => byNum.get(n)).filter(Boolean);
+  if (merged.length !== all.length) throw new Error(`トレースが足りない: ${merged.length} / ${all.length}枚`);
   tracesPath = join(dir, 'traceinv_traces.json');
-  execFileSync(process.execPath, ['--max-old-space-size=8192', 'node_modules/tsx/dist/cli.mjs', 'scripts/behaviorAudit.ts',
-    '--ids-file', idsFile, '--json-out', tracesPath], { stdio: ['ignore', 'ignore', 'inherit'] });
+  fs.writeFileSync(tracesPath, JSON.stringify(merged, null, 1), 'utf8');
 }
 const traces = JSON.parse(fs.readFileSync(tracesPath, 'utf8'));
 

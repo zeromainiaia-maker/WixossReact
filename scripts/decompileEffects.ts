@@ -3417,6 +3417,8 @@ function actionJa(a?: Action, effectType?: string): string {
       const tgt = `${a.color ? a.color + 'の' : ''}${a.targetCardType ?? 'カード'}`;
       // 「次に使用する1枚だけ」の一時軽減（スペル＝WX10-073／アーツ＝【チェイン】）は、場の常在軽減と
       // 意味が違う（engine も next_*_cost_reduction に積む1回きりの状態）。逆翻訳でも区別する。
+      // 「使用コスト」ではなく「コスト」が減る＝使用コストが増えたぶんは減らせない（公式FAQ `WD16-023`）。
+      if (a.printedCostOnly) return `あなたの${tgt}の（印刷されている）コストは${red}減る`;
       if (!a.isGrowCost && a.duration === 'UNTIL_END_OF_TURN' && (a.targetCardType === 'アーツ' || a.targetCardType === 'スペル')) {
         return `このターン、あなたが次に${tgt}を使用する場合、それの使用コストは${red}減る`;
       }

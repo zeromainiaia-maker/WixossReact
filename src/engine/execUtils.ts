@@ -1723,6 +1723,26 @@ export function bumpLifeMovedByOppEffect(owner: Owner, s: PlayerState, n: number
   return { ...s, life_moved_by_opp_effect_this_turn: (s.life_moved_by_opp_effect_this_turn ?? 0) + n };
 }
 
+/** 解決中の効果ではなく、コストの支払い（`source` なし）か自分のカードの置き換え（`source`＝宣言元）で動いた印（`self_moved_just`）。 */
+export function markSelfMoved(s: PlayerState, cards: readonly string[], source?: string): PlayerState {
+  if (cards.length === 0) return s;
+  return { ...s, self_moved_just: [...(s.self_moved_just ?? []), ...cards.map(num => ({ num, ...(source ? { source } : {}) }))] };
+}
+
+/** 自分のカードの「代わりに手札を捨ててもよい」で捨てる（手札→トラッシュと、捨てた記録・原因の印）。 */
+export function discardByOwnReplacement(s: PlayerState, other: PlayerState | undefined, cards: readonly string[], source: string): PlayerState {
+  if (cards.length === 0) return s;
+  const set = new Set(cards);
+  return markSelfMoved({
+    ...s, hand: s.hand.filter(n => !set.has(n)), trash: [...s.trash, ...cards],
+    hand_discarded_just: [...(s.hand_discarded_just ?? []), ...cards],
+    hand_discarded_just_boards: [...(s.hand_discarded_just_boards ?? []),
+      { cards: [...cards], self: s.field, ...(other ? { opp: other.field } : {}), ownCause: source }],
+    turn_hand_discarded_count: (s.turn_hand_discarded_count ?? 0) + cards.length,
+    turn_hand_discarded_cards: [...(s.turn_hand_discarded_cards ?? []), ...cards],
+  }, cards, source);
+}
+
 /**
  * 🆕2026-12-23＝**効果で手札を捨てた印**（`hand_discarded_just`＋捨てた瞬間の場）。捨てる処理は必ずこれを通す。
  * 🔴場を残すのは、同じ効果の続きで能力元が場を離れても「手札を捨てたとき」は誘発するから（`WD02-007`＝3枚捨てて全バニッシュ）。
@@ -1735,7 +1755,7 @@ export function handDiscardedMark(
   const boards = s.hand_discarded_just_boards ?? [];
   const last = boards.at(-1);
   // 1枚ずつ捨てる経路でも、場が変わっていなければ1回にまとめる（「N枚以上捨てたとき」の枚数を割らない）。
-  const same = last && last.self === s.field && last.opp === other.field;
+  const same = last && !last.ownCause && last.self === s.field && last.opp === other.field;
   return {
     hand_discarded_just: [...(s.hand_discarded_just ?? []), ...cards],
     hand_discarded_just_boards: same
@@ -5902,6 +5922,7 @@ export function queueEffectSpellUse(
       actions_done: [...(owner.actions_done ?? []), 'USE_SPELL', ...colorMarks],
       last_effect_used_card: spellNum,
       spell_pre_use_cost: undefined,
+      next_spell_cost_reduction: undefined,   // 「次に使用するスペル」はこの1枚（公式FAQ `WXK11-035`）
       queued_effect_spell: { card_num: spellNum, owner: oppOwned ? 'opponent' : 'self', ...(opts.exile ? { exile: true } : {}) },
     },
   };
@@ -5953,6 +5974,7 @@ export function recordEffectSpellUse(ctx: ExecCtx, spellNum: string, oppOwned: b
     ownerState: {
       ...st,
       actions_done: [...(st.actions_done ?? []), 'USE_SPELL', ...colorMarks],
+      next_spell_cost_reduction: undefined,
       ...(oppOwned
         ? { opp_spell_used_just: [...(st.opp_spell_used_just ?? []), spellNum] }
         : { effect_spell_used_just: [...(st.effect_spell_used_just ?? []), spellNum] }),

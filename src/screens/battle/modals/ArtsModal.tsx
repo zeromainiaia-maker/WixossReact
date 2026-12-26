@@ -1,12 +1,13 @@
 // アーツ使用モーダル（Phase1: アーツ選択 → Phase2: コスト支払い＋ベット/アンコール/キー代替）。BattleScreen.tsx から Stage 1 で抽出。
+import { useCostOf } from '../useCost';
 import { keySlotCardNums } from '../../../engine/effectEngine';
-import { payerAffordFields, artsLikeCostKind } from '../artsUseGate';
+import { payerAffordFields, artsSetCostOf } from '../artsUseGate';
 import { createPortal } from 'react-dom';
 import type { Dispatch, SetStateAction } from 'react';
 import type { CardData } from '../../../types';
 import { matchesFilter, cardOf } from '../../../engine/execUtils';
 import { C } from '../../../components/BoardComponents';
-import { centerLrigUnderPoolOf, ignoreArtsCostColors, colorlessPayableColorsOf, computeCostReplacement, costReplacementOf, isEnergyPaymentSelectionValid, parseGrowCost, betOptionsOf, boostCostOf, encoreCostOf, isMultiEna, applySpecificCardCostReduction, applyNextArtsCostReduction, coinPayableFor, applyCostScalingTerms, declaredChooseScalingOf, declaredChooseMaxOf } from '../costs';
+import { centerLrigUnderPoolOf, ignoreArtsCostColors, colorlessPayableColorsOf, computeCostReplacement, costReplacementOf, isEnergyPaymentSelectionValid, parseGrowCost, betOptionsOf, boostCostOf, encoreCostOf, isMultiEna, coinPayableFor, declaredChooseScalingOf, declaredChooseMaxOf } from '../costs';
 import { resolveUseTimeCost, useTimeCostCandidates, applyUseTimeCostReduction, useTimeCostSelectionValid } from '../useTimeCost';
 import { UseCostPaymentPanel } from './UseCostPaymentPanel';
 import { energyPayEntryLabel } from '../energyPaySource';
@@ -23,10 +24,8 @@ interface ArtsModalProps {
   setShowArtsModal: Dispatch<SetStateAction<boolean>>;
   pendingArtsCard: CardData | null;
   setPendingArtsCard: Dispatch<SetStateAction<CardData | null>>;
-  pendingArtsEffectiveCost: string | null;
   /** 🆕§5.3 `O-586`＝借りた相手のアーツ（`PR-433`）＝コストの色を無視して払う。 */
   pendingArtsFromOppLrigTrash?: string | null;
-  setPendingArtsEffectiveCost: Dispatch<SetStateAction<string | null>>;
   selectedArtsCost: Set<number>;
   setSelectedArtsCost: Dispatch<SetStateAction<Set<number>>>;
   selectedArtsDiscard: Set<number>;
@@ -52,9 +51,9 @@ interface ArtsModalProps {
 }
 
 export function ArtsModal(p: ArtsModalProps) {
-  const { myArtsPayerCtx, my, op, loading, battleCards, battleCardMap, effectsMap, myEnaAllMulti, myEnaMultiStripped, myEnergyTrashSubInfo, activeCostMods, specificCardCostReductions, isActionBlocked , myEnergyPayPool } = p.ctx;
+  const { myArtsPayerCtx, my, op, isMyTurn, loading, battleCards, battleCardMap, effectsMap, myEnaAllMulti, myEnaMultiStripped, myEnergyTrashSubInfo, isActionBlocked , myEnergyPayPool } = p.ctx;
   const { pendingArtsFromOppLrigTrash } = p;
-  const { showArtsModal, setShowArtsModal, pendingArtsCard, setPendingArtsCard, pendingArtsEffectiveCost, setPendingArtsEffectiveCost, selectedArtsCost, setSelectedArtsCost, selectedArtsDiscard, setSelectedArtsDiscard, selectedArtsUseCostPay, setSelectedArtsUseCostPay, selectedArtsEncoreUnder, setSelectedArtsEncoreUnder, declaredArtsChooseCount, setDeclaredArtsChooseCount, betAmount, setBetAmount, isBoosting, setIsBoosting, isEncore, setIsEncore, keySubstituteEnabled, setKeySubstituteEnabled, executeArts, toggleArtsCostCard } = p;
+  const { showArtsModal, setShowArtsModal, pendingArtsCard, setPendingArtsCard, selectedArtsCost, setSelectedArtsCost, selectedArtsDiscard, setSelectedArtsDiscard, selectedArtsUseCostPay, setSelectedArtsUseCostPay, selectedArtsEncoreUnder, setSelectedArtsEncoreUnder, declaredArtsChooseCount, setDeclaredArtsChooseCount, betAmount, setBetAmount, isBoosting, setIsBoosting, isEncore, setIsEncore, keySubstituteEnabled, setKeySubstituteEnabled, executeArts, toggleArtsCostCard } = p;
   const cancel = () => {
     setShowArtsModal(false);
     setPendingArtsCard(null);
@@ -63,7 +62,6 @@ export function ArtsModal(p: ArtsModalProps) {
     setBetAmount(0);
     setIsEncore(false);
     setKeySubstituteEnabled(false);
-    setPendingArtsEffectiveCost(null);
   };
   return (
     <>
@@ -82,36 +80,12 @@ export function ArtsModal(p: ArtsModalProps) {
                  ⚠**カード未確定の入口はもう無い**（§6.4 `O-19b`）＝唯一の入口 `openArtsModal` が必ず
                  `pendingArtsCard` を立てるので、旧「Phase1: アーツ一覧」は到達不能な死にコードだった（削除済み）。
                  提示可否と実効コストは `artsUseGate.checkArtsUse` が唯一の funnel（コスト計算の入口を増やさない）。 */
-              // ベット宣言でコストが置換される札（タスク12(lxxxi)）は betAmount に追従して再計算する
-              // （gate から渡された pendingArtsEffectiveCost は宣言前の値なので使えない）。
-              const betReplacedCost0 = betAmount > 0
-                ? computeCostReplacement(pendingArtsCard, my, battleCardMap, { oppState: op, cardCostReplacements: my.card_cost_replacements, isBetting: true },
-                    costReplacementOf(pendingArtsCard.CardNum, effectsMap))
-                : null;
+              // 🆕2026-12-26＝使用コストは提示・CPU と同じ `useCostOf` 1本（ベットの宣言・選ぶ数の宣言・増減をまとめて決める）。
+              const betReplacesCost = computeCostReplacement(pendingArtsCard, my, battleCardMap, { oppState: op, cardCostReplacements: my.card_cost_replacements, isBetting: true },
+                costReplacementOf(pendingArtsCard.CardNum, effectsMap)) !== null;
               // 🆕§5.3 `O-586`＝借りた相手のアーツはベットで置き換えたコストも色を無視する（`checkArtsUse` の `ignoreCostColors` と同じ）。
               const borrowedIgnoresColors = !!pendingArtsFromOppLrigTrash
                 && (my.opp_lrig_arts_usable_this_turn ?? []).some(e => e.cardNum === pendingArtsFromOppLrigTrash && e.ignoreCostColors);
-              const betReplacedCost = betReplacedCost0 !== null && borrowedIgnoresColors ? ignoreArtsCostColors(betReplacedCost0) : betReplacedCost0;
-              const rawEffectiveCost = betReplacedCost ?? pendingArtsEffectiveCost ?? pendingArtsCard.Cost;
-              // SPECIFIC_CARD_COST_REDUCE の二重適用を防ぐ（タスク12(xcvi)）＝
-              // `pendingArtsEffectiveCost` は Phase1（同 :70）で **すでに applySpecificCardCostReduction 済み**の値なので、
-              // ここで再適用すると `removeNColorFromCost` が2回走って《無》を2N枚ぶん引く。一方 `betReplacedCost`
-              // （ベット宣言の置換値）と印刷コスト（`pendingArtsCard.Cost`）は未適用なので、その2つのときだけ適用する。
-              // ⚠適用順は Phase1 と同じ「軽減 → 《無》→センター色 の読み替え」に揃える（読み替え後だと《無》を見失う）。
-              const specificAlreadyApplied = betReplacedCost === null && pendingArtsEffectiveCost !== null;
-              // ⚠【チェイン】軽減（タスク12(xciii)）も同じ二重適用の罠にかかる＝Phase1 で適用済みの
-              //   `pendingArtsEffectiveCost` にはもう乗っているので、未適用の2経路のときだけ適用する。
-              const reducedEffectiveCost = specificAlreadyApplied
-                ? rawEffectiveCost
-                : applyNextArtsCostReduction(
-                    applySpecificCardCostReduction(rawEffectiveCost, pendingArtsCard.CardName, specificCardCostReductions),
-                    // 🆕§5.3 `O-259`＝色限定の予約（「次に**緑の**アーツ」）は**このアーツの色**で絞る。
-                    my.next_arts_cost_reduction, pendingArtsCard.Color);
-              // 🆕2026-12-04＝「《無》はセンタールリグが持つ色でしか払えない」（`WX16-006`）は支払い判定の
-              //   `colorlessPayableColors`（下）で見る。旧＝ここで《無》を**センタールリグの先頭の1色**へ書き換えていた
-              //   （多色のルリグで2色目が払えず・無色のルリグでは制限が外れて何でも払えた＝公式FAQ と逆）。
-              const effectiveCost = reducedEffectiveCost;
-              // 使用時の任意支払いによるコスト**軽減**（タスク12(lxxxv)）＝選択枚数に追従して差し引く。
               // 🆕§5.3 `O-251`＝「以下のNつからNつまで選ぶ。使用コストは**選んだ数だけ**《色×M》増える」。
               // 🔴**選ばせてから請求すると必ず安く撃てる**ので、宣言をここ（支払いの前）で取る。
               //   ⚠この項は `costScalingOf`（＝提示ゲートが使う funnel）からは除いてある＝二重適用しない。
@@ -122,10 +96,12 @@ export function ArtsModal(p: ArtsModalProps) {
               // ⚠**ベットを減らしたら宣言もその上限まで落とす**（宣言だけ残ると原文より安く撃てる）。
               const declaredArtsChooseCountClamped = declaredChooseMax !== null
                 ? Math.min(declaredArtsChooseCount, declaredChooseMax) : declaredArtsChooseCount;
-              const costAfterDeclared = declaredChooseTerms && declaredChooseMax !== null
-                ? (applyCostScalingTerms(effectiveCost, declaredChooseTerms,
-                    { ...my, declared_choose_count: declaredArtsChooseCountClamped }, op, battleCardMap) ?? effectiveCost)
-                : effectiveCost;
+              const decidedCost = useCostOf({
+                card: pendingArtsCard, my, op, cardMap: battleCardMap, effectsMap, payer: myArtsPayerCtx ?? {},
+                setCost: artsSetCostOf(pendingArtsCard.CardNum, effectsMap, isMyTurn), isBetting: betAmount > 0,
+                declaredChooseCount: declaredChooseTerms && declaredChooseMax !== null ? declaredArtsChooseCountClamped : undefined,
+              });
+              const costAfterDeclared = borrowedIgnoresColors ? ignoreArtsCostColors(decidedCost) : decidedCost;
               const useCostSpec = resolveUseTimeCost(pendingArtsCard.CardNum, effectsMap);
               const useCostCands = useCostSpec ? useTimeCostCandidates(useCostSpec, my, battleCardMap, undefined, pendingArtsCard.CardNum) : [];
               const useCostBefore = costAfterDeclared;
@@ -144,9 +120,6 @@ export function ArtsModal(p: ArtsModalProps) {
                 boostExtraEna.reduce((s, e) => s + e.count, 0);
               const totalReq = Math.max(0, baseReq - keySubCount);
               const selectedNums = [...selectedArtsCost].map(i => myEnergyPayPool[i].cardNum);
-              const extraArtsCosts = activeCostMods.forMy
-                .filter(m => m.direction === 'increase' && m.targetCardType === artsLikeCostKind(pendingArtsCard))
-                .flatMap(m => m.amount);
               // 🆕§5.3 `O-199`＝アンコールの**テキスト形コスト**（アイコンではない支払い）。
               const encoreExceed = encoreCostForCard?.exceed ?? 0;
               const encoreTrashKey = encoreCostForCard?.trashOwnKey === true;
@@ -172,7 +145,7 @@ export function ArtsModal(p: ArtsModalProps) {
               const energyValid = isEnergyPaymentSelectionValid({
                 ...payerAffordFields(myArtsPayerCtx, my),
                 selectedEnergyNums: selectedNums, cards: battleCards, baseCost: effectiveCostAfterPay,
-                extraCosts: [...extraArtsCosts, ...boostExtraEna],
+                extraCosts: boostExtraEna,
                 extraWildCount: keySubCount,
                 colorlessPayableColors: colorlessPayableColorsOf(pendingArtsCard.CardNum, effectsMap, cardOf(battleCardMap, my.field.lrig.at(-1) ?? '')?.Color),
                 requiredSelectionCount: totalReq,
@@ -190,8 +163,6 @@ export function ArtsModal(p: ArtsModalProps) {
               const isValid = energyValid && selectedArtsDiscard.size >= artsDiscardCost && encoreDiscardOk && encoreUnderOk;
               const betSpec = betOptionsOf(pendingArtsCard.CardNum, effectsMap);
               // ベット宣言でコストが変わる札は、宣言を切り替えたら選択済みエナを白紙に戻す（枚数要件が変わるため）
-              const betReplacesCost = computeCostReplacement(pendingArtsCard, my, battleCardMap, { oppState: op, cardCostReplacements: my.card_cost_replacements, isBetting: true },
-                costReplacementOf(pendingArtsCard.CardNum, effectsMap)) !== null;
               const encoreCoins = encoreCostForCard?.coins ?? 0;
               const betReservedForEncore = isEncore ? encoreCoins : 0;
               // ベットで選べるコイン枚数（固定/段階/可変）。アンコール併用時はその分を残す
@@ -208,7 +179,7 @@ export function ArtsModal(p: ArtsModalProps) {
                   <ModalTitle>アーツを使用</ModalTitle>
                   <ModalCardHead card={pendingArtsCard}>
                     <p style={{ color: C.textDim, fontSize: 11, margin: 0 }}>
-                      コスト: {effectiveCostAfterPay}{betReplacedCost !== null && <span style={{ color: C.coin }}>（ベット）</span>}
+                      コスト: {effectiveCostAfterPay}{betAmount > 0 && betReplacesCost && <span style={{ color: C.coin }}>（ベット）</span>}
                     </p>
                   </ModalCardHead>
                   {(betSpec.variable || betSpec.options.length > 0) && (

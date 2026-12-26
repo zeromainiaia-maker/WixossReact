@@ -68,11 +68,25 @@ function reorder(entries: StackEntry[], orderedIds: string[]): StackEntry[] {
   return [...ordered, ...rest];
 }
 
+/** 誘発ではなく、使った効果そのもの（アーツ・スペル・ピース・【起】）。 */
+const isUse = (e: StackEntry): boolean => e.effect?.effectType === 'ACTIVATED';
+
+/** まだ発動していない効果を並べ直す（新しく誘発した側は、待っている分も含めて順番を選び直す・足されていない側は決めた順のまま）。 */
+function regroup(stack: EffectStack, waiting: StackEntry[], touched: { turn: boolean; opp: boolean }): EffectStack {
+  const pendingTurn = waiting.filter(e => e.playerId === stack.turnPlayerId);
+  const pendingOpp = waiting.filter(e => e.playerId !== stack.turnPlayerId);
+  return maybeFinalize({
+    ...stack, pendingTurn, pendingOpp, regroup: undefined, queue: [],
+    orderTurnDone: !touched.turn || pendingTurn.length <= 1, orderOppDone: !touched.opp || pendingOpp.length <= 1,
+  });
+}
+
 /** キュー先頭を取り出す */
 export function shiftQueue(stack: EffectStack): { entry: StackEntry | null; newStack: EffectStack } {
   if (stack.queue.length === 0) return { entry: null, newStack: stack };
   const [entry, ...queue] = stack.queue;
-  return { entry, newStack: { ...stack, queue, gathering: undefined } };
+  const next: EffectStack = { ...stack, queue, gathering: undefined };
+  return { entry, newStack: stack.regroup && !queue.some(isUse) ? regroup(next, queue, stack.regroup) : next };
 }
 
 /** 整列が完了してキューが準備済みかどうか */
@@ -89,8 +103,7 @@ export function isStackDone(stack: EffectStack): boolean {
  * 既存スタックに新しいエントリを追加する。
  * 追加後は順序が未確定に戻る（両プレイヤーが再度整列の機会を得る）。
  *
- * 両プレイヤーが既に順序確定済みの場合（解決中に新トリガーが発生した場合）は、
- * 解決済みエントリの二重発動を防ぐためキューに直接追記する。
+ * 解決の途中で足す分は、まだ発動していない効果に**合流して並べ直す**（`regroup`）。
  */
 export function pushToStack(stack: EffectStack, entriesIn: StackEntry[]): EffectStack {
   const entries = entriesIn.filter(e => turnGateOk(e, stack.turnPlayerId));
@@ -103,20 +116,17 @@ export function pushToStack(stack: EffectStack, entriesIn: StackEntry[]): Effect
   const addTurn = entries.filter(e => e.playerId === stack.turnPlayerId);
   const addOpp  = entries.filter(e => e.playerId !== stack.turnPlayerId);
 
-  // 両者確定済み（解決中に新トリガー発生）→ キューに直接追加
-  // 🔴**§5.6 `C-9` `R-52`（2026-09-17）＝追記もターンプレイヤー優先**（EN Triggered ability＝
-  //   「同時に発動したトリガーはターンプレイヤーの分を全部処理してから非ターンプレイヤー」）。
-  //   旧は `...entries`（**呼び出し側が渡した配列の順**）をそのまま繋いでいたので、両者のトリガーが
-  //   1回のバッチで来ると**非ターンプレイヤーの効果が先に解決しうる**（実例＝ライフバースト解決で
-  //   `[被クラッシュ側（＝非ターンプレイヤー）のトリガー, クラッシュした側（＝ターンプレイヤー）のトリガー]`
-  //   の順に渡していた）。⚠並べ替えるのは**今回足す分だけ**＝既存 `queue` は解決順が確定済みなので触らない。
+  // 両者確定済み（解決中に新トリガー発生）＝待っている分に合流させる。
+  // 🔴2026-12-27＝旧は**待ち行列の末尾に足していた**（非ターンプレイヤーの分が先に待っていると、後から誘発したターンプレイヤーの効果が後回しになった）。
+  //   公式FAQ `WX05-020`＝「1つ目の発動が終わると…トリガーしている状態となり、この場合は**ターンプレイヤーから先に**発動する」／
+  //   `WX15-036`＝Aの【出】がトリガーした後でも、先にトリガーしていたBの【自】と好きな順番で発動できる。
   if (stack.orderTurnDone && stack.orderOppDone) {
-    return {
-      ...stack,
-      pendingTurn: [...stack.pendingTurn, ...addTurn],
-      pendingOpp:  [...stack.pendingOpp,  ...addOpp],
-      queue: [...stack.queue, ...buildQueue(addTurn, addOpp)],
-    };
+    if (entries.length === 0) return stack;
+    const touched = { turn: addTurn.length > 0 || !!stack.regroup?.turn, opp: addOpp.length > 0 || !!stack.regroup?.opp };
+    // 使ったアーツ・スペル・【起】そのものが待っている間は、それより先に誘発を発動しない＝それが済んでから並べ直す。
+    return stack.queue.some(isUse)
+      ? { ...stack, queue: [...stack.queue, ...entries], regroup: touched }
+      : regroup(stack, [...stack.queue, ...entries], touched);
   }
 
   const pendingTurn = [...stack.pendingTurn, ...addTurn];

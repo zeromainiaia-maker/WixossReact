@@ -83,7 +83,7 @@ export function processSeatJustFlags(p: {
   const next: PlayerState = {
     ...(afterDiscard?.st ?? st),
     hand_revealed_just: null, hand_revealed_just_source_card_num: null,
-    hand_discarded_just: null, hand_discarded_just_boards: null, hand_discarded_just_by_opp: null,
+    hand_discarded_just: null, hand_discarded_just_boards: null, hand_discarded_just_by_opp: null, self_moved_just: null,
     hand_discarded_just_cause_owner_id: null, hand_discarded_just_cause_card_num: null,
     zone_moved_just: null, drive_became_just: null, beat_became_just: null,
     opp_virus_placed_just: null, opp_virus_removed_just: null, opp_spell_used_just: null, effect_spell_used_just: null,

@@ -11,6 +11,9 @@ import type { PlayerState } from '../types';
 import type { TriggerOriginZone } from '../types/effects';
 import { acceCardsAt, allAcceCards } from '../utils/acce';
 
+/** `signi_banished_log_this_turn` の印＝バニッシュされたが「場を離れる代わりに〜」で場に残った（番号の後ろに付ける）。 */
+export const BANISHED_STAYED = '@stayed';
+
 /** バニッシュされたシグニ番号を検出（行き先を問わない）。各ゾーン最前面の before→after 差分。 */
 export function detectBanishedSigni(before: PlayerState, after: PlayerState): string[] {
   const result: string[] = [];
@@ -24,6 +27,8 @@ export function detectBanishedSigni(before: PlayerState, after: PlayerState): st
   const wasOnField = new Set(fieldSigniStacks(before).map(st => st?.at(-1)));
   const isOnField = new Set(fieldSigniStacks(after).map(st => st?.at(-1)));
   for (const n of (after.signi_banished_log_this_turn ?? []).slice((before.signi_banished_log_this_turn ?? []).length)) {
+    // 「場を離れる場合、代わりに〜」で場に残った＝バニッシュはされている（公式FAQ `WXDi-CP02-TK01A`）。
+    if (n.endsWith(BANISHED_STAYED)) { const b = n.slice(0, -BANISHED_STAYED.length); if (wasOnField.has(b) && !result.includes(b)) result.push(b); continue; }
     if (wasOnField.has(n) && !isOnField.has(n) && !result.includes(n)) result.push(n);
   }
   return result;

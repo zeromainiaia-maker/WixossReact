@@ -60,7 +60,8 @@ export interface RuleCheckMemo {
 }
 
 /** ルール処理で場を離れた1体（誘発は全部を離してから集める）。 */
-type LeftByRule = { num: string; ownerId: string; ownerIsHost: boolean; prev: PlayerState; zoneIdx: number; under: string[] };
+type LeftByRule = { num: string; ownerId: string; ownerIsHost: boolean; prev: PlayerState; zoneIdx: number; under: string[];
+  /** パワーが0以下になったシグニ自身ではない（身代わりにバニッシュされた）。 */ notZeroed?: boolean };
 
 export function createRuleCheckMemo(): RuleCheckMemo {
   return {
@@ -283,6 +284,7 @@ export function makeRuleChecks(c: PerformCtx, p: RuleChecksUi) {
         if (!resonaDestP0) {
           const applyLeave = (owner: PlayerState) => applyRuleBanishLeaveSubstitute(topNum, owner, ownerIsHost ? guestState : hostState,
             ownerIsHost ? !isMyTurnLocal : isMyTurnLocal, battleCardMap, effectsMap, bs.turn_phase ?? undefined);
+          const subBefore = currentOwner;
           let subP0 = applyLeave(currentOwner);
           if (subP0.ask) {
             // 🔴2026-12-25（§5.3 `O-617`）＝「代わりに〜してもよい」は持ち主が選ぶ（CPU はその場で決める）。
@@ -295,6 +297,16 @@ export function makeRuleChecks(c: PerformCtx, p: RuleChecksUi) {
           currentOwner = subP0.victimState;
           if (subP0.replaced) {
             logsP0.push(...(subP0.logs.length ? subP0.logs : [`${battleCardMap.get(topNum)?.CardName ?? topNum}はパワー0以下だが、場を離れる代わりの処理を行った`]).map(l => withLogActor(l, ownerIsHost ? 'host' : 'guest')));
+            // 🔴2026-12-26＝「場を離れる代わりにトラッシュ／デッキの一番下／除外」はバニッシュはされた上で行き先だけが変わる（公式FAQ `WXK05-024`）＝
+            //   「バニッシュされたとき」「場を離れたとき」は誘発する。身代わりにバニッシュされたシグニも同じ。旧＝どちらも誘発しなかった。
+            {
+              const before = subBefore.field.signi, after = subP0.victimState.field;
+              for (const [zi, st] of before.entries()) {
+                const top = st?.at(-1);
+                if (!top || after.signi.some(x => x?.includes(top)) || (after.facedown_signi ?? []).includes(top)) continue;
+                leftP0.push({ num: top, ownerId, ownerIsHost, prev: subBefore, zoneIdx: zi, under: (st ?? []).slice(0, -1), ...(top !== topNum ? { notZeroed: true } : {}) });
+              }
+            }
             continue;
           }
         }
@@ -394,7 +406,7 @@ export function makeRuleChecks(c: PerformCtx, p: RuleChecksUi) {
       if (usedG.length > 0) guestState = { ...guestState, actions_done: [...(guestState.actions_done ?? []), ...usedG] };
       // パワー0以下になったとき（ON_SIGNI_POWER_ZERO_OR_LESS）を監視するシグニのトリガーも収集。
       // 🔁2026-12-23＝番号での重複よけは外した（回数は下の `actions_done` が数える）＝旧は同名の2体目・《ターン２回》の2回目まで落としていた。
-      const pz = collectPowerZeroTriggers(l.num, l.ownerId, hostState, guestState);
+      const pz = l.notZeroed ? { entries: [], usedHostIds: [], usedGuestIds: [] } : collectPowerZeroTriggers(l.num, l.ownerId, hostState, guestState);
       allTriggers.push(...bt.entries, ...lf.entries, ...pz.entries);
       if (pz.usedHostIds.length > 0) hostState = { ...hostState, actions_done: [...(hostState.actions_done ?? []), ...pz.usedHostIds] };
       if (pz.usedGuestIds.length > 0) guestState = { ...guestState, actions_done: [...(guestState.actions_done ?? []), ...pz.usedGuestIds] };

@@ -643,10 +643,14 @@ export function parseGrowCost(raw: string): { color: string; count: number }[] {
 // コスト文字列から指定色をN個減らす
 export function removeNColorFromCost(cost: string, color: string, n: number): string {
   const parts = parseGrowCost(cost);
-  const idx = parts.findIndex(p => p.color === color);
-  if (idx < 0) return cost;
-  const newParts = [...parts];
-  newParts[idx] = { color: newParts[idx].color, count: Math.max(0, newParts[idx].count - n) };
+  if (!parts.some(p => p.color === color)) return cost;
+  // ⚠同じ色が分かれて並ぶコスト（《無》《無》《無》＝`WX21-Re04`）は、並んでいるぶん全部から引く。
+  let left = n;
+  const newParts = parts.map(p => {
+    const take = p.color === color ? Math.min(left, p.count) : 0;
+    left -= take;
+    return { color: p.color, count: p.count - take };
+  });
   const result = newParts.filter(p => p.count > 0).map(p => `《${p.color}》×${p.count}`).join('');
   return result || 'なし';
 }
@@ -1119,7 +1123,12 @@ function zoneCount(
   return Array.isArray(st[zone]) ? st[zone]!.length : null;
 }
 
-export function computeCostReplacement(
+export function computeCostReplacement(...args: Parameters<typeof resolveCostReplacement>): string | null {
+  return resolveCostReplacement(...args)?.cost ?? null;
+}
+
+/** 上の本体。`set`＝「〜になる」（増減より先）／false＝「〜減る」（増えたぶんを足した後に引く）。 */
+function resolveCostReplacement(
   card: { CardName?: string; Cost: string },
   // 🆕**ゾーン枚数の比較（`selfZoneCountGtOpp`）で自分側の全ゾーンが要る**（§5.3 `O-86` 第9バッチ）。
   //   直接の呼び出し3経路はいずれも `my`（`PlayerState`）を丸ごと渡しているので、受け口を広げるだけで届く。
@@ -1131,13 +1140,13 @@ export function computeCostReplacement(
   ctx?: CostReplaceCtx,
   /** カードの `EffectCost.costReplacement`（`costReplacementOf` で引く）。無ければ原文由来の置換は無い。 */
   terms?: CostReplacementTerm[],
-): string | null {
+): { cost: string; set: boolean } | null {
   // ⓪ 状態由来＝他カードの効果でカード名を指定して置換された分（`WXK03-002-E3`）。
   //    使用側の原文には手掛かりが無いので、payload 由来の項より先に見る。
   const byName = card.CardName
     ? ctx?.cardCostReplacements?.find(r => r.cardName === card.CardName)
     : undefined;
-  if (byName) return costPartsToStr(byName.cost);
+  if (byName) return { cost: costPartsToStr(byName.cost), set: true };
 
   if (!terms?.length) return null;
   const oppArts = ctx?.oppState?.turn_arts_used === true;
@@ -1229,7 +1238,7 @@ export function computeCostReplacement(
       const applied: string = term.mode === 'replace'
         ? (term.keepZeroAmounts ? costPartsToStrKeepZero(term.cost) : costPartsToStr(term.cost))
         : term.cost.reduce((out: string, r) => removeNColorFromCost(out, r.color, r.count), acc ?? card.Cost);
-      if (!term.accumulate) return applied;
+      if (!term.accumulate) return { cost: applied, set: term.mode === 'replace' };
       acc = applied;
       continue;
     }
@@ -1237,7 +1246,7 @@ export function computeCostReplacement(
     if (term.stopIfUnmet) return null;
   }
   // 重ねた結果が印刷コストから動いていなければ「置換なし」＝呼び出し側の後続規則へ落とす。
-  return acc !== null && acc !== card.Cost ? acc : null;
+  return acc !== null && acc !== card.Cost ? { cost: acc, set: false } : null;
 }
 
 /** カードの条件つきコスト置換 payload を1本で取り出す（`costScalingOf` と同じ形）。 */
@@ -1266,8 +1275,9 @@ export function computeArtsEffectiveCost(
   costScaling?: CostScalingTerm[],
   /** カードの `EffectCost.costReplacement`（§5.3 `O-86`）。`costReplacementOf` で引いて渡す。 */
   costReplacement?: CostReplacementTerm[],
+  /** 🆕2026-12-26＝「特定の値にする」のあと・「減らす」の前に行う増加（`useCostOf` が渡す。順番の根拠はそちら）。 */
+  increase: (cost: string) => string = cost => cost,
 ): string {
-  const base = card.Cost;
 
   // 条件つきコスト置換／軽減（`EffectCost.costReplacement`）＝比例増減より先に見る。
   // 🆕**センタールリグ条件（§5.3 `O-86` 第8バッチ）の参照元をここで詰める**＝
@@ -1278,20 +1288,17 @@ export function computeArtsEffectiveCost(
     ...(replaceCtx ?? {}),
     lrig: { selfName: lrigName, selfNameAliases: lrigNameAliases, selfLevel: myLrigLevel, oppColor: oppLrigColor },
   };
-  const replaced = computeCostReplacement(card, myState, cardMap, replaceCtxWithLrig, costReplacement);
-  if (replaced !== null) return replaced;
+  const first = resolveCostReplacement(card, myState, cardMap, replaceCtxWithLrig, costReplacement);
+  const ownIncreases = costScaling?.filter(t => t.direction === 'increase') ?? [];
+  const scale = (cost: string, terms: CostScalingTerm[]) => terms.length
+    ? applyCostScalingTerms(cost, terms, myState, replaceCtx?.oppState, cardMap, replaceCtx?.effectsMap) ?? cost : cost;
+  let cost = scale(increase(first?.set ? first.cost : card.Cost), ownIncreases);
+  // 「〜減る」形は、増えたぶんを足したコストから引く。
+  if (first && !first.set) cost = resolveCostReplacement({ ...card, Cost: cost }, myState, cardMap, replaceCtxWithLrig, costReplacement)?.cost ?? cost;
 
-  // カード自身の比例増減（`EffectCost.costScaling`）。必要な owner/state を読めないときだけ null で素通りする。
-  // 🆕**2026-09-02（第9バッチ）以降、素通りした先に原文 regex はもう無い**＝残るのは
-  //   `artsThresholdReductions`（**盤面の CONTINUOUS 由来**＝カード自身の比例増減とは別の出所）だけ。
-  // 🔴**「1項も動かなかった」ときは早期 return しない**＝旧実装は比例軽減が空振りしたとき
-  //   `if (out !== base)` で**下へ落として** `artsThresholdReductions` を受けていた。
-  //   `scaled !== null` だけで返すと、**盤面が与えた軽減をカード自身の payload が黙って殺す**
-  //   （`SP36-001` を payload 化したときに 240 セルの差として現れた）。
-  if (costScaling?.length) {
-    const scaled = applyCostScalingTerms(base, costScaling, myState, replaceCtx?.oppState, cardMap, replaceCtx?.effectsMap);
-    if (scaled !== null && scaled !== base) return scaled;
-  }
+  // カード自身の比例軽減（`EffectCost.costScaling`）。必要な owner/state を読めないときは素通りする。
+  //   ⚠2026-12-26＝ここで打ち切らない＝軽減はすべて重なる（`artsThresholdReductions`＝盤面の【常】由来も続けて引く）。
+  cost = scale(cost, costScaling?.filter(t => t.direction !== 'increase') ?? []);
 
   // 🗑**2026-09-02（§5.3 `O-86` 第1バッチ）＝「《X》を〈N〉つ少なくする」形の規則5本を撤去した。**
   //   新設した `npm run census:costtext` が **5本とも live 0件**（＝1枚も当たらない死に規則）と測った。
@@ -1332,15 +1339,13 @@ export function computeArtsEffectiveCost(
   // 🔴従来は**最初に一致した1件で `return`** していたので、宣言が2つあると片方が黙って消えていた
   //   （軽減は本来すべて累積する）。閾値は**元のコスト合計**で判定する（順に引くと後段の閾値がズレる）。
   if (artsThresholdReductions && artsThresholdReductions.length > 0) {
-    const totalCost = parseGrowCost(base).reduce((s, c) => s + c.count, 0);
-    let reduced = base;
+    const totalCost = parseGrowCost(card.Cost).reduce((s, c) => s + c.count, 0);
     for (const { minTotalCost, color, reduction } of artsThresholdReductions) {
-      if (totalCost >= minTotalCost) reduced = removeNColorFromCost(reduced, color, reduction);
+      if (totalCost >= minTotalCost) cost = removeNColorFromCost(cost, color, reduction);
     }
-    if (reduced !== base) return reduced;
   }
 
-  return base;
+  return cost;
 }
 
 

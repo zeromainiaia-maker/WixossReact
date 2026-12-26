@@ -71,7 +71,7 @@ export interface CpuMainSpellPickInput {
   /** このターン CPU が既に使ったアーツ／スペルの CardNum（同じ札を選び直さない安全弁）。 */
   alreadyUsedNums: readonly string[];
   /** 可否の権威＝人間の支払いUIと同じ `canAffordWithExtraCost`。 */
-  isAffordable: (selectedNums: string[], costStr: string, extraCosts: { color: string; count: number }[]) => boolean;
+  isAffordable: (selectedNums: string[], costStr: string) => boolean;
   effectivePowers?: Map<string, number>;
   /**
    * 🆕§5.7 `S-4c`＝先読み。渡すと**除去に限らず**「使った結果の盤面が `SPELL_GAIN_MIN` 以上良くなる」スペルのうち
@@ -114,9 +114,8 @@ export function listCpuMainSpells(p: CpuMainSpellPickInput): CpuSpellChoice[] {
     const paidForms: CpuSpellChoice[] = [];
     const selectFor = (cost: string) => selectEnergyIndicesForCost({
       poolNums, cards, costStr: cost,
-      isAffordable: (selectedNums, costStr) => p.isAffordable(selectedNums, costStr, check.extraCosts),
+      isAffordable: (selectedNums, costStr) => p.isAffordable(selectedNums, costStr),
       wholeSubstitutes: payer.wholeEnergySubstitutes,
-      extraCosts: check.extraCosts,
       reserve: p.energyReserve,
     });
     // 🆕2026-12-14（ユーザー指摘）＝使用時の任意支払い（手札を捨てる・シグニをダウンする…）で安くする形も候補にする。

@@ -13,10 +13,11 @@ import { isColorQualifiedUseBlocked } from '../../engine/blockAction';
 import { getCardNum, cardOf } from '../../engine/effectExecutor';
 import { canUseArtsCondition } from './battleUtils';
 import { cardNameUseBlocked } from './cardNameUseBlock';
+import { useCostOf } from './useCost';
 import {
-  applyCostScalingTerms, declaredChooseScalingOf,
-  applyContinuousCostDecreases, applyNextArtsCostReduction, applySpecificCardCostReduction,
-  canAffordEnergyCostWithSubstitutes, colorlessPayableColorsOf, computeArtsEffectiveCost, computeCostReplacement, costReplacementOf, costScalingOf,
+  declaredChooseScalingOf,
+ 
+  canAffordEnergyCostWithSubstitutes, colorlessPayableColorsOf, computeCostReplacement, costReplacementOf,
   energyCostToString, isEnaMultiStripped, betOptionsOf, coinPayableFor, ignoreArtsCostColors,
   type WholeEnergyCostSubstituteOption,
 } from './costs';
@@ -289,12 +290,8 @@ export interface ArtsUseCheck {
   usable: boolean;
   /** 実際に請求される実効コスト（軽減・置換・相手ターン代替コストの適用後）。 */
   effectiveCost: string;
-  /** 支払いUIへ持ち込む値＝印刷コストから動いていなければ `null`（Phase2 が印刷コストを使う約束）。 */
-  effectiveCostForModal: string | null;
   /** ベット宣言でのみ成立する置換コスト（無ければ `null`）。 */
   betCost: string | null;
-  /** CONTINUOUS のアーツコスト**増加**ぶん。 */
-  extraCosts: { color: string; count: number }[];
   /**
    * エナで払えるか（ベット宣言での成立を含む）。**使用時の任意支払いは含めない**（含める側＝`affordableWithUseTimePay`）。
    */
@@ -339,35 +336,10 @@ export function isArtsUseBlockedFor(
     || (!!card && isColorQualifiedUseBlocked('arts', my, isActionBlocked, card));
 }
 
-/**
- * 🆕2026-12-02（`PR-K085-E2` ③）＝アーツとピースは同じ使用判定を通るが、**使用コストの修正は種別で別**
- * （「アーツの使用コストは〜増える」はピースに掛からない／「ピースの使用コスト」はピースだけ）。
- * 🔴旧＝コスト修正の絞り込みが `'アーツ'` 固定＝**アーツへの増加（live 13効果）がピースにも掛かり**、ピースへの増加は表せなかった。
- * ⚠リレーピースもピース。
- */
-export function artsLikeCostKind(card: { Type?: string } | null | undefined): 'アーツ' | 'ピース' {
-  return (card?.Type ?? '').includes('ピース') ? 'ピース' : 'アーツ';
-}
-
-/**
- * 🆕2026-12-04＝アーツ1枚の**実効コスト**（印刷コスト→コスト計算→常在の増減→特定カードの軽減→【チェイン】の予約）。
- * 通常の使用（`checkArtsUse`）とスペルカットインでの使用（CPU の `cpuCutin`）が**同じ式**を通る。
- * 🔴旧＝CPU のカットインは印刷コストのまま払っていた（軽減・【チェイン】・打ち消すスペルぶんの《無》が入らない）。
- */
-export function artsEffectiveCostStr(
-  card: CardData, my: PlayerState, op: PlayerState,
-  cardMap: Map<string, CardData>, effectsMap: Map<string, CardEffect[]>, payer: ArtsPayerCtx,
-): string {
-  const myLrigCard = cardMap.get(my.field.lrig.at(-1) ?? '');
-  return applyNextArtsCostReduction(applySpecificCardCostReduction(applyContinuousCostDecreases(
-    computeArtsEffectiveCost(card, my, myLrigCard?.CardName,
-      cardMap.get(op.field.lrig.at(-1) ?? '')?.Color ?? '',
-      myLrigCard ? parseInt(myLrigCard.Level ?? '0') : 0,
-      cardMap, payer.lrigNameAliases, payer.artsThresholdReductions,
-      { oppState: op, cardCostReplacements: my.card_cost_replacements, effectsMap }, costScalingOf(card.CardNum, effectsMap),
-      costReplacementOf(card.CardNum, effectsMap)),
-    artsLikeCostKind(card), card.Color, payer.costModsForMy), card.CardName, payer.specificCardCostReductions),
-    my.next_arts_cost_reduction, card.Color);
+/** 「対戦相手のターンの間、使用コストは〜になる」が効いているときの値（`useCostOf` の `setCost`）。 */
+export function artsSetCostOf(cardNum: string, effectsMap: Map<string, CardEffect[]>, isMyTurn: boolean): string | undefined {
+  const alt = !isMyTurn ? effectsMap.get(getCardNum(cardNum))?.[0]?.altCostOppTurn : undefined;
+  return alt ? energyCostToString(alt) : undefined;
 }
 
 /** アーツ1枚の使用可否と実効コスト。**提示側と CPU の両方がこれだけを見る**。 */
@@ -377,38 +349,31 @@ export function checkArtsUse(p: ArtsUseGateInput): ArtsUseCheck {
   const isActionBlocked = (id: string) => (my.blocked_actions?.some(a => a === id) ?? false) || payer.blockedSelf.has(id);
   const poolNums = energyPoolCardNums(payer.energyPayPool);
 
-  const costKind = artsLikeCostKind(card);
-  const extraCosts = payer.costModsForMy
-    .filter(m => m.direction === 'increase' && m.targetCardType === costKind)
-    .flatMap(m => m.amount);
   // 実効コスト＝**アーツの全入口で完全に同じ式**（タスク12(xcii)(xciii)）。
   const colorsOf = (cost: string) => p.ignoreCostColors ? ignoreArtsCostColors(cost) : cost;
-  const reducedCost = colorsOf(artsEffectiveCostStr(card, my, op, cardMap, effectsMap, payer));
+  const costIn = { card, my, op, cardMap, effectsMap, payer };
+  const reducedCost = colorsOf(useCostOf(costIn));
   // ベット宣言でのみ成立する置換は宣言が支払いUI内なので、ここでは「ベットすれば払えるか」だけ見る。
   const betSpec = betOptionsOf(cardNum, effectsMap);
   const betCoinMin = betSpec.variable ? 1 : Math.min(...betSpec.options, Infinity);
   // 🆕§5.3 `O-245`（2026-09-04）＝`coin_use_restriction`（コインはスペルとシグニにしか払えない）。
-  const betCost0 = !isActionBlocked('BET') && coinPayableFor(my, 'arts')
+  const canBetForCost = !isActionBlocked('BET') && coinPayableFor(my, 'arts')
     && Number.isFinite(betCoinMin) && my.coins >= betCoinMin
-    ? computeCostReplacement(card, my, cardMap, { oppState: op, cardCostReplacements: my.card_cost_replacements, isBetting: true },
-        costReplacementOf(cardNum, effectsMap))
-    : null;
-  const betCost = betCost0 === null ? null : colorsOf(betCost0);
+    && computeCostReplacement(card, my, cardMap, { oppState: op, cardCostReplacements: my.card_cost_replacements, isBetting: true },
+      costReplacementOf(cardNum, effectsMap)) !== null;
+  const betCost = canBetForCost ? colorsOf(useCostOf({ ...costIn, isBetting: true })) : null;
   // 対戦相手ターン中の代替コスト（`altCostOppTurn`）があればそちらが請求額そのもの。
-  const altCost = !isMyTurn ? effectsMap.get(cardNum)?.[0]?.altCostOppTurn : undefined;
-  const altCostStr = altCost ? colorsOf(energyCostToString(altCost)) : null;
+  const altCost = artsSetCostOf(cardNum, effectsMap, isMyTurn);
+  const altCostStr = altCost !== undefined ? colorsOf(useCostOf({ ...costIn, setCost: altCost })) : null;
   // 🆕**《無》コストの許可色**（意味照合 段2・`WX19-004-E1`＝「このアーツの使用コストに含まれる《無》
   //   コストは、白か黒でしか支払えない」）。⚠**提示ゲートと支払いモーダルの両方**に入れる（§4.2 の3地点）。
   const colorlessColorsArts = colorlessPayableColorsOf(cardNum, effectsMap, cardOf(cardMap, my.field.lrig.at(-1) ?? '')?.Color);
   const affordWith = (cost: string) => canAffordEnergyCostWithSubstitutes({
-    poolNums, cards, baseCost: cost, extraCosts, ...payerAffordFields(payer, my),
+    poolNums, cards, baseCost: cost, ...payerAffordFields(payer, my),
     colorlessPayableColors: colorlessColorsArts,
   });
   const affordable = altCostStr !== null
-    ? canAffordEnergyCostWithSubstitutes({
-        poolNums, cards, baseCost: altCostStr, ...payerAffordFields(payer, my),
-        colorlessPayableColors: colorlessColorsArts,
-      })
+    ? affordWith(altCostStr)
     : (affordWith(reducedCost) || (betCost !== null && affordWith(betCost)));
   // 使用時の任意支払い（`useTimeCost.ts`）で下がりうる**最良コスト**＝いま盤面にある候補を上限まで払った額。
   // ⚠固定形（`perUnit:false`）は候補が上限に届かなければ `applyUseTimeCostReduction` が 0 回に落ちる＝
@@ -424,7 +389,7 @@ export function checkArtsUse(p: ArtsUseGateInput): ArtsUseCheck {
   //   いま持っているコインを全部ベットして減らした額でも見る。🔴旧＝満額（《黒》×6）を払えないと一覧に出ず、安くする宣言ができなかった。
   const declaredTerms = altCostStr === null ? declaredChooseScalingOf(cardNum, effectsMap)?.filter(t => t.declaredMaxFromBet && t.direction === 'reduce') : undefined;
   const declaredBestCost = declaredTerms?.length && !isActionBlocked('BET') && coinPayableFor(my, 'arts')
-    ? applyCostScalingTerms(reducedCost, declaredTerms, { ...my, declared_choose_count: Math.min(5, my.coins) }, op, cardMap) ?? reducedCost
+    ? colorsOf(useCostOf({ ...costIn, declaredChooseCount: Math.min(5, my.coins) }))
     : reducedCost;
   const affordableWithUseTimePay = !affordable
     && ((useTimeBestCost !== reducedCost && affordWith(useTimeBestCost)) || (declaredBestCost !== reducedCost && affordWith(declaredBestCost)));
@@ -452,9 +417,7 @@ export function checkArtsUse(p: ArtsUseGateInput): ArtsUseCheck {
   return {
     usable,
     effectiveCost: altCostStr ?? reducedCost,
-    effectiveCostForModal: altCostStr ?? (reducedCost !== card.Cost ? reducedCost : null),
     betCost,
-    extraCosts,
     affordable,
     affordableWithUseTimePay,
     useTimePayOpen: useTimeSpec !== null,

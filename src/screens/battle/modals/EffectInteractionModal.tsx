@@ -176,6 +176,8 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
             if (inter.type === 'SEARCH') {
               const act = interactionThenAction(inter);
               const actionDesc =
+                inter.handOrField ? '手札に加えるか場に出すカードを' :   // 🔴2026-12-27（報告 `6c2477ba`）
+                inter.handOrEnergy ? '手札に加えるかエナに置くカードを' :
                 act.type === 'ADD_TO_HAND'    ? '手札に加えるカードを' :
                 act.type === 'ADD_TO_FIELD'   ? '場に出すカードを' :
                 act.type === 'ENERGY_CHARGE'  ? 'エナに置くカードを' :

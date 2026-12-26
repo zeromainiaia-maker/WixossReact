@@ -1,13 +1,13 @@
 // スペルカットインポップアップ（相手のスペル発動中：候補提示→コスト/エクシード選択→使用）。BattleScreen.tsx から Stage 1 で抽出。
+import { useCostOf } from '../useCost';
 import { isSpellTargetDeclaration } from '../declaredModes';
-import { payerAffordFields, artsLikeCostKind } from '../artsUseGate';
+import { payerAffordFields, artsSetCostOf } from '../artsUseGate';
 import { createPortal } from 'react-dom';
 import type { Dispatch, SetStateAction } from 'react';
 import { cardOf } from '../../../engine/effectExecutor';
 import { C } from '../../../components/BoardComponents';
-import { ignoreArtsCostColors, canAffordEnergyCostWithSubstitutes, isEnergyPaymentSelectionValid, colorlessPayableColorsOf, parseGrowCost, isMultiEna, effectEnergyCostStr, betOptionsOf, computeCostReplacement, computeArtsEffectiveCost, costReplacementOf, costScalingOf, applyContinuousCostDecreases, applySpecificCardCostReduction, applyNextArtsCostReduction, coinPayableFor, encoreCostOf, energyCostToString } from '../costs';
+import { ignoreArtsCostColors, canAffordEnergyCostWithSubstitutes, isEnergyPaymentSelectionValid, colorlessPayableColorsOf, parseGrowCost, isMultiEna, effectEnergyCostStr, betOptionsOf, computeCostReplacement, costReplacementOf, coinPayableFor, encoreCostOf, energyCostToString } from '../costs';
 import { encorePayable } from '../encoreCost';
-import type { CardData } from '../../../types';
 import type { BattleModalCtx, CutinCandidate, EffectCutinCandidate } from './types';
 import { payUnderSelfTrash, underSelfCostCandidates } from '../underAnySigniCost';
 import { energyPoolCardNums, energyPayEntryLabel } from '../energyPaySource';
@@ -66,12 +66,12 @@ interface CutinModalProps {
 }
 
 export function CutinModal(p: CutinModalProps) {
-  const { myArtsPayerCtx, bs, user, my, op, isMyTurn, effectsMap, loading, battleCards, battleCardMap, myEnaAllMulti, myEnaMultiStripped, activeCostMods, specificCardCostReductions, myLrigNameAliases, myArtsThresholdReductions, isActionBlocked , myEnergyPayPool, } = p.ctx;
+  const { myArtsPayerCtx, bs, user, my, op, isMyTurn, effectsMap, loading, battleCards, battleCardMap, myEnaAllMulti, myEnaMultiStripped, activeCostMods, isActionBlocked , myEnergyPayPool, } = p.ctx;
   const { pendingCutinCard, setPendingCutinCard, selectedCutinCost, setSelectedCutinCost, selectedCutinExceed, setSelectedCutinExceed, selectedCutinUnderTrash, setSelectedCutinUnderTrash, cutinBetAmount, setCutinBetAmount, cutinCandidates, handleCutinPass, handleCutinUse, handleResonaCutinSelect, toggleCutinCostCard, isEncore, setIsEncore } = p;
   // ベット宣言でコストが置換される札（WX17-019《青×0》/ WD20-007《緑×0》）の置換後コスト。
-  const betReplacedCostOf = (card: { CardNum: string; CardName?: string; Cost: string }): string | null =>
+  const betReplacesCostOf = (card: { CardNum: string; CardName?: string; Cost: string }): boolean =>
     computeCostReplacement(card, my, battleCardMap, { oppState: op, cardCostReplacements: my.card_cost_replacements, isBetting: true },
-      costReplacementOf(card.CardNum, effectsMap));
+      costReplacementOf(card.CardNum, effectsMap)) !== null;
   // 🆕§5.3 `O-245`（2026-09-04）＝カットインのベットもアーツ経路（`coin_use_restriction` の対象）。
   const betBlocked = isActionBlocked('BET') || !coinPayableFor(my, 'arts');
   // ルリグデッキ由来（＝アーツ本体）の実効コスト（タスク12(lxxxvii)）。
@@ -99,22 +99,15 @@ export function CutinModal(p: CutinModalProps) {
     return n > 0 ? `${costStr}《無》×${n}` : costStr;
   };
   const myLrigCardCM = battleCardMap.get(my.field.lrig.at(-1) ?? '');
-  const oppLrigColorCM = battleCardMap.get(op.field.lrig.at(-1) ?? '')?.Color ?? '';
   // 🆕§5.3 `O-586`＝`PR-433` で借りた相手のアーツは印刷コスト（ベットの置換を含む）の色を無視して払う。
   const colorsFor = (c: CutinCandidate, cost: string): string =>
     c.kind === 'effect' && c.borrowedIgnoreCostColors ? ignoreArtsCostColors(cost) : cost;
-  const artsBaseCost = (card: CardData): string => {
-    const eff = applyContinuousCostDecreases(
-      computeArtsEffectiveCost(card, my, myLrigCardCM?.CardName, oppLrigColorCM,
-        myLrigCardCM ? parseInt(myLrigCardCM.Level ?? '0') : 0, battleCardMap,
-        myLrigNameAliases, myArtsThresholdReductions,
-        { oppState: op, cardCostReplacements: my.card_cost_replacements, effectsMap }, costScalingOf(card.CardNum, effectsMap),
-        costReplacementOf(card.CardNum, effectsMap)),
-      artsLikeCostKind(card), card.Color, activeCostMods.forMy);
-    // 🆕2026-12-04＝【チェイン】の予約（次に使うアーツ）も通常の使用と同じく入れる（`applyNextArtsCostReduction`）。
-    return applyNextArtsCostReduction(applySpecificCardCostReduction(eff, card.CardName, specificCardCostReductions),
-      my.next_arts_cost_reduction, card.Color);
-  };
+  /** ルリグデッキのアーツの使用コスト（通常の使用と同じ1本）。打ち消すスペルぶん増える《無》も「増やす」として先に足す。 */
+  const artsCostOf = (c: Extract<CutinCandidate, { kind: 'effect' }>, isBetting: boolean): string => colorsFor(c, useCostOf({
+    card: c.card, my, op, cardMap: battleCardMap, effectsMap, payer: myArtsPayerCtx ?? {}, isBetting,
+    setCost: artsSetCostOf(c.card.CardNum, effectsMap, isMyTurn),
+    extraIncreases: c.additionalColorlessCost ? [{ color: '無', count: c.additionalColorlessCost }] : [],
+  }));
   const back = () => {
     setPendingCutinCard(null);
     setSelectedCutinCost(new Set());
@@ -173,9 +166,6 @@ export function CutinModal(p: CutinModalProps) {
                                 </button>
                               );
                             }
-                            const extraArtsCosts = activeCostMods.forMy
-                              .filter(m => m.direction === 'increase' && m.targetCardType === artsLikeCostKind(candidate.card))
-                              .flatMap(m => m.amount);
                             const exceedCostCand = candidate.source === 'lrig_field'
                               ? (candidate.effect.cost?.exceed ?? 0) : 0;
                             const totalExceedAvailCand = (my.field.lrig.length - 1)
@@ -183,31 +173,27 @@ export function CutinModal(p: CutinModalProps) {
                               + Math.max(0, (my.field.assist_lrig_r ?? []).length - 1);
                             const canAffordExceedCand = exceedCostCand === 0 || totalExceedAvailCand >= exceedCostCand;
                             const isHandDiscard = candidate.source === 'hand' && candidate.effect.cost?.discardSelfFromHand;
-                            const baseCostStr = candidate.source === 'lrig_deck'
-                              ? colorsFor(candidate, artsBaseCost(candidate.card))
-                              : effectEnergyCostStr(candidate.effect.cost?.energy);
-                            const addColorless = candidate.additionalColorlessCost ? `《無》×${candidate.additionalColorlessCost}` : '';
-                            const costStr = withActCostExtra(`${baseCostStr}${addColorless}`, candidate.source);
+                            const costStr = candidate.source === 'lrig_deck' ? artsCostOf(candidate, false)
+                              : withActCostExtra(effectEnergyCostStr(candidate.effect.cost?.energy), candidate.source);
                             // ベット宣言（タスク12(lxxxiv)）: 宣言できる札は、置換後コストでも支払い可否を見る。
                             // 印刷コストだけで判定すると WX17-019（《青》×2 → ベットで《青×0》）が
                             // エナ不足で候補から消え、ベットを宣言する画面へ辿り着けない。
                             const betSpecCand = cutinBetSpec(candidate, effectsMap);
                             const betOptionsCand = cutinBetOptions(betSpecCand, my.coins);
                             const canBetCand = !betBlocked && betOptionsCand.some(n => n > 0 && n <= my.coins);
-                            const betCostCand0 = canBetCand ? betReplacedCostOf(candidate.card) : null;
-                            const betCostCand = betCostCand0 === null ? null : colorsFor(candidate, betCostCand0);
+                            const betCostCand = canBetCand && betReplacesCostOf(candidate.card) ? artsCostOf(candidate, true) : null;
                             const canAffordEnergy = isHandDiscard
                               ? true
                               : canAffordEnergyCostWithSubstitutes({
                                   ...payerAffordFields(myArtsPayerCtx, my),
                                   poolNums: energyPoolCardNums(myEnergyPayPool), cards: battleCards,
-                                  baseCost: costStr, extraCosts: extraArtsCosts,
+                                  baseCost: costStr,
                                   colorlessPayableColors: colorlessPayableColorsOf(candidate.card.CardNum, effectsMap, myLrigCardCM?.Color),
                                 })
                                 || (betCostCand !== null && canAffordEnergyCostWithSubstitutes({
                                   ...payerAffordFields(myArtsPayerCtx, my),
                                   poolNums: energyPoolCardNums(myEnergyPayPool), cards: battleCards,
-                                  baseCost: `${betCostCand}${addColorless}`, extraCosts: extraArtsCosts,
+                                  baseCost: betCostCand,
                                   colorlessPayableColors: colorlessPayableColorsOf(candidate.card.CardNum, effectsMap, myLrigCardCM?.Color),
                                 }));
                             const canAfford = canAffordEnergy && canAffordExceedCand;
@@ -266,27 +252,20 @@ export function CutinModal(p: CutinModalProps) {
               const betOptionsModal = cutinBetOptions(betSpecModal, my.coins);
               const canBetModal = !betBlocked && betOptionsModal.some(n => n > 0 && n <= my.coins);
               // ベット宣言中はコスト置換を反映する（宣言を切り替えたら選択済みエナは白紙に戻す）。
-              const betReplacedCostModal0 = cutinBetAmount > 0 ? betReplacedCostOf(pendingCutinCard.card) : null;
-              const betReplacedCostModal = betReplacedCostModal0 === null ? null : colorsFor(pendingCutinCard, betReplacedCostModal0);
-              const cutinBaseCostStrModal = betReplacedCostModal ?? (pendingCutinCard.source === 'lrig_deck'
-                ? colorsFor(pendingCutinCard, artsBaseCost(pendingCutinCard.card))
-                : effectEnergyCostStr(pendingCutinCard.effect.cost?.energy));
+              const betReplacedModal = cutinBetAmount > 0 && betReplacesCostOf(pendingCutinCard.card);
               // 🆕2026-12-15＝【アンコール】（エナは使用コストに足して一緒に選ぶ・コインとキーは自動で払う）。
               const encoreSpecModal = pendingCutinCard.source === 'lrig_deck' ? encoreCostOf(pendingCutinCard.card.CardNum, effectsMap) : null;
               const canEncoreModal = !!encoreSpecModal && !isActionBlocked('ENCORE') && encorePayable(my, encoreSpecModal, battleCardMap, cutinBetAmount);
               const encoreOnModal = isEncore && canEncoreModal;
-              const cutinCostStrModal = withActCostExtra(
-                `${cutinBaseCostStrModal}${pendingCutinCard.additionalColorlessCost ? `《無》×${pendingCutinCard.additionalColorlessCost}` : ''}${encoreOnModal ? energyCostToString(encoreSpecModal.energy) : ''}`,
-                pendingCutinCard.source);
+              const cutinCostStrModal = pendingCutinCard.source === 'lrig_deck'
+                ? `${artsCostOf(pendingCutinCard, cutinBetAmount > 0)}${encoreOnModal ? energyCostToString(encoreSpecModal.energy) : ''}`
+                : withActCostExtra(effectEnergyCostStr(pendingCutinCard.effect.cost?.energy), pendingCutinCard.source);
               const exceedPartModal = exceedCostModal > 0 ? `エクシード${exceedCostModal}` : '';
               const energyPartModal = isHandDiscardModal ? '手札から自分を捨てる' : cutinCostStrModal || '';
               const cutinCostLabelModal = [exceedPartModal, ...cutinExtraCostParts(pendingCutinCard), energyPartModal].filter(Boolean).join('・') || 'なし';
               const costItems = isHandDiscardModal ? [] : parseGrowCost(cutinCostStrModal);
               const totalReq = costItems.reduce((s, c) => s + c.count, 0);
               const selectedNums = [...selectedCutinCost].map(i => myEnergyPayPool[i].cardNum);
-              const extraArtsCosts = activeCostMods.forMy
-                .filter(m => m.direction === 'increase' && m.targetCardType === artsLikeCostKind(pendingCutinCard.card))
-                .flatMap(m => m.amount);
               const exceedOkModal = exceedCostModal === 0 || selectedCutinExceed.size === exceedCostModal;
               const underCostModal = pendingCutinCard.effect.cost?.underSelfTrash;
               const underZoneModal = pendingCutinCard.zoneIdx ?? -1;
@@ -300,7 +279,6 @@ export function CutinModal(p: CutinModalProps) {
                 isEnergyPaymentSelectionValid({
                   ...payerAffordFields(myArtsPayerCtx, my),
                   selectedEnergyNums: selectedNums, cards: battleCards, baseCost: cutinCostStrModal,
-                  extraCosts: extraArtsCosts,
                   colorlessPayableColors: colorlessPayableColorsOf(pendingCutinCard.card.CardNum, effectsMap, cardOf(battleCardMap, my.field.lrig.at(-1) ?? '')?.Color),
                   requiredSelectionCount: totalReq,
                 }));
@@ -309,7 +287,7 @@ export function CutinModal(p: CutinModalProps) {
                   <ModalTitle>カットインのコストを選択</ModalTitle>
                   <ModalCardHead card={pendingCutinCard.card}>
                     <p style={{ color: C.textDim, fontSize: 11, margin: 0 }}>
-                      コスト: {cutinCostLabelModal}{betReplacedCostModal !== null && <span style={{ color: C.coin }}>（ベット）</span>}
+                      コスト: {cutinCostLabelModal}{betReplacedModal && <span style={{ color: C.coin }}>（ベット）</span>}
                     </p>
                   </ModalCardHead>
                   {underCostModal && (
@@ -337,7 +315,7 @@ export function CutinModal(p: CutinModalProps) {
                   )}
                   {(betSpecModal.variable || betSpecModal.options.length > 0) && (() => {
                     // ベット宣言でコストが変わる札は、宣言を切り替えたら選択済みエナを白紙に戻す（枚数要件が変わるため）
-                    const betReplacesCost = betReplacedCostOf(pendingCutinCard.card) !== null;
+                    const betReplacesCost = betReplacesCostOf(pendingCutinCard.card);
                     return (
                       <div style={{ padding: '8px 12px', borderRadius: 8, border: cutinBetAmount > 0 ? `2px solid ${C.coin}` : C.borderUI,
                         backgroundColor: cutinBetAmount > 0 ? 'rgba(204,136,0,0.15)' : C.bgButton, display: 'flex', flexDirection: 'column', gap: 6 }}>

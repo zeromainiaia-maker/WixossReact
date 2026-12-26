@@ -7635,7 +7635,7 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
     {
       effectId: 'WX01-031-E1',
       effectType: 'CONTINUOUS',
-      action: { type: 'COST_REDUCTION', targetCardType: 'スペル', color: '青', reduction: [{ color: '無', count: 1 }] },
+      action: { type: 'COST_REDUCTION', targetCardType: 'スペル', color: '青', reduction: [{ color: '無', count: 1 }], printedCostOnly: true },
       duration: 'PERMANENT',
       mandatory: true,
       parseStatus: 'MANUAL',
@@ -7651,7 +7651,7 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
     {
       effectId: 'WX03-028-E1',
       effectType: 'CONTINUOUS',
-      action: { type: 'COST_REDUCTION', targetCardType: 'アーツ', color: '青', reduction: [{ color: '無', count: 1 }] },
+      action: { type: 'COST_REDUCTION', targetCardType: 'アーツ', color: '青', reduction: [{ color: '無', count: 1 }], printedCostOnly: true },
       duration: 'PERMANENT',
       mandatory: true,
       parseStatus: 'MANUAL',

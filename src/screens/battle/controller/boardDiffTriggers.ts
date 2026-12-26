@@ -521,6 +521,22 @@ export function makeBoardDiffCollector(deps: BoardDiffDeps): BoardDiffCollector 
       // 🆕2026-12-22（§5.3 `O-606`）＝効果の解決で対戦相手の【常】によるセンタールリグの喪失が始まった／終わった＝誘発を集める前に盤面へ写す。
       ({ host: h, guest: g } = settleContinuousLrigLoss(h, g, bs.active_user_id === bs.host_id, effectsMap, battleCardMap));
       const entries: StackEntry[] = [];
+      // 🆕2026-12-26（公式FAQ `WXDi-P13-051`・`WXDi-P09-043`・`WXDi-CP02-056`）＝解決中の効果が動かしたのではないカード
+      //   （コストの支払い＝効果による移動ではない／自分のカードの「代わりに〜」＝原因は自分のカード）。1枚ずつ原因を引く。
+      const selfMoved = {
+        host: new Map((h.self_moved_just ?? []).map(m => [m.num, m.source] as const)),
+        guest: new Map((g.self_moved_just ?? []).map(m => [m.num, m.source] as const)),
+      };
+      if (h.self_moved_just?.length) h = { ...h, self_moved_just: null };
+      if (g.self_moved_just?.length) g = { ...g, self_moved_just: null };
+      const causeOf = (side: 'host' | 'guest', cardNum: string): { ownerId?: string; source?: string; byOpp: boolean; byEffect: boolean; self: boolean } => {
+        const own = side === 'host' ? bs.host_id : bs.guest_id;
+        if (selfMoved[side].has(cardNum)) {
+          const source = selfMoved[side].get(cardNum);
+          return { ownerId: source ? own : undefined, source, byOpp: false, byEffect: !!source, self: true };
+        }
+        return { ownerId: causeOwnerId, source: causeSourceCardNum, byOpp: !!causeOwnerId && causeOwnerId !== own, byEffect: !!causeOwnerId, self: false };
+      };
       const useHost  = (used: string[]) => { if (used.length > 0) h = { ...h, actions_done: [...(h.actions_done ?? []), ...used] }; };
       const useGuest = (used: string[]) => { if (used.length > 0) g = { ...g, actions_done: [...(g.actions_done ?? []), ...used] }; };
 
@@ -569,7 +585,7 @@ export function makeBoardDiffCollector(deps: BoardDiffDeps): BoardDiffCollector 
       //   相手 state を読む）。同じ差分が複数回評価されても条件は `>= 1` でしか使わないので二重計上は無害。
       const hostBanished = detectBanishedSigni(beforeHost, h);
       for (const cardNum of hostBanished) {
-        const bt = collectBanishTriggers(cardNum, bs.host_id, h, g, beforeHost, { ownerId: causeOwnerId, sourceCardNum: causeSourceCardNum }, undefined, hostBanished);
+        const bt = collectBanishTriggers(cardNum, bs.host_id, h, g, beforeHost, { ownerId: causeOf('host', cardNum).ownerId ?? causeOwnerId, sourceCardNum: causeOf('host', cardNum).source }, undefined, hostBanished);
         entries.push(...bt.entries); useHost(bt.usedHostIds); useGuest(bt.usedGuestIds);
       }
       if (hostBanished.length > 0) h = { ...h, signi_banished_this_turn: (h.signi_banished_this_turn ?? 0) + hostBanished.length };
@@ -584,7 +600,7 @@ export function makeBoardDiffCollector(deps: BoardDiffDeps): BoardDiffCollector 
       }
       const guestBanished = detectBanishedSigni(beforeGuest, g);
       for (const cardNum of guestBanished) {
-        const bt = collectBanishTriggers(cardNum, bs.guest_id, h, g, beforeGuest, { ownerId: causeOwnerId, sourceCardNum: causeSourceCardNum }, undefined, guestBanished);
+        const bt = collectBanishTriggers(cardNum, bs.guest_id, h, g, beforeGuest, { ownerId: causeOf('guest', cardNum).ownerId ?? causeOwnerId, sourceCardNum: causeOf('guest', cardNum).source }, undefined, guestBanished);
         entries.push(...bt.entries); useHost(bt.usedHostIds); useGuest(bt.usedGuestIds);
       }
       if (guestBanished.length > 0) g = { ...g, signi_banished_this_turn: (g.signi_banished_this_turn ?? 0) + guestBanished.length };
@@ -598,46 +614,44 @@ export function makeBoardDiffCollector(deps: BoardDiffDeps): BoardDiffCollector 
 
       // ON_TRASH: スタック/pending 解決内でも fieldTrashCostCards に記録された支払いは byEffectCause=false、
       // それ以外の場→トラッシュは effect 起因。原因owner と所有者が異なれば「対戦相手の効果によって」。
-      const hostTrashedByOpp  = causeOwnerId === bs.guest_id;
-      const guestTrashedByOpp = causeOwnerId === bs.host_id;
       // 「バニッシュされた**か**トラッシュに置かれたとき」（1つの能力）は、トラッシュへ行ったバニッシュで2回誘発しない（上の ON_BANISH で集めた）。
       const notCountedAsBanish = (es: StackEntry[]): StackEntry[] => es.filter(e => !e.effect?.timing?.includes('ON_BANISH'));
       for (const cardNum of detectTrashedSigni(beforeHost, h)) {
-        const tt = collectTrashTriggers(cardNum, bs.host_id, h, g, hostTrashedByOpp, true, !fieldTrashCostCards.has(cardNum), meta.resonaConditionCardNum);
+        const tt = collectTrashTriggers(cardNum, bs.host_id, h, g, causeOf('host', cardNum).byOpp, true, !fieldTrashCostCards.has(cardNum), meta.resonaConditionCardNum);
         entries.push(...(hostBanished.includes(cardNum) ? notCountedAsBanish(tt.entries) : tt.entries)); useHost(tt.usedHostIds); useGuest(tt.usedGuestIds);
       }
       for (const cardNum of detectTrashedSigni(beforeGuest, g)) {
-        const tt = collectTrashTriggers(cardNum, bs.guest_id, h, g, guestTrashedByOpp, true, !fieldTrashCostCards.has(cardNum), meta.resonaConditionCardNum);
+        const tt = collectTrashTriggers(cardNum, bs.guest_id, h, g, causeOf('guest', cardNum).byOpp, true, !fieldTrashCostCards.has(cardNum), meta.resonaConditionCardNum);
         entries.push(...(guestBanished.includes(cardNum) ? notCountedAsBanish(tt.entries) : tt.entries)); useHost(tt.usedHostIds); useGuest(tt.usedGuestIds);
       }
       // デッキ→トラッシュ（ミル）の ON_TRASH（カード自身・triggerScope:self）
       for (const cardNum of detectDeckTrashed(beforeHost, h)) {
-        entries.push(...collectDeckTrashSelfTriggers(cardNum, bs.host_id, hostTrashedByOpp, causeSourceCardNum, !!causeOwnerId, g));
+        entries.push(...collectDeckTrashSelfTriggers(cardNum, bs.host_id, causeOf('host', cardNum).byOpp, causeOf('host', cardNum).source, causeOf('host', cardNum).byEffect, g));
       }
       for (const cardNum of detectDeckTrashed(beforeGuest, g)) {
-        entries.push(...collectDeckTrashSelfTriggers(cardNum, bs.guest_id, guestTrashedByOpp, causeSourceCardNum, !!causeOwnerId, h));
+        entries.push(...collectDeckTrashSelfTriggers(cardNum, bs.guest_id, causeOf('guest', cardNum).byOpp, causeOf('guest', cardNum).source, causeOf('guest', cardNum).byEffect, h));
       }
       // 手札→トラッシュ／エナ→トラッシュの ON_TRASH（self・fromZones 指定）。
       // causeSourceCardNum＝原因効果の発生源カード（「あなたの＜X＞のシグニの効果によって捨てられたとき」の判定用）。
       for (const cardNum of detectHandTrashed(beforeHost, h)) {
         if (meta.handDiscardCostCards?.includes(cardNum)) continue;
-        entries.push(...collectAnyZoneTrashSelfTriggers(cardNum, bs.host_id, hostTrashedByOpp, 'hand', causeSourceCardNum, !!causeOwnerId, h, g));
+        entries.push(...collectAnyZoneTrashSelfTriggers(cardNum, bs.host_id, causeOf('host', cardNum).byOpp, 'hand', causeOf('host', cardNum).source, causeOf('host', cardNum).byEffect, h, g));
       }
       for (const cardNum of detectHandTrashed(beforeGuest, g)) {
         if (meta.handDiscardCostCards?.includes(cardNum)) continue;
-        entries.push(...collectAnyZoneTrashSelfTriggers(cardNum, bs.guest_id, guestTrashedByOpp, 'hand', causeSourceCardNum, !!causeOwnerId, g, h));
+        entries.push(...collectAnyZoneTrashSelfTriggers(cardNum, bs.guest_id, causeOf('guest', cardNum).byOpp, 'hand', causeOf('guest', cardNum).source, causeOf('guest', cardNum).byEffect, g, h));
       }
       for (const cardNum of detectEnergyTrashed(beforeHost, h)) {
-        entries.push(...collectAnyZoneTrashSelfTriggers(cardNum, bs.host_id, hostTrashedByOpp, 'energy', causeSourceCardNum, !!causeOwnerId, h, g));
+        entries.push(...collectAnyZoneTrashSelfTriggers(cardNum, bs.host_id, causeOf('host', cardNum).byOpp, 'energy', causeOf('host', cardNum).source, causeOf('host', cardNum).byEffect, h, g));
       }
       for (const cardNum of detectEnergyTrashed(beforeGuest, g)) {
-        entries.push(...collectAnyZoneTrashSelfTriggers(cardNum, bs.guest_id, guestTrashedByOpp, 'energy', causeSourceCardNum, !!causeOwnerId, g, h));
+        entries.push(...collectAnyZoneTrashSelfTriggers(cardNum, bs.guest_id, causeOf('guest', cardNum).byOpp, 'energy', causeOf('guest', cardNum).source, causeOf('guest', cardNum).byEffect, g, h));
       }
       for (const cardNum of detectUnderSigniTrashed(beforeHost, h)) {
-        entries.push(...collectAnyZoneTrashSelfTriggers(cardNum, bs.host_id, hostTrashedByOpp, 'under_signi', causeSourceCardNum, !!causeOwnerId, h, g));
+        entries.push(...collectAnyZoneTrashSelfTriggers(cardNum, bs.host_id, causeOf('host', cardNum).byOpp, 'under_signi', causeOf('host', cardNum).source, causeOf('host', cardNum).byEffect, h, g));
       }
       for (const cardNum of detectUnderSigniTrashed(beforeGuest, g)) {
-        entries.push(...collectAnyZoneTrashSelfTriggers(cardNum, bs.guest_id, guestTrashedByOpp, 'under_signi', causeSourceCardNum, !!causeOwnerId, g, h));
+        entries.push(...collectAnyZoneTrashSelfTriggers(cardNum, bs.guest_id, causeOf('guest', cardNum).byOpp, 'under_signi', causeOf('guest', cardNum).source, causeOf('guest', cardNum).byEffect, g, h));
       }
 
       // §5.3 `O-81`＝裏向きで付けられたカードの回収（公開して持ち主の手札へ）。
@@ -654,18 +668,20 @@ export function makeBoardDiffCollector(deps: BoardDiffDeps): BoardDiffCollector 
       //   持ち主ではない**ときだけ数える（バトルのバニッシュやルール処理では `causeOwnerId` が無い＝数えない）。
       const leftHostSigni = detectLeftFieldSigni(beforeHost, h);
       const leftGuestSigni = detectLeftFieldSigni(beforeGuest, g);
-      if (causeOwnerId && causeOwnerId !== bs.host_id && leftHostSigni.length > 0) {
-        h = { ...h, signi_left_by_opp_effect_this_turn: (h.signi_left_by_opp_effect_this_turn ?? 0) + leftHostSigni.length };
+      const leftByOppHost = leftHostSigni.filter(x => causeOf('host', x.cardNum).byOpp).length;
+      if (leftByOppHost > 0) {
+        h = { ...h, signi_left_by_opp_effect_this_turn: (h.signi_left_by_opp_effect_this_turn ?? 0) + leftByOppHost };
       }
-      if (causeOwnerId && causeOwnerId !== bs.guest_id && leftGuestSigni.length > 0) {
-        g = { ...g, signi_left_by_opp_effect_this_turn: (g.signi_left_by_opp_effect_this_turn ?? 0) + leftGuestSigni.length };
+      const leftByOppGuest = leftGuestSigni.filter(x => causeOf('guest', x.cardNum).byOpp).length;
+      if (leftByOppGuest > 0) {
+        g = { ...g, signi_left_by_opp_effect_this_turn: (g.signi_left_by_opp_effect_this_turn ?? 0) + leftByOppGuest };
       }
       for (const { cardNum, under, zoneIdx } of leftHostSigni) {
-        const lf = collectLeaveFieldTriggers(cardNum, under, bs.host_id, h, g, causeOwnerId, beforeHost, zoneIdx, leftHostSigni.map(x => x.cardNum), true);
+        const lf = collectLeaveFieldTriggers(cardNum, under, bs.host_id, h, g, causeOf('host', cardNum).ownerId, beforeHost, zoneIdx, leftHostSigni.map(x => x.cardNum), true);
         entries.push(...lf.entries); useHost(lf.usedHostIds); useGuest(lf.usedGuestIds);
       }
       for (const { cardNum, under, zoneIdx } of leftGuestSigni) {
-        const lf = collectLeaveFieldTriggers(cardNum, under, bs.guest_id, h, g, causeOwnerId, beforeGuest, zoneIdx, leftGuestSigni.map(x => x.cardNum), true);
+        const lf = collectLeaveFieldTriggers(cardNum, under, bs.guest_id, h, g, causeOf('guest', cardNum).ownerId, beforeGuest, zoneIdx, leftGuestSigni.map(x => x.cardNum), true);
         entries.push(...lf.entries); useHost(lf.usedHostIds); useGuest(lf.usedGuestIds);
       }
       // §6.3 J-4: アタックフェイズ中に場を離れたシグニを記録する（`SIGNI_LEFT_FIELD_THIS_ATTACK_PHASE`・WX24-P2-075-E1）。
@@ -785,10 +801,24 @@ export function makeBoardDiffCollector(deps: BoardDiffDeps): BoardDiffCollector 
       // ⚠あわせて「エナゾーンから出て行った枚数（行き先を問わない）」も渡す＝`energyLeftToAnyZone` を持つ効果
       //   （WXDi-P06-038-E1「他の領域に移動したとき」）は手札/場/デッキ行きでも発火する。ここは効果解決の
       //   中央 diff なので「効果によって」の限定は構造的に満たされる（コスト支払いはこの関数を通らない）。
-      const energyTrashHost  = countEnergyToTrash(beforeHost, h);
-      const energyTrashGuest = countEnergyToTrash(beforeGuest, g);
-      const energyLeftHost   = countEnergyLeftZone(beforeHost, h);
-      const energyLeftGuest  = countEnergyLeftZone(beforeGuest, g);
+      const ownEnergy = (side: 'host' | 'guest') => detectEnergyTrashed(side === 'host' ? beforeHost : beforeGuest, side === 'host' ? h : g)
+        .filter(n => causeOf(side, n).self);
+      const ownEnergyHost = ownEnergy('host'), ownEnergyGuest = ownEnergy('guest');
+      const energyTrashHost  = countEnergyToTrash(beforeHost, h) - ownEnergyHost.length;
+      const energyTrashGuest = countEnergyToTrash(beforeGuest, g) - ownEnergyGuest.length;
+      const energyLeftHost   = countEnergyLeftZone(beforeHost, h) - ownEnergyHost.length;
+      const energyLeftGuest  = countEnergyLeftZone(beforeGuest, g) - ownEnergyGuest.length;
+      // 自分のカードの置き換えでトラッシュに置いたエナ＝原因は自分の効果（コストの支払いは数えない）。
+      const repEnergyHost = ownEnergyHost.filter(n => causeOf('host', n).byEffect).length;
+      const repEnergyGuest = ownEnergyGuest.filter(n => causeOf('guest', n).byEffect).length;
+      if (repEnergyHost > 0) {
+        const r = collectEnergyToTrashTriggers(bs.host_id, h, g, repEnergyHost, 0, repEnergyHost, 0, bs.host_id);
+        entries.push(...r.entries); useHost(r.usedOncePerTurnIds);
+      }
+      if (repEnergyGuest > 0) {
+        const r = collectEnergyToTrashTriggers(bs.guest_id, g, h, repEnergyGuest, 0, repEnergyGuest, 0, bs.guest_id);
+        entries.push(...r.entries); useGuest(r.usedOncePerTurnIds);
+      }
       if (energyTrashHost > 0 || energyTrashGuest > 0 || energyLeftHost > 0 || energyLeftGuest > 0) {
         const etH = collectEnergyToTrashTriggers(bs.host_id, h, g, energyTrashHost, energyTrashGuest, energyLeftHost, energyLeftGuest, causeOwnerId);
         entries.push(...etH.entries); useHost(etH.usedOncePerTurnIds);
@@ -803,8 +833,8 @@ export function makeBoardDiffCollector(deps: BoardDiffDeps): BoardDiffCollector 
       //   同じ解決で2回積まれる（両方やる相手効果は実在＝WXK02-004／WXDi-P10-003／WXDi-P13-003A）。
       // 原因（対戦相手の効果か）は causeOwnerId で判定する。コスト支払いはこの関数を通らない。
       {
-        const handLostHost = detectHandTrashed(beforeHost, h).length;
-        const handLostGuest = detectHandTrashed(beforeGuest, g).length;
+        const handLostHost = detectHandTrashed(beforeHost, h).filter(n => !causeOf('host', n).self).length;
+        const handLostGuest = detectHandTrashed(beforeGuest, g).filter(n => !causeOf('guest', n).self).length;
         if (handLostHost > 0 || handLostGuest > 0 || energyTrashHost > 0 || energyTrashGuest > 0) {
           const rlH = pureCollectOppResourceLossTriggers(
             mkTrigCtx(), bs.host_id, h, g, handLostHost, energyTrashHost, causeOwnerId === bs.guest_id);
@@ -918,8 +948,8 @@ export function makeBoardDiffCollector(deps: BoardDiffDeps): BoardDiffCollector 
       // ON_TRASH_CARD_ADDED: 効果によってトラッシュにカードが置かれた場合（§6.4 O-37(c)・WX24-P3-007 の付与【自】）。
       // ⚠**移動元を問わない**＝ON_CARD_MILLED_FROM_DECK（デッキ限定）とは別軸で、同じ解決で両方発火しうる。
       //   「対戦相手の効果1つによって」は causeOwnerId で判定する（コスト支払いはこの中央 diff を通らない）。
-      const trashAddedHost = detectTrashAdded(beforeHost, h);
-      const trashAddedGuest = detectTrashAdded(beforeGuest, g);
+      const trashAddedHost = detectTrashAdded(beforeHost, h).filter(n => !causeOf('host', n).self);
+      const trashAddedGuest = detectTrashAdded(beforeGuest, g).filter(n => !causeOf('guest', n).self);
       if (trashAddedHost.length > 0 || trashAddedGuest.length > 0) {
         const ta = pureCollectTrashAddedTriggers(mkTrigCtx(), [
           { ownerId: bs.host_id, nums: trashAddedHost },

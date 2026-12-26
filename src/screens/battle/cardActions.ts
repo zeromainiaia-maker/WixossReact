@@ -3,6 +3,7 @@
 //   ボタンの一覧を返すだけ。⇒ どの盤面でどのボタンが出るかを golden で直接確かめられる。
 //   ⚠本文は画面にあったものをそのまま移した（引数を分解して同じ名前にしてある）。
 //   ⚠使えるかの判定は各 gate（`checkSpellUse`／`checkArtsUse`／`checkKeyPieceUse`／`listOffFieldActivatableEffects`／`planRiseSummon`）の1本＝ここで写経しない。
+import { listAssistGrowCandidates } from './assistGrow';
 import { isResonaType } from '../../utils/cardType';
 import { restCostLabels } from './costLabels';
 import { lrigDiscardGroups } from './costs';
@@ -79,6 +80,7 @@ export interface CardActionHandlers {
   setSelectedResonaPayment: Dispatch<SetStateAction<ResonaPaymentItem[]>>;
   setPendingResonaSummon: Dispatch<SetStateAction<ResonaSummonCandidate | null>>;
   openArtsModal: ReturnType<typeof useArtsModal>['openArtsModal'];
+  openAssistGrow: ReturnType<typeof useAssistModals>['openAssistGrow'];
   openKeyModal: (card: CardData) => void;
 }
 
@@ -240,8 +242,7 @@ export function opLrigTrashCardActions(c: CardActionCtx, h: CardActionHandlers, 
   return [{
     label: borrowed.ignoreCostColors ? '使用（ルリグデッキにあるかのように・コストの色は無視）' : '使用（ルリグデッキにあるかのように）',
     color: C.coin,
-    // ⚠色を無視した実効コストを必ず持ち込む（`effectiveCostForModal` は印刷コストと同じなら null＝色が戻る）。
-    onClick: () => { h.openArtsModal(borrowed.card, check.effectiveCost, borrowed.instanceId); },
+    onClick: () => { h.openArtsModal(borrowed.card, borrowed.instanceId); },
   }];
 }
 
@@ -390,6 +391,16 @@ export function lrigDeckCardActions(c: CardActionCtx, h: CardActionHandlers, car
     return actions;
   }
 
+  // ── アシストルリグ ── 🆕2026-12-27（報告 `93dbb1e0`）＝場のアシストルリグを押したときと同じグロウの窓を、ルリグデッキのカードからも開ける。
+  if (cardData.Type === 'アシストルリグ') {
+    for (const side of ['l', 'r'] as const) {
+      if (listAssistGrowCandidates({ state: my, side, phase, isOwnerTurn: isMyTurn, cardMap: battleCardMap }).some(x => x.CardNum === cardData.CardNum)) {
+        actions.push({ label: `グロウ（${side === 'l' ? '左' : '右'}）`, color: '#6644aa', onClick: () => { h.openAssistGrow(side); } });
+      }
+    }
+    return actions;
+  }
+
   // ── アーツ（'アーツ/クラフト'＝改造素材等8枚も同経路で使用可能）──
   if (cardData.Type === 'アーツ' || cardData.Type === 'アーツ/クラフト') {
     // ⚠**判定は `artsUseGate.checkArtsUse` 1本**（§8 `O-1`）＝カード名封じ・限定・フェイズ/Timing・
@@ -407,7 +418,7 @@ export function lrigDeckCardActions(c: CardActionCtx, h: CardActionHandlers, car
         color: C.coin,
         onClick: () => {
           // 印刷コストから動いたときだけ実効コストを持ち込む（null＝Phase2 が印刷コストを使う）。
-          openArtsModal(cardData, artsCheck.effectiveCostForModal);
+          openArtsModal(cardData);
         },
       });
     }

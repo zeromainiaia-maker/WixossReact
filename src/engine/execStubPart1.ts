@@ -14,7 +14,7 @@ import type {
   CardEffect, EffectAction, EffectTarget, StubAction, BanishAction, TrashAction, SequenceAction, AddToHandAction, } from '../types/effects';
 import type { ExecCtx, ExecResult } from './execUtils';
 import {
-  done, handDiscardedMark, addLog, addPrivateLog, askLrigDown, logCardLabel, needsInteraction, ownerState, setOwnerState,
+  done, handDiscardedMark, markSelfMoved, addLog, addPrivateLog, askLrigDown, logCardLabel, needsInteraction, ownerState, setOwnerState,
   removeFromField, moveFieldSigniUnder, removeAllFieldSigni, fieldCandidates, kwCtxFor, selectOrInteract, shuffle, getCardNum, cardOf, matchesFilter,
   createTokenInstanceId, resolveTokenBase, banishDestination, banishRedirectOpts,
   resolveCountRef,
@@ -3512,9 +3512,9 @@ export function execStubPart1(
       });
       if (idx >= 0) paidDEDUCT.push(...newEnergyDEDUCT.splice(idx, 1));
     }
-    return done(addLog({ ...ctx, ownerState: {
+    return done(addLog({ ...ctx, ownerState: markSelfMoved({
       ...ctx.ownerState, energy: newEnergyDEDUCT, trash: [...ctx.ownerState.trash, ...paidDEDUCT],
-    } }, `追加コスト消費（${colorsArr.map(formatCostSlot).join('')}）`));
+    }, paidDEDUCT) }, `追加コスト消費（${colorsArr.map(formatCostSlot).join('')}）`));
   }
   // 🆕🔴**§5.3 `O-60` 第60バッチ（2026-09-03）＝カード全文 regex を撤去して payload で決める。**
   //   旧 id は `INTERNAL_CMCLG_POWER_MOD_BY_CLASS_LEVELS` で、**カード全文**に
@@ -3763,7 +3763,7 @@ export function execStubPart1(
     if (!cnUOS) return done(addLog(ctx, '対象スペルなし'));
     const cardUOS = ctx.cardMap.get(cnUOS);
     if (!stub.ownCostIncreasePaid) {
-      const askUOS = askEffectUsePayment(ctx, cnUOS, [],
+      const askUOS = askEffectUsePayment(ctx, cnUOS, { setCost: 'なし' },
         () => ({ ...stub, value: cnUOS, ownCostIncreasePaid: true } as StubAction) as EffectAction,
         { type: 'STUB', id: 'INTERNAL_OPP_SPELL_TO_TRASH', value: cnUOS } as StubAction as EffectAction);
       if (askUOS) return askUOS;

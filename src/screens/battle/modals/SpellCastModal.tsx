@@ -9,7 +9,7 @@ import { spellPaidPreview } from '../spellPaidPreview';
 import { C } from '../../../components/BoardComponents';
 import { parseGrowCost, canAffordWithOneWildCostSlot, isEnergyPaymentSelectionValid, isMultiEna, betOptionsOf, optionalDiscardCostOf, matchesOptionalDiscardGroup, optionalDiscardSatisfied } from '../costs';
 import { resolveUseTimeCost, useTimeCostCandidates as getTimeCostCandidates, applyUseTimeCostReduction, useTimeCostSelectionValid as isTimeCostSelectionValid } from '../useTimeCost';
-import { computeSpellEffectiveCost, spellExtraCosts } from '../spellUseGate';
+import { computeSpellEffectiveCost } from '../spellUseGate';
 import { UseCostPaymentPanel } from './UseCostPaymentPanel';
 import { AdditionalUseCostPanel } from './AdditionalUseCostPanel';
 import { additionalUseCostOf, additionalUseCostCandidates, additionalUseCostSelectionValid } from '../additionalUseCost';
@@ -126,13 +126,10 @@ export function SpellCastModal(p: SpellCastModalProps) {
               const costItems = parseGrowCost(effSpellCost);
               const baseSpellReq = costItems.reduce((s, c) => s + c.count, 0);
               const selectedNums = [...selectedSpellCost].map(i => myEnergyPayPool[i].cardNum);
-              // 追加コスト（CONTINUOUS の増加ぶん＋`FIRST_SPELL_COST_UP`）も gate と同じ1本を通す。
-              const allExtraSpellCosts = myArtsPayerCtx
-                ? spellExtraCosts({ my, op, payer: myArtsPayerCtx, effectsMap, cardName: spellCard.CardName }) : [];
               // 表示用（「初回」バッジ）だけに使う内訳＝`FIRST_SPELL_COST_UP` のぶん。
               const firstSpellExtra = !my.actions_done?.includes('USE_SPELL')
                 ? collectFirstSpellCostUp(op, effectsMap) : 0;
-              const totalReq = baseSpellReq + allExtraSpellCosts.reduce((s, c) => s + c.count, 0);
+              const totalReq = baseSpellReq;
               // 🆕§5.3 `O-259` 第8バッチ＝「エナコスト1つを《無》として支払ってもよい」（`WXDi-P06-066-E1`）。
               //   ⚠**枚数（`totalReq`）は変わらない**＝色指定が1つ任意色になるだけ。提示ゲートと同じ関数。
               const isValid = totalReq === 0 ||
@@ -140,7 +137,6 @@ export function SpellCastModal(p: SpellCastModalProps) {
                   isEnergyPaymentSelectionValid({
                     ...payerAffordFields(myArtsPayerCtx, my),
                     selectedEnergyNums: selectedNums, cards: battleCards, baseCost: cost,
-                    extraCosts: allExtraSpellCosts,
                   }));
               return (
                 <>
@@ -180,7 +176,7 @@ export function SpellCastModal(p: SpellCastModalProps) {
                   )}
                   <ModalCardHead card={spellCard}>
                     <p style={{ color: C.textDim, fontSize: 11, margin: 0 }}>
-                      コスト: {optDiscardPaid
+                      コスト: {effSpellCost !== (spellCard.Cost || 'なし')
                         ? <><s style={{ color: C.textDim }}>{spellCard.Cost || 'なし'}</s> → {effSpellCost}</>
                         : (spellCard.Cost || 'なし')}
                     </p>

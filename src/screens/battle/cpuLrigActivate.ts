@@ -1,9 +1,11 @@
 import type { CardData, PlayerState } from '../../types';
+import { lrigActivateCostOf } from './useCost';
+import { calcActiveCostMods } from '../../engine/effectEngine';
 import type { CardEffect, EffectCost } from '../../types/effects';
-import { activatedEnergyCostStr, onlyDeniesOppAttackThisTurn, pickCpuDiscardCostIndices, pickCpuEnergyTrashIndices, pickCpuFieldTrashZones, pickCpuTrashArtsNums, pickCpuTrashExileIndices, selectEnergyIndicesForCost, type CpuEnergyReserve } from './cpuActivate';
+import { onlyDeniesOppAttackThisTurn, pickCpuDiscardCostIndices, pickCpuEnergyTrashIndices, pickCpuFieldTrashZones, pickCpuTrashArtsNums, pickCpuTrashExileIndices, selectEnergyIndicesForCost, type CpuEnergyReserve } from './cpuActivate';
 import { getCardNum } from '../../engine/execUtils';
 import type { CpuPolicy } from './cpuPolicy';
-import { applyNextLrigActCostReduction, type WholeEnergyCostSubstituteOption } from './costs';
+import { type WholeEnergyCostSubstituteOption } from './costs';
 import {
   collectGrantedLrigEffects, listActivatableGrantedLrigEffects,
   listActivatableInheritedLrigEffects, listActivatableAssistLrigEffects, listActivatableLrigEffects,
@@ -220,6 +222,7 @@ export function* iterCpuLrigActivated(p: CpuLrigActivatedPickInput): Generator<C
     if (!top || !allowed(top)) continue;
     for (const effect of listActivatableAssistLrigEffects(gateInput, side)) usable.push({ effect, sourceCardNum: top });
   }
+  const costMods = calcActiveCostMods(p.actor, p.opponent, p.isMyTurn ?? true, p.effectsMap, p.cardMap).forMy;
   for (const { effect, sourceCardNum } of usable) {
     if (p.alreadyActivated.includes(effect.effectId)) continue;
     if (p.isMyTurn !== false && skipsOwnAttackThisTurn(effect)) continue;   // 自分のアタックを飛ばすだけ＝相手のターンに撃つ
@@ -227,9 +230,9 @@ export function* iterCpuLrigActivated(p: CpuLrigActivatedPickInput): Generator<C
     if (!cpuCanAutoPayLrigCost(effect)) continue;
     const costIndices = selectEnergyIndicesForCost({
       poolNums: p.energyPoolNums, cards: p.cards,
-      // 🆕§5.3 `O-259` 第7バッチ＝人間（`LrigGrantedModal`）と**同じ関数**で軽減を掛ける
+      // 🆕§5.3 `O-259` 第7バッチ＝人間（`LrigGrantedModal`）と**同じ関数**で増減を掛ける（🔴2026-12-26＝旧は軽減だけ＝CPU は増えた《無》を払わなかった）
       //   （写経すると「人間だけ安い」片肺になる）。
-      costStr: applyNextLrigActCostReduction(activatedEnergyCostStr(effect), p.actor.next_lrig_act_cost_reduction),
+      costStr: lrigActivateCostOf(effect, p.actor, p.opponent, p.isMyTurn ?? true, p.effectsMap, costMods),
       isAffordable: p.isAffordable,
       wholeSubstitutes: p.wholeSubstitutes,
       reserve: p.energyReserve,

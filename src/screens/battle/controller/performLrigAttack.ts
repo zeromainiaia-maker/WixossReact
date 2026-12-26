@@ -1,4 +1,5 @@
 import { attackEnergyPayment } from '../attackEnergyPayment';
+import { centerLrigAbilitiesLost } from '../../../engine/abilityStamps';
 import { usageIdOf } from '../../../engine/usageKey';
 import { moveLrigAttackNegateImmuneToAttack } from '../turnScopedState';
 import { collectCopiedLrigAutoEffects, collectLrigGrantedEffects, collectOppLrigAttackExtraCost } from '../../../engine/effectEngine';
@@ -188,7 +189,8 @@ export const performLrigAttack = async (p: {
     // ON_ATTACK_LRIG 付与能力（WXDi-P05-032 等）。lrig_granted_auto_effects（実行時付与）とは別ソース。
     // ⚠triggerScope:'any_opp'（「**対戦相手の**センタールリグがアタックしたとき」）は防御側の能力なので
     //   アタック側では拾わない（下の collectLrigAttackDefenderTriggers が担当。タスク12(l)＝WDK04-006）。
-    const contGrantedLrigEffects = (isCenterAttack ? collectLrigGrantedEffects(my, op, true, ctx.effectsMap, ctx.cardMap) : [])
+    // 🔴2026-12-27＝能力を失っているルリグは持たない（旧＝ここだけ見ておらず、能力を失わせても発動した）。
+    const contGrantedLrigEffects = (isCenterAttack && !centerLrigAbilitiesLost(my) ? collectLrigGrantedEffects(my, op, true, ctx.effectsMap, ctx.cardMap) : [])
       .filter(e => e.effectType === 'AUTO' && e.timing?.includes('ON_ATTACK_LRIG')
         && (e.triggerScope ?? 'self') !== 'any_opp');
     const otherAttackEffects = [...copiedAutoEffects, ...contGrantedLrigEffects];
@@ -197,7 +199,7 @@ export const performLrigAttack = async (p: {
     const defenderKey: 'host_state' | 'guest_state' = myKey === 'host_state' ? 'guest_state' : 'host_state';
     const defenderId = attackerId === ctx.bs.host_id ? ctx.bs.guest_id : ctx.bs.host_id;
     const defRes = pureCollectLrigAttackDefenderTriggers(ctx.trigCtx(), op, defenderId,
-      collectLrigGrantedEffects(op, my, false, ctx.effectsMap, ctx.cardMap), lrigNum);
+      centerLrigAbilitiesLost(op) ? [] : collectLrigGrantedEffects(op, my, false, ctx.effectsMap, ctx.cardMap), lrigNum);
     // ⚠無効化の窓を数えた（`op !== declaredOp`）ときも防御側を書く。
     const defenderUsed = defRes.usedIds.length > 0
       ? { key: defenderKey, state: { ...op, actions_done: [...(op.actions_done ?? []), ...defRes.usedIds] } }

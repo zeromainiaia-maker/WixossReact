@@ -124,7 +124,7 @@ export function applyEffectCrashReplacement(
   if (picked.repl.kind === 'mill') {
     const times = picked.times ?? 1;
     const count = picked.repl.count * times;
-    return { state: applyMillReplacement(victim, picked.index, count).state, log: lifeCrashReplaceLog({ ...picked.repl, count }),
+    return { state: applyMillReplacement(victim, picked.index, count, picked.repl.sourceCardNum).state, log: lifeCrashReplaceLog({ ...picked.repl, count }),
       ...(picked.repl.perCard ? { replacedCards: times } : {}) };
   }
   return { state: consumeLifeCrashReplacement(victim, picked.index), log: lifeCrashReplaceLog(picked.repl), crashOpponent: picked.repl.count,

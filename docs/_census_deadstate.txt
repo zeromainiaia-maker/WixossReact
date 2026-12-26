@@ -1,25 +1,25 @@
 # PlayerState の「書かれるだけで読まれない」キー（§5.3 `O-226` の一般化）
 # ⚠候補出しであって判定ではない＝動的アクセスは数えられない。1件ずつ grep で消費地点を確かめること。
 
-PlayerState のキー: 468
+PlayerState のキー: 469
 🔴 書きあり・読み 0: 0
 
 
 ## 参考：書き込みの多い順（上位40）
-  2203 読 / 126 書  energy
-  1903 読 /  93 書  deck
-  2568 読 /  89 書  hand
-  2162 読 /  87 書  trash
-  4991 読 /  85 書  field
+  2211 読 / 125 書  energy
+  1906 読 /  93 書  deck
+  2577 読 /  88 書  hand
+  2164 読 /  87 書  trash
+  4989 読 /  84 書  field
    335 読 /  40 書  lrig_deck
-   276 読 /  35 書  lrig_trash
+   275 読 /  35 書  lrig_trash
     64 読 /  32 書  temp_power_mods
    170 読 /  26 書  coins
    379 読 /  23 書  actions_done
    265 読 /  20 書  life_cloth
    132 読 /  19 書  blocked_actions
-    10 読 /  15 書  pending_banish_substitute
-     5 読 /  13 書  banish_substitute_choice
+    10 読 /  16 書  pending_banish_substitute
+     5 読 /  14 書  banish_substitute_choice
    125 読 /  12 書  keyword_grants
      2 読 /  12 書  self_optional_effect_taken
      7 読 /  12 書  declared_modes
@@ -30,7 +30,6 @@ PlayerState のキー: 468
      8 読 /  10 書  crash_source_card_num
     12 読 /   9 書  card_class_overrides
      3 読 /   9 書  acce_just_done
-     5 読 /   9 書  declared_choose_count
     24 読 /   9 書  last_cost_trashed_cards
     11 読 /   9 書  pending_banish_destination
      9 読 /   8 書  pending_crash_causes
@@ -45,4 +44,5 @@ PlayerState のキー: 468
      2 読 /   7 書  turn_end_return_to_lrig_deck
      3 読 /   7 書  last_summoned_resonas
      3 読 /   7 書  crash_to_trash_instead
+     3 読 /   7 書  next_spell_cost_reduction
      9 読 /   7 書  declared_spell_targets

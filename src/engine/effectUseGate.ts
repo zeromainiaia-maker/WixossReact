@@ -11,14 +11,15 @@ import type { ExecCtx, ExecResult } from './execUtils';
 import { addLog, canPayOptionalCost, cardOf, done, evalUseCondition, getCardNum, handDiscardedMark, needsInteraction } from './execUtils';
 import { calcContinuousBlockedActions, collectBlockLowCostSpellCount } from './effectEngine';
 import { condAll } from './effectConditions';
-import { isSpellUseBlockedFor, spellExtraCosts } from '../screens/battle/spellUseGate';
+import { isSpellUseBlockedFor } from '../screens/battle/spellUseGate';
 import { buildArtsPayerCtx, isArtsUseBlockedFor } from '../screens/battle/artsUseGate';
 import { cardNameUseBlocked } from '../screens/battle/cardNameUseBlock';
+import { useCostOf, type UseCostInput } from '../screens/battle/useCost';
 import {
   additionalUseCostCandidates, additionalUseCostOf, additionalUseCostPayable, additionalUseCostRange,
   additionalUseCostSelectionValid, cpuAdditionalUseCostPicks, payAdditionalUseCost,
 } from '../screens/battle/additionalUseCost';
-import { applyCostScalingTerms, betOptionsOf, centerLrigUnderPoolOf, coinPayableFor, encoreCostOf, parseGrowCost } from '../screens/battle/costs';
+import { ignoreArtsCostColors, betOptionsOf, centerLrigUnderPoolOf, coinPayableFor, encoreCostOf, parseGrowCost } from '../screens/battle/costs';
 import { encoreHandCandidate, encorePayable, payEncoreZones } from '../screens/battle/encoreCost';
 
 /** 効果の持ち主（`ctx.ownerState`）が、そのスペル・アーツを効果で使えるか。 */
@@ -107,10 +108,11 @@ const slotsOf = (cost: string): string[] => parseGrowCost(cost).flatMap(p => Arr
  * 🔴旧＝払っていたのはカード自身の「〜につき増える」ぶんだけ＝**相手が増やしたコストを払わず**、選ぶ数で増えるアーツは無料、
  *   【アンコール】【ベット】は宣言できなかった。
  *
- * `baseColors`＝印刷コストから払うぶん（「コストを支払わずに」なら空）。`resume(encore)`＝支払ったあとの使用本体。
+ * 🆕2026-12-26＝コストは手から使うときと同じ `useCostOf`（増やしてから減らす）で決める。
+ * `base`＝印刷コストから払うぶん（「コストを支払わずに」なら `setCost:'なし'`・「２倍支払って」なら2倍の額・印刷どおりなら空）と、この使用だけの軽減。`resume(encore)`＝支払ったあとの使用本体。
  */
 export function askEffectUsePayment(
-  ctx: ExecCtx, cardNum: string, baseColors: string[], resume: (encore: boolean) => EffectAction, skip: EffectAction, ignoreColors = false,
+  ctx: ExecCtx, cardNum: string, base: Pick<UseCostInput, 'setCost' | 'extraReductions'>, resume: (encore: boolean) => EffectAction, skip: EffectAction, ignoreColors = false,
 ): ExecResult | null {
   const card = cardOf(ctx.cardMap, cardNum);
   const map = ctx.effectsMap;
@@ -120,18 +122,12 @@ export function askEffectUsePayment(
   const own = new Map([[getCardNum(cardNum), map?.get(cardNum) ?? map?.get(getCardNum(cardNum)) ?? card.effects ?? []]]);
   // ⚠`costScalingOf` は選ぶ数の宣言で増える項を除いて返す＝ここではそれも払うので payload を直接読む。
   const terms = [...own.values()].flat().flatMap(e => e.cost?.costScaling ?? []);
-  const scaled = (n?: number): string[] => slotsOf(applyCostScalingTerms('なし', terms.filter(t => t.direction === 'increase'),
-    n === undefined ? my : { ...my, declared_choose_count: n }, op, ctx.cardMap, map) ?? 'なし');
-  // 相手（と自分）の効果で増えているコスト。
-  let raised: string[] = [];
-  if (map) {
-    const payer = buildArtsPayerCtx({ actor: my, opponent: op, isActorTurn: ctx.isOwnerTurn ?? true, turnPhase: (ctx.currentPhase ?? 'MAIN') as TurnPhase,
-      cardMap: ctx.cardMap, effectsMap: map, effectivePowers: ctx.effectivePowers });
-    const extra = isArts
-      ? payer.costModsForMy.filter(m => m.direction === 'increase' && m.targetCardType === 'アーツ').flatMap(m => m.amount)
-      : spellExtraCosts({ my, op, payer, effectsMap: map, cardName: card.CardName });
-    raised = extra.flatMap(e => Array<string>(e.count).fill(e.color));
-  }
+  const payer = map ? buildArtsPayerCtx({ actor: my, opponent: op, isActorTurn: ctx.isOwnerTurn ?? true, turnPhase: (ctx.currentPhase ?? 'MAIN') as TurnPhase,
+    cardMap: ctx.cardMap, effectsMap: map, effectivePowers: ctx.effectivePowers }) : {};
+  const costOf = (declaredChooseCount: number | undefined, isBetting: boolean): string[] => {
+    const cost = useCostOf({ card, my, op, cardMap: ctx.cardMap, effectsMap: map?.has(getCardNum(cardNum)) ? map : own, payer, ...base, declaredChooseCount, isBetting });
+    return slotsOf(ignoreColors ? ignoreArtsCostColors(cost) : cost);
+  };
   // 選ぶ数の宣言（「選んだ数が３つ以上の場合…増える」）。0は「使用しない」と同じ＝1から。
   const declares = terms.some(t => t.counts.some(c => c.kind === 'declaredChooseCount'));
   const chooseMax = declares ? Math.max(1, maxChooseOf([...own.values()].flat().map(e => e.action))) : 0;
@@ -145,7 +141,7 @@ export function askEffectUsePayment(
   const options: { id: string; label: string; costColors?: string[]; action: EffectAction; available: boolean }[] = [];
   for (const n of counts) for (const b of bets) for (const e of enc && encorePayable(my, enc, ctx.cardMap, b) ? [false, true] : [false]) {
     const encE = e ? enc!.energy.flatMap(x => Array<string>(x.count).fill(x.color)) : [];
-    const colors = [...(ignoreColors ? [...baseColors, ...scaled(n)].map(() => '無') : [...baseColors, ...scaled(n)]), ...raised, ...encE];
+    const colors = [...costOf(n, b > 0), ...encE];
     const parts = [
       ...(n !== undefined ? [`${n}つ選ぶ`] : []), ...colors.map(c => `《${c}》`), ...(b > 0 ? [`ベット《コイン》×${b}`] : []),
       ...(e ? [`アンコール${enc!.coins ? `《コイン》×${enc!.coins}` : ''}${enc!.exceed ? `ルリグの下から${enc!.exceed}枚` : ''}${enc!.trashOwnKey ? 'キー１枚' : ''}${enc!.handDiscardSigni ? `手札を${enc!.handDiscardSigni.count}枚捨てる` : ''}`] : []),

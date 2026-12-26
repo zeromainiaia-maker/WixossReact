@@ -41,13 +41,14 @@ import { setRngSeed as rngSetSeed, resetRng as rngResetG, shuffle as rngShuffleG
 import type { CardEffect, Condition, EffectAction, SequenceAction, AddToFieldAction, ActiveCondition, StubAction, GrantProtectionAction } from '../src/types/effects';
 import type { CostScalingCount, CostScalingTerm, TargetFilter } from '../src/types/effects';
 import { ACTIVE_CONDITION_TYPES, CONDITION_TYPES } from '../src/types/effects';
-import { initStack, confirmTurnOrder, pushToStack, shiftQueue, isStackDone } from '../src/engine/effectStack';
+import { initStack, confirmTurnOrder, confirmOppOrder, pushToStack, shiftQueue, isStackDone } from '../src/engine/effectStack';
 import { mergeManualEffects, MANUAL_EFFECTS } from '../src/data/manualEffects';
 import { fillSourceTextPayloads, stampSpellTargetDeclare, stampConditionAtResolution } from '../src/data/sourceTextPayloads';
 import { printedKeywordCosts, PRINTED_KEYWORD_COST_KEYS } from '../src/data/keywordCosts';
 import { detectLeftFieldSigni, detectLeftFieldSigniToTrash } from '../src/engine/boardDiff';
 import { powerMinusMultiplier, collectDownProtectedSigni, collectAbilityProtectedSigni, collectAttackNegationProtectedSigni, collectAbilityGainProtectedSigni, collectMultiAcceLimits, collectMultiAcceSigni, collectHandLimits, collectDeckTrashLevel1Nums, collectGuardAlternativeCost, collectGuardTrashSelfSigni } from '../src/engine/effectEngine';
-import { buildEffectsMap, parseCardEffects, abilityBlockTextOf, DISTINCT_BATCH5C, inferDistinctKind, distinctConstraintOf } from '../src/data/effectParser';
+import { abilityBlockTextsInParts } from './abilityBlockParts';
+import { buildEffectsMap, parseCardEffects, primeAbilityBlockTexts, abilityBlockTextOf, DISTINCT_BATCH5C, inferDistinctKind, distinctConstraintOf } from '../src/data/effectParser';
 import { parseRevealPickDescriptor, parseStoryFilter } from '../src/data/parserUtils';
 import { PRINTED_KEYWORD_COST_KEYS } from '../src/data/keywordCosts';
 import { LRIG_BARRIER_CARD, SIGNI_BARRIER_CARD } from '../src/engine/execUtils';
@@ -251,6 +252,9 @@ import { stackResolverId } from '../src/screens/battle/stackResolver';
 import { burstDeclareWaiting } from '../src/screens/battle/burstDeclare';
 import { CPU_PLAYER_ID as CPU_ID_O607 } from '../src/screens/battle/battleUtils';
 import { makeRuleChecks } from '../src/screens/battle/controller/ruleChecks';
+import { recordEffectSpellUse } from '../src/engine/execUtils';
+import { createBoardScene } from './boardScene';
+import { lrigActivateCostOf, useCostIncreases, useCostOf } from '../src/screens/battle/useCost';
 import { createHeadlessMatch, mirrorSeats } from '../src/screens/battle/controller/headlessMatch';
 import { withCostDiscardTriggers } from '../src/screens/battle/costDiscardTriggers';
 import { ENA_MULTI_CARDS, isEnaAllMultiGrant, isEnaMultiStripEffect, resolveEnaMulti } from '../src/engine/enaMulti';
@@ -425,7 +429,7 @@ import { buildDoubleFacedIndex, withTokenBackFaces } from '../src/utils/doubleFa
 import { formatAbReport, formatMarginLine, meanInterval, splitSeeds, summarizeAb, tCritical95, wilsonInterval, type AbGameResult } from './selfPlayStats';
 import { deckActionTypes, formatDeckCoverage, MECH_DECK, resolveSelfPlayDeck } from './selfPlayDecks';
 import { buildScanSpecs, firstDivergence, formatDivergeReport, SCAN_KNOBS, screenSpeedup, summarizeDiverge, type DivergeRun } from './cpuWeightScan';
-import { listCastableSpells, checkSpellUse, computeSpellEffectiveCost, isSpellUseBlockedFor, spellExtraCosts } from '../src/screens/battle/spellUseGate';
+import { listCastableSpells, checkSpellUse, computeSpellEffectiveCost, isSpellUseBlockedFor } from '../src/screens/battle/spellUseGate';
 import { allZoneBurstGrantMatches, resolveAllZoneBurstGrant } from '../src/screens/battle/allZoneBurst';
 import { clearTurnEndScopedState } from '../src/screens/battle/turnScopedState';
 import { paySpellExtras, pickCpuMainSpell } from '../src/screens/battle/cpuSpell';
@@ -854,6 +858,8 @@ for (let i = 0; i < goldenArgv.length; i++) {
   else if (a.startsWith('--only=')) { const v = a.slice('--only='.length); if (v) onlyFilters.push(v); }
 }
 const listMode = goldenArgv.includes('--list');
+// 全件実行だけ＝全カードの原文の解析を先に分担して済ませる（`abilityBlockParts.ts`。絞り込みは使う札だけその場で解析する）。
+if (!listMode && !onlyFilters.length) for (const [num, entries] of await abilityBlockTextsInParts([...cardMap.values()])) primeAbilityBlockTexts(num, entries);
 const listedNames: string[] = [];
 let ranCount = 0, skippedCount = 0;
 
@@ -868,7 +874,8 @@ function test(name: string, fn: () => void) {
   if (onlyFilters.length && !onlyFilters.some(f => name.includes(f))) { skippedCount++; return; }
   ranCount++;
   const __t0 = __TIMING_DEBUG__ ? process.hrtime.bigint() : 0n;
-  try { fn(); pass++; } catch (e) { fails.push(`${name}: ${(e as Error).message}`); }
+  // 🔴2026-12-27＝非同期の関数を渡すと失敗が見えない（必ず通ったことになる）＝`asyncTest` を使わせる。
+  try { if ((fn() as unknown) instanceof Promise) throw new Error('非同期のテストは asyncTest で登録する'); pass++; } catch (e) { fails.push(`${name}: ${(e as Error).message}`); }
   // 🆕2026-10-23＝`GOLDEN_CURSOR_TRACE=1` で各テスト後の POOL カーソルを出す（無関係なテストが落ちたら、2つの版の出力の diff で最初にずれたテストが分かる）。
   if (process.env.GOLDEN_CURSOR_TRACE) console.error(`CURSOR ${cursor} :: ${name}`);
   if (__TIMING_DEBUG__) {
@@ -17788,9 +17795,23 @@ test('Stage2 effectStack confirmTurnOrder: 複数自効果は確定まで保留�
   eq(s.queue.length, 0, '確定までキュー空');
   eq(confirmTurnOrder(s, ['b', 'a']).queue.map(x => x.effectId).join(','), 'b,a', '希望順で確定');
 });
-test('Stage2 effectStack pushToStack: 解決中の追加はキュー末尾に追記', () => {
-  const s = initStack(HOST, [mkEntry('x', HOST)]); // 確定済み・queue=[x]
-  eq(pushToStack(s, [mkEntry('y', HOST)]).queue.map(e => e.effectId).join(','), 'x,y', 'キュー末尾追記');
+test('公式FAQ WX05-020・WX15-036: 解決中に誘発した効果は、待っている効果に合流する（ターンプレイヤーが先・同じ側は選び直す）', () => {
+  const ids = (l: StackEntry[]) => l.map(e => e.effectId).join(',');
+  const waitOpp = initStack(HOST, [mkEntry('ダイヤブライド2', GUEST)]);
+  eq(ids(pushToStack(waitOpp, [mkEntry('SNATCHER', HOST)]).queue), 'SNATCHER,ダイヤブライド2', '🔴後から誘発したターンプレイヤーの効果が後回しになる');
+  const b = pushToStack(initStack(HOST, [mkEntry('Bの自', HOST)]), [mkEntry('Aの出', HOST)]);
+  eq(b.orderTurnDone, false, '🔴順番を選べない');
+  eq(ids(b.pendingTurn), 'Bの自,Aの出', '待っている分も並べ替えの対象');
+  // 足されていない側が決めた順は動かさない
+  const two = confirmOppOrder(initStack(HOST, [mkEntry('p', GUEST), mkEntry('q', GUEST)]), []);
+  eq(ids(pushToStack(two, [mkEntry('t', HOST)]).queue), 't,p,q');
+  // 使ったアーツ・【起】そのものより先には発動しない／済んだら並べ直す
+  const use = { ...mkEntry('アーツ', HOST), effect: { ...mkEntry('アーツ', HOST).effect, effectType: 'ACTIVATED' } } as StackEntry;
+  const used = pushToStack(pushToStack(initStack(HOST, [use]), [mkEntry('o', GUEST)]), [mkEntry('t1', HOST), mkEntry('t2', HOST)]);
+  eq(used.queue[0].effectId, 'アーツ', '🔴使った効果より誘発が先になる');
+  const after = shiftQueue(used).newStack;
+  eq(after.orderTurnDone, false, '🔴使った効果が済んだ後に順番を選べない');
+  eq(ids(confirmTurnOrder(after, [after.pendingTurn[1].id, after.pendingTurn[0].id]).queue), 't2,t1,o');
 });
 test('effectStack: 空のスタックへ足したら新しい回＝順番を選べる・途中で積んだ分もまとめる', () => {
   const empty = shiftQueue(initStack(HOST, [mkEntry('z', HOST)])).newStack;
@@ -17800,8 +17821,8 @@ test('effectStack: 空のスタックへ足したら新しい回＝順番を選�
   eq(all.pendingTurn.map(e => e.effectId).join(','), 'a,b', '解決済みの z を持ち越さない');
   const fixed = confirmTurnOrder(all, all.pendingTurn.map(e => e.id).reverse());
   eq(fixed.queue.map(e => e.effectId).join(','), 'b,a,o', '🔴先に積んだ相手の分がターンプレイヤーより先になる');
-  // 1件でも解決を始めたら、後の追加は末尾（確定した順は動かさない）
-  eq(pushToStack(shiftQueue(fixed).newStack, [mkEntry('c', HOST)]).queue.map(e => e.effectId).join(','), 'a,o,c', '解決を始めた後は末尾に足す');
+  // 解決を始めた後に誘発した分も、待っている分と合わせて選び直す
+  eq(pushToStack(shiftQueue(fixed).newStack, [mkEntry('c', HOST)]).pendingTurn.map(e => e.effectId).join(','), 'a,c', '解決を始めた後の追加');
 });
 test('Stage2 effectStack shiftQueue/isStackDone: 先頭取り出しと完了判定', () => {
   const { entry, newStack } = shiftQueue(initStack(HOST, [mkEntry('z', HOST)]));
@@ -33580,17 +33601,19 @@ test('2026-12-05 O-587「シグニが対戦相手のシグニをバニッシュ�
   eq(collectSigniBanishOppByEffectTriggers(ctx, 'WXEX2-35', HOST, withDt([dtBattle]), oppBefore, oppAfter, [victim]).entries.some(e => e.effectId === 'DELAYED_TRIGGER'), false, '「バトルによって」の遅延が効果で誘発した');
   // ⑧ 全数＝live の timing と原文の「バトルによって」が一致する（BATTLE＝書いてある／OPPONENT＝書いていない）
   const wrong: string[] = []; let nOpp = 0, nBattle = 0;
-  const visit = (n: unknown, text: string, id: string) => {
+  // ⚠原文は該当の timing を持つ効果だけ引く＝全効果で引くと全カードを解析し直し、このテスト1本で golden の8割（約250秒）になる
+  const visit = (n: unknown, battle: () => boolean, id: string) => {
     if (!n || typeof n !== 'object') return;
-    if (Array.isArray(n)) { n.forEach(x => visit(x, text, id)); return; }
+    if (Array.isArray(n)) { n.forEach(x => visit(x, battle, id)); return; }
     const o = n as Record<string, unknown>;
     const tl = ([] as unknown[]).concat(o.timing ?? [], (o.trigger as { timing?: unknown } | undefined)?.timing ?? []);
-    const battle = /バトルによって[^。『』「」]{0,30}?をバニッシュしたとき/.test(text);
-    if (tl.includes('ON_SIGNI_BANISH_OPPONENT')) { nOpp++; if (battle) wrong.push(`${id}:OPPONENT`); }
-    if (tl.includes('ON_SIGNI_BANISH_BATTLE')) { nBattle++; if (!battle) wrong.push(`${id}:BATTLE`); }
-    for (const v of Object.values(o)) visit(v, text, id);
+    if (tl.includes('ON_SIGNI_BANISH_OPPONENT')) { nOpp++; if (battle()) wrong.push(`${id}:OPPONENT`); }
+    if (tl.includes('ON_SIGNI_BANISH_BATTLE')) { nBattle++; if (!battle()) wrong.push(`${id}:BATTLE`); }
+    for (const v of Object.values(o)) visit(v, battle, id);
   };
-  for (const [num, effs] of effectsMap) for (const e of effs) visit(e, abilityBlockTextOf(cardMap.get(num), e.effectId), e.effectId);
+  for (const [num, effs] of effectsMap) for (const e of effs) {
+    visit(e, () => /バトルによって[^。『』「」]{0,30}?をバニッシュしたとき/.test(abilityBlockTextOf(cardMap.get(num), e.effectId)), e.effectId);
+  }
   eq(wrong.join(' '), '', '🔴timing と原文の「バトルによって」が食い違う');
   ok(nOpp >= 25 && nBattle >= 40, `母集団が想定外（OPPONENT ${nOpp}／BATTLE ${nBattle}）`);
 }));
@@ -38265,11 +38288,11 @@ test('task12(xxii) BattleScreen実効リミット共有ヘルパー: 抽出前�
       field: {
         ...ctx.ownerState.field,
         lrig: ['WXDi-P11-010A'],
-        assist_lrig_l: [SIGNI_L1],
-        assist_lrig_r: [SIGNI_L2],
+        assist_lrig_l: ['WDK14-005', 'WXDi-D01-010'],
+        assist_lrig_r: ['WXDi-P04-029'],
       },
     };
-    // 抽出前式: base 5 + assist L/R 1+1 + lrig_limit_mod 2 + game bonus 3。
+    // base 5 + アシスト（レベル2）L/R 1+1 + lrig_limit_mod 2 + game bonus 3。
     // アシストがいるためリミットアッパーは0、常在limitDeltaも0。
     eq(computeEffectiveLrigLimit(state, ctx.otherState, ctx.cardMap, effectsMap, true), 12);
   } finally { cursor = savedCursor; }
@@ -53498,7 +53521,10 @@ test('§6.4 起動コスト増加: 原文どおり「センタールリグとシ
 
   // 適用する入口＝センタールリグ【起】（LrigGrantedModal）／シグニ【起】（SigniActivatedModal）／
   //               カットイン窓の lrig_field・signi_field（CutinModal・続き432 で追加）
-  const applies = ['LrigGrantedModal', 'SigniActivatedModal', 'CutinModal'];
+  // 🆕2026-12-27＝センタールリグの【起】は `useCost.ts` の `lrigActivateCostOf`（CPU と共有）が増加を適用する。
+  ok(fs.readFileSync(join(root, 'src/screens/battle/modals/LrigGrantedModal.tsx'), 'utf8').includes('lrigActivateCostOf('), 'LrigGrantedModal: 起動コスト増加を適用する入口');
+  ok(fs.readFileSync(join(root, 'src/screens/battle/cpuActivate.ts'), 'utf8').includes('collectIncreaseActCost'), 'CPU のシグニ【起】も増えたコストを払う');
+  const applies = ['SigniActivatedModal', 'CutinModal'];
   for (const m of applies) {
     const src = fs.readFileSync(join(root, `src/screens/battle/modals/${m}.tsx`), 'utf8');
     ok(src.includes('collectIncreaseActCost'), `${m}: 起動コスト増加を適用する入口`);
@@ -53518,7 +53544,7 @@ test('§6.4 起動コスト増加: カットイン窓でも同じ【起】能力
   const src = fs.readFileSync(join(root, 'src/screens/battle/modals/CutinModal.tsx'), 'utf8');
   ok(/source === 'lrig_field' \|\| source === 'signi_field'/.test(src),
      'カットイン窓は lrig_field／signi_field だけに増加を載せる（アーツ本体・手札は対象外）');
-  ok(src.includes('withActCostExtra(`${baseCostStr}${addColorless}`'),
+  ok(/: withActCostExtra\(effectEnergyCostStr\(candidate\.effect/.test(src),
      '候補一覧の支払い可否にも増加が乗る（「押せるのに払えない」を作らない）');
   ok(src.includes('withActCostExtra('), '支払いモーダルの必要枚数にも増加が乗る');
 });
@@ -56603,7 +56629,6 @@ test('O-1 artsUseGate: アーツの提示は限定・フェイズ/Timing・ARTS_
   };
   ok(check({}).usable, '素の盤面（相手ターンのアーツステップ）では使える');
   eq(check({}).effectiveCost, '《赤》×1', '請求額は印刷コスト');
-  eq(check({}).effectiveCostForModal, null, '印刷コストから動いていなければ支払いUIへ持ち込まない');
   ok(!check({}, 'MAIN', false).usable, '相手のメインフェイズには使えない');
   ok(!check({}, 'ATTACK_ARTS_OP', true).usable, '🔴自分がターンプレイヤーなら ATTACK_ARTS_OP は自分の窓ではない');
   ok(!check({ card: { Timing: 'メインフェイズ' } }).usable, 'CSV Timing にアタックフェイズが無ければ使えない');
@@ -56642,7 +56667,7 @@ test('O-1 artsUseGate: 相手ターンの代替コスト（altCostOppTurn）が�
   };
   const onOppTurn = checkArtsUse({ ...args, isMyTurn: false, turnPhase: 'ATTACK_ARTS_OP' as TurnPhase });
   eq(onOppTurn.effectiveCost, '《無》×1', '相手ターンは代替コストが請求額');
-  eq(onOppTurn.effectiveCostForModal, '《無》×1', '支払いUIにも代替コストを持ち込む');
+  
   ok(onOppTurn.usable, 'エナ1枚で払えるので使える');
   // 対照＝自分のターンなら代替コストは効かない（印刷コスト《赤》×3 はエナ1枚では払えない）。
   const onOwnTurn = checkArtsUse({ ...args, isMyTurn: true, turnPhase: 'ATTACK_ARTS' as TurnPhase });
@@ -56691,7 +56716,6 @@ test('O-123 artsUseGate: 使用時の任意支払いで払えるなら提示す�
   ok(!poor.check.affordable, '印刷コスト《白》×5 は白エナ1枚では払えない');
   ok(poor.check.affordableWithUseTimePay, '🔴《ガードアイコン》2枚を捨てれば払える');
   ok(poor.check.usable, '🔴だから提示する（従来はここで消えていた）');
-  eq(poor.check.effectiveCostForModal, null, '支払いUIへは印刷コストのまま渡す（軽減は選択枚数に追従して引く）');
   eq(JSON.stringify(poor.cpu), JSON.stringify(['WX24-P3-002']), '🆕2026-12-14＝CPU も任意支払いをするので候補に出す');
   // 候補が足りなければ提示しない（＝盤面を見ずに一律で通してはいない）。
   const none = gate([NOGUARD, NOGUARD], [WHITE]);
@@ -56770,7 +56794,7 @@ test('O-1 cpuArts: CPU は「守りの札・エナだけで払える・未使用
     return pickCpuResponseArts({
       actor: f.actor, opponent: f.opponent, cards: allCards, cardMap: f.cm, effectsMap: f.em,
       payer: f.payer, turnPhase: 'ATTACK_ARTS_OP', alreadyUsedNums: already,
-      isAffordable: (nums, costStr, extra) => canAffordWithExtraCost(nums, allCards, costStr, extra),
+      isAffordable: (nums, costStr) => canAffordWithExtraCost(nums, allCards, costStr, []),
     });
   };
   const got = pick({});
@@ -56835,7 +56859,7 @@ test('O-1 cpuArts: 自ターンは除去だけを使う（無効化・軽減は�
     return pickCpuOffensiveArts({
       actor: f.actor, opponent: f.opponent, cards: allCards, cardMap: f.cm, effectsMap: f.em,
       payer: f.payer, turnPhase: o.turnPhase ?? 'MAIN', alreadyUsedNums: already,
-      isAffordable: (nums, costStr, extra) => canAffordWithExtraCost(nums, allCards, costStr, extra),
+      isAffordable: (nums, costStr) => canAffordWithExtraCost(nums, allCards, costStr, []),
     });
   };
   const got = pickOff({});
@@ -56920,7 +56944,7 @@ test('2026-12-14 CPU：自分のアタックフェイズに攻撃キーワード
     const lookahead = { cardMap: f.cm, effectsMap: f.em, effectsOf: (id: string) => f.em.get(id.split('#')[0]) ?? [], turnPhase: 'ATTACK_ARTS' as const, isCpuTurn: true, policy };
     return pickCpuOffensiveArts({
       actor: f.actor, opponent: f.opponent, cards: allCards, cardMap: f.cm, effectsMap: f.em, payer: f.payer, turnPhase: 'ATTACK_ARTS', alreadyUsedNums: [],
-      isAffordable: (nums, costStr, extra) => canAffordWithExtraCost(nums, allCards, costStr, extra), lookahead,
+      isAffordable: (nums, costStr) => canAffordWithExtraCost(nums, allCards, costStr, []), lookahead,
     });
   };
   eq(run1(mkState({ signi: [null, null, SIGNI], life: 5 }))?.kind, 'attack', '🔴塞がれたシグニに【アサシン】を渡すアーツを使わない');
@@ -56943,7 +56967,7 @@ test('2026-12-14 CPU：使用時の任意支払いで安くなるアーツ・ス
   const payer = buildArtsPayerCtx({ actor: my, opponent: mkState({}), isActorTurn: false, turnPhase: 'ATTACK_ARTS_OP', cardMap: cm, effectsMap });
   const list = (policy = DEFAULT_CPU_POLICY) => listCpuArts({
     actor: my, opponent: mkState({ signi: [SIGNI, null, null] }), cards: allCards, cardMap: cm, effectsMap, payer, turnPhase: 'ATTACK_ARTS_OP', alreadyUsedNums: [],
-    isAffordable: (nums, costStr, extra) => canAffordWithExtraCost(nums, allCards, costStr, extra),
+    isAffordable: (nums, costStr) => canAffordWithExtraCost(nums, allCards, costStr, []),
     defenseLookahead: { cardMap: cm, effectsMap, effectsOf: id => effectsMap.get(id) ?? [], policy },
   }, false);
   eq(list().map(c => `${c.useCostPayKeys?.size ?? 0}/${c.costIndices.size}`).join(' '), '2/1', '🔴エナ1枚＋手札2枚で使えるアーツが CPU の候補に出ない');
@@ -57075,11 +57099,11 @@ test('O-126 cost_modifiers: 保存済みのコスト増加がスペル／アー�
       cards: allCards, cardMap: f.cm, effectsMap: f.em, payer: f.payer,
     });
   };
-  eq(spellCheck(casterBase).extraCosts.length, 0, '対照：修正が無ければ追加コストなし');
+  eq(parseGrowCost(spellCheck(casterBase).effectiveCost).reduce((n, e) => n + (e.color === '無' ? e.count : 0), 0), 0, '対照：修正が無ければ追加コストなし');
   const taxedSpell = spellCheck({ ...casterBase, cost_modifiers: mod('スペル', 3) });
-  eq(taxedSpell.extraCosts.reduce((n, e) => n + e.count, 0), 3, '🔴スペルの請求額に《無》×3 が乗る');
+  eq(parseGrowCost(taxedSpell.effectiveCost).reduce((n, e) => n + (e.color === '無' ? e.count : 0), 0), 3, '🔴スペルの請求額に《無》×3 が乗る');
   ok(!taxedSpell.affordable, 'エナ1枚では払えなくなる（増加が効いている）');
-  eq(spellCheck({ ...casterBase, cost_modifiers: mod('アーツ', 3) }).extraCosts.length, 0,
+  eq(spellCheck({ ...casterBase, cost_modifiers: mod('アーツ', 3) }).effectiveCost, spellCheck(casterBase).effectiveCost,
     'targetCardType が違えば乗らない');
   // ---- アーツ入口（`WX09-Re05` 第2文＝＜ピルルク＞条件つきの到達点）
   const artsBase = { ...mkState({ energy: 0 }), lrig_deck: ['T-ARTS-1'], energy: [ART_RED] } as PlayerState;
@@ -57090,9 +57114,9 @@ test('O-126 cost_modifiers: 保存済みのコスト増加がスペル／アー�
       cards: allCards, cardMap: f.cm, effectsMap: f.em, payer: f.payer,
     });
   };
-  eq(artsCheck(artsBase).extraCosts.length, 0, '対照：修正が無ければ追加コストなし');
+  eq(parseGrowCost(artsCheck(artsBase).effectiveCost).reduce((n, e) => n + (e.color === '無' ? e.count : 0), 0), 0, '対照：修正が無ければ追加コストなし');
   const taxedArts = artsCheck({ ...artsBase, cost_modifiers: mod('アーツ', 3) });
-  eq(taxedArts.extraCosts.reduce((n, e) => n + e.count, 0), 3, '🔴アーツの請求額に《無》×3 が乗る');
+  eq(parseGrowCost(taxedArts.effectiveCost).reduce((n, e) => n + (e.color === '無' ? e.count : 0), 0), 3, '🔴アーツの請求額に《無》×3 が乗る');
   ok(!taxedArts.affordable, 'エナ1枚では払えなくなる');
 }));
 
@@ -57152,7 +57176,7 @@ test('O-1 cpuSpell: CPU は「除去・正面が塞がれている・払える�
     return pickCpuMainSpell({
       actor: f.actor, opponent: f.opponent, cards: allCards, cardMap: f.cm, effectsMap: f.em,
       payer: f.payer, turnPhase: 'MAIN', pendingSpell: false, alreadyUsedNums: already,
-      isAffordable: (nums, costStr, extra) => canAffordWithExtraCost(nums, allCards, costStr, extra),
+      isAffordable: (nums, costStr) => canAffordWithExtraCost(nums, allCards, costStr, []),
     });
   };
   const got = pick({});
@@ -74963,8 +74987,8 @@ test('§5.3 O-233: 「対戦相手の効果によってシグニが場を離れ�
   //   **原因が効果で、その効果のオーナーが持ち主でない**ときだけ数える（バトルやルール処理では数えない）。
   // ⚠§5.7 `S-5b`＝書き手（盤面差分の収集）は `controller/boardDiffTriggers.ts` へ移設した（`battleScreenSource()` が両方を読む）。
   const bs = battleScreenSource();
-  ok(bs.includes("causeOwnerId && causeOwnerId !== bs.host_id && leftHostSigni.length > 0"), 'host 側の書き手がある');
-  ok(bs.includes("causeOwnerId && causeOwnerId !== bs.guest_id && leftGuestSigni.length > 0"), 'guest 側の書き手がある');
+  ok(bs.includes("leftHostSigni.filter(x => causeOf('host', x.cardNum).byOpp)"), 'host 側の書き手がある');
+  ok(bs.includes("leftGuestSigni.filter(x => causeOf('guest', x.cardNum).byOpp)"), 'guest 側の書き手がある');
   // 🔴**ターン境界で戻ること**（「このターンに」＝ターン単位のカウンタ）。
   const ts = fs.readFileSync(join(root, 'src/screens/battle/turnScopedState.ts'), 'utf8');
   ok(ts.includes('signi_left_by_opp_effect_this_turn'), 'ターン終了時にリセットされる');
@@ -78204,7 +78228,7 @@ test('§5.3 O-259 第2: 3枚とも「このターンだけ《インビンシブ�
   // §5.6 `C-7`（2026-09-17）＝提示・モーダル・実行・CPU のコストは `keyPieceUseGate.keyPieceCostOf` の1本へ寄せた。
   const keyGate = fs.readFileSync(join(root, 'src/screens/battle/keyPieceUseGate.ts'), 'utf8');
   // 🆕2026-12-02＝ピースの使用コスト増加（`PR-K085-E2` ③）を足したあとの値（`withMods`）に軽減を当てる。
-  ok(keyGate.includes('applySpecificCardCostReduction(withMods, card.CardName, payer.specificCardCostReductions)'),
+  ok(keyGate.includes('useCostOf(') && fs.readFileSync(join(root, 'src/screens/battle/useCost.ts'), 'utf8').includes('applySpecificCardCostReduction('),
      '🔴ピースの提示ゲートが軽減を通す');
   ok(bs.includes('turn_specific_cost_reductions: undefined,'),
      '🔴ターン境界でリセットする（消さないと永続化する）');
@@ -78702,7 +78726,7 @@ test('§5.3 O-259 第5: 相手の（ルリグ）トラッシュから使うア�
   ok(free.includes('CAST_FROM_OPP_TRASH'), '🔴WXEX1-46-E3（コストを支払わずに）は触っていない');
   // engine＝色無視は「色スロットを全部《無》に読み替える」＝枚数は減らない
   const src = fs.readFileSync(join(root, 'src/engine/execStubPart2.ts'), 'utf8');
-  ok(src.includes('!!stub.useIgnoreCostColors)') && fs.readFileSync(join(root, 'src/engine/effectUseGate.ts'), 'utf8').includes("[...baseColors, ...scaled(n)].map(() => '無')"),
+  ok(src.includes('!!stub.useIgnoreCostColors)') && fs.readFileSync(join(root, 'src/engine/effectUseGate.ts'), 'utf8').includes('ignoreColors ? ignoreArtsCostColors(cost) : cost'),
      '🔴色無視は色だけを落とす（枚数は減らさない）');
   ok(src.includes('lrig_trash: stateOtherAfterPF.lrig_trash.filter(c => c !== cnPF)'),
      '🔴使ったカードは相手のルリグトラッシュからも取り除く');
@@ -78745,7 +78769,7 @@ test('§5.3 O-259 第7: 次に使うルリグの【起】能力のコストが�
   eq(applyNextLrigActCostReduction('《無》×2', undefined), '《無》×2', '予約が無ければ据置');
   // 提示ゲートと支払いが**同じ関数**を通ること（写経すると片肺になる）
   for (const rel of ['src/screens/battle/modals/LrigGrantedModal.tsx', 'src/screens/battle/cpuLrigActivate.ts']) {
-    ok(fs.readFileSync(join(root, rel), 'utf8').includes('applyNextLrigActCostReduction('),
+    ok(fs.readFileSync(join(root, rel), 'utf8').includes('lrigActivateCostOf('),
        `${rel} が共通関数を通す`);
   }
   ok(fs.readFileSync(join(root, 'src/screens/BattleScreen.tsx'), 'utf8')
@@ -84766,7 +84790,7 @@ test('§5.3 O-299 leaveToTrashWindow: 期間2ターン＋「能力を持たな�
   const battleSrc = fs.readFileSync(join(root, 'src/screens/BattleScreen.tsx'), 'utf8')
     // §5.7 `S-5c` 第3段（2026-09-18）＝シグニアタックのバトル解決は移設先で読む
     + '\n' + fs.readFileSync(join(root, 'src/screens/battle/controller/resolveSigniBattle.ts'), 'utf8');
-  eq((battleSrc.match(/leaveToTrashWindowApplies\(/g) ?? []).length, 2,
+  eq((battleSrc.match(/leaveToTrashWindowApplies\(/g) ?? []).length, 3,   // 守る側・アタックする側・身代わり（2026-12-26）
     'バトル経路の攻撃側／防御側の両方で共有述語を読んでいない（O-49 の対称規約）');
   const utilsSrc = fs.readFileSync(join(root, 'src/engine/execUtils.ts'), 'utf8');
   ok(utilsSrc.includes('leaveToTrashWindowApplies('), 'banishDestination（効果経路）が共有述語を読んでいない');
@@ -87195,12 +87219,12 @@ test('§5.3 O-342: A群6地点はプール版ヘルパへ代替宣言を渡す',
   const sites = [
     ['spellUseGate.affordable', sliceFrom(spell, 'const affordable =', 900)],
     ['artsUseGate.affordWith', sliceFrom(arts, 'const affordWith =', 900)],
-    ['artsUseGate.altCost', sliceFrom(arts, 'const affordable = altCostStr', 900)],
     ['BattleScreen.grow', sliceFrom(battle, 'const hasAffordable = growCandidates.some', 1700)],
     // 🆕2026-12-24＝ルリグデッキのスペル/クラフトは `spellUseGate.checkSpellUse`（上の1行目）に統合した。
     // §5.6 `C-7`＝キー／ピースの提示ゲートは `keyPieceUseGate.checkKeyPieceUse` へ移した。
     ['keyPieceUseGate.affordable', sliceFrom(keyGate, 'const affordable = my.coins >= cost.coinNeeded', 1000)],
   ] as const;
+  ok(arts.includes('? affordWith(altCostStr)'), '🔴artsUseGate の代替コストが同じヘルパ（affordWith）を通っていない');
   for (const [label, src] of sites) {
     ok(src.includes('canAffordEnergyCostWithSubstitutes({'), `🔴${label} がプール版ヘルパを経由していない`);
     ok(/wholeSubstitutes:|\.\.\.payerAffordFields\(/.test(src), `🔴${label} が代替宣言をプール版ヘルパへ渡していない`);
@@ -94438,7 +94462,8 @@ test('§5.6 C-9 ランサー：バニッシュが置換されたらクラッシ�
     // §5.7 `S-5c` 第3段（2026-09-18）＝シグニアタックのバトル解決は移設先で読む
     + '\n' + fs.readFileSync(join(root, 'src/screens/battle/controller/resolveSigniBattle.ts'), 'utf8');
   ok(src.includes(`let defenderResolution: DefenderBattleResolution = 'replaced';`), '🔴防御側の帰結の既定が replaced でない');
-  eq(src.split(`defenderResolution = 'banished';`).length - 1, 1, '🔴banished にする分岐が1つでない（置換分岐でも立てている疑い）');
+  // 🆕2026-12-26（公式FAQ）＝バニッシュした本筋のほか、①「場を離れる」を置き換えた形（`WXDi-CP02-TK01A`・`WXK05-024`＝2箇所）②「代わりに**この**シグニをバニッシュ」（`WXDi-P10-052`）。
+  eq(src.split(`defenderResolution = 'banished';`).length - 1, 4, '🔴banished にする分岐が4つでない（置換分岐でも立てている疑い）');
   ok(/const lancerApplies = lancerCrushTriggers\(/.test(src), '🔴ランサーの判定が lancerCrushTriggers を通っていない');
 }));
 
@@ -96764,7 +96789,7 @@ test('2026-10-26 CPU の相手ターンのアーツを先読みで選ぶ（defen
     return pickCpuResponseArts({
       actor: f.actor, opponent: f.opponent, cards: allCards, cardMap: f.cm, effectsMap: f.em,
       payer: f.payer, turnPhase: 'ATTACK_ARTS_OP', alreadyUsedNums: [],
-      isAffordable: (nums, costStr, extra) => canAffordWithExtraCost(nums, allCards, costStr, extra),
+      isAffordable: (nums, costStr) => canAffordWithExtraCost(nums, allCards, costStr, []),
       defenseLookahead: { cardMap: f.cm, effectsOf: id => f.em.get(getCardNumG(id)) ?? [], policy, isCpuTurn: false },
     });
   };
@@ -97757,12 +97782,11 @@ test('§5.6 C-9 R-52 同時トリガーはターンプレイヤーの分を全�
   // ② 🔴**解決中の追記も同じ規則**＝旧実装は呼び出し側が渡した配列の順でそのまま繋いでいた
   //   （ライフバースト解決は「被クラッシュ側（非ターンプレイヤー）→ クラッシュした側（ターンプレイヤー）」の順で渡していた）。
   const resolving = initStack(TP, [entry('t0', TP)]);
-  const pushed = pushToStack(resolving, [entry('o2', OP), entry('t2', TP)]);
+  const pushed = confirmTurnOrder(pushToStack(resolving, [entry('o2', OP), entry('t2', TP)]), ['t0', 't2']);
   eq(pushed.queue.map(e => e.id).join(','), 't0,t2,o2',
     '🔴解決中に足したトリガーで非ターンプレイヤーの効果が先に解決される');
-  // ⚠**既存のキューは並べ替えない**＝解決順が確定済み（上の `t0` が先頭のまま）。
-  const pushed2 = pushToStack(pushed, [entry('o3', OP)]);
-  eq(pushed2.queue.map(e => e.id).join(','), 't0,t2,o2,o3', '既存キューの順が入れ替わった');
+  const pushed2 = confirmOppOrder(pushToStack(pushed, [entry('o3', OP)]), ['o2', 'o3']);
+  eq(pushed2.queue.map(e => e.id).join(','), 't0,t2,o2,o3', '足されていない側の順が入れ替わった');
 }));
 
 test('§5.6 C-9 R-45 レゾナは場を離れたら必ずルリグデッキ（手札・トラッシュ・デッキ・エナに残らない）', () => withSavedCursor(() => {
@@ -97959,7 +97983,7 @@ test('§5.6 C-9 R-45 レゾナの行き先：ルリグデッキへ戻る（ル�
     // §5.7 `S-5d` 第3段（2026-09-19）＝パワー0以下のルール処理は `controller/ruleChecks.ts` へ移設（**地点は3のまま**）
     + '\n' + fs.readFileSync(join(root, 'src/screens/battle/controller/ruleChecks.ts'), 'utf8');
   const utils = fs.readFileSync(join(root, 'src/engine/execUtils.ts'), 'utf8');
-  eq((screen.match(/resonaLeaveDestination\(/g) ?? []).length, 3,
+  eq((screen.match(/resonaLeaveDestination\(/g) ?? []).length, 4,   // 2026-12-26＝守る側の「場を離れる代わりに」の列挙でも、レゾナの規則が先
     '🔴BattleScreen のレゾナ行き先の消費地点が3箇所でない（バトル防御側・バトルアタック側・パワー0以下）');
   ok(/resonaLeaveDestination\(num, opts\.cardMap, undefined, \{ banish: true/.test(utils), '🔴効果経路（banishDestination）がレゾナ規則を通っていない');
   eq((screen.match(/BANISH_TO_LRIG_TRASH_INSTEAD/g) ?? []).length, 0,
@@ -98307,7 +98331,7 @@ test('§5.1 V-181 バトルで倒れた防御側の【自】はバトル前の�
   const battle = fs.readFileSync(join(root, 'src/screens/BattleScreen.tsx'), 'utf8')
     // §5.7 `S-5c` 第3段（2026-09-18）＝シグニアタックのバトル解決は移設先で読む
     + '\n' + fs.readFileSync(join(root, 'src/screens/battle/controller/resolveSigniBattle.ts'), 'utf8');
-  const m = battle.match(/collectBanishTriggers\(\s*banishedOpCardNum,\s*defenderId,\s*newHostState,\s*newGuestState,[\s\S]*?\n\s*(\w+),\s*\r?\n\s*undefined,\s*\r?\n\s*myTopNum,/);
+  const m = battle.match(/collectBanishTriggers\(\s*banishedForTrigger,\s*defenderId,\s*newHostState,\s*newGuestState,[\s\S]*?\n\s*(\w+),\s*\r?\n\s*undefined,\s*\r?\n\s*myTopNum,/);
   ok(!!m, '防御側の collectBanishTriggers 呼び出しが見つからない（形が変わったならこの検査も直す）');
   eq(m?.[1], 'opS', '🔴防御側のバトル前状態が opS ではない（op だと CPU のアタックで人間の防御シグニの離場ゾーンが引けない）');
 }));
@@ -102079,7 +102103,7 @@ test('§5.7 S-31 ③ 札の使いどころ：作戦データが指名したア�
     return pickCpuResponseArts({
       actor: f.actor, opponent: f.opponent, cards: allCards, cardMap: f.cm, effectsMap: f.em,
       payer: f.payer, turnPhase: 'ATTACK_ARTS_OP', alreadyUsedNums: [],
-      isAffordable: (nums, costStr, extra) => canAffordWithExtraCost(nums, allCards, costStr, extra),
+      isAffordable: (nums, costStr) => canAffordWithExtraCost(nums, allCards, costStr, []),
       plan: plan31(use),
     });
   };
@@ -102105,7 +102129,7 @@ test('§5.7 S-31 ③ 札の使いどころ：作戦データが指名したア�
     return pickCpuOffensiveArts({
       actor: f.actor, opponent: f.opponent, cards: allCards, cardMap: f.cm, effectsMap: f.em,
       payer: f.payer, turnPhase: 'MAIN', alreadyUsedNums: [],
-      isAffordable: (nums, costStr, extra) => canAffordWithExtraCost(nums, allCards, costStr, extra),
+      isAffordable: (nums, costStr) => canAffordWithExtraCost(nums, allCards, costStr, []),
       plan: plan31(use),
     });
   };
@@ -102135,7 +102159,7 @@ test('§5.7 S-31 ③ 札の使いどころ：作戦データが指名したア�
     return listCpuArts({
       actor: f.actor, opponent: f.opponent, cards: allCards, cardMap: f.cm, effectsMap: f.em,
       payer: f.payer, turnPhase: isMyTurn ? 'MAIN' : 'ATTACK_ARTS_OP', alreadyUsedNums: [],
-      isAffordable: (nums, costStr, extra) => canAffordWithExtraCost(nums, allCards, costStr, extra),
+      isAffordable: (nums, costStr) => canAffordWithExtraCost(nums, allCards, costStr, []),
       plan: plan31(use),
     }, isMyTurn).map(c => c.card.CardNum);
   };
@@ -102490,7 +102514,7 @@ test('2026-10-01 バグ報告 89430a18：ルリグの【常】BANISH_REDIRECT �
   const rule = fs.readFileSync(join(root, 'src/screens/battle/controller/ruleChecks.ts'), 'utf8');
   const battle = fs.readFileSync(join(root, 'src/screens/battle/controller/resolveSigniBattle.ts'), 'utf8');
   ok(rule.includes('banishRedirectHolders(opState).some('), '🔴パワー0のバニッシュがルリグの置換を見ていない（報告の経路）');
-  eq((battle.match(/banishRedirectHolders\((myS|opS)\)\.some\(/g) ?? []).length, 3, '🔴バトルのバニッシュがルリグの置換を見ていない');
+  eq((battle.match(/banishRedirectHolders\((myS|opS)\)\.some\(/g) ?? []).length, 2, '🔴バトルのバニッシュがルリグの置換を見ていない');
 }));
 
 test('2026-10-01 ライフクロス枚数のログ：増減を前後の枚数つきで出す（ユーザー要望）', () => withSavedCursor(() => {
@@ -104835,7 +104859,7 @@ test('2026-10-24 バトルでバニッシュされたシグニの【ソウル】
   const src = fs.readFileSync(join(root, 'src/screens/battle/controller/resolveSigniBattle.ts'), 'utf8');
   ok(src.includes('lrig_trash: [...(banishToLrigTrash ? [...opS.lrig_trash, ...opTopOnly] : opS.lrig_trash), ...opSoulToLrigTrash]'), '🔴バトルのバニッシュ（本筋）で【ソウル】をルリグトラッシュへ送っていない');
   ok(src.includes('...(newOpSoul ? { signi_soul: newOpSoul } : {})'), '🔴バトルのバニッシュ（本筋）でゾーンの【ソウル】を空けていない');
-  ok(src.includes('...(f3Soul ? { signi_soul: f3Soul } : {})') && src.includes('[...opS.lrig_trash, ...f3SoulToLrigTrash]'), '🔴身代わりでバニッシュしたシグニの【ソウル】を片づけていない');
+  ok(src.includes('banishDestination(removeFromField(f3SacrificeNum, opS), myS, f3SacrificeNum,'), '🔴身代わりでバニッシュしたシグニの【ソウル】を片づけていない');
 }));
 
 test('2026-10-24 ルリグアタックの追加コスト（《無》を支払わないかぎりアタックできない）で払ったエナはトラッシュへ', () => withSavedCursor(() => {
@@ -105389,7 +105413,7 @@ test('§5.3 O-548 ⑦: 092-E1＝宣言したスペルだけ次の相手ターン
   const entry = (fin.ownerState.opp_cost_up_until_opp_turn ?? []).at(-1);
   eq(entry?.cardName, cardMap.get(spell)!.CardName, '🔴宣言した名前がコスト増加に載らない（全スペルが重くなる）');
   const payer = { costModsForMy: [{ direction: 'increase', targetCardType: 'スペル', amount: [{ color: '無', count: 2 }], cardName: entry?.cardName }] } as never;
-  const extra = (name: string) => spellExtraCosts({ my: mkState({}), op: mkState({}), payer, effectsMap, cardName: name }).reduce((s, c) => s + c.count, 0);
+  const extra = (name: string) => useCostIncreases({ card: { Type: 'スペル', CardName: name } as CardData, my: mkState({}), op: mkState({}), payer, effectsMap }).reduce((s, c) => s + c.count, 0);
   eq(extra(cardMap.get(spell)!.CardName), 2, '宣言したスペルは《無×2》重い');
   eq(extra(cardMap.get(other)!.CardName), 0, '🔴宣言していないスペルまで重くなった');
 }));
@@ -107279,7 +107303,7 @@ test('2026-12-14 ゲームから除外する置換・バニッシュの行き先
   ok(rsb.includes("destMyIs('exile', attackerLeaveExile || redirectMyBanishToExile) && !resonaMyDest"), '🔴アタック側も同じ');
   ok(rsb.includes('&& !defenderLeaveExile) && !resonaDest'), '🔴守る側：除外したシグニをトラッシュにも置かない');
   ok(rsb.includes("banishedMyWentToTrash = !resonaMyDest && destMyIs('trash', !attackerLeaveExile"), '🔴アタック側：除外したシグニをトラッシュにも置かない');
-  ok(rsb.includes('const leaveTypeOp = frozenToTrash || defenderLeaveExile || leaveWindowOp;') && rsb.includes('const leaveTypeMy = frozenMyToTrash || attackerLeaveExile || leaveWindowMy;'), '「場を離れる場合」の置換は行き先の選択より強い（両側）');
+  ok(rsb.includes('leaveDests.length > 0 ? (leaveDests.length > 1 ? leaveDests : [])') && rsb.includes('const leaveTypeMy = frozenMyToTrash || attackerLeaveExile || leaveWindowMy;'), '「場を離れる場合」の置換は行き先の選択より強い（両側）');
   const rc = fs.readFileSync(join(root, 'src/screens/battle/controller/ruleChecks.ts'), 'utf8');
   ok(rc.includes('excluded: [...(removed.excluded ?? []), topNum]'), '🔴パワー0のルール処理の行き先の除外も excluded へ');
 }));
@@ -108088,7 +108112,7 @@ const declareList = (o: { num: string; my: PlayerState; op: PlayerState; turnPha
   const look = { cardMap: cm, effectsMap, effectsOf: (id: string) => effectsMap.get(id.split('#')[0]) ?? [], turnPhase: o.turnPhase, isCpuTurn: o.mine, policy: o.policy ?? DEFAULT_CPU_POLICY };
   return listCpuArts({
     actor: o.my, opponent: o.op, cards: allCards, cardMap: cm, effectsMap, payer, turnPhase: o.turnPhase, alreadyUsedNums: [],
-    isAffordable: (nums, costStr, extra) => canAffordWithExtraCost(nums, allCards, costStr, extra),
+    isAffordable: (nums, costStr) => canAffordWithExtraCost(nums, allCards, costStr, []),
     lookahead: look, defenseLookahead: look,
   }, o.mine);
 };
@@ -108120,7 +108144,8 @@ test('2026-12-15 CPU（O-593）：選んだ数でコストが変わるアーツ�
   const st = (o: Partial<PlayerState>, signi: (string | null)[] = [SIGNI, null, null]) => ({ ...mkState({ energy: 0, signi }), hand: [], ...o } as PlayerState);
   const cm = cardMap as Map<string, CardData>;
   const forms = (num: string, my: PlayerState, baseCost = cm.get(num)!.Cost) =>
-    (cpuDeclaredCountForms({ card: cm.get(num)!, my, opponent: st({}), cardMap: cm, effectsMap, baseCost, blockedSelf: new Set(), borrowed: false }) ?? [])
+    (cpuDeclaredCountForms({ card: cm.get(num)!, my, opponent: st({}), cardMap: cm, effectsMap, baseCost, blockedSelf: new Set(), borrowed: false,
+      costForCount: n => useCostOf({ card: cm.get(num)!, my, op: st({}), cardMap: cm, effectsMap, payer: {}, declaredChooseCount: n }) }) ?? [])
       .map(f => `${f.declare.declaredChooseCount}/${f.betCoins}=${parseGrowCost(f.cost).reduce((s, c) => s + c.count, 0)}`).join(' ');
   eq(forms('WX20-Re20', st({})), '1/0=1 2/0=3', '2つ選ぶと《無×2》増える');
   eq(forms('WX13-003', st({})), '1/0=3 2/0=3 3/0=5 4/0=7', '3つ目から《無×2》ずつ');
@@ -108354,7 +108379,7 @@ test('2026-12-19 【絆常】は絆が無ければ印も効果も出ない（ユ
   eq(cand([]), 1, '🔴絆が無いのにシャドウで対象に取れない');
   eq(cand([cardMap.get(n)!.CardName]), 0, '絆があればシャドウが効く');
   const src2 = fs.readFileSync(join(root, 'src/screens/battle/controller/resolveSigniBattle.ts'), 'utf8');
-  eq((src2.match(/filterIconGated\(effectsMap\.get\(n\)/g) ?? []).length, 3, '🔴バニッシュ先変更（WXDi-CP02-072）が絆を見ない経路がある');
+  eq((src2.match(/filterIconGated\(effectsMap\.get\(n\)/g) ?? []).length, 2, '🔴バニッシュ先変更（WXDi-CP02-072）が絆を見ない経路がある');
 });
 
 test('2026-12-19 レベル・リミットの変動の印（報告 8ecac206）', () => {
@@ -108491,7 +108516,7 @@ test('2026-12-19 S-41 CPU観戦の報告＝エナチャージ・サーチ・ア�
   const f = spellFixture({});
   const f2cm = new InstanceMap<CardData>(f.cm) as Map<string, CardData>, f2em = new InstanceMap<CardEffect[]>(f.em) as Map<string, CardEffect[]>;
   const spell = (already: string[]) => pickCpuMainSpell({ actor: { ...f.actor, hand: ['T-SPELL-1#1', 'T-SPELL-1#2'] }, opponent: f.opponent, cards: allCards, cardMap: f2cm, effectsMap: f2em,
-    payer: f.payer, turnPhase: 'MAIN', pendingSpell: false, alreadyUsedNums: already, isAffordable: (nums, costStr, extra) => canAffordWithExtraCost(nums, allCards, costStr, extra) })?.handIndex;
+    payer: f.payer, turnPhase: 'MAIN', pendingSpell: false, alreadyUsedNums: already, isAffordable: (nums, costStr) => canAffordWithExtraCost(nums, allCards, costStr, []) })?.handIndex;
   eq(spell(['T-SPELL-1#1']), 1, '🔴同じ名前の2枚目のスペルを使えない');
   eq(spell(['T-SPELL-1#1', 'T-SPELL-1#2']), undefined, '使った札そのものは選び直さない');
 }));
@@ -112078,7 +112103,7 @@ test('CP-12 相手のアーツステップの見積もりで、止める相手�
       actor, opponent, cards: allCards, cardMap: cm, effectsMap: em,
       payer: buildArtsPayerCtx({ actor, opponent, isActorTurn: false, turnPhase: 'ATTACK_ARTS_OP', cardMap: cm, effectsMap: em }),
       turnPhase: 'ATTACK_ARTS_OP', alreadyUsedNums: [],
-      isAffordable: (nums, costStr, extra) => canAffordWithExtraCost(nums, allCards, costStr, extra),
+      isAffordable: (nums, costStr) => canAffordWithExtraCost(nums, allCards, costStr, []),
       defenseLookahead: { cardMap: cm, effectsOf: id => em.get(id) ?? [], effectsMap: em, policy, isCpuTurn: false, turnPhase: 'ATTACK_ARTS_OP' },
     })?.card.CardNum ?? null;
   };
@@ -112101,7 +112126,7 @@ test('CP-02 相手のアーツステップで、このまま負けるなら「�
       actor, opponent, cards: allCards, cardMap: cm, effectsMap: em,
       payer: buildArtsPayerCtx({ actor, opponent, isActorTurn: false, turnPhase: 'ATTACK_ARTS_OP', cardMap: cm, effectsMap: em }),
       turnPhase: 'ATTACK_ARTS_OP', alreadyUsedNums: [],
-      isAffordable: (nums, costStr, extra) => canAffordWithExtraCost(nums, allCards, costStr, extra),
+      isAffordable: (nums, costStr) => canAffordWithExtraCost(nums, allCards, costStr, []),
       defenseLookahead: { cardMap: cm, effectsOf: id => em.get(id) ?? [], effectsMap: em, policy, isCpuTurn: false, turnPhase: 'ATTACK_ARTS_OP' },
     })?.card.CardNum ?? null;
   };
@@ -114929,6 +114954,190 @@ test('公式FAQ WX22-021: デッキに入っていないカードの名前も宣
   eq(after.ownerState.deck.length, 2, '公開したカードはデッキに戻る');
   eq(after.ownerState.hand.length, ctx.ownerState.hand.length, '手札に加わるカードは無い');
 }));
+
+// ═══════════════════════════════════════════════════════════════════════════
+// 2026-12-26 公式FAQの「手順のある場面」を盤面で動かす（`scripts/boardScene.ts`）
+// ═══════════════════════════════════════════════════════════════════════════
+const board = createBoardScene([...cardMap.values()], n => effectsMap.get(n));
+asyncTest('公式FAQ WXDi-P13-051: 効果の中のコストで払ったエナは「対戦相手の効果によってトラッシュに置かれた」と数えない', async () => {
+  const v = board.plain(1);
+  const r = await board.scene({ lrig: ['WXDi-P07-007'] }, { signi: ['WXDi-P13-051', null, null], energy: [v, v, v, v] }, [{ push: 'WXDi-P07-007-E3' }], { answer: board.prefer() });
+  eq(r.B.energy.length < 4, true, '前提＝《無》を払っている');
+  ok(!r.logs.some(l => l.includes(`${board.name('WXDi-P13-051')} の【自】`)), '🔴自分で払ったエナで【自】が発動している');
+});
+asyncTest('公式FAQ WXDi-P09-043: アタックの条件として払ったエナで「対戦相手の効果によって」は発動しない', async () => {
+  const r = await board.scene({ signi: [null, 'WD02-010', null], energy: ['WXDi-P09-043', 'WD01-010'] }, { lrig: ['WXDi-P08-007'] }, [{ atk: 1 }], { phase: 'ATTACK_SIGNI', answer: board.prefer(['コンテンポラ']) });
+  ok(!r.A.hand.some(c => c.startsWith('WXDi-P09-043')), '🔴払ったカードが手札に戻っている');
+});
+asyncTest('公式FAQ WXDi-CP02-056: 「手札を２枚捨てる」で残したときに捨てたカードは、自分の効果で捨てている', async () => {
+  const r = await board.scene({}, { signi: ['WXDi-CP02-056', null, null], hand: ['WXDi-P11-066', 'WXDi-P11-066'] }, [{ push: 'WXDi-P08-007-E2' }], { answer: board.prefer() });
+  eq(board.tops(r.B)[0], 'WXDi-CP02-056', '場に残る');
+  eq(r.B.hand.length, 0, '🔴「対戦相手の効果によって捨てられたとき」の【自】が発動して引いている');
+});
+asyncTest('公式FAQ WXK06-024: 「パワーは－されない」は修正を受けた時点で決まる（守り手が倒れても残りは－されない）', async () => {
+  const v = board.plain(3);
+  const r = await board.scene({}, { signi: ['WXK06-024', v, null] }, [{ push: 'WDK10-006-E1' }], { phase: 'ATTACK_ARTS' });
+  eq(board.tops(r.B).join('|'), `|${v}|`, '🔴守られていたシグニまでバニッシュされている');
+  // 逆＝先に－を受けていれば、後から守り手が出ても消えない
+  const late = await board.scene({}, { signi: [null, v, null], hand: ['WXK06-024'] }, [{ edit: r0 => {
+    r0.guest_state.temp_power_mods = [{ cardNum: r0.guest_state.field.signi[1].at(-1), delta: -5000, byOpponent: true, srcType: 'シグニ', guarded: [] }];
+    r0.guest_state.field.signi[0] = [r0.guest_state.hand.pop()];
+  } }]);
+  const m = calcFieldPowers(late.A, late.B, true, new Map([...effectsMap, ...late.B.field.signi.flatMap(z => z ?? []).map(i => [i, effectsMap.get(i.split('#')[0]) ?? []] as const)]), new Map([...cardMap, ...late.B.field.signi.flatMap(z => z ?? []).map(i => [i, cardMap.get(i.split('#')[0])!] as const)]), 'MAIN');
+  eq(m.get(late.B.field.signi[1]!.at(-1)!), Number(cardMap.get(v)!.Power) - 5000, '🔴後から出た守り手で、付いていた－が消えている');
+});
+asyncTest('公式FAQ WX26-CP1-047: 「能力を失わない」シグニは「代わりに能力を失う」で場に残れない', async () => {
+  const run = (second: string | null) => board.scene({}, { signi: ['WX26-CP1-047', second, null], energy: [board.plain(1)] }, [{ push: 'WXDi-P08-007-E2' }], { answer: board.prefer([board.name('WX26-CP1-047')]) });
+  const guarded = await run('WXDi-P15-085');
+  eq(board.tops(guarded.B)[0], null, '🔴能力を失えないのに置き換えている');
+  eq(guarded.B.energy.length, 1, '《無》も払わない');
+  eq(board.tops((await run(null)).B)[0], 'WX26-CP1-047', '対照＝《中罠　デジロック》がいなければ残る');
+});
+test('置き換えで払う札は持ち主が選ぶ（組ごとに選択肢が並ぶ）', () => {
+  const [x, y] = [board.plain(1), board.plain(2)];
+  const c0 = mkCtx({}, { signi: ['WXDi-CP02-056', null, null], hand: 0 });
+  const with3 = { ...c0, otherState: { ...c0.otherState, hand: [`${x}#1`, `${x}#2`, `${y}#3`] } } as ExecCtx;
+  const keys = collectLeaveSubstituteOptions('WXDi-CP02-056', 'opponent', with3, {}).filter(o => o.axis === 'selfAbilityPay').map(o => o.key);
+  ok(keys.length >= 2, `🔴捨てる2枚の組が選べない: ${keys.join(',')}`);
+});
+
+// 2026-12-26 置き換えの重なり（`scripts/censusOverlap.ts`）。「場を離れる場合」はバニッシュされた上で移動だけが変わる（公式FAQ `WXK05-024`・`WXDi-CP02-TK01A`）。
+const lancerBattle = (b: Parameters<typeof board.scene>[1], o: { a?: Parameters<typeof board.scene>[0]; kw?: string[]; answer?: ReturnType<typeof board.prefer>; edit?: (r: { guest_state: PlayerState }) => void } = {}) =>
+  board.scene({ signi: [null, board.plain(4), null], ...(o.a ?? {}) }, b, [{ edit: r => {
+    const me = r.host_state.field.signi[1].at(-1);
+    r.host_state.temp_power_mods = [{ cardNum: me, delta: 30000 }];
+    r.host_state.keyword_grants = { [me]: o.kw ?? ['ランサー'] };
+    o.edit?.(r);
+  } }, { atk: 1 }], { phase: 'ATTACK_SIGNI', answer: o.answer ?? board.prefer() });
+asyncTest('公式FAQ WXDi-CP02-TK01A: ダウンして場に残っても、バトルでバニッシュされたので【ランサー】は発動する', async () => {
+  const r = await lancerBattle({ signi: [null, 'WXDi-CP02-TK01A', null] });
+  eq(board.tops(r.B)[1], 'WXDi-CP02-TK01A', '場に残る');
+  eq(r.B.life_cloth.length, 4, '🔴【ランサー】が発動していない');
+});
+asyncTest('公式FAQ WXDi-P10-052: 「代わりにこのシグニをバニッシュ」は【ランサー】が発動する', async () => {
+  const v = board.plain(2);
+  const r = await lancerBattle({ signi: ['WXDi-P10-052', v, null] }, { edit: row => {
+    const f = row.guest_state.field.signi;
+    row.guest_state.on_play_chosen_signi = { [f[0]!.at(-1)!]: f[1]!.at(-1)! };
+  } });
+  eq(board.tops(r.B).join('|'), `|${v}|`, '前提＝身代わりになっている');
+  eq(r.B.life_cloth.length, 4, '🔴【ランサー】が発動していない');
+});
+asyncTest('原文 WXEX2-30・WXDi-P00-038・WXDi-P08-046: 「場を離れる場合、代わりに〜」はバトルでバニッシュされるときにも効く', async () => {
+  const v = board.plain(2);
+  const bottom = await lancerBattle({ signi: [null, v, null] }, { a: { signi: ['WXEX2-30', board.plain(3), null] } });
+  eq(bottom.B.deck.at(-1)!.split('#')[0], v, '🔴能力を持たないシグニがデッキの一番下に行かない（WXEX2-30）');
+  ok(!bottom.B.energy.some(n => n.split('#')[0] === v), 'エナゾーンには置かれない');
+  eq(bottom.B.life_cloth.length, 4, 'バニッシュはされている＝【ランサー】は発動する');
+  const down = await lancerBattle({ signi: [null, 'WXDi-P00-038', null] });
+  ok((down.B.field.facedown_signi ?? []).some(n => n?.startsWith('WXDi-P00-038')), '🔴裏向きにできない（WXDi-P00-038）');
+  ok(!down.B.energy.some(n => n.startsWith('WXDi-P00-038')), '裏向きのシグニはエナゾーンに行かない');
+});
+asyncTest('ルール R-108: 「場を離れる場合」の行き先が2つ重なったら、持ち主が選ぶ（バトル・1つしか選べない）', async () => {
+  const v = board.plain(2);
+  const r = await lancerBattle({ signi: [null, v, null] }, { a: { signi: ['WXEX2-30', board.plain(3), 'WXEX1-30'], state: { lrig_limit_mod: 5 } }, edit: row => { row.guest_state.field.signi_frozen = [false, true, false]; } });
+  const at = [r.B.trash, r.B.deck].filter(z => z.some(n => n.split('#')[0] === v)).length;
+  eq(at, 1, '🔴行き先が1つに決まらない');
+  ok(r.logs.some(l => l.includes('持ち主が選択')), '🔴持ち主に聞いていない');
+});
+asyncTest('パワー0のルール処理でトラッシュへ行ったシグニも「バニッシュされたとき」が発動する（行き先だけの置き換え）', async () => {
+  const run = (frozen: boolean) => board.scene({ signi: ['WXEX1-30', null, null] }, { signi: [null, 'WXDi-P00-054', null], hand: [] }, [{ edit: r => {
+    r.guest_state.field.signi_frozen = [false, frozen, false];
+    r.guest_state.temp_power_mods = [{ cardNum: r.guest_state.field.signi[1].at(-1), delta: -30000 }];
+  } }, { steps: 2 }], { phase: 'ATTACK_ARTS' });
+  eq((await run(false)).B.hand.length, 1, '対照＝凍結していなければ引く');
+  const r = await run(true);
+  ok(r.B.trash.some(n => n.startsWith('WXDi-P00-054')), '前提＝トラッシュへ行く');
+  eq(r.B.hand.length, 1, '🔴「バニッシュされたとき」が発動していない');
+});
+
+// 2026-12-26 使用コストの増減の順番（`useCostOf`）＝特定の値にする → 増やす → 減らす。
+const useCostScene = (num: string, my: Partial<PlayerState>, o: { up?: number; op?: Partial<PlayerState>; mods?: ActiveCostMod[]; bet?: boolean; choose?: number; set?: string; lrigNames?: string[] } = {}) => {
+  const card = cardMap.get(num)!, kind = card.Type.startsWith('スペル') ? 'スペル' : 'アーツ';
+  const cost = useCostOf({ card, my: { ...mkState({ energy: 0, signi: [null, null, null] }), ...my } as PlayerState, op: { ...mkState({}), ...o.op } as PlayerState, cardMap, effectsMap,
+    payer: { lrigNameAliases: o.lrigNames, costModsForMy: [...(o.up ? [{ direction: 'increase' as const, targetCardType: kind, amount: [{ color: '無', count: o.up }] }] : []), ...(o.mods ?? [])] },
+    isBetting: o.bet, declaredChooseCount: o.choose, setCost: o.set });
+  return parseGrowCost(cost).filter(x => x.count > 0).map(x => `${x.color}${x.count}`).join('');
+};
+test('公式FAQ WX12-Re04: 《ロック・ユー》で増えた《無×3》も、自身の軽減で減らせる', () => {
+  const arts = (n: number) => ({ lrig_trash: Array.from({ length: n }, () => 'WX12-Re04') });
+  eq(useCostScene('WX12-Re04', arts(3), { up: 3 }), '黒1無3', 'アーツ3枚');
+  eq(useCostScene('WX12-Re04', arts(4), { up: 3 }), '黒1無1', '🔴アーツ4枚＝増えたぶんから引けていない');
+});
+test('公式FAQ WXK09-006: 使用コストは先に特定の値にしてから増やす（《生生流転》のベット）', () => {
+  const num = [...cardMap.values()].find(c => c.CardName === '生生流転')!.CardNum;
+  eq(useCostScene(num, {}, { up: 2, bet: true }), '無2', '🔴ベットで《緑×0》にしたあと《無×2》増える');
+});
+test('公式FAQ WXK01-060・WXK05-002: 増えた分を足した後に減らす', () => {
+  const green = [...cardMap.values()].find(c => c.Type === 'アーツ' && c.Color === '緑' && c.Cost === '《緑》×１' && !effectsMap.get(c.CardNum)?.some(e => e.cost?.costReplacement || e.cost?.costScaling))!.CardNum;
+  eq(useCostScene(green, { next_arts_cost_reduction: [{ color: '無', count: 1, targetColor: '緑' }] }, { up: 2 }), '緑1無1', '🔴次に使う緑のアーツの《無×1》減が、増えた《無》に効いていない');
+  // 「選んだ数が２つ以上なら増える」も自分の軽減（＜イオナ＞なら《白×2》減る）より先
+  const plain = useCostScene('WXK05-002', {}, { choose: 2 }), iona = useCostScene('WXK05-002', {}, { choose: 2, lrigNames: ['イオナ'] });
+  eq(plain, '白4無1', '前提＝《白×2》＋《白×2》《無×1》');
+  eq(iona, '白2無1', '《白×2》減る');
+  eq(useCostScene('WXK05-002', {}, { choose: 3, lrigNames: ['イオナ'], up: 1 }), '白4無3', '3つ選んで相手にも増やされている');
+});
+test('公式FAQ WD16-023: 「コストは減る」（《コードハート　Ｖ・Ａ・Ｃ》）は増えた「使用コスト」を減らせない', () => {
+  const vac = effectsMap.get('WX01-031')!.find(e => e.effectId === 'WX01-031-E1')!.action as { printedCostOnly?: boolean; reduction: { color: string; count: number }[] };
+  ok(vac.printedCostOnly, 'live に印がある');
+  const mods = (only: boolean): ActiveCostMod[] => [{ direction: 'decrease', targetCardType: 'スペル', amount: vac.reduction as never, cardColor: '青', printedCostOnly: only }];
+  eq(useCostScene('WD16-023', {}, { op: { hand: [SIGNI] }, mods: mods(true) }), '青1無1', '🔴増えた《無×1》まで減っている');
+  eq(useCostScene('WD16-023', {}, { op: { hand: [SIGNI] }, mods: mods(false) }), '青1', '対照＝「使用コストは減る」なら減らせる');
+});
+test('「対戦相手のターンの間、使用コストは〜になる」にも増減が掛かる（WX21-Re04・WX09-002）', () => {
+  eq(useCostScene('WX09-002', {}, { set: '《白》×3', up: 2 }), '白3無2', '🔴増加が掛からない');
+  eq(useCostScene('WX21-Re04', { next_arts_cost_reduction: [{ color: '無', count: 2 }] }, { set: '《無》×1《無》×1《無》×1' }), '無1', '🔴分かれて並ぶ《無》から2つ引けない');
+});
+test('公式FAQ WXK06-005: 「２倍支払って使用」は2倍にしてからカード自身の軽減を引く', () => {
+  const num = [...cardMap.values()].find(c => c.CardName === '祝福の五光')!.CardNum;
+  const twice = parseGrowCost(cardMap.get(num)!.Cost).map(x => `《${x.color}》×${x.count * 2}`).join('');
+  eq(useCostScene(num, {}, { set: twice, op: { coins: 1 } }), '赤3無2', 'コイン1枚＝《赤×4》から1つだけ減る');
+  eq(useCostScene(num, {}, { set: twice, op: { coins: 4 } }), '無2', 'コイン4枚');
+});
+test('ルリグの【起】のコストは増やしてから減らす（人間の画面と CPU が同じ関数）', () => {
+  const eff = { effectId: 'X', effectType: 'ACTIVATED', cost: { energy: [{ color: '赤', count: 1 }] }, action: { type: 'DRAW', owner: 'self', count: 1 } } as unknown as CardEffect;
+  const up: ActiveCostMod[] = [{ direction: 'increase', targetCardType: 'ルリグ', amount: [{ color: '無', count: 2 }] }];
+  const my = { ...mkState({}), next_lrig_act_cost_reduction: [{ color: '無', count: 1 }] } as PlayerState;
+  eq(lrigActivateCostOf(eff, my, mkState({}), true, effectsMap, up), '《赤》×1《無》×1');
+});
+test('効果でスペルを使っても「次に使用するスペル」の軽減は使い終わる', () => {
+  const ctx = mkCtx({}, {});
+  const spell = findCard(c => c.Type === 'スペル');
+  const after = recordEffectSpellUse({ ...ctx, ownerState: { ...ctx.ownerState, next_spell_cost_reduction: [{ color: '無', count: 1 }] } }, spell, false);
+  eq(after.ownerState.next_spell_cost_reduction, undefined, '🔴次のスペルにも残っている');
+});
+
+test('報告 32cf7b2f: アシストルリグがリミットを増やすのは書かれている分だけ（レベル0・1は0／レベル2は1）', () => {
+  const my = (l: string[], r: string[]) => ({ ...mkState({}), field: { ...mkState({}).field, lrig: ['WXDi-D01-002'], assist_lrig_l: l, assist_lrig_r: r } } as PlayerState);
+  const lim = (l: string[], r: string[]) => computeEffectiveLrigLimit(my(l, r), mkState({}), cardMap, effectsMap, true);
+  eq(lim(['WDK14-005'], ['WDK09-005']), 2, '🔴レベル0が2体いるだけで増えている');
+  eq(lim(['WDK14-005', 'WXDi-D01-006'], ['WDK09-005']), 2, 'レベル1は＋0');
+  eq(lim(['WDK14-005', 'WXDi-D01-006', 'WXDi-P04-029'], ['WDK09-005']), 3, 'レベル2は＋1');
+  eq(lim(['WXDi-D01-004'], []), 2, 'アシストの枠にいる普通のルリグの数値は足さない（公式FAQ WX26-P1-049）');
+});
+asyncTest('報告 90fe25c3・1226a8d6: 何も起きなかった効果・断った効果がログに残る', async () => {
+  const sc = createBoardScene([...cardMap.values()], n => effectsMap.get(n));
+  const none = await sc.scene({}, {}, [{ push: 'WX24-D1-25-BURST' }]);
+  ok(none.logs.some(l => l.includes('対象がいないため、何も起きなかった')), `🔴対象がいないログが無い: ${none.logs.join(' ／ ')}`);
+  const skip = await sc.scene({ signi: ['WXDi-P05-032', null, null] }, {}, [{ push: 'WXDi-P05-032-E2' }], { answer: (_pe, res) => ({ ...res, selected: [] }) });
+  ok(skip.logs.some(l => l.includes('選ばなかった') || l.includes('使わなかった')), `🔴断ったログが無い: ${skip.logs.join(' ／ ')}`);
+});
+asyncTest('報告 e68c5e1b: 場のシグニの【常】で得た能力もルリグに「能力取得」の印が出る／能力を失ったルリグでは発動しない', async () => {
+  const st = (signi: string | null) => ({ ...mkState({}), field: { ...mkState({}).field, lrig: ['WX24-D1-04'], signi: [signi ? [signi] : null, null, null] } } as PlayerState);
+  const marks = (s: PlayerState) => collectAbilityMarks(s, mkState({}), true, cardMap, effectsMap, effectsMap, {});
+  ok(marks(st('WXDi-P05-032'))['WX24-D1-04']?.gained, '🔴印が出ない');
+  ok(!marks(st(null))['WX24-D1-04']?.gained, '対照＝いなければ出ない');
+  const sc = createBoardScene([...cardMap.values()], n => effectsMap.get(n));
+  const run = (state: Record<string, unknown>) => sc.scene({ lrig: ['WX24-D1-04'], signi: ['WXDi-P05-032', null, null], state }, { signi: [sc.plain(1), null, null] }, [{ phase: 'ATTACK_LRIG' }, { latk: true }]);
+  eq((await run({})).B.field.signi[0], null, '対照＝相手のシグニがトラッシュへ');
+  ok((await run({ lrig_abilities_disabled: true })).B.field.signi[0], '🔴能力を失っていても発動した');
+});
+test('報告 93dbb1e0: ルリグデッキのアシストルリグからもグロウの窓を開ける', () => {
+  const src = fs.readFileSync(join(root, 'src/screens/battle/cardActions.ts'), 'utf8');
+  const body = src.slice(src.indexOf('export function lrigDeckCardActions'));
+  ok(/アシストルリグ'\)[\s\S]{0,300}listAssistGrowCandidates[\s\S]{0,300}openAssistGrow\(side\)/.test(body), '🔴ボタンが無い');
+});
+
 
 void (async () => {
 for (const t of asyncTestQueue) {

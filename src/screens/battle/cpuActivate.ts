@@ -1,7 +1,7 @@
 import type { CardData, PlayerState } from '../../types';
 import { CHEER_ZONE, signiStackAt } from '../../engine/cheerZone';
 import type { CardEffect, EffectCost } from '../../types/effects';
-import { canAddEnergyTrashIndex, canAddHandDiscardSigniIndex, canAddTrashExileIndex, energyCostToString, energyTrashCostSatisfied, handDiscardSigniCostSatisfied, parseGrowCost, trashExileCostSatisfied, type WholeEnergyCostSubstituteOption } from './costs';
+import { addNColorToCost, canAddEnergyTrashIndex, canAddHandDiscardSigniIndex, canAddTrashExileIndex, energyCostToString, energyTrashCostSatisfied, handDiscardSigniCostSatisfied, parseGrowCost, trashExileCostSatisfied, type WholeEnergyCostSubstituteOption } from './costs';
 import { fieldTrashGroupsSatisfied, fieldTrashGroupsSelectableZones, fieldTrashSelectableZones } from './fieldLimit';
 import { trashArtsFromLrigDeckCandidates } from './artsTrashCost';
 import { isImmovableArtsFromLrigDeck } from '../../engine/execUtils';
@@ -11,6 +11,7 @@ import { reserveKeptAfterPaying } from './cpuGrowReserve';
 import { canSatisfyDiscardGroups, matchSelectionGroups, getCardNum, cardOf, matchesFilter } from '../../engine/execUtils';
 import { cpuHandDiscardOrder, cpuLrigLevelOf } from './cpuHandLimit';
 import type { CpuPolicy } from './cpuPolicy';
+import { collectIncreaseActCost } from '../../engine/effectEngine';
 import { listActivatableSigniEffects } from './signiActivateGate';
 import { activateCostZeroApplies, applyActivateCostZero } from './activateCostZero';
 import { cpuUseWindowOf, planAllowsUseIn, type CpuDeckPlan } from './cpuDeckPlan';
@@ -675,6 +676,9 @@ export function* iterCpuSigniActivated(p: CpuSigniActivatedPickInput): Generator
     //   🆕2026-09-26 `S-37`＝「攻め」＝自分のアタックフェイズだけ（メインでは撃たない）。
     //   🆕相手のアーツステップ（`isMyTurn:false`）は「守り／両方」と書いた札だけ。
     if (!planAllowsUseIn(p.plan, cardNum, p.isMyTurn === false ? 'oppAttack' : cpuUseWindowOf(p.phase), p.isMyTurn === false)) continue;
+    // 🔴2026-12-26＝「対戦相手の…シグニの【起】能力の使用コストは《無》増える」（`WXDi-P06-031`）を CPU だけ払っていなかった（人間＝`SigniActivatedModal`）。
+    const withActCostIncrease = (cost: string, num: string) => activateCostZeroApplies(actor, num) ? cost
+      : addNColorToCost(cost, '無', collectIncreaseActCost(opponent, p.isMyTurn ?? true, effectsMap));
     const usable = listActivatableSigniEffects({
       my: actor, op: opponent, zoneIndex, phase: p.phase, isMyTurn: p.isMyTurn ?? true,
       effectsMap, cardMap, effectivePowers: p.effectivePowers, contBlockedSelf: p.contBlockedSelf,
@@ -687,7 +691,7 @@ export function* iterCpuSigniActivated(p: CpuSigniActivatedPickInput): Generator
       const costIndices = selectEnergyIndicesForCost({
         // 🆕§5.6 `C-0`＝《黒×0》（`ACTIVATE_COST_ZERO_BLACK`）をエナにも効かせる。
         //   🔴旧はここが満額で、人間の `SigniActivatedModal` だけがエナを 0 にしていた（片肺）。
-        poolNums: p.energyPoolNums, cards, costStr: activatedEnergyCostStr(applyActivateCostZero(effect, actor, cardNum)),
+        poolNums: p.energyPoolNums, cards, costStr: withActCostIncrease(activatedEnergyCostStr(applyActivateCostZero(effect, actor, cardNum)), cardNum),
         isAffordable: effect.cost?.nonColorlessPayOnly ? (nums, costStr) => p.isAffordable(nums, costStr, true) : p.isAffordable,
         wholeSubstitutes: p.wholeSubstitutes,
         reserve: p.energyReserve,

@@ -1,13 +1,13 @@
 import type { CardData, PlayerState, TurnPhase } from '../../types';
 import type { CardEffect } from '../../types/effects';
-import { collectBlockLowCostSpellCount, collectFirstSpellCostUp } from '../../engine/effectEngine';
+import { collectBlockLowCostSpellCount } from '../../engine/effectEngine';
 import { isColorQualifiedUseBlocked } from '../../engine/blockAction';
 import { evalUseCondition, getCardNum } from '../../engine/effectExecutor';
 import { hasIgnoreLrigRestriction, payerAffordFields, type ArtsPayerCtx } from './artsUseGate';
 import { cardNameUseBlocked } from './cardNameUseBlock';
+import { useCostOf } from './useCost';
 import {
-  applyContinuousCostDecreases, applyMeltFactPreUseCost, applySpecificCardCostReduction,
-  canAffordEnergyCostWithSubstitutes, canAffordWithOneWildCostSlot, addNColorToCost, computeArtsEffectiveCost, costReplacementOf, costScalingOf, parseGrowCost, removeNColorFromCost,
+  canAffordEnergyCostWithSubstitutes, canAffordWithOneWildCostSlot, parseGrowCost,
 } from './costs';
 import { energyPoolCardNums } from './energyPaySource';
 import { meetsRestriction } from './growLogic';
@@ -61,47 +61,7 @@ export function computeSpellEffectiveCost(p: {
   /** `WX15-067`（メルト・ファクト）の事前ウィルス除去枚数（支払いUI の選択）。 */
   virusRemovalByZone?: number[];
 }): string {
-  const { card, my, op, cardMap, payer } = p;
-  const myLrigCard = cardMap.get(my.field.lrig.at(-1) ?? '');
-  let cost = applyContinuousCostDecreases(
-    computeArtsEffectiveCost(card, my, myLrigCard?.CardName,
-      cardMap.get(op.field.lrig.at(-1) ?? '')?.Color ?? '',
-      myLrigCard ? parseInt(myLrigCard.Level ?? '0') : 0, cardMap,
-      payer.lrigNameAliases, undefined,
-      { oppState: op, cardCostReplacements: my.card_cost_replacements, paidOptionalDiscard: p.paidOptionalDiscard, effectsMap: p.effectsMap },
-      costScalingOf(card.CardNum, p.effectsMap), costReplacementOf(card.CardNum, p.effectsMap)),
-    'スペル', card.Color, payer.costModsForMy);
-  // 次スペルコスト軽減（`WX04-008`《白×2》減）を適用
-  for (const r of my.next_spell_cost_reduction ?? []) cost = removeNColorFromCost(cost, r.color, r.count);
-  // SPECIFIC_CARD_COST_REDUCE（タスク12(xci)）＝「《カード名》の使用コストは《無×N》減る」
-  cost = applySpecificCardCostReduction(cost, card.CardName, payer.specificCardCostReductions);
-  cost = applyMeltFactPreUseCost(card.CardNum, cost, p.virusRemovalByZone);
-  // 🆕2026-12-13（`WXK05-048`）＝「このスペルの使用コストの合計は０以下にならない」＝全部の軽減のあとで下限まで《無》を戻す。
-  const floorTotal = Math.max(0, ...(costScalingOf(card.CardNum, p.effectsMap) ?? []).map(t => t.floorTotal ?? 0));
-  if (floorTotal > 0) {
-    const total = parseGrowCost(cost).reduce((sum, part) => sum + part.count, 0);
-    if (total < floorTotal) cost = addNColorToCost(cost, '無', floorTotal - total);
-  }
-  return cost;
-}
-
-/**
- * スペルに乗る**追加コスト**（CONTINUOUS の増加ぶん ＋ `FIRST_SPELL_COST_UP`）。
- * ⚠`FIRST_SPELL_COST_UP` は「このターン最初の1枚」だけ＝`actions_done` の `'USE_SPELL'` で判定する。
- */
-export function spellExtraCosts(p: {
-  my: PlayerState; op: PlayerState; payer: ArtsPayerCtx; effectsMap: Map<string, CardEffect[]>;
-  /** 🆕2026-11-27（`O-548`）＝使うスペルのカード名（カード名つきのコスト増加＝`ActiveCostMod.cardName` を当てる）。 */
-  cardName?: string;
-}): { color: string; count: number }[] {
-  const extra = p.payer.costModsForMy
-    .filter(m => m.direction === 'increase' && m.targetCardType === 'スペル')
-    // ⚠名前つきの増加は**その名前のスペルだけ**（名前が分からない呼び出しでは当てない＝過剰に重くしない）。
-    .filter(m => !m.cardName || m.cardName === p.cardName)
-    .flatMap(m => m.amount);
-  const firstSpellExtra = !p.my.actions_done?.includes('USE_SPELL')
-    ? collectFirstSpellCostUp(p.op, p.effectsMap) : 0;
-  return firstSpellExtra > 0 ? [...extra, { color: '無', count: firstSpellExtra }] : extra;
+  return useCostOf(p);
 }
 
 export interface SpellUseCheck {
@@ -117,7 +77,6 @@ export interface SpellUseCheck {
   /** 基本コスト（任意支払いなし）をエナで払えるか。 */
   affordable: boolean;
   effectiveCost: string;
-  extraCosts: { color: string; count: number }[];
 }
 
 export function checkSpellUse(p: {
@@ -138,12 +97,11 @@ export function checkSpellUse(p: {
   const { card, my, op, cardMap, effectsMap, payer } = p;
   const cardNum = card.CardNum;
   const effectiveCost = computeSpellEffectiveCost({ card, my, op, cardMap, effectsMap, payer });
-  const extraCosts = spellExtraCosts({ my, op, payer, effectsMap, cardName: card.CardName });
   // 🆕§5.3 `O-259` 第8バッチ＝「エナコスト1つを《無》として支払ってもよい」（`next_spell_wild_cost_slot`）。
   //   ⚠**提示（ここ）と支払い検算（`SpellCastModal`）は同じ関数**を通す（片肺にしない）。
   const affordable = canAffordWithOneWildCostSlot(effectiveCost, !!my.next_spell_wild_cost_slot, cost =>
     canAffordEnergyCostWithSubstitutes({
-      poolNums: energyPoolCardNums(payer.energyPayPool), cards: p.cards, baseCost: cost, extraCosts,
+      poolNums: energyPoolCardNums(payer.energyPayPool), cards: p.cards, baseCost: cost,
       // 🔴材料は支払い画面・CPU と同じ1本（`payerAffordFields`）＝旧は手で並べて「エナのカードを別の色として払う」が抜け、
       //   《不思議な童話　メルへ》《美しき弦奏　コントラ》で払えるのに使えなかった（2026-12-23）。
       ...payerAffordFields(payer, my),
@@ -168,7 +126,7 @@ export function checkSpellUse(p: {
     // 🆕2026-12-13＝「〜てもよい」でない使用時の追加コスト（`WX21-Re18`「エナゾーンから２枚以上トラッシュに置く」）は払えなければ使えない。
     !((addSpec) => !!addSpec?.mandatory && !additionalUseCostPayable(addSpec, my, -1))(additionalUseCostOf(cardNum, effectsMap));
 
-  return { usable, affordable, effectiveCost, extraCosts };
+  return { usable, affordable, effectiveCost };
 }
 
 /**
