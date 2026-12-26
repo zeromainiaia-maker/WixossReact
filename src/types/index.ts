@@ -1,4 +1,4 @@
-export type ViewMode = 'LOGIN' | 'START' | 'DECK_LIST' | 'DECK_EDITOR' | 'MATCHMAKING' | 'BATTLE' | 'SPECTATE' | 'CARD_LIST' | 'DEBUG_BATTLE';
+export type ViewMode = 'LOGIN' | 'START' | 'DECK_LIST' | 'DECK_EDITOR' | 'MATCHMAKING' | 'BATTLE' | 'SPECTATE' | 'CARD_LIST' | 'DEBUG_BATTLE' | 'CPU_DECK_DL';
 
 export * from './effects';
 

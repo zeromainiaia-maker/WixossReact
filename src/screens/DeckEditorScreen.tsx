@@ -23,6 +23,8 @@ import { getCardBg, getGridImgUrl, getThumbUrl, isLandscapeCard, inputStyle, eff
 import { mayuRoomBlock, mayuRoomViolations } from '../utils/mayuRoom';
 import { DECK_FORMAT_JA, effectiveDeckFormat, formatChecksLrigColor, formatUsesAssistLrig, outOfFormatCardNums, type DeckFormat } from '../utils/deckFormat';
 import { dropAssistRolesByFormat } from '../utils/deckAssistFormat';
+import { CpuDeckUploadModal } from './deck/CpuDeckUploadModal';
+import { isCpuPlayable } from './battle/controller/cpuUploadTrial';
 import { CardThumbnailPicker } from './deck/CardThumbnailPicker';
 import { deckThumbnailChoices } from './deck/DeckThumbnail';
 import { deckSummary, mainDeckSections, sortLrigEntries } from './deck/deckDisplayOrder';
@@ -41,10 +43,15 @@ interface Props {
   cards: CardData[];
   variantCards?: CardData[];
   tkCards?: CardData[];
-  onUpdate: (deck: Deck) => void;
-  onDelete: (id: string) => void;
+  onUpdate?: (deck: Deck) => void;
+  onDelete?: (id: string) => void;
   /** 🆕このデッキを別の種類（自分のデッキ ⇄ CPU デッキ）へコピーする。 */
-  onCopyToKind: (kind: 'player' | 'cpu') => void;
+  onCopyToKind?: (kind: 'player' | 'cpu') => void;
+  /**
+   * 🆕2026-12-26（ユーザー要望）＝**見るだけ**（「CPUデッキDL」の確認ページ）。編集の操作（名前・カードの足し引き・ルリグの指定・
+   * 絵柄・デッキ設定・削除）を出さず、代わりにダウンロードのボタンを出す。
+   */
+  preview?: { authorName: string; onDownload: () => Promise<void> };
   onBack: () => void;
   /** 🆕カードのお気に入り（★／♡）＝App が持つ（「カード一覧」画面と共有）。 */
   favorites: CardFavorites;
@@ -52,7 +59,7 @@ interface Props {
 }
 
 
-export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCards = [], onUpdate, onDelete, onCopyToKind, onBack, favorites, onToggleFavorite }: Props) {
+export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCards = [], onUpdate = () => {}, onDelete, onCopyToKind, preview, onBack, favorites, onToggleFavorite }: Props) {
   const [current, setCurrent] = useState<Deck>(deck);
   // 🆕2026-11-30＝カード追加の並べ方・画像の大きさ＝操作は絞り込み欄の中（ユーザー要望）。カード一覧とは別に覚える。
   const cardLayout = useCardLayout('deckAddLayout');
@@ -68,6 +75,8 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
   const [showDeckSettingsMenu, setShowDeckSettingsMenu] = useState(false);
   const [showTokenModal, setShowTokenModal] = useState(false);
   const [showCpuPlanModal, setShowCpuPlanModal] = useState(false);
+  const [showUploadModal, setShowUploadModal] = useState(false);
+  const [downloading, setDownloading] = useState(false);
   const [showFormatModal, setShowFormatModal] = useState(false);
   const [variantPickerFor, setVariantPickerFor] = useState<{ cardNum: string; from: 'main' | 'lrig' | 'token' } | null>(null);
 
@@ -85,6 +94,9 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
   const [listOrder, setListOrder] = useState<string[]>([]);
   useEffect(() => { let alive = true; fetchListOrder().then(o => { if (alive) setListOrder(o); }); return () => { alive = false; }; }, []);
   const listCards = useMemo(() => withTokenBackFaces(sortByListOrder(cards, listOrder), tkCards, doubleFaced), [cards, listOrder, tkCards, doubleFaced]);
+
+  /** アップロード前のテスト対戦に渡すカード（トークン込み）。 */
+  const matchCards = useMemo(() => [...cards, ...tkCards], [cards, tkCards]);
 
   // 同名カード（絵柄違い）のグループ: CardName → CardData[]（通常cards + variantCards + tkCards）
   const variantMap = useMemo(() => {
@@ -221,6 +233,9 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
     setEditingName(false);
   };
 
+  /** 並べるルリグの指定ボタン（見るだけのときは、いま就いている役だけ）。 */
+  const shownRoles = (cardNum: string) => (preview ? lrigRoles.filter(r => lrigRoleOf(roleDeck, cardNum) === r) : lrigRoles);
+
   const renderDeckRow = (cardNum: string, count: number, from: 'main' | 'lrig') => {
     const card = cardMap.get(cardNum);
     const bg = getCardBg(card?.Color ?? '');
@@ -249,7 +264,7 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
               <MisprintBadge card={displayCard} size={13} />
             </div>
           )}
-          {hasVariants && (
+          {hasVariants && !preview && (
             <button
               onClick={e => { e.stopPropagation(); setVariantPickerFor({ cardNum, from }); }}
               style={{
@@ -271,7 +286,7 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
           {card?.CardClass && <p style={{ fontSize: '10px', color: '#666', margin: '0 0 2px' }}>{card.CardClass}</p>}
           {from === 'lrig' && isStartingLrig(card) && (
             <div style={{ display: 'flex', gap: '4px', margin: '2px 0 4px' }}>
-              {lrigRoles.map(role => {
+              {shownRoles(cardNum).map(role => {
                 const active = lrigRoleOf(roleDeck, cardNum) === role;
                 const block = active ? null : lrigRoleBlockReason(roleDeck, cardNum, role, cardMap);
                 return (
@@ -279,7 +294,7 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
                     key={role}
                     data-testid={`lrig-role-${role}-${cardNum}`}
                     onClick={e => { e.stopPropagation(); toggleLrigRole(cardNum, role); }}
-                    disabled={block !== null}
+                    disabled={!!preview || block !== null}
                     title={block ? LRIG_ROLE_BLOCK_JA[block] : undefined}
                     style={{
                       border: 'none', borderRadius: '4px', padding: '3px 8px', fontSize: '11px', fontWeight: 'bold',
@@ -301,13 +316,13 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
           )}
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px', flexShrink: 0 }}>
-          <button
+          {!preview && <button
             onClick={e => { e.stopPropagation(); if (card) addCard(card); }}
             disabled={!canAdd}
             style={cardBtnStyle(canAdd ? 'add' : 'disabled')}
-          >＋</button>
+          >＋</button>}
           <span style={{ fontSize: '12px', color: '#5533aa', fontWeight: 'bold', minWidth: '28px', textAlign: 'center' }}>×{count}</span>
-          <button onClick={e => { e.stopPropagation(); removeCard(cardNum, from); }} style={cardBtnStyle('remove')}>−</button>
+          {!preview && <button onClick={e => { e.stopPropagation(); removeCard(cardNum, from); }} style={cardBtnStyle('remove')}>−</button>}
         </div>
       </div>
     );
@@ -344,12 +359,12 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
         )}
         {from === 'lrig' && (
           <div style={{ height: '20px', display: 'flex', gap: '2px', alignItems: 'center', justifyContent: 'center' }}>
-            {isStartingLrig(card) && lrigRoles.map(role => {
+            {isStartingLrig(card) && shownRoles(cardNum).map(role => {
               const active = lrigRoleOf(roleDeck, cardNum) === role;
               const block = active ? null : lrigRoleBlockReason(roleDeck, cardNum, role, cardMap);
               return (
                 <button key={role} data-testid={`lrig-role-${role}-${cardNum}`} onClick={() => toggleLrigRole(cardNum, role)}
-                  disabled={block !== null} title={block ? LRIG_ROLE_BLOCK_JA[block] : LRIG_ROLE_JA[role]}
+                  disabled={!!preview || block !== null} title={block ? LRIG_ROLE_BLOCK_JA[block] : LRIG_ROLE_JA[role]}
                   style={{
                     border: 'none', borderRadius: '4px', padding: '2px 5px', fontSize: '10px', fontWeight: 'bold', cursor: block ? 'default' : 'pointer',
                     backgroundColor: active ? '#7755dd' : block ? '#444' : '#fff', color: active ? '#fff' : block ? '#888' : '#5533aa',
@@ -360,9 +375,9 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
           </div>
         )}
         <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-          <button onClick={() => removeCard(cardNum, from)} style={tileBtn('remove')}>−</button>
+          {!preview && <button onClick={() => removeCard(cardNum, from)} style={tileBtn('remove')}>−</button>}
           <span style={{ fontSize: '12px', color: '#e8dcff', fontWeight: 'bold', minWidth: '22px', textAlign: 'center' }}>×{count}</span>
-          <button onClick={() => { if (card) addCard(card); }} disabled={!canAdd} style={tileBtn(canAdd ? 'add' : 'disabled')}>＋</button>
+          {!preview && <button onClick={() => { if (card) addCard(card); }} disabled={!canAdd} style={tileBtn(canAdd ? 'add' : 'disabled')}>＋</button>}
         </div>
       </div>
     );
@@ -395,7 +410,12 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
       {/* ヘッダー */}
       <div style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '12px 16px', borderBottom: '1px solid #e0e0e0', backgroundColor: '#ffffff', flexShrink: 0 }}>
         <button onClick={onBack} style={iconButtonStyle}>← 戻る</button>
-        {editingName ? (
+        {preview ? (
+          <div style={{ minWidth: 0 }}>
+            <h2 style={{ fontSize: '16px', margin: 0, color: '#333', overflowWrap: 'anywhere' }}>{current.name}</h2>
+            <p data-testid="preview-author" style={{ fontSize: '11px', margin: '2px 0 0', color: '#777', overflowWrap: 'anywhere' }}>製作者：{preview.authorName}</p>
+          </div>
+        ) : editingName ? (
           // 🆕2026-12-15（ユーザー決定）＝保存ボタンは置かない。Enter（変換の確定は除く）か欄の外を押すと保存する。
           <input
             data-testid="deck-name-input"
@@ -409,15 +429,24 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
         ) : (
           <h2 onClick={() => setEditingName(true)} style={{ fontSize: '16px', cursor: 'pointer', borderBottom: '1px dashed #999', margin: 0, color: '#333', minWidth: 0, overflowWrap: 'anywhere' }}>{current.name.trim() === '' ? '未設定' : current.name}</h2>
         )}
-        <button onClick={() => setShowDeckSettingsMenu(true)} style={{ ...iconButtonStyle, marginLeft: 'auto' }}>⚙ デッキ設定</button>
-        <button onClick={() => { if (confirm('このデッキを削除しますか？')) onDelete(current.id); }} style={{ ...iconButtonStyle, color: '#cc2222' }}>削除</button>
+        {preview ? (
+          <button data-testid="preview-download" disabled={downloading}
+            onClick={async () => { setDownloading(true); try { await preview.onDownload(); } finally { setDownloading(false); } }}
+            style={{ ...iconButtonStyle, marginLeft: 'auto', flexShrink: 0, border: 'none', backgroundColor: '#28a745', color: '#fff', fontWeight: 'bold', opacity: downloading ? 0.5 : 1 }}
+          >{downloading ? '追加中…' : '⬇ ダウンロード'}</button>
+        ) : (
+          <>
+            <button onClick={() => setShowDeckSettingsMenu(true)} style={{ ...iconButtonStyle, marginLeft: 'auto' }}>⚙ デッキ設定</button>
+            <button onClick={() => { if (confirm('このデッキを削除しますか？')) onDelete?.(current.id); }} style={{ ...iconButtonStyle, color: '#cc2222' }}>削除</button>
+          </>
+        )}
       </div>
 
       {/* スクリーンタブ（カード追加 → デッキ内容 の順） */}
       <div style={{ display: 'flex', borderBottom: '1px solid #e9e9e9', flexShrink: 0, backgroundColor: '#ecebeb' }}>
-        <button onClick={() => setScreenTab('search')} style={screenTabStyle(screenTab === 'search')}>
+        {!preview && <button onClick={() => setScreenTab('search')} style={screenTabStyle(screenTab === 'search')}>
           カード追加
-        </button>
+        </button>}
         <button onClick={() => setScreenTab('deck')} style={screenTabStyle(screenTab === 'deck')}>
           {/* 🆕2026-10-01（ユーザー要望）＝[LB有：LB無][ルリグデッキ] の枚数 */}
           デッキ内容（<span data-testid="deck-tab-counts">[{mainLbYesCount}：{mainLbNoCount}][{current.lrigDeck.length}]</span>）
@@ -476,7 +505,7 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
         </div>
 
       {/* カード追加タブ（検索・絞り込み・一覧は `deck/CardSearchPanel.tsx` を「カード一覧」画面と共有） */}
-      <CardSearchPanel
+      {!preview && <CardSearchPanel
         visible={screenTab === 'search'}
         listCards={listCards}
         optionCards={cards}
@@ -577,7 +606,7 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
             </>
           );
         }}
-      />
+      />}
 
       {/* デッキ設定メニュー */}
       {showDeckSettingsMenu && (
@@ -607,6 +636,13 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
                 style={{ padding: '12px', borderRadius: '8px', border: 'none', backgroundColor: '#2e4a2e', color: '#fff', fontSize: '14px', cursor: 'pointer', textAlign: 'left' }}
               >🤖 CPU の作戦</button>
             )}
+            {current.kind === 'cpu' && (
+              <button
+                data-testid="cpu-upload-open"
+                onClick={() => { setShowDeckSettingsMenu(false); setShowUploadModal(true); }}
+                style={{ padding: '12px', borderRadius: '8px', border: 'none', backgroundColor: '#2e4a2e', color: '#fff', fontSize: '14px', cursor: 'pointer', textAlign: 'left' }}
+              >⬆ CPUデッキをアップロード</button>
+            )}
             {/* 🆕2026-10-02＝自分のデッキ ⇄ CPU デッキへコピー（名前は「<名前>コピー」・同名があれば「(1)」…）。 */}
             {(() => {
               const target = current.kind === 'cpu' ? 'player' : 'cpu';
@@ -614,7 +650,7 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
               return (
                 <button
                   data-testid="deck-copy-to-kind"
-                  onClick={() => { if (confirm(`このデッキを${label}しますか？`)) { setShowDeckSettingsMenu(false); onCopyToKind(target); } }}
+                  onClick={() => { if (confirm(`このデッキを${label}しますか？`)) { setShowDeckSettingsMenu(false); onCopyToKind?.(target); } }}
                   style={{ padding: '12px', borderRadius: '8px', border: 'none', backgroundColor: '#3a3a5a', color: '#fff', fontSize: '14px', cursor: 'pointer', textAlign: 'left' }}
                 >📋 {label}</button>
               );
@@ -641,6 +677,18 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
           cardMap={cardMap}
           onChange={plan => { const updated = { ...current, cpuPlan: plan }; setCurrent(updated); onUpdate(updated); }}
           onClose={() => setShowCpuPlanModal(false)}
+        />
+      )}
+
+      {/* 🆕2026-12-26（ユーザー要望）＝「テスト用タマ」に3戦2勝したら公開する（「CPUデッキDL」に並ぶ） */}
+      {showUploadModal && (
+        <CpuDeckUploadModal
+          deck={roleDeck}
+          cards={matchCards}
+          problem={isCpuPlayable(roleDeck, cardMap) ? null
+            : lrigSetupProblem ? `${DECK_LRIG_SETUP_PROBLEM_JA[lrigSetupProblem]}（対戦に出せないデッキはアップロードできません）`
+              : `メインデッキが${current.mainDeck.length}枚です（${MAIN_MAX}枚にするとアップロードできます）`}
+          onClose={() => setShowUploadModal(false)}
         />
       )}
 
@@ -823,7 +871,7 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
                 {hasLB && <span style={{ fontSize: '10px', backgroundColor: '#e05c00', color: '#fff', borderRadius: '4px', padding: '2px 6px', fontWeight: 'bold' }}>LB</span>}
                 <FavoriteToggles cardNum={card.CardNum} favorites={favorites} onToggle={onToggleFavorite} size={20} />
               </div>
-              <ArtVariantStrip choices={artChoices} selectedNum={artNum} onSelect={num => switchVariant(card.CardNum, num)} label="このデッキで使う絵柄" />
+              {!preview && <ArtVariantStrip choices={artChoices} selectedNum={artNum} onSelect={num => switchVariant(card.CardNum, num)} label="このデッキで使う絵柄" />}
               <TokenStrip tokens={tokensUsedBy(card)} />
               <p style={{ fontSize: '11px', color: '#aaa', textAlign: 'center', margin: 0 }}>{artNum !== shownCardNum(card.CardNum) ? `${artNum}（本体 ${shownCardNum(card.CardNum)}）` : shownCardNum(card.CardNum)} / {card.Type} / {card.Color}{card.Level ? ` / Lv.${card.Level}` : ''}</p>
               {card.CardClass && <p style={{ fontSize: '11px', color: '#888', textAlign: 'center', margin: 0 }}>{card.CardClass}</p>}

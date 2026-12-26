@@ -11,10 +11,11 @@ import DeckEditorScreen from './screens/DeckEditorScreen';
 import MatchmakingScreen from './screens/MatchmakingScreen';
 import BattleScreen from './screens/BattleScreen';
 import SpectateScreen from './screens/SpectateScreen';
+import SharedCpuDeckScreen from './screens/SharedCpuDeckScreen';
 import CardListScreen from './screens/CardListScreen';
 import { useCardFavorites } from './hooks/useCardFavorites';
 import { SPECTATE_ACTIVE_KEY } from './utils/spectateStore';
-import { copyDeckName, deckFolderOf, deckKindOf, DECK_KIND_JA, folderThumbKey, type DeckKind } from './utils/deckFolders';
+import { copyDeckName, uniqueDeckName, deckFolderOf, deckKindOf, DECK_KIND_JA, folderThumbKey, type DeckKind } from './utils/deckFolders';
 import { deckFromRow } from './utils/deckRow';
 import { createLatestSaver } from './utils/latestSaver';
 import { dropAssistRolesByFormat } from './utils/deckAssistFormat';
@@ -257,6 +258,18 @@ export default function App() {
   const handleCopyDeckToKind = async (src: Deck, kind: DeckKind) => {
     if (!user) return;
     const name = copyDeckName(src.name, decks.filter(d => deckKindOf(d) === kind).map(d => d.name));
+    if (await insertDeckCopy(src, kind, name)) alert(`${DECK_KIND_JA[kind]}に「${name}」としてコピーしました`);
+  };
+
+  // 🆕2026-12-26（ユーザー要望）＝「CPUデッキDL」＝公開されているデッキを自分の CPU デッキへ追加する（同名があれば「(1)」…）。
+  const handleDownloadCpuDeck = async (src: Deck) => {
+    const name = uniqueDeckName(src.name, decks.filter(d => deckKindOf(d) === 'cpu').map(d => d.name));
+    if (await insertDeckCopy(src, 'cpu', name)) alert(`${DECK_KIND_JA.cpu}に「${name}」を追加しました`);
+  };
+
+  /** `src` と同じ中身の新しいデッキを自分のデッキに足す（失敗したら知らせて false）。 */
+  const insertDeckCopy = async (src: Deck, kind: DeckKind, name: string): Promise<boolean> => {
+    if (!user) return false;
     const nextOrder = decks.length;
     // CPU の作戦は CPU デッキだけが持つ（自分のデッキへは持ち込まない＝`handleUpdateDeck` と同じ規約）。
     const cpuPlan = kind === 'cpu' ? src.cpuPlan : undefined;
@@ -270,9 +283,9 @@ export default function App() {
         deck_format: src.format ?? null, cpu_plan: cpuPlan ?? null,
       }])
       .select().single();
-    if (error || !data) { alert('デッキのコピーに失敗しました: ' + (error?.message ?? '不明')); return; }
+    if (error || !data) { alert('デッキの追加に失敗しました: ' + (error?.message ?? '不明')); return false; }
     setDecks(prev => [...prev, deckFromRow(data)]);
-    alert(`${DECK_KIND_JA[kind]}に「${name}」としてコピーしました`);
+    return true;
   };
 
   const handleSetFolderThumbnail = async (kind: DeckKind, folderName: string, cardNum: string) => {
@@ -390,6 +403,18 @@ export default function App() {
           tkCards={tkCards}
           favorites={favorites}
           onToggleFavorite={toggleFavorite}
+          onBack={() => setViewMode('START')}
+        />
+      )}
+      {viewMode === 'CPU_DECK_DL' && user && (
+        <SharedCpuDeckScreen
+          cards={cards}
+          variantCards={variantCards}
+          tkCards={tkCards}
+          folderThumbnails={folderThumbnails}
+          favorites={favorites}
+          onToggleFavorite={toggleFavorite}
+          onDownload={handleDownloadCpuDeck}
           onBack={() => setViewMode('START')}
         />
       )}

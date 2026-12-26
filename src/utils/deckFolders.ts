@@ -203,11 +203,15 @@ export function folderThumbnailCandidates(
  * 既定は `<名前>コピー`。**コピー先の種類に同じ名前があれば** `<名前>コピー(1)`・`(2)`… と空いている番号を使う。
  */
 export function copyDeckName(baseName: string, existingNames: Iterable<string>): string {
+  return uniqueDeckName(`${baseName}コピー`, existingNames);
+}
+
+/** 同じ名前が無ければそのまま、あれば `<名前>(1)`・`(2)`… の空いている番号を付ける（CPUデッキDL でも使う）。 */
+export function uniqueDeckName(name: string, existingNames: Iterable<string>): string {
   const taken = new Set(existingNames);
-  const plain = `${baseName}コピー`;
-  if (!taken.has(plain)) return plain;
+  if (!taken.has(name)) return name;
   for (let n = 1; ; n++) {
-    const numbered = `${plain}(${n})`;
+    const numbered = `${name}(${n})`;
     if (!taken.has(numbered)) return numbered;
   }
 }

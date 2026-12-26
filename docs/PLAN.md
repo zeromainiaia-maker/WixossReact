@@ -9,14 +9,14 @@
 
 > **運用**＝直近1件だけを置く入れ替え式。作業したら ①この要約を [PLAN_PROGRESS.md](./PLAN_PROGRESS.md) の先頭へ移す ②今回の要約へ書き換える。
 
-**直近＝2026-12-26＝CP-13「ライフが少ないときに空いたゾーンを塞がない」を直した＝次の相手ターンに負ける盤面を避ける採点（`nextTurnLethal`）に、勝てるターンと守りのアーツの残りを数えさせて標準にした（v1.024）**＝全文は [BUGFIXES.md](./BUGFIXES.md)・計測は [CPU_PLAN.md](./CPU_PLAN.md) §4.2。
+**直近＝2026-12-26＝CPU デッキのアップロード（「テスト用タマ」に3戦2勝が条件）と、公開デッキを自分の CPU デッキへ追加する「CPUデッキDL」を作った（v1.025）**＝全文は [BUGFIXES.md](./BUGFIXES.md) の先頭。
 
 | 軸 | いまの値 |
 |---|---|
 | 🔥**次に取るもの** | [CPU_PLAN.md](./CPU_PLAN.md) §6（使われない札の残り `CP-08` ほか）。待ち＝①`S-36`（作戦の「効果の狙い方」の拡張＝ユーザーの指示待ち・§5.7）②リリース作業1件（[RELEASE.md](./RELEASE.md)） |
 | 📊**進捗3計器** | Sheet1 要対応 **0 / 862**／台帳 残 OPEN **0**／census 高シグナル **2 / BASELINE 2** |
 | 📦**在庫** | 機構 `O-nn` **0**／実機 `V-nn` **0**／意味照合の未監査 **4 / 6,221**（`PR-Di094`・`PR-Di098`・`WX15-Re09`・`WX25-CP1-094`＝4枚とも [CARD_REVIEW.md](./CARD_REVIEW.md) では照合済み） |
-| 🔧**ゲート** | `npm run gates` 全緑（golden **5328**・2026-12-26）｜実機 CPU 戦の通し1戦 PASS（2026-12-26） |
+| 🔧**ゲート** | `npm run gates` 全緑（golden **5330**・2026-12-26）｜実機 CPU 戦の通し1戦 PASS（2026-12-26） |
 
 ## 2. 作業の流れ（1巡の定義）
 
@@ -551,7 +551,7 @@ CODEX_HOME="C:/Users/zerom/.codex-work" node scripts/semanticAuditRunCodex.mjs -
 - **2026-12-26 時点**（次の相手ターンに負ける盤面を避ける・v1.024）
   - 📊**進捗3計器**＝Sheet1 要対応 **0 / 862**｜意味照合 段2 台帳 残 OPEN **0**｜census 高シグナル **2 / BASELINE 2**
   - 📦**在庫**＝機構 worklist **0**｜実機 `V-nn` **0**｜実装キュー **0**｜意味照合の未監査 **4 / 6,221**（4枚とも CARD_REVIEW では照合済み）｜CPU の強さ **1**（`S-36` 指示待ち）｜リリース作業 **1**（[RELEASE.md](./RELEASE.md)）
-  - 🔧**ゲート**＝`npm run gates` 全緑（golden **5328**）｜`npm run play:ui` 対人6戦・CPU 6戦とも決着まで止まりなし・`node scripts/verifyFullMatch.mjs cpu` PASS
+  - 🔧**ゲート**＝`npm run gates` 全緑（golden **5330**）｜`npm run play:ui` 対人6戦・CPU 6戦とも決着まで止まりなし・`node scripts/verifyFullMatch.mjs cpu` PASS
   - 🧱**`BattleScreen.tsx`**＝**4,584行**
 
 ---

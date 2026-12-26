@@ -326,7 +326,8 @@ import { FORMAT_HIGHLIGHT, FORMAT_PACKS, formatExceptionGroups, keyReprintCardNu
 import { poolsOfCardNum, type DeckFormat as GuideFormat } from '../src/utils/deckFormat';
 import { formatListToText, parseFormatList, formatChecksLrigColor, formatUsesAssistLrig, cardAllowedInFormat, cardPoolsOf, detectDeckFormat, effectiveDeckFormat, isDivaCardNum, isKeyCardNum, outOfFormatCardNums, DECK_FORMATS, DECK_FORMAT_JA } from '../src/utils/deckFormat';
 import { ALL_LRIG_FOLDER, withAllLrigFolder } from '../src/utils/deckFolders';
-import { applyFolderReorder, compareDeckFolders, folderLrigTypeCards, folderThumbnailOf, withEmptyLrigFolders, copyDeckName, deckFolderOf, deckKindOf, folderFaceCard, folderThumbKey, folderThumbnailCandidates, groupDecksByFolder, groupDecksByFormat, pickRandomDeck, UNSET_FOLDER } from '../src/utils/deckFolders';
+import { isCpuPlayable, runUploadTrial, trialVerdict } from '../src/screens/battle/controller/cpuUploadTrial';
+import { applyFolderReorder, compareDeckFolders, folderLrigTypeCards, folderThumbnailOf, withEmptyLrigFolders, copyDeckName, uniqueDeckName, deckFolderOf, deckKindOf, folderFaceCard, folderThumbKey, folderThumbnailCandidates, groupDecksByFolder, groupDecksByFormat, pickRandomDeck, UNSET_FOLDER } from '../src/utils/deckFolders';
 import { DECK_FOLDER_ORDER, NON_CENTER_LRIG_TYPES } from '../src/utils/deckFolderOrder';
 import { freeZoneTokenNums, withLiverArtVariants } from '../src/screens/battle/freeZoneTokens';
 import { DEFAULT_FOLDER_THUMBNAILS } from '../src/utils/deckFolderThumbnails';
@@ -99028,7 +99029,8 @@ test('2026-12-20 フォーマットとアシスト左右：キー／キー＋レ
   eq(dropAssistRolesByFormat(keyDeck, cardMap, idx).assistLrigL, null, '🔴自動判定でキーのデッキにアシストが残る');
   const read = (p: string) => fs.readFileSync(join(root, p), 'utf-8');
   const editor = read('src/screens/DeckEditorScreen.tsx');
-  eq((editor.match(/lrigRoles\.map\(/g) ?? []).length, 2, '🔴役のボタンがフォーマットで絞られていない（行・画像の2か所）');
+  ok(editor.includes('(preview ? lrigRoles.filter(r => lrigRoleOf(roleDeck, cardNum) === r) : lrigRoles)'), '🔴役のボタンの元がフォーマットで絞った lrigRoles でない');
+  eq((editor.match(/shownRoles\(cardNum\)\.map\(/g) ?? []).length, 2, '🔴役のボタンがフォーマットで絞られていない（行・画像の2か所）');
   ok(!editor.includes("['center', 'assist_l', 'assist_r'] as const"), '🔴役のボタンが常に3つ出る書き方が残っている');
   const battle = read('src/screens/BattleScreen.tsx');
   ok(battle.includes('setMyDeckData(dropAssist(') && battle.includes('setCpuDeckData(dropAssist('), '🔴対戦の読み込みがアシストの指定を外していない（自分・CPU）');
@@ -113538,6 +113540,43 @@ test('2026-12-26 付与された能力の発動: 対戦でもテストでも一�
   eq(endOf('WXDi-P01-062-E1', 'WXDi-P01-062'), '0:false:true:1', '🔴ターン終了時にバニッシュされない／手札を捨てない');
   eq(got.join(' '), '', '🔴付与された能力の発動が原文と違う');
 }));
+
+// 2026-12-26（ユーザー要望）＝CPUデッキのアップロード（「テスト用タマ」に3戦2勝）と「CPUデッキDL」。
+test('2026-12-26 CPUデッキのアップロード：3戦2勝の判定・同名の番号・見るだけの画面に編集の操作が無い', () => {
+  eq(trialVerdict([]), 'continue', '0戦で決まった');
+  eq(trialVerdict(['win']), 'continue', '🔴1勝だけで合格した');
+  eq(trialVerdict(['win', 'win']), 'pass', '2勝で合格しない');
+  eq(trialVerdict(['win', 'lose']), 'continue', '1勝1敗は3戦目へ');
+  eq(trialVerdict(['lose', 'win', 'win']), 'pass', '3戦目で2勝目なら合格');
+  eq(trialVerdict(['win', 'lose', 'lose']), 'fail', '🔴1勝2敗で合格した');
+  eq(trialVerdict(['win', 'none', 'none']), 'fail', '🔴決着なしを勝ちに数えた');
+  eq(trialVerdict(['lose', 'none']), 'fail', '残り全勝でも届かないのに続けた');
+  eq(uniqueDeckName('赤', []), '赤', '同名が無いのに名前を変えた');
+  eq(uniqueDeckName('赤', ['赤', '赤(1)']), '赤(2)', '🔴同名のデッキに番号が付かない');
+  const editor = fs.readFileSync(join(root, 'src/screens/DeckEditorScreen.tsx'), 'utf8');
+  ok(editor.includes('{!preview && <CardSearchPanel') && editor.includes('data-testid="preview-download"'), '🔴見るだけの画面でカードを足せる／ダウンロードのボタンが無い');
+  ok(/current\.kind === 'cpu' && \(\s*<button\s*data-testid="cpu-upload-open"/.test(editor), '🔴アップロードのボタンが CPU デッキ以外にも出る');
+  const start = fs.readFileSync(join(root, 'src/screens/StartScreen.tsx'), 'utf8');
+  ok(start.indexOf('data-testid="start-cpu-deck-dl"') > start.indexOf('data-testid="start-mayu-room"'), '🔴メニューに「CPUデッキDL」が無い');
+});
+
+asyncTest('2026-12-26 CPUデッキのアップロード：テスト対戦が決着まで進み、乱数を元に戻す・中止できる', async () => {
+  const center = [...cardMap.values()].find(c => c.Type === 'ルリグ' && c.Level === '0' && c.CardClass === 'タマ')!.CardNum;
+  const signi = [...cardMap.values()].filter(c => c.Type === 'シグニ' && c.Level === '1' && (c.EffectText ?? '-') === '-').slice(0, 10).map(c => c.CardNum);
+  eq(signi.length, 10, '標本のシグニが足りない');
+  const deck = { id: 'a', name: 'a', kind: 'cpu', lrigDeck: [center], centerLrig: center, mainDeck: signi.flatMap(n => [n, n, n, n]) } as Deck;
+  ok(isCpuPlayable(deck, cardMap), '標本のデッキが対戦に出せない');
+  ok(!isCpuPlayable({ ...deck, mainDeck: deck.mainDeck.slice(1) }, cardMap), '🔴39枚のデッキでテストできる');
+  const cards = [...cardMap.values()];
+  const before = currentRng();
+  let games = 0;
+  const r = await runUploadTrial({ deck, opponent: { ...deck, id: 'b' }, cards, onProgress: p => { games = p.game; }, cancelled: () => false });
+  ok(!!r && r.length >= 2 && r.length <= 3 && r.length === games && trialVerdict(r) !== 'continue', `🔴テストが結論まで進まない: ${JSON.stringify(r)}`);
+  ok(r!.every(x => x !== 'none'), `🔴決着がつかなかった: ${JSON.stringify(r)}`);
+  ok(currentRng() === before, '🔴テストのあと乱数が元に戻らない（以後の対戦が決まった並びになる）');
+  eq(await runUploadTrial({ deck, opponent: deck, cards, onProgress: () => {}, cancelled: () => true }), null, '中止しても続いた');
+  ok(currentRng() === before, '🔴中止のあと乱数が元に戻らない');
+});
 
 void (async () => {
 for (const t of asyncTestQueue) {

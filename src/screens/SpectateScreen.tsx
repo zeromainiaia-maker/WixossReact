@@ -8,7 +8,7 @@ import { C, CardModal, HandCards, PlayerField } from '../components/BoardCompone
 import { BoardCardMapContext, printedCardOf } from '../components/changedCards';
 import { buildLogCardMatcher } from './battle/logCardLinks';
 import { CPU_PLAYER_ID } from './battle/battleUtils';
-import { normalizeCpuDeckPlan, pruneCpuDeckPlan } from './battle/cpuDeckPlan';
+import { isCpuPlayable, toHeadlessDeck } from './battle/controller/cpuUploadTrial';
 import { currentRng, mulberry32, random, setRng } from '../engine/rng';
 import { PHASE_LABEL } from './battle/uiConstants';
 import { createHeadlessMatch } from './battle/controller/headlessMatch';
@@ -20,7 +20,6 @@ import { readBattleSettings } from '../utils/battleSettings';
 import { BattleLogPanel, numberedLogRows } from './battle/BattleLogPanel';
 import { collectContinuousGrantedKeywords } from '../engine/effectEngine';
 import { CpuDeckPickerBody, CpuDeckPickerTabs, useCpuDeckPicker } from './deck/CpuDeckPicker';
-import { deckLrigSetupProblem } from '../utils/deckLrigSetup';
 import { dropAssistRolesByFormat } from '../utils/deckAssistFormat';
 import { deckFromRow, type DeckRow } from '../utils/deckRow';
 import { buildVariantNumIndex } from '../utils/cardSearch';
@@ -80,15 +79,6 @@ interface Recording {
 /** 報告に載せる山（`HeadlessDeck`＋名前）。 */
 export type SpectateDeckSnapshot = HeadlessDeck & { name: string };
 
-const isPlayable = (d: Deck, cardMap: Map<string, CardData>) =>
-  d.mainDeck.length === 40 && deckLrigSetupProblem(d, cardMap) === null;
-
-const toHeadlessDeck = (d: Deck): HeadlessDeck => ({
-  lrigDeck: d.lrigDeck, mainDeck: d.mainDeck,
-  roles: { centerLrig: d.centerLrig ?? null, assistLrigL: d.assistLrigL ?? null, assistLrigR: d.assistLrigR ?? null },
-  plan: pruneCpuDeckPlan(normalizeCpuDeckPlan(d.cpuPlan), [...d.mainDeck, ...d.lrigDeck]),
-});
-
 const safeSession = {
   get: (k: string) => { try { return sessionStorage.getItem(k); } catch { return null; } },
   set: (k: string, v: string) => { try { sessionStorage.setItem(k, v); } catch { /* 復帰できないだけ */ } },
@@ -132,7 +122,7 @@ export default function SpectateScreen({ decks, cards, variantCards = [], folder
   const validCpuDecks = useMemo(() => {
     const byId = new Map<string, Deck>();
     for (const d of [...decks.filter(x => x.kind === 'cpu'), ...fetchedCpuDecks]) byId.set(d.id, d);
-    return [...byId.values()].map(d => dropAssistRolesByFormat(d, cardMap, variantNumIndex)).filter(d => isPlayable(d, cardMap));
+    return [...byId.values()].map(d => dropAssistRolesByFormat(d, cardMap, variantNumIndex)).filter(d => isCpuPlayable(d, cardMap));
   }, [decks, fetchedCpuDecks, cardMap, variantNumIndex]);
   const pickerA = useCpuDeckPicker(validCpuDecks, cardMap, variantNumIndex);
   const pickerB = useCpuDeckPicker(validCpuDecks, cardMap, variantNumIndex);

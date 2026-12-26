@@ -107,6 +107,10 @@ export default function StartScreen({ user, setViewMode, onCpuBattle: _onCpuBatt
             <button data-testid="start-mayu-room" onClick={() => { setShowMenu(false); setShowMayuRoom(true); }} style={menuItem('#c9b8ff')}>
               繭の部屋
             </button>
+            {/* 🆕2026-12-26（ユーザー要望）＝アップロードされた CPU デッキを自分の CPU デッキへ追加する。 */}
+            <button data-testid="start-cpu-deck-dl" onClick={() => setViewMode('CPU_DECK_DL')} style={menuItem('#7fe39a')}>
+              CPUデッキDL
+            </button>
             {/* 🆕2026-12-23（ユーザー要望）＝フォーマットごとの使用できるパックと例外のカード。 */}
             <button data-testid="start-format-guide" onClick={() => { setShowMenu(false); setShowFormatGuide(true); }} style={menuItem('#8fe0a8')}>
               デッキフォーマット
