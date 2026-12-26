@@ -61,7 +61,8 @@ export function effectProtectionMaterials({ ownerState, otherState, isOwnerTurn,
   // opponent 指定はこの集合へ入らないため、既存の相手限定耐性は広がらない。
   const ownBanishProtectedNums0 = collectBanishEffectProtectedSigni(ownerStateForCtx, otherState, isOwnerTurn, effectsMap, cardMap, ctxPowers, 'self', turnPhase);
   // PREVENT_SIGNI_MOVE_BY_OPP_EXCEPT_BANISH / PREVENT_NON_FIELD_MOVE_BY_OPP / SIGNI_PROTECT_MOVE_EXCEPT_ENERGY: 相手フィールドのトラッシュ保護シグニ
-  const otherTrashFieldProtectedNums = collectTrashFieldProtectedSigni(otherState, cardMap, effectsMap, ownerStateForCtx, !isOwnerTurn);
+  const otherTrashFieldProtectedNums = collectTrashFieldProtectedSigni(otherState, cardMap, effectsMap, ownerStateForCtx, !isOwnerTurn, turnPhase);
+  const otherEnergyMoveProtectedNums = collectTrashFieldProtectedSigni(otherState, cardMap, effectsMap, ownerStateForCtx, !isOwnerTurn, turnPhase, 'energy');
   // SELF_TRASH_PREVENT（WX07-033）: 効果オーナー自身が自シグニをトラッシュに置けない制限（§6.1）
   const ownSelfTrashPreventNums = collectSelfTrashPreventNums(ownerStateForCtx, otherState, isOwnerTurn, effectsMap, cardMap);
   // PREVENT_OPP_SIGNI_ABILITY_GAIN / PREVENT_ABILITY_CHANGE_BY_OPP: 能力付与保護シグニ
@@ -105,7 +106,7 @@ export function effectProtectionMaterials({ ownerState, otherState, isOwnerTurn,
   const treatAsClassAllZones = collectTreatAsClassAllZones(ownerStateForCtx, otherState, effectsMap, cardMap);
   const deckTrashLevel1Nums = collectDeckTrashLevel1Nums(ownerStateForCtx, otherState, effectsMap, cardMap);
   const declaredCardMap1 = applyContinuousBaseLevelOverride(applyDeclaredZoneClassOverride(cardMap, ownerStateForCtx, otherState), ownerStateForCtx, otherState, effectsMap, isOwnerTurn, lookingCards);
-  return { ownerStateForCtx, ctxPowers, declaredCardMap1, otherProtectedZones, otherProtectedZoneRules, otherProtectedSigniNumsM, otherAttackNegationProtectedNums, otherDownProtectedNumsM, otherBounceProtectedNumsM, otherBanishProtectedNumsM, ownBanishProtectedNumsM, otherTrashFieldProtectedNumsM, ownSelfTrashPreventNums, otherAbilityGainProtectedNums, otherEffectImmuneNums, otherImmuneWhenDownNums, ownEffectImmuneNums, contBlockedCtx, allColorSigniNums, fieldSigniExtraColors, oppTrashColorLoss, treatAsClassAllZones, deckTrashLevel1Nums };
+  return { otherEnergyMoveProtectedNums, ownerStateForCtx, ctxPowers, declaredCardMap1, otherProtectedZones, otherProtectedZoneRules, otherProtectedSigniNumsM, otherAttackNegationProtectedNums, otherDownProtectedNumsM, otherBounceProtectedNumsM, otherBanishProtectedNumsM, ownBanishProtectedNumsM, otherTrashFieldProtectedNumsM, ownSelfTrashPreventNums, otherAbilityGainProtectedNums, otherEffectImmuneNums, otherImmuneWhenDownNums, ownEffectImmuneNums, contBlockedCtx, allColorSigniNums, fieldSigniExtraColors, oppTrashColorLoss, treatAsClassAllZones, deckTrashLevel1Nums };
 }
 
 /** 🆕2026-10-26＝上の材料を `ExecCtx` の欄へ詰めたもの（`resolveStackStep` と同じ詰め方）。`ownerState`／`cardMap` も差し替える。 */
@@ -115,7 +116,7 @@ export function effectProtectionCtxFields(m: ReturnType<typeof effectProtectionM
     otherProtectedZones: m.otherProtectedZones, otherProtectedZoneRules: m.otherProtectedZoneRules, otherProtectedSigniNums: m.otherProtectedSigniNumsM,
     otherAttackNegationProtectedNums: m.otherAttackNegationProtectedNums, otherDownProtectedNums: m.otherDownProtectedNumsM,
     otherBounceProtectedNums: m.otherBounceProtectedNumsM, otherBanishProtectedNums: m.otherBanishProtectedNumsM, ownBanishProtectedNums: m.ownBanishProtectedNumsM,
-    otherTrashFieldProtectedNums: m.otherTrashFieldProtectedNumsM, ownSelfTrashPreventNums: m.ownSelfTrashPreventNums,
+    otherTrashFieldProtectedNums: m.otherTrashFieldProtectedNumsM, otherEnergyMoveProtectedNums: m.otherEnergyMoveProtectedNums, ownSelfTrashPreventNums: m.ownSelfTrashPreventNums,
     otherAbilityGainProtectedNums: m.otherAbilityGainProtectedNums, otherEffectImmuneNums: m.otherEffectImmuneNums, otherImmuneWhenDownNums: m.otherImmuneWhenDownNums, ownEffectImmuneNums: m.ownEffectImmuneNums,
     deckToEnergyBlocked: m.contBlockedCtx.forSelf.has('DECK_TO_ENERGY'),
     signiFieldPlaceByEffectBlocked: m.contBlockedCtx.forSelf.has('SIGNI_FIELD_PLACE_BY_EFFECT'), allColorSigniNums: m.allColorSigniNums,

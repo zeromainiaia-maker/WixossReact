@@ -422,7 +422,7 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
         //   全カードから（`namePool`＝候補は表示時に純関数で組む）と、engine が候補を作った宣言（`nameDeclare`）の両方。
         //   見えているカード（自分の手札・場・トラッシュ、相手の場・トラッシュなど）の名前を先に並べる。
         if (inter.type === 'CHOOSE' && (inter.namePool || inter.nameDeclare)) {
-          const visibleNames = visibleCardNames(battleCardMap, my, op);
+          const visibleNames = visibleCardNames(battleCardMap, my, op, inter.namePool?.ownDeckFirst);
           const namePool = inter.namePool;
           const search = namePool
             ? (q: string) => {

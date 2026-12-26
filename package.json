@@ -1,7 +1,7 @@
 {
   "name": "wixossreact",
   "private": true,
-  "version": "1.032",
+  "version": "1.033",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -46,6 +46,8 @@
     "census:prompts": "node scripts/censusPrompts.mjs",
     "play:ui": "node scripts/playUi.mjs",
     "census:promptui": "node scripts/censusPromptUi.mjs",
+    "census:combos": "node scripts/censusCombos.mjs",
+    "census:faq": "node scripts/censusFaq.mjs",
     "census:cheer": "node scripts/censusCheerTargets.mjs",
     "census:orphanmanual": "tsx scripts/censusOrphanManual.ts",
     "census:payloadkeys": "tsx scripts/censusPayloadKeys.ts",

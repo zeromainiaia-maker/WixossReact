@@ -2874,8 +2874,20 @@ export interface AddToEnergyAction {
 
 // 指定カードを1枚ずつ場に出す（ゾーン選択を順次チェーン）。
 // SEARCH→ADD_TO_FIELD で複数枚を場に出す際、各カードのゾーン選択を1枚ずつ確実に解決するために使う（WX04-036-E1）。
+/** 同時に場に出し始める直前の場（`riseEffectPlace.ts` の `simultaneousStartOf`）。 */
+export interface SimultaneousPlacement {
+  /** 一緒に出すカード。 */
+  nums: string[];
+  /** シグニゾーンごとの一番上のシグニ。 */
+  tops: (string | null)[];
+  /** 空いていたシグニゾーン。 */
+  open: number[];
+}
+
 export interface PlaceSigniOnFieldAction {
   type: 'PLACE_SIGNI_ON_FIELD';
+  /** 2枚以上を同時に出す途中＝出し始める直前の場（内部用）。 */
+  simultaneous?: SimultaneousPlacement;
   owner: Owner;
   cardNums: string[];        // 場に出すカード（デッキ/トラッシュ等から。applyDirectActionが現領域から除去）
   asDown?: boolean;          // ダウン状態で出す
@@ -2949,6 +2961,8 @@ export interface AddToFieldAction {
   /** 直前ステップが処理したカードだけを場に出す（チェックゾーンへ置いた「それ」等）。 */
   targetsLastProcessed?: boolean;
   type: 'ADD_TO_FIELD'; // 直前に選んだカードをフィールドへ（コスト不要で出す）
+  /** 同時に出す途中（`PLACE_SIGNI_ON_FIELD` が渡す・内部用）。 */
+  simultaneous?: SimultaneousPlacement;
   owner: Owner;
   source?: EffectTarget; // トラッシュ・エナ・手札など出処が明示される場合
   asDown?: boolean;      // true = ダウン状態で場に出す
@@ -3908,6 +3922,11 @@ export interface LookPickChainStage {
   notSharesColorWithPrev?: boolean;
   pickNoun?: string;              // 逆翻訳の名詞（既定「シグニ」。任意カードは「カード」）
   suppressOnPlay?: boolean;       // then:'field' 限定。「その（それらの）シグニの【出】能力は発動しない」（AddToFieldAction 参照）
+  /**
+   * 🆕2026-12-26（公式FAQ `SPK01-08`）＝原文が「その中から**N枚をデッキに置き**、残りを〜」＝先にデッキへ置く枚数。
+   * 見た枚数がこれ以下なら、この段で選ぶ札は無い（選ぶ枚数＝見た枚数−N、上限 `pickCount`）。
+   */
+  keepForRemainder?: number;
 }
 export interface LookPickChainAction {
   type: 'LOOK_PICK_CHAIN';
@@ -7792,12 +7811,12 @@ export interface StubAction {
   declareFullClass?: boolean;
   /**
    * `DECLARE_CARD_NAME` の候補の出所。
-   * - `opp_public_signi`＝対戦相手の場・エナ・トラッシュのシグニ名（§5.3 `O-306`）
-   * - `self_deck`＝自分のデッキを基点に `declareNameZones` の領域から集めたカード名（`O-353`）
+   * - `self_deck`＝全カードから。ただし自分のデッキにある名前を候補の先頭に並べる（自分のデッキから探す文型）。
+   *   🔴2026-12-26＝旧はデッキにある名前しか宣言できなかった（公式FAQ `WX22-021`＝デッキに無い名前も宣言できる）。
    * - `all_cards`＝UI が全カードプールから検索候補を組む（`O-353` Part B）
    * 省略時は従来どおり自分の手札の名前（最大4種）。
    */
-  declareNamePool?: 'opp_public_signi' | 'self_deck' | 'all_cards';
+  declareNamePool?: 'self_deck' | 'all_cards';
   /**
    * 🆕**`CONDITIONAL_FREE_GROW` のグロウ先指定**（2026-09-13・§5.3 `O-345`・`WX19-007-E2`）。
    * 原文＝「あなたのルリグデッキから《A》か《B》に**グロウコストを支払わずにグロウする**」。
@@ -7819,8 +7838,6 @@ export interface StubAction {
    *   「あなたのデッキか手札かトラッシュにある＜宇宙＞のシグニ」）。無ければ「このカードがデッキか手札かトラッシュにあるかぎり」＝自身だけ。
    */
   levelReferenceFilter?: TargetFilter;
-  /** `declareNamePool:'self_deck'` の収集領域。省略時は `['deck']`。領域×絞り込みを enum で掛け算しないための直交軸。 */
-  declareNameZones?: ('deck' | 'hand' | 'field')[];
   /** 宣言候補のカード絞り込み（`cardType:'シグニ'`／`nonColorless:true` 等）。 */
   declareNameFilter?: TargetFilter;
   /**

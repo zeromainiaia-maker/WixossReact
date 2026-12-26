@@ -7,6 +7,7 @@ import { isResonaType, isSigniCard, isSigniType } from '../utils/cardType';
 import type { PlayerState, TargetScope, SigniZoneBlock, CardData } from '../types';
 import { fieldSigniStacks, isZoneFrozen, placeUnderFieldSigni } from './cheerZoneView';
 import { cardLimitCost, zoneLimitCost } from './signiLimitCost';
+import { deployLimitBlockReason, deployLimitLogMessage, effectPlacementSource } from './deployLimit';
 import { addSigniZoneBlock, canPlaceInSigniZone, isSigniZoneErased, openSigniZones } from '../screens/battle/signiZoneBlock';
 import { parseCardEffects } from '../data/effectParser';
 import type {
@@ -1664,17 +1665,24 @@ export function execStubPart2(
     if (!cnFTCZ) return done(addLog(ctx, 'トラッシュにカードなし'));
     const sFTCZ = ctx.ownerState;
     if (!canPlaceInSigniZone(sFTCZ, 1)) return done(addLog(ctx, '中央のシグニゾーンにはシグニを配置できない'));
-    const newTrashFTCZ = sFTCZ.trash.filter(c => c !== cnFTCZ);
+    // 🔴2026-12-26（公式FAQ `WXDi-P03-087`）＝効果で出すときも、レベル・リミットを超える／中央にすでにシグニがあるなら場に出ない。
+    //   旧＝どちらも見ず、中央のシグニを（原文に無い）バニッシュしてまで出していた。
+    const nameFTCZ = cardOf(ctx.cardMap, cnFTCZ)?.CardName ?? cnFTCZ;
+    if (!openSigniZones(sFTCZ).includes(1)) return done(addLog(ctx, `中央のシグニゾーンが空いていないため${nameFTCZ}を場に出せない`));
+    const blockedFTCZ = deployLimitBlockReason({
+      placingState: sFTCZ, opponentState: ctx.otherState, cardNum: cnFTCZ, cardMap: ctx.cardMap, effectsMap: ctx.effectsMap,
+      contCountCap: ctx.deployCountCapSelf, lrigLimit: ctx.lrigLimitSelf, isPlacingOwnerTurn: ctx.isOwnerTurn, zoneIndex: 1,
+      placementSource: effectPlacementSource(ctx.sourceCardNum, ctx.cardMap), placementSourceCardNum: ctx.sourceCardNum,
+    });
+    if (blockedFTCZ) return done(addLog(ctx, deployLimitLogMessage(blockedFTCZ, nameFTCZ)));
     const newSigniFTCZ = [...sFTCZ.field.signi] as (string[] | null)[];
-    // 中央ゾーン(index=1)に配置。既存シグニはバニッシュしてエナへ
-    const existingFTCZ = newSigniFTCZ[1]?.at(-1);
-    const newEnergyFTCZ = existingFTCZ ? [...sFTCZ.energy, existingFTCZ] : sFTCZ.energy;
     newSigniFTCZ[1] = [cnFTCZ];
     const newOwnerFTCZ: PlayerState = {
       ...sFTCZ,
-      trash: newTrashFTCZ,
-      energy: newEnergyFTCZ,
+      trash: sFTCZ.trash.filter(c => c !== cnFTCZ),
       field: { ...sFTCZ.field, signi: newSigniFTCZ },
+      signi_played_from_non_hand_this_turn: [...(sFTCZ.signi_played_from_non_hand_this_turn ?? []).filter(n => n !== cnFTCZ), cnFTCZ],
+      ...(ctx.sourceCardNum ? { signi_placed_by_source: { ...(sFTCZ.signi_placed_by_source ?? {}), [cnFTCZ]: ctx.sourceCardNum } } : {}),
     };
     return done(addLog({ ...ctx, ownerState: newOwnerFTCZ },
       `${ctx.cardMap.get(cnFTCZ)?.CardName ?? cnFTCZ}をトラッシュから中央ゾーン（zone2）に出す`));

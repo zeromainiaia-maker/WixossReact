@@ -156,6 +156,7 @@ function checkActiveConditionBase(
         .map(stack => stack?.at(-1))
         .filter((n): n is string => !!n)
         .map(n => new Set(signiClassesOf(cardMap.get(n)?.CardClass)));
+      if (dcSets.length === 0) return false;   // 公式FAQ `WX25-P1-026`
       for (let i = 0; i < dcSets.length; i++) {
         for (let j = i + 1; j < dcSets.length; j++) {
           for (const cl of dcSets[i]) if (dcSets[j].has(cl)) return false;
@@ -3475,8 +3476,8 @@ function calcFieldPowersInner(
   };
   // 対象カード `cardNum`（`state` 側のシグニ）への delta が、`srcCardNum` の支配者の効果に対する
   // 保護で止まるか。止まるなら true。
-  const tempModBlocked = (state: PlayerState, cardNum: string, delta: number, srcCardNum?: string): boolean => {
-    const srcOwner = sourceOwnerOf(srcCardNum);
+  const tempModBlocked = (state: PlayerState, cardNum: string, delta: number, srcCardNum?: string, byOpponent?: boolean): boolean => {
+    const srcOwner = byOpponent !== undefined ? (byOpponent === (state === myState) ? opState : myState) : sourceOwnerOf(srcCardNum);
     if (!srcOwner) return false;
     const entry = tempModProtections.find(p => p.source === srcOwner);
     if (!entry) return false;
@@ -3496,8 +3497,10 @@ function calcFieldPowersInner(
       ...(state.temp_power_mods ?? []),
       ...(state.power_mods_until_opp_turn ?? []),
       ...(state.power_mods_until_next_own_turn ?? []),
-    ] as Array<{ cardNum: string; delta: number; srcType?: string; srcCardNum?: string }>) {
+    ] as Array<{ cardNum: string; delta: number; srcType?: string; srcCardNum?: string; byOpponent?: boolean; baseSet?: boolean }>) {
       if (powers.has(mod.cardNum)) {
+        // 「基本パワーは N になる」は＋／－の修正ではない＝増減しない保護・２倍・＋－の置き換えのどれも掛からない（公式FAQ `WX05-024`）。
+        if (mod.baseSet) { powers.set(mod.cardNum, (powers.get(mod.cardNum) ?? 0) + mod.delta); continue; }
         const mult = powerMinusMultiplier(state, attacker, mod.cardNum, mod);
         let delta = mod.delta < 0 && mult > 1 ? mod.delta * mult : mod.delta;
         // REPLACE_PLUS_N: 対象シグニへの正デルタを負に置換
@@ -3506,7 +3509,7 @@ function calcFieldPowersInner(
         delta = outerMinus(mod.cardNum, delta);
         // 🆕**§5.3 `O-247`**＝「対戦相手の効果によって増減しない」保護。**倍率を掛けたあとの実デルタの向き**で
         //   判定する（`REPLACE_PLUS_N` で正が負へ反転した分も「減少」として止まる）。落とすので適用順は無関係。
-        if (tempModBlocked(state, mod.cardNum, delta, mod.srcCardNum)) continue;
+        if (tempModBlocked(state, mod.cardNum, delta, mod.srcCardNum, mod.byOpponent)) continue;
         powers.set(mod.cardNum, (powers.get(mod.cardNum) ?? 0) + delta);
       }
     }
@@ -3539,6 +3542,8 @@ function calcFieldPowersInner(
         const mult = scaledDelta < 0 ? powerMinusMultiplier(state, otherState, cardNum, grant) : 1;
         const rawDelta = mult > 1 ? scaledDelta * mult : scaledDelta;
         const delta = outerMinus(cardNum, negatePositive && rawDelta > 0 ? -rawDelta : rawDelta);
+        // 🆕2026-12-26＝「対戦相手の効果によって－されない」はゾーン指定・場全体の修正にも効く（旧＝素通り＝`WX24-P2-039`）。
+        if (tempModBlocked(state, cardNum, delta, grant.srcCardNum, grant.byOpponent === true ? true : undefined)) continue;
         powers.set(cardNum, (powers.get(cardNum) ?? 0) + delta);
       }
     }
@@ -5434,63 +5439,42 @@ export function collectAbilityProtectedSigni(
   effectsMap: Map<string, import('../types/effects').CardEffect[]>,
   isOwnerTurn: boolean,
 ): string[] {
-  const protectedNums = new Set<string>();
-  for (const stack of fieldSigniStacks(state)) {
-    if (!stack || stack.length === 0) continue;
-    const topNum = stack[stack.length - 1];
+  return [...abilityLossProtectors(state, otherState, cardMap, effectsMap, isOwnerTurn).keys()];
+}
+
+/**
+ * 「対戦相手の効果によって能力を失わない」シグニ → それを守っているシグニ（複数なら全部）。
+ * 🔑守っている側も要る＝【常】の喪失（「正面のシグニは能力を失う」）は、守っている側が先に能力を失うと守れなくなる
+ *   （公式FAQ `WX25-P2-053`＝オーズ自身は失い、他の白のシグニは失わない）。
+ * ⚠「シグニの効果を受けない」等の耐性はここに入れない（発生源の種類で変わる＝`collectEffectImmuneSigni` が受け持つ）。
+ */
+function abilityLossProtectors(
+  state: PlayerState,
+  otherState: PlayerState,
+  cardMap: Map<string, CardData>,
+  effectsMap: Map<string, import('../types/effects').CardEffect[]>,
+  isOwnerTurn: boolean,
+): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  const tops = fieldSigniStacks(state).map(s => s?.at(-1)).filter((n): n is string => !!n);
+  for (const topNum of tops) {
     for (const eff of (effectsMap.get(topNum) ?? [])) {
-      if (eff.effectType !== 'CONTINUOUS') continue;
-      if (!checkActiveCondition(eff.activeCondition, state, otherState, isOwnerTurn, cardMap, topNum)) continue;
-
-      // GRANT_PROTECTION アクション: from に 'シグニ' を含み sourceOwner='opponent' → このシグニを保護
-      if (eff.action.type === 'GRANT_PROTECTION') {
-        const gp = eff.action as GrantProtectionAction;
-        if ((gp.sourceOwner === 'opponent' || gp.sourceOwner === 'any') && (gp.from?.includes('シグニ') || gp.from?.includes('any'))) {
-          // subjectFilter: フィルタ一致シグニを保護
-          if (gp.subjectFilter) {
-            for (const s2 of fieldSigniStacks(state)) {
-              const top2 = s2?.at(-1);
-              if (top2 && matchesFilter(cardMap.get(top2), gp.subjectFilter)) protectedNums.add(top2);
-            }
-          } else {
-            // target/subjectFilter なし = このシグニ自身を保護（granted_effects 経由の場合）
-            protectedNums.add(topNum);
-          }
-        }
-        continue;
-      }
-
       const act = eff.action as import('../types/effects').StubAction;
-      if (act.type !== 'STUB') continue;
-
-      if (act.id === 'PREVENT_SIGNI_ABILITY_LOSS_BY_OPP') {
+      if (eff.effectType !== 'CONTINUOUS' || act.type !== 'STUB') continue;
+      const covers = act.id === 'PREVENT_SIGNI_ABILITY_LOSS_BY_OPP'
         // 🆕§5.3 `O-356`＝保護対象の色は payload（`protectColor`）から読む（旧はカード原文を regex で読んでいた）。
-        const protectedColor = act.protectColor;
-        for (const otherStack of fieldSigniStacks(state)) {
-          if (!otherStack || otherStack.length === 0) continue;
-          const otherTop = otherStack[otherStack.length - 1];
-          if (otherTop === topNum) continue;
-          if (!protectedColor) {
-            protectedNums.add(otherTop);
-          } else {
-            const otherCard = cardMap.get(otherTop);
-            if (otherCard?.Color?.includes(protectedColor)) protectedNums.add(otherTop);
-          }
-        }
-      }
-
-      // WHITE_SIGNI_ABILITY_PROTECT: 対戦相手ターン中に白シグニを保護
-      if (act.id === 'WHITE_SIGNI_ABILITY_PROTECT') {
-        if (isOwnerTurn === true) continue; // 自ターン中は不活性
-        for (const otherStack of fieldSigniStacks(state)) {
-          if (!otherStack || otherStack.length === 0) continue;
-          const otherTop = otherStack[otherStack.length - 1];
-          if (cardMap.get(otherTop)?.Color?.includes('白')) protectedNums.add(otherTop);
-        }
-      }
+        ? (n: string) => n !== topNum && (!act.protectColor || !!cardMap.get(n)?.Color?.includes(act.protectColor))
+        // WHITE_SIGNI_ABILITY_PROTECT: 対戦相手ターン中に白シグニを保護
+        : act.id === 'WHITE_SIGNI_ABILITY_PROTECT' ? (n: string) => !isOwnerTurn && !!cardMap.get(n)?.Color?.includes('白')
+        // 🔴2026-12-26（`WXEX2-49`）＝「能力を失わず新たに能力を得られない」の前半は、どこからも読まれていなかった。
+        : act.id === 'PREVENT_ABILITY_CHANGE_BY_OPP' ? (n: string) => matchesFilter(cardMap.get(n), act.moveProtectFilter)
+        : undefined;
+      if (!covers) continue;
+      if (!checkActiveCondition(eff.activeCondition, state, otherState, isOwnerTurn, cardMap, topNum)) continue;
+      for (const n of tops) if (covers(n)) out.set(n, [...(out.get(n) ?? []), topNum]);
     }
   }
-  return [...protectedNums];
+  return out;
 }
 
 /**
@@ -7665,7 +7649,7 @@ export function collectSelfTrashPreventNums(
 /**
  * PREVENT_SELF_MOVE_BY_OPP_EXCEPT_BANISH / PREVENT_SIGNI_MOVE_BY_OPP_EXCEPT_BANISH /
  * SIGNI_PROTECT_MOVE_EXCEPT_ENERGY:
- * 相手効果によってフィールドからトラッシュへ移動できないシグニを返す。
+ * 相手効果によって場から他の領域（トラッシュ・デッキ・除外・ライフクロス・チェックゾーン）へ移動しないシグニを返す（手札は `collectBounceProtectedSigni`）。
  */
 export function collectTrashFieldProtectedSigni(
   state: PlayerState,
@@ -7673,6 +7657,9 @@ export function collectTrashFieldProtectedSigni(
   effectsMap: Map<string, import('../types/effects').CardEffect[]>,
   otherState: PlayerState,
   isOwnerTurn: boolean,
+  turnPhase?: TurnPhase,
+  /** `'energy'`＝エナゾーンへも移動しないシグニだけ（「エナゾーン以外の領域に移動しない」＝`WXDi-P03-043` を除く）。 */
+  dest?: 'energy',
 ): string[] {
   const protected_ = new Set<string>();
   for (const stack of fieldSigniStacks(state)) {
@@ -7680,7 +7667,7 @@ export function collectTrashFieldProtectedSigni(
     const topNum = stack[stack.length - 1];
     for (const eff of (effectsMap.get(topNum) ?? [])) {
       if (eff.effectType !== 'CONTINUOUS') continue;
-      if (!checkActiveCondition(eff.activeCondition, state, otherState, isOwnerTurn, cardMap, topNum)) continue;
+      if (!checkActiveCondition(eff.activeCondition, state, otherState, isOwnerTurn, cardMap, topNum, undefined, undefined, turnPhase)) continue;
       const act = eff.action as import('../types/effects').StubAction;
       if (act.type !== 'STUB') continue;
 
@@ -7689,19 +7676,15 @@ export function collectTrashFieldProtectedSigni(
       }
 
       if (act.id === 'PREVENT_SIGNI_MOVE_BY_OPP_EXCEPT_BANISH') {
-        const card = cardMap.get(topNum);
-        const txt = (card?.EffectText ?? '') + ' ' + (card?.BurstText ?? '');
-        const classM = txt.match(/あなたの＜([^＞]+)＞のシグニを場から移動させない/) ?? txt.match(/あなたの＜([^＞]+)＞/);
-        const protectedClass = classM?.[1] ?? (card?.CardClass ?? '');
         for (const s of fieldSigniStacks(state)) {
           if (!s?.length) continue;
           const sTop = s[s.length - 1];
-          if (cardMap.get(sTop)?.CardClass?.includes(protectedClass)) protected_.add(sTop);
+          if (matchesFilter(cardMap.get(sTop), act.moveProtectFilter)) protected_.add(sTop);
         }
       }
 
       // SIGNI_PROTECT_MOVE_EXCEPT_ENERGY: エナ以外への移動不可（トラッシュも不可）
-      if (act.id === 'SIGNI_PROTECT_MOVE_EXCEPT_ENERGY') {
+      if (act.id === 'SIGNI_PROTECT_MOVE_EXCEPT_ENERGY' && dest !== 'energy') {
         protected_.add(topNum);
       }
     }
@@ -7745,8 +7728,16 @@ export function collectContinuousAbilitiesRemovedSigni(
   };
 
   // 🆕2026-12-26（§5.3 `O-622`）＝「効果を受けない」シグニは能力を失わないが、「新たに得られない」は受ける。
+  // 🔴2026-12-26（`census:combos` D3）＝「能力を失わない」シグニ（`abilityLossProtectors`）も同じ。守っている側が能力を失うなら守れない＝最後にまとめて決める。
+  let protectors: Map<string, string[]> | undefined;
+  const heldLosses: { num: string; t: number; ng: boolean }[] = [];
+  const loseUnlessProtected = (num: string, t: number, ng: boolean): void => {
+    protectors ??= abilityLossProtectors(state, otherState, cardMap, effectsMap, isOwnerTurn);
+    if (protectors.has(num)) heldLosses.push({ num, t, ng });
+    else addLoss(removed, num, { t, ng });
+  };
   const loseUnlessImmune = (num: string, src: string, t: number, ng: boolean): void => {
-    if (!immuneTo(num, src)) addLoss(removed, num, { t, ng });
+    if (!immuneTo(num, src)) loseUnlessProtected(num, t, ng);
     else if (ng) addGainBlock(removed, num, t);
   };
   for (const [cn, t] of Object.entries(state.abilities_gain_blocked ?? {})) addGainBlock(removed, cn, t);
@@ -7765,7 +7756,8 @@ export function collectContinuousAbilitiesRemovedSigni(
         if (g.noNewGain) addGainBlock(removed, top, g.t ?? Infinity);
         continue;
       }
-      addLoss(removed, top, { t: g.t ?? Infinity, ng: !!g.noNewGain });
+      if (g.byOpponent) loseUnlessProtected(top, g.t ?? Infinity, !!g.noNewGain);
+      else addLoss(removed, top, { t: g.t ?? Infinity, ng: !!g.noNewGain });
     }
   }
 
@@ -7849,6 +7841,13 @@ export function collectContinuousAbilitiesRemovedSigni(
     }
   }
 
+  for (let open = heldLosses, again = true; again && open.length > 0;) {
+    const lost = open.filter(h => !protectors!.get(h.num)!.some(p => !removed.has(p)));
+    for (const h of lost) addLoss(removed, h.num, { t: h.t, ng: h.ng });
+    again = lost.length > 0;
+    open = open.filter(h => !lost.includes(h));
+    if (!again) for (const h of open) if (h.ng) addGainBlock(removed, h.num, h.t);
+  }
   return removed;
 }
 
@@ -7989,15 +7988,9 @@ export function collectAbilityGainProtectedSigni(
       if (!checkActiveCondition(eff.activeCondition, ownerState, otherState, isOwnerTurn, cardMap, cn)) continue;
       const act = eff.action as import('../types/effects').StubAction;
       if (act.type === 'STUB' && act.id === 'PREVENT_ABILITY_CHANGE_BY_OPP') {
-        // テキストからクラスを抽出（"あなたの＜古代兵器＞のシグニは"）
-        const txt = (cardMap.get(cn)?.EffectText ?? '');
-        const classM = txt.match(/あなたの＜([^＞]+)＞のシグニは/);
-        const protectedClass = classM?.[1] ?? '';
         for (const s of fieldSigniStacks(ownerState)) {
           const top = s?.at(-1);
-          if (top && (!protectedClass || cardMap.get(top)?.CardClass?.includes(protectedClass))) {
-            protected_.add(top);
-          }
+          if (top && matchesFilter(cardMap.get(top), act.moveProtectFilter)) protected_.add(top);
         }
       }
       // PREVENT_ABILITY_GAIN_BY_OPP: このシグニ自身が相手効果による能力付与を受けない

@@ -581,7 +581,7 @@ export interface PlayerState {
   // cardNum=修正を受けた側／srcCardNum=修正を起こした効果元カード（ON_OPP_POWER_DECREASED の発生源限定
   //   「あなたの＜X＞のシグニの効果によって」の判定に使う。全書き込み経路では埋まらないため、
   //   **未設定＝発生源不明＝従来どおり発火**（過剰側に倒す）とし、部分実装が取りこぼし＝過少発火に化けないようにする）
-  temp_power_mods?: Array<{ cardNum: string; delta: number; srcType?: string; srcCardNum?: string; /** §5.3 `O-576`＝「基本パワーを N にする」の修正（次の基本パワー変更だけが置き換える） */ baseSet?: boolean }>;
+  temp_power_mods?: Array<{ cardNum: string; delta: number; srcType?: string; srcCardNum?: string; /** その効果を使ったのが、このシグニから見て対戦相手か（効果の出口で刻む） */ byOpponent?: boolean; /** §5.3 `O-576`＝「基本パワーを N にする」の修正（次の基本パワー変更だけが置き換える） */ baseSet?: boolean }>;
   // LEVEL_MODIFY: シグニのレベルを±する一時修正（UNTIL_END_OF_TURN）。fieldCandidates が実効レベルとして
   //   temp_power_mods と同様に適用（レベルフィルタ判定用）。ターン境界で temp_power_mods と共にクリア。
   temp_level_mods?: Array<{ cardNum: string; delta: number }>;
@@ -597,14 +597,14 @@ export interface PlayerState {
   // 次の対戦相手のターン終了時までの一時パワー修正（temp_power_modsの長期版。UNTIL_OPP_TURN_END）
   // ⚠`srcCardNum` は `execPowerModify` が既に書いている（型宣言だけ欠けていた）＝§5.3 `O-247` の
   //   「対戦相手の効果によって減少しない」保護は発生元の支配者で判定するので、ここに無いと長期版だけ素通しになる。
-  power_mods_until_opp_turn?: Array<{ cardNum: string; delta: number; srcType?: string; srcCardNum?: string; baseSet?: boolean; untilTurnOf?: 'holder' | 'other' }>;
+  power_mods_until_opp_turn?: Array<{ cardNum: string; delta: number; srcType?: string; srcCardNum?: string; byOpponent?: boolean; baseSet?: boolean; untilTurnOf?: 'holder' | 'other' }>;
   /**
    * 🆕**「次のあなたのターン終了時まで」のパワー修整**（2026-09-02・§5.3 `O-186`）。
    * ⚠**寿命はグローバルターン終了の残り回数（`turnEnds`）**＝`clearTurnEndScopedState` が毎回1減らし、
    *   0 になったエントリを落とす。`power_mods_until_opp_turn` の2スロット式では跨ぐ回数が足りない。
    * ⚠**`calcFieldPowers` に足すのを忘れない**（足さないと JSON に載るだけの死フラグになる）。
    */
-  power_mods_until_next_own_turn?: Array<{ cardNum: string; delta: number; srcType?: string; srcCardNum?: string; baseSet?: boolean; turnEnds: number }>;
+  power_mods_until_next_own_turn?: Array<{ cardNum: string; delta: number; srcType?: string; srcCardNum?: string; byOpponent?: boolean; baseSet?: boolean; turnEnds: number }>;
   /**
    * 🆕**「次のあなたのターン終了時まで」の能力喪失**（§5.3 `O-186`）＝cardNum → 残りターン終了回数。
    * ⚠**適用そのものは `abilities_removed` に載せる**（読み手はそこ1本）。この表は「延命」だけを担い、
@@ -2652,7 +2652,11 @@ export type PendingInteractionDef =
         zone?: ChoiceZone }>;
       count: number;
       /** 🆕候補を UI 側が `battleCardMap` から組む宣言（`options` は空）。§5.3 `O-353` Part B。 */
-      namePool?: { source: 'all_cards'; filter?: TargetFilter };
+      /**
+       * `ownDeckFirst`＝候補の並びで自分のデッキにある名前も先頭に出す（宣言できる名前は限らない＝公式FAQ `WX22-021`）。
+       * `action`＝宣言のあとに実行する処理（`value` に宣言した名前を入れる）。省略＝`INTERNAL_DECLARE_CARD_NAME`。
+       */
+      namePool?: { source: 'all_cards'; filter?: TargetFilter; ownDeckFirst?: boolean; action?: EffectAction };
       /**
        * 🆕2026-12-15＝**カード名の宣言**（選択肢の `label` がカード名・`cardNum` が画像）。
        * 画面はボタンではなく検索欄つきのカード画像の一覧で出す（`namePool` と同じ画面）。
@@ -2746,6 +2750,8 @@ export type PendingInteractionDef =
       owner: 'self' | 'opponent';
       /** 🆕2026-12-04＝【ライズ】の置き先＝このゾーンのシグニの**上**にだけ置ける（空きゾーンは選べない）。 */
       riseOnto?: number[];
+      /** 同時に出す途中＝出し始める直前の場（複合ライズの下に置くシグニの選択で使う）。 */
+      simultaneous?: import('./effects').SimultaneousPlacement;
       /** 🆕2026-12-21＝選べる空きゾーン（相手の《ギロッポン》の正面が空いていればそこだけ）。省略＝空きならどこでも。 */
       allowedZones?: number[];
       asDown?: boolean;

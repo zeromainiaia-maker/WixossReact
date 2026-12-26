@@ -67,8 +67,8 @@ function classifyNode(n: Node): { intent: DeclareNameIntent; detail?: SelfDeckDe
 /** 宣言の狙いを読む。 */
 export function declareNameIntentOf(inter: ChooseInter): { intent: DeclareNameIntent; detail?: SelfDeckDetail } {
   if (inter.options.some(o => o.id.startsWith('bond_'))) return { intent: 'bond' };
-  // 使用禁止の宣言（`DECLARE_CARD_NAME_LOCK`）＝選択肢のアクションに縛られる側と向きが載っている。
-  const lock = asNode(asNode(inter.options[0]?.action)?.cardNameLock);
+  // 使用禁止の宣言（`DECLARE_CARD_NAME_LOCK`）＝宣言後の処理（`namePool.action`）に縛られる側と向きが載っている。
+  const lock = asNode(asNode(inter.namePool?.action ?? inter.options[0]?.action)?.cardNameLock);
   if (lock) {
     // whitelist＝「宣言した名前**以外**を使えない」＝宣言する側が自分の使いたい札を残す。blacklist＝相手の札を縛る。
     return { intent: lock.mode === 'whitelist' ? 'self_use' : 'opp_use' };
@@ -182,7 +182,8 @@ export function pickCpuDeclaredName(inter: ChooseInter, ctx: CpuDeclareCtx): str
       break;
     }
     case 'self_use': {
-      for (const id of me.lrig_deck ?? []) add(cardOfId(id)?.CardName, Math.max(1, strengthOf(id, 'deploy')));
+      // 「宣言した名前以外のアーツを使えない」＝アーツの名前だけが意味を持つ（宣言自体はどの名前でもできる）。
+      for (const id of (me.lrig_deck ?? []).filter(n => cardOfId(n)?.Type?.startsWith('アーツ'))) add(cardOfId(id)?.CardName, Math.max(1, strengthOf(id, 'deploy')));
       break;
     }
     case 'bond': {

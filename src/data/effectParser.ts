@@ -31998,7 +31998,6 @@ function stampSelfDeckDeclareNamePool(sourceText: string, action: EffectAction):
     const obj = node as Record<string, unknown>;
     if (obj.type === 'STUB' && obj.id === 'DECLARE_CARD_NAME' && obj.declareNamePool === undefined) {
       obj.declareNamePool = 'self_deck';
-      if (declaresAcrossOwnZones) obj.declareNameZones = ['deck', 'hand', 'field'];
       if (declareFilter) obj.declareNameFilter = declareFilter;
     }
     for (const value of Object.values(obj)) {

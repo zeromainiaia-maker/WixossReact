@@ -3144,7 +3144,7 @@ function actionJa(a?: Action, effectType?: string): string {
         : s.acceHostFilter?.thisCardOnly
           ? 'このシグニの【アクセ】にし'
           : `あなたの${filterJa(s.acceHostFilter)}シグニの【アクセ】にし`;
-      const stageJa = (s: any) => `${s.sharesClassWithPrev ? 'そのシグニと共通するクラスを持つ' : ''}${s.notSharesClassWithPrev ? 'そのシグニと共通するクラスを持たない' : ''}${s.notSharesColorWithPrev ? 'そのカードと共通する色を持たない' : ''}${filterJa(s.filter)}${s.pickNoun ?? 'シグニ'}を${s.pickCount === 'ALL' ? (s.pickUpTo ? '好きな枚数' : 'すべて') : `${numJa(s.pickCount)}枚${s.pickUpTo ? 'まで' : ''}`}${stageDestJa(s)}`;
+      const stageJa = (s: any) => `${s.sharesClassWithPrev ? 'そのシグニと共通するクラスを持つ' : ''}${s.notSharesClassWithPrev ? 'そのシグニと共通するクラスを持たない' : ''}${s.notSharesColorWithPrev ? 'そのカードと共通する色を持たない' : ''}${filterJa(s.filter)}${s.pickNoun ?? 'シグニ'}を${s.pickCount === 'ALL' ? (s.pickUpTo ? '好きな枚数' : 'すべて') : `${numJa(s.pickCount)}枚${s.pickUpTo ? 'まで' : ''}`}${s.keepForRemainder ? `（残す${numJa(s.keepForRemainder)}枚が先＝見た枚数がそれ以下なら選ばない）` : ''}${stageDestJa(s)}`;
       // ⚠ location を先に見る（従来 energy が既定の「デッキの一番下」に化けていた＝WX24-P4-022-E2）
       const remJa = a.remainder?.location === 'trash' ? '残りをトラッシュに置く'
         : a.remainder?.location === 'energy' ? '残りをエナゾーンに置く'
@@ -5258,21 +5258,11 @@ function actionJa(a?: Action, effectType?: string): string {
         const zoneDN = a.value === 'field' ? '場にある' : 'すべての領域にある';
         return `${periodDN}、対戦相手の${zoneDN}宣言されたカード名のカードは《サーバント　ＺＥＲＯ》になる`;
       }
-      if (a.id === 'DECLARE_CARD_NAME' && a.declareNamePool === 'opp_public_signi') {
-        return 'シグニのカード名１つを宣言する（候補＝対戦相手の場・エナ・トラッシュのシグニ名）';
-      }
-      if (a.id === 'DECLARE_CARD_NAME' && a.declareNamePool === 'all_cards') {
-        return 'カード名１つを宣言する';
-      }
-      if (a.id === 'DECLARE_CARD_NAME' && a.declareNamePool === 'self_deck') {
-        const zonesDN = a.declareNameZones?.length ? a.declareNameZones : ['deck'];
-        const zoneDN = zonesDN.map((zone: string) => zone === 'deck' ? 'デッキ' : zone === 'hand' ? '手札' : '場').join('・');
+      if (a.id === 'DECLARE_CARD_NAME' && a.declareNamePool) {
         const filterDN = a.declareNameFilter ?? {};
-        const nounDN = filterDN.cardType === 'シグニ' ? 'シグニ'
-          : filterDN.cardType === 'スペル' ? 'スペル' : '';
+        const nounDN = filterDN.cardType === 'シグニ' ? 'シグニ' : filterDN.cardType === 'スペル' ? 'スペル' : '';
         const modifierDN = filterJa({ ...filterDN, cardType: undefined });
-        const cardNameDN = nounDN ? `${nounDN}のカード名` : 'カード名';
-        return `あなたの${zoneDN}にある${modifierDN}${cardNameDN}１つを宣言する`;
+        return `${modifierDN}${nounDN ? `${nounDN}の` : ''}カード名１つを宣言する`;
       }
       // シード開花（SEED_BLOOM/SEED_BLOOM_OPTIONAL・engine実装済み）。
       // 🆕**payload から描く**（§5.3 `O-60` 第9バッチ・2026-08-29）＝旧実装は `currentCardText` から

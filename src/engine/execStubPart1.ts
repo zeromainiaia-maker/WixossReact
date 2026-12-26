@@ -1,5 +1,5 @@
 import { applyEffectUseDeclare, askEffectUsePayment, canUseByEffect, payQueuedAdditionalCost, skipEffectUse } from './effectUseGate';
-import { isImmovableByEffect, oppZoneMoveBlocked } from './execUtils';
+import { cannotLeaveFieldByEffect, isEffectImmuneTarget, isImmovableByEffect, oppZoneMoveBlocked } from './execUtils';
 import { askRevealPlusOneStub } from './revealPlusOne';
 import { isSigniCard } from '../utils/cardType';
 import { fieldSigniStacks, placeUnderZone } from './cheerZoneView';
@@ -1467,61 +1467,16 @@ export function execStubPart1(
   if (stub.id === 'DECLARE_CARD_NAME') {
     // 🆕§5.3 `O-353` Part B（2026-09-13）＝「カード名１つを宣言する」は全カードプールから検索する。
     // 🔴pending は永続化されるため、6,666種類の option は載せず候補の出所だけを UI へ渡す。
-    if (stub.declareNamePool === 'all_cards') {
+    // 🔴2026-12-26（公式FAQ `WX22-021`）＝宣言できる名前は限られない＝「自分のデッキから探す」文型（`self_deck`）も全カードから。
+    //   旧はデッキ（または相手の公開領域）にある名前しか選べなかった。違いは候補の並びだけ。
+    if (stub.declareNamePool === 'all_cards' || stub.declareNamePool === 'self_deck') {
       return needsInteraction(addLog(ctx, 'カード名を宣言（全カードプールから選択）'), {
         type: 'CHOOSE', count: 1, options: [],
         namePool: {
           source: 'all_cards',
+          ...(stub.declareNamePool === 'self_deck' ? { ownDeckFirst: true } : {}),
           ...(stub.declareNameFilter ? { filter: stub.declareNameFilter } : {}),
         },
-      });
-    }
-    // 🆕§5.3 `O-306`（2026-09-11）＝「**シグニの**カード名１つを宣言する」→ 対戦相手のカードを変身させる形
-    //   （`WXEX2-10-E2`／`WXK03-002-E2`）は、候補を**対戦相手の公開領域（場・エナ・トラッシュ）のシグニ名**から作る。
-    //   🔴旧＝自分の手札の名前（最大4つ）＝**相手のカードを指せない候補**しか出なかった。
-    //   ⚠**隠された領域（手札・デッキ）は覗かない**（`DECLARE_CARD_NAME_LOCK` と同じ規約）。
-    //   ⚠候補0なら**前回の宣言を消す**＝後続の変身規則が古い名前で立たない。
-    if (stub.declareNamePool === 'opp_public_signi') {
-      const oppDCN = ctx.otherState;
-      const namesPoolDCN = declareNamePoolOf(ctx.cardMap,
-        [...fieldSigniStacks(oppDCN).flatMap(s => s ?? []), ...oppDCN.energy, ...oppDCN.trash],
-        c => (c?.Type ?? '').startsWith('シグニ'));
-      if (namesPoolDCN.length === 0) {
-        return done(addLog({ ...ctx, ownerState: { ...ctx.ownerState, declared_card_name: undefined } },
-          '宣言できるシグニのカード名が無い（対戦相手の場・エナ・トラッシュ）'));
-      }
-      return needsInteraction(addLog(ctx, 'シグニのカード名を宣言'), {
-        type: 'CHOOSE', count: 1, nameDeclare: true,
-        options: namesPoolDCN.map(({ name, cardNum }) => ({
-          id: 'name_' + name, label: name, available: true, cardNum,
-          action: ({ type: 'STUB', id: 'INTERNAL_DECLARE_CARD_NAME', value: name } as StubAction) as EffectAction,
-        })),
-      });
-    }
-    // 🆕§5.3 `O-353`（2026-09-13）＝自分のデッキから宣言名候補を作る。
-    // 🔑領域（`declareNameZones`）と絞り込み（`declareNameFilter`）を別軸にする＝
-    //   `self_deck_signi` / `self_deck_hand_field_non_colorless_signi` のような値の掛け算を作らない。
-    // ⚠自分のデッキは構築時に宣言者自身が知っている情報。相手の隠された領域はこの枝では一切見ない。
-    // ⚠候補0では前回の宣言を消し、既定枝の原文に無い「シグニ」フォールバックはコピーしない。
-    if (stub.declareNamePool === 'self_deck') {
-      const zonesDCN = stub.declareNameZones?.length ? stub.declareNameZones : ['deck'] as const;
-      const cardsDCN = zonesDCN.flatMap(zone => {
-        if (zone === 'deck') return ctx.ownerState.deck;
-        if (zone === 'hand') return ctx.ownerState.hand;
-        return fieldSigniStacks(ctx.ownerState).flatMap(stack => stack?.at(-1) ? [stack.at(-1)!] : []);
-      });
-      const namesPoolDCN = declareNamePoolOf(ctx.cardMap, cardsDCN, card => matchesFilter(card, stub.declareNameFilter));
-      const zoneLabelDCN = zonesDCN.map(zone => zone === 'deck' ? 'デッキ' : zone === 'hand' ? '手札' : '場').join('・');
-      if (namesPoolDCN.length === 0) {
-        return done(addLog({ ...ctx, ownerState: { ...ctx.ownerState, declared_card_name: undefined } },
-          `宣言できるカード名が無い（自分の${zoneLabelDCN}）`));
-      }
-      return needsInteraction(addLog(ctx, `カード名を宣言（自分の${zoneLabelDCN}から選択）`), {
-        type: 'CHOOSE', count: 1, nameDeclare: true,
-        options: namesPoolDCN.map(({ name, cardNum }) => ({
-          id: 'name_' + name, label: name, available: true, cardNum,
-          action: ({ type: 'STUB', id: 'INTERNAL_DECLARE_CARD_NAME', value: name } as StubAction) as EffectAction,
-        })),
       });
     }
     // 🆕2026-12-15＝旧は手札の名前の**先頭4つ**だけを出していた（5つ目以降が宣言できない）＝全部出す。
@@ -3625,7 +3580,7 @@ export function execStubPart1(
     const isColoredMT = (n: string) => [...(cardOf(ctx.cardMap, n)?.Color ?? '')].some(ch => '白赤青緑黒'.includes(ch));
     const enaSafeMT = oppZoneMoveBlocked('energy', 'opponent', ctx, 'trash');
     const oppEnaAll = enaSafeMT ? [] : ctx.otherState.energy.filter(isColoredMT);
-    const leftMT = removeAllFieldSigni(ctx.otherState, n => isImmovableByEffect(n, ctx));
+    const leftMT = removeAllFieldSigni(ctx.otherState, n => cannotLeaveFieldByEffect(n, ctx));
     const newOther: PlayerState = {
       ...leftMT.state,
       energy: enaSafeMT ? leftMT.state.energy : leftMT.state.energy.filter(n => !isColoredMT(n)),
@@ -3655,10 +3610,10 @@ export function execStubPart1(
       const moveSigni = specTAK.zones.includes('signi');
       const moveHand = specTAK.zones.includes('hand') && !oppZoneMoveBlocked('hand', target, ctxTAK, 'trash');
       const moveEnergy = specTAK.zones.includes('energy') && !oppZoneMoveBlocked('energy', target, ctxTAK, 'trash');
-      const signiAll = moveSigni ? fieldSigniStacks(st).flatMap(s => (s?.length && !isImmovableByEffect(s.at(-1)!, ctx) ? s : [])) : [];   // 🆕`O-540`＝チアゾーンも（数えるだけ）
+      const signiAll = moveSigni ? fieldSigniStacks(st).flatMap(s => (s?.length && !cannotLeaveFieldByEffect(s.at(-1)!, ctx) ? s : [])) : [];   // 🆕`O-540`＝チアゾーンも（数えるだけ）
       // 🆕2026-10-24＝シグニは1体ずつ場から離す＝付いていた【チャーム】【アクセ】【ソウル】・下のカード・印も片づく（`removeAllFieldSigni`）。
       //   🔴旧＝ゾーンを直接空にしていた＝《台風一過》の後に【アクセ】だけが空のゾーンに残った（自己対戦）。
-      const leftTAK = moveSigni ? removeAllFieldSigni(st, n => isImmovableByEffect(n, ctx)) : { state: st, tops: [] as string[] };
+      const leftTAK = moveSigni ? removeAllFieldSigni(st, n => cannotLeaveFieldByEffect(n, ctx)) : { state: st, tops: [] as string[] };
       const stL = leftTAK.state;
       const handAll = moveHand ? [...st.hand] : [];
       const energyAll = moveEnergy ? [...st.energy] : [];
@@ -5113,7 +5068,7 @@ export function execStubPart1(
     return needsInteraction(addLog(ctx, '相手シグニ1体をデッキに加えてシャッフル'), pendingSDS);
   }
   if (stub.id === 'INTERNAL_OPP_SIGNI_TO_DECK_SHUFFLE') {
-    const selected = (ctx.lastProcessedCards ?? []).filter(n => !isImmovableByEffect(n, ctx));
+    const selected = (ctx.lastProcessedCards ?? []).filter(n => !cannotLeaveFieldByEffect(n, ctx));
     if (selected.length === 0) return done(addLog({ ...ctx, lastProcessedCards: [] }, 'デッキに加えられるシグニがない'));
     let newOther = { ...ctx.otherState };
     for (const cn of selected) {
@@ -5176,7 +5131,7 @@ export function execStubPart1(
     const targetIOFTE = ctx.lastProcessedCards?.[0];
     if (!targetIOFTE) return done(addLog(ctx, '対象なし'));
     // 公式FAQ `WX03-049`＝対戦相手は「効果を受けない」シグニを選んでよく、そのシグニは動かない。
-    if (isImmovableByEffect(targetIOFTE, ctx)) return done(addLog({ ...ctx, lastProcessedCards: [] }, `${cardOf(ctx.cardMap, targetIOFTE)?.CardName ?? targetIOFTE}は効果を受けない`));
+    if (isImmovableByEffect(targetIOFTE, ctx) || isEffectImmuneTarget({ type: 'SEND_TO_ENERGY' }, targetIOFTE, ctx)) return done(addLog({ ...ctx, lastProcessedCards: [] }, `${cardOf(ctx.cardMap, targetIOFTE)?.CardName ?? targetIOFTE}は効果を受けない`));
     // 🔴2026-10-24＝**場のシグニ（一番上）は `removeFromField` で離す**＝付いていた【チャーム】【アクセ】【ソウル】・下のカード・印も片づく（`R-41`）。
     //   旧＝ゾーンを手で組み直していた＝《翠魔姫　バン//ディソナ》（WXDi-P12-051-E2）で相手がシグニをエナへ置いた後、
     //   空のゾーンに【アクセ】が残った（自己対戦の `SHAPE`）。⚠一番上でなければ（下のカード）従来どおりそのカードだけ抜く。

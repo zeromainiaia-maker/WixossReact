@@ -16,6 +16,8 @@ export function visibleCardNames(
   cardMap: Map<string, CardData>,
   viewer: PlayerState | undefined,
   other: PlayerState | undefined,
+  /** 自分のデッキの名前も先頭に出す（自分のデッキから探す宣言。中身は構築した本人が知っている＝並びは見せない）。 */
+  ownDeck = false,
 ): Set<string> {
   const nums: string[] = [];
   const fieldOf = (st: PlayerState) => [
@@ -26,6 +28,7 @@ export function visibleCardNames(
   ];
   if (viewer) nums.push(...viewer.hand, ...fieldOf(viewer), ...viewer.energy, ...viewer.trash,
     ...(viewer.lrig_deck ?? []), ...viewer.lrig_trash);
+  if (viewer && ownDeck) nums.push(...viewer.deck);
   if (other) nums.push(...fieldOf(other), ...other.energy, ...other.trash, ...other.lrig_trash);
   const names = new Set<string>();
   for (const n of nums) {

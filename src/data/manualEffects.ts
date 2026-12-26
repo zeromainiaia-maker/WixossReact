@@ -341,12 +341,12 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
   //         すべての領域にある宣言されたカード名のカードは《サーバント　ＺＥＲＯ》になる。
   // 🔴旧 live は `SEQUENCE[STUB{DECLARE_CARD_NAME}×2]` ＝**宣言を2回するだけで何も変身しない**。
   // 🔑受け皿＝`DECLARED_NAME_TO_SERVANT_ZERO{until:'END_OF_TURN'}`（規則として相手に置く・ターン終了で失効）。
-  // ⚠宣言の候補は相手の公開領域のシグニ名（`declareNamePool`）。コスト・回数・タイミングは旧 live のまま。
+  // ⚠宣言できる名前は限られない（シグニのカード名すべて・2026-12-26）。コスト・回数・タイミングは旧 live のまま。
   "WXEX2-10": [
     {"effectId":"WXEX2-10-E2","effectType":"ACTIVATED","timing":["MAIN"],
      "cost":{"energy":[{"color":"赤","count":0}]},
      "action":{"type":"SEQUENCE","steps":[
-       {"type":"STUB","id":"DECLARE_CARD_NAME","declareNamePool":"opp_public_signi"},
+       {"type":"STUB","id":"DECLARE_CARD_NAME","declareNamePool":"all_cards","declareNameFilter":{"cardType":"シグニ"}},
        {"type":"STUB","id":"DECLARED_NAME_TO_SERVANT_ZERO","until":"END_OF_TURN"}]},
      "duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL","usageLimit":"once_per_turn"},
   ],
@@ -1541,7 +1541,7 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
   //   トラッシュに送れた）。⇒ 「トラッシュへ行くのは1枚」を `LOOK_PICK_CHAIN` の**ピック側**で表す
   //   （「3枚を下に置く」と「1枚をトラッシュに置く」は4枚公開では同値）。
   'SPK01-08': [
-    {"effectId":"SPK01-08-E1","onPlayIcon":true,"effectType":"AUTO","timing":["ON_PLAY"],"action":{"type":"LOOK_PICK_CHAIN","owner":"self","revealCount":4,"stages":[{"pickCount":1,"then":"trash","pickNoun":"カード"}],"remainder":{"location":"deck","position":"bottom","reorder":true}},"duration":"INSTANT","mandatory":true,"parseStatus":"MANUAL"},
+    {"effectId":"SPK01-08-E1","onPlayIcon":true,"effectType":"AUTO","timing":["ON_PLAY"],"action":{"type":"LOOK_PICK_CHAIN","owner":"self","revealCount":4,"stages":[{"pickCount":1,"keepForRemainder":3,"then":"trash","pickNoun":"カード"}],"remainder":{"location":"deck","position":"bottom","reorder":true}},"duration":"INSTANT","mandatory":true,"parseStatus":"MANUAL"},
   ],
 
   // ══════════════════════════════════════════════════════════════════════════════

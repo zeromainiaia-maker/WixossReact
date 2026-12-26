@@ -50,6 +50,7 @@ export function summonZoneBlockLabel(block: SummonZoneBlock, my: PlayerState, zo
     case 'ALL_BAN': return '新たに出せない';
     case 'COLORLESS_BAN': return '無色は出せない';
     case 'ONLY_BY_NAMED_EFFECT': case 'SELF_RESTRICT': return '出す条件を満たさない';
+    case 'ZONE_MOVE_LOCK':
     case 'SOURCE_BAN': case 'NOT_FROM_HAND_BAN': return 'この出し方は禁止';
   }
 }

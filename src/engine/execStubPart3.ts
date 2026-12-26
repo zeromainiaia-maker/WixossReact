@@ -7,7 +7,7 @@ import type { AttackNegationWindow, PlayerState, TargetScope, Owner } from '../t
 import type {
   EffectAction, StubAction, BanishAction, TrashAction, AddToFieldAction, SequenceAction, AddToHandAction, TransferToDeckAction, AttachAcceAction, } from '../types/effects';
 import type { ExecCtx, ExecResult } from './execUtils';
-import { clearForIdentityChange, isImmovableByEffect, signiZoneCardLabel, formatCostSlot, reservedSource, showOppHand, withAbilitySource, zoneAt } from './execUtils';
+import { cannotLeaveFieldByEffect, clearForIdentityChange, isImmovableByEffect, signiZoneCardLabel, formatCostSlot, reservedSource, showOppHand, withAbilitySource, zoneAt } from './execUtils';
 import { randomInt } from './rng';
 import {
   done, handDiscardedMark, addLog, addPrivateLog, needsInteraction, ownerState, setOwnerState,
@@ -1047,7 +1047,7 @@ export function execStubPart3(
     const isCraft = (n: string) => isCraftNum(n, ctx.cardMap);
     const resetOne = (s0: PlayerState): { state: PlayerState; exiled: number } => {
       // 「効果を受けない」シグニはそのまま残す＝先に場から外しておき、最後に元のゾーンへ戻す（下のカードも一緒）。
-      const keptStacks = s0.field.signi.map(st => (st?.length && isImmovableByEffect(st.at(-1)!, ctx) ? st : null));
+      const keptStacks = s0.field.signi.map(st => (st?.length && cannotLeaveFieldByEffect(st.at(-1)!, ctx) ? st : null));
       const s: PlayerState = { ...s0, field: { ...s0.field, signi: s0.field.signi.map((st, zi) => (keptStacks[zi] ? null : st)) } };
       const gone = [0, 1, 2].filter(zi => !keptStacks[zi]);
       const keep = <T,>(arr: T[] | undefined, none: T): T[] => [0, 1, 2].map(zi => (keptStacks[zi] ? (arr?.[zi] ?? none) : none));
@@ -4256,6 +4256,9 @@ export function execStubPart3(
     if (placeIdxRTP < 0) {
       return done(addLog(ctx, `デッキトップ公開：${nameRTP}（空きシグニゾーンなしで場に出せない）`));
     }
+    // 🔴2026-12-26＝効果で出す配置の関所（レベル・リミット・「手札以外から場に出せない」）を通す（旧＝素通り）。
+    const blockedRTP = resonaEffectDeployBlock(ctx, topRTP);
+    if (blockedRTP) return done(addLog(ctx, deployLimitLogMessage(blockedRTP, nameRTP)));
     signiRTP[placeIdxRTP] = [topRTP];
     const newDownRTP = [...(sRTP.field.signi_down ?? [false, false, false])] as boolean[];
     newDownRTP[placeIdxRTP] = true;
@@ -4400,7 +4403,7 @@ export function execStubPart3(
     if (!selectedSR) {
       const candsSR = isAnySR
         ? [...topsOf(ctx.ownerState), ...topsOf(ctx.otherState)]
-        : topsOf(targetStateSR);
+        : isOppSR ? dropShadowedTargets(topsOf(targetStateSR), 'opp_field', ctx) : topsOf(targetStateSR);
       if (candsSR.length === 0) return done(addLog(ctx, 'シグニなし'));
       const noopSR: StubAction = { type: 'STUB', id: 'RULE_REMINDER_TEXT' };
       // Preserve owner/optionality across the target-selection pause.

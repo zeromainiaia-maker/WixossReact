@@ -23,6 +23,7 @@ export type DeployBlockReason =
   | 'COUNT_LIMIT'  // 「シグニをN体までしか場に出すことができない」（AUTO フラグ or CONTINUOUS）
   | 'POWER_LIMIT'  // 「パワーN以上のシグニを新たに場に出せない」
   | 'NAME_BAN'     // 「それと同じ名前のシグニを新たに場に出せない」（signi_deploy_bans）
+  | 'ZONE_MOVE_LOCK'   // 「場以外のあなたの領域にあるカードは、対戦相手の効果によって他の領域に移動しない」
   | 'SOURCE_BAN'   // 「自分の、シグニとスペルの効果によってシグニを新たに場に出せない」（同上）
   | 'ALL_BAN'      // 「このターン、あなたは他のシグニを場に出せない」＝絞り込みキー無しの ban（同上）
   | 'ONLY_BY_NAMED_EFFECT' // 「《X》の効果以外によっては／によってしか新たに場に出せない」（SELF_PLAY_RESTRICT.exceptSourceCardNames）
@@ -319,6 +320,7 @@ export function deployLimitBlockReason(p: DeployLimitInput): DeployBlockReason |
 export function deployLimitLogMessage(reason: DeployBlockReason, cardLabel: string): string {
   if (reason === 'COUNT_LIMIT') return `配置数制限のため${cardLabel}を場に出せない`;
   if (reason === 'NAME_BAN') return `同じ名前のシグニを新たに場に出せないため${cardLabel}を場に出せない`;
+  if (reason === 'ZONE_MOVE_LOCK') return `対戦相手の効果では他の領域に移動しないため${cardLabel}を場に出せない`;
   if (reason === 'SOURCE_BAN') return `シグニとスペルの効果では新たに場に出せないため${cardLabel}を場に出せない`;
   if (reason === 'ALL_BAN') return `このターンは他のシグニを場に出せないため${cardLabel}を場に出せない`;
   if (reason === 'ONLY_BY_NAMED_EFFECT') return `特定のカードの効果によってしか場に出せないため${cardLabel}を場に出せない`;

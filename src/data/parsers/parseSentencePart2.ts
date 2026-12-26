@@ -1294,7 +1294,7 @@ export function parseSentencePart2(t: string): EffectAction | null {
 
   // ---- 特定クラスのシグニは能力を失わず新たに得られない ----
   if (t.match(/あなたの.*のシグニは対戦相手の効果によって.*能力を失わず新たに能力を得られない/)) {
-    return { type: 'STUB', id: 'PREVENT_ABILITY_CHANGE_BY_OPP' } as StubAction;
+    return { type: 'STUB', id: 'PREVENT_ABILITY_CHANGE_BY_OPP', moveProtectFilter: { cardType: 'シグニ', story: '古代兵器' } } as StubAction;
   }
 
   // ---- 対戦相手はすべての【起】能力を使用できない ----

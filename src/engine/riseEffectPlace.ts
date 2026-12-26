@@ -2,6 +2,7 @@ import { openSigniZones } from '../screens/battle/signiZoneBlock';
 import { clearSigniMarks } from './signiZoneMove';
 import { hasRiseIcon } from '../utils/riseIcon';
 import type { CardData, PlayerState } from '../types';
+import type { SimultaneousPlacement } from '../types/effects';
 import { cloneAcceSlots } from '../utils/acce';
 import { cardOf, getRiseRequirement, matchesRiseFilter, riseFieldTotal, type RiseRequirement } from './execUtils';
 import {
@@ -18,6 +19,34 @@ import {
  * ⚠**判定は手札からのライズ（`riseSummon.ts`）と同じ関数**を通す（別に書くと「手では出せるのに効果では出せない」が割れる）。
  * ⚠**出すカード自身は材料にしない**（トラッシュから出す《紅将姫　クーフーリン》が自分を下に重ねない）。
  */
+
+/**
+ * 🔴2026-12-26（公式FAQ `WX20-001`・`WX24-P4-010`・`WX16-Re20`・十字の炎槍　サナユキ）＝**同時に場に出すシグニどうしは、互いの置き場の条件にならない**
+ *   ＝①【ライズ】の下に置けるのは、出す前から場にいたシグニだけ ②ライズで空いたシグニゾーンにも、同時に出す残りは置けない
+ *   ③一緒に出すカードは、ライズの下に重ねる材料にならない。
+ *   🔴旧＝1枚ずつ順に置いていた＝空の場に2枚出すと、2枚目が1枚目の上にライズできた。
+ */
+export function simultaneousStartOf(state: PlayerState, nums: readonly string[]): SimultaneousPlacement {
+  return { nums: [...nums], tops: [0, 1, 2].map(zi => state.field.signi[zi]?.at(-1) ?? null), open: openSigniZones(state) };
+}
+
+/** ライズの判定に使う盤面＝出し始めてから変わったゾーンのシグニと、一緒に出すカードを除いたもの。 */
+export function simultaneousRiseView(state: PlayerState, start: SimultaneousPlacement | undefined): PlayerState {
+  if (!start) return state;
+  return {
+    ...state, trash: state.trash.filter(n => !start.nums.includes(n)), energy: state.energy.filter(n => !start.nums.includes(n)),
+    field: { ...state.field, signi: state.field.signi.map((st, zi) => (zi < 3 && (st?.at(-1) ?? null) !== start.tops[zi] ? null : st)) as PlayerState['field']['signi'] },
+  };
+}
+
+/** 同時に出す残りを置けるゾーンだけ（空きゾーン＝出す前から空いていた所／シグニの上＝出す前からいたシグニ）。 */
+export function simultaneousZones(state: PlayerState, zones: number[], start: SimultaneousPlacement | undefined): number[] {
+  if (!start) return zones;
+  return zones.filter(zi => {
+    const top = state.field.signi[zi]?.at(-1) ?? null;
+    return top === null ? start.open.includes(zi) : top === start.tops[zi];
+  });
+}
 
 /** 出すカードを領域から抜いた盤面（材料の判定はこれで行う）。 */
 const withoutCard = (s: PlayerState, cardNum: string): PlayerState => ({

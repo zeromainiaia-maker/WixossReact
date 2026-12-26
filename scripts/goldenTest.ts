@@ -173,7 +173,7 @@ import { resolveLeaveFieldDynamicFilters } from '../src/engine/triggerCollect';
 import { applyUpPhaseToField, upPhasePatch, upPhaseRecipient } from '../src/screens/battle/upPhase';
 import { collectInfectedNoUpZones } from '../src/engine/effectEngine';
 import { cpuAttackValueOf } from '../src/screens/battle/cpuBoardEval';
-import { declareNameCandidates, declareNameCards } from '../src/screens/battle/declareNameCandidates';
+import { declareNameCandidates, declareNameCards, visibleCardNames } from '../src/screens/battle/declareNameCandidates';
 import { LOG_FLAVOR_FORMS, logFlavors } from '../src/screens/battle/logFlavor';
 import { flavorSpeakers, spaceFlavorSpeakers } from './flavorSpacing.mjs';
 import { moveFormat, parseBattleSettings, fitIconColumns, fitIconSize, scaleIcon, ICON_LABEL_OPTIONS as ICON_LABEL_OPTIONS1221 } from '../src/utils/battleSettings';
@@ -738,7 +738,7 @@ function finish(initial: ExecResult, ctx: ExecCtx): ExecResult {
     switch (pending.type) {
       case 'SELECT_TARGET': { const cands = (p.candidates as string[]) ?? []; result = resumeSelectTarget(cands.slice(0, Math.min((p.count as number) ?? 1, cands.length)), pending as never, c); break; }
       case 'SEARCH': { const vis = (p.visibleCards as string[]) ?? []; result = resumeSearch(vis.slice(0, Math.min((p.maxPick as number) ?? 0, vis.length)), pending as never, c); break; }
-      case 'CHOOSE': { const opts = (p.options as { id: string; available?: boolean }[]) ?? []; const pick = opts.find(o => o.available !== false) ?? opts[0]; result = resumeChoose(pick.id, pending as never, c); break; }
+      case 'CHOOSE': { if (p.namePool) { result = resumeChoose(declareNameCandidates(ctx.cardMap, p.namePool as never, '', 1)[0], pending as never, c); break; } const opts = (p.options as { id: string; available?: boolean }[]) ?? []; const pick = opts.find(o => o.available !== false) ?? opts[0]; result = resumeChoose(pick.id, pending as never, c); break; }
       case 'LOOK_AND_REORDER': result = resumeLookAndReorder((p.cards as string[]) ?? [], [], pending as never, c); break;
       case 'REVEAL_CARDS': result = resumeRevealCards(pending as never, c); break;
       case 'SELECT_ZONE': result = resumeSelectZone(steps % 3, pending as never, c); break;
@@ -24391,24 +24391,19 @@ test('§5.3 O-306: 宣言名の変身規則＝このターン／このゲーム�
   const A1 = `${sigA}#301`, A2 = `${sigA}#302`, B1 = `${sigB}#303`;
   // (0) live の形＝旧 `DECLARE_CARD_NAME`×2（何も変身しない）／場限定の欠落に戻っていない
   const s10 = JSON.stringify(effectsMap.get('WXEX2-10')?.find(e => e.effectId === 'WXEX2-10-E2')?.action ?? null);
-  ok(s10.includes('"declareNamePool":"opp_public_signi"') && s10.includes('"id":"DECLARED_NAME_TO_SERVANT_ZERO"')
+  ok(s10.includes('"declareNamePool":"all_cards"') && s10.includes('"id":"DECLARED_NAME_TO_SERVANT_ZERO"')
     && s10.includes('"until":"END_OF_TURN"'), `WXEX2-10-E2 live: ${s10}`);
   eq((s10.match(/"DECLARE_CARD_NAME"/g) ?? []).length, 1, '🔴宣言が2回並ぶ旧形に戻っている');
   const s002 = JSON.stringify(effectsMap.get('WXK03-002')?.find(e => e.effectId === 'WXK03-002-E2')?.action ?? null);
   ok(s002.includes('"value":"field"') && !s002.includes('"until"'), `WXK03-002-E2 live（場だけ・このゲームの間）: ${s002}`);
-  const declare = { type: 'STUB', id: 'DECLARE_CARD_NAME', declareNamePool: 'opp_public_signi' } as unknown as EffectAction;
-  // (a) 宣言の候補＝相手の公開領域（場・エナ・トラッシュ）のシグニ名。隠された手札は覗かない
+  // (a) 🔴2026-12-26＝宣言できる名前は限られない（公式FAQ `WX22-021`）＝見えていないシグニの名前も宣言できる。旧＝相手の公開領域の名前だけ
+  const declare = { type: 'STUB', id: 'DECLARE_CARD_NAME', declareNamePool: 'all_cards', declareNameFilter: { cardType: 'シグニ' } } as unknown as EffectAction;
   const ctxD = mkCtx({}, { signi: [null, null, null] });
-  Object.assign(ctxD.otherState, { trash: [A1], hand: [B1], energy: [] });
+  Object.assign(ctxD.otherState, { trash: [], hand: [B1], energy: [] });
   const rD = executeEffect({ effectId: 't', effectType: 'AUTO', action: declare, duration: 'INSTANT', mandatory: true } as CardEffect, ctxD);
   ok(!rD.done, '宣言の対話が出ていない');
   const pD = (rD as { pending: PendingInteractionDef }).pending as PendingInteractionDef & { type: 'CHOOSE' };
-  eq(JSON.stringify(pD.options.map(o => o.label)), JSON.stringify([nameA]), '候補が「相手の公開領域のシグニ名」になっていない');
-  // 候補0 → 前回の宣言を消す（後続の規則が古い名前で立たない）
-  const ctxD0 = mkCtx({}, { signi: [null, null, null] });
-  Object.assign(ctxD0.otherState, { trash: [], hand: [B1], energy: [] });
-  Object.assign(ctxD0.ownerState, { declared_card_name: 'stale' });
-  eq(run(declare, ctxD0).ownerState.declared_card_name, undefined, '候補0なのに前回の宣言が残っている');
+  eq(finish(resumeChoose(nameA, pD, execCtxFrom(rD, ctxD)), ctxD).ownerState.declared_card_name, nameA, '見えていないシグニの名前を宣言できない');
   // (b) このターン・すべての領域（WXEX2-10）
   const ctxR = mkCtx({}, { signi: [null, null, null] });
   Object.assign(ctxR.ownerState, { declared_card_name: nameA });
@@ -47168,11 +47163,14 @@ test('DECLARE_CARD_NAME_LOCK: 宣言名の blacklist／whitelist が使用ゲー
   // ① blacklist（`PR-K046-E1`）＝自分が宣言し、**次の**相手ターンに相手がそのスペルを使えない。
   const ctxB = mkCtx({}, {}, SPELL);
   const oppWithSpell: PlayerState = { ...ctxB.otherState, trash: [SPELL, ...ctxB.otherState.trash] };
-  const rB = run({ type: 'DECLARE_CARD_NAME_LOCK', declarer: 'self', lockedPlayer: 'opponent',
-    cardType: 'スペル', mode: 'blacklist', until: 'NEXT_TURN' } as unknown as EffectAction,
-    { ...ctxB, otherState: oppWithSpell } as ExecCtx);
-  const lockedB = rB.otherState as PlayerState;
+  const cB = { ...ctxB, otherState: oppWithSpell } as ExecCtx;
   const spellName = (cardMap.get(SPELL) as CardData).CardName;
+  const oB = executeEffect({ effectId: 't', effectType: 'AUTO', duration: 'INSTANT', mandatory: true,
+    action: { type: 'DECLARE_CARD_NAME_LOCK', declarer: 'self', lockedPlayer: 'opponent',
+      cardType: 'スペル', mode: 'blacklist', until: 'NEXT_TURN' } as unknown as EffectAction } as CardEffect, cB);
+  if (oB.done || oB.pending.type !== 'CHOOSE') throw new Error('宣言の CHOOSE が開かない');
+  const rB = finish(resumeChoose(spellName, oB.pending, execCtxFrom(oB, cB)), cB);
+  const lockedB = rB.otherState as PlayerState;
   eq(JSON.stringify(lockedB.blocked_card_names_next_turn), JSON.stringify([spellName]), '次ターン予約に載らない');
   // ⚠**課したその場では効かない**（原文は「次の対戦相手のターンの間」）
   eq(cardNameUseBlocked(lockedB, spellName, 'スペル'), false, '予約なのに即時に効いている');
@@ -68015,15 +68013,20 @@ test('manual1 C WXDi-P03-087-E2: トラッシュから中央zone[1]へ出し、�
   ok(effect.trashActivated === true, 'トラッシュ起動の判別子を保持');
   eq(effect.cost?.discard, 2, '手札2枚を捨てるコストを保持');
   ok(effect.action.type === 'STUB' && effect.action.id === 'FROM_TRASH_TO_CENTER_ZONE', '中央専用ハンドラへ配線');
-  const oldCenter = fresh();
-  const ctx = mkCtx({ signi: [null, oldCenter, null], trash: 0 }, {}, 'WXDi-P03-087');
+  const ctx = mkCtx({ signi: [null, null, null], trash: 0 }, {}, 'WXDi-P03-087');
   ctx.ownerState = { ...ctx.ownerState, trash: ['WXDi-P03-087'] };
   const result = executeEffect(effect, ctx);
   ok(result.done, '中央配置は対話なしで完了');
   eq(result.ownerState.field.signi[0], null, '旧挙動なら埋まる最初の空きzone[0]を空のまま保つ');
   eq(result.ownerState.field.signi[1]?.at(-1), 'WXDi-P03-087', '中央zone[1]へこのカードを出す');
-  ok(result.ownerState.energy.includes(oldCenter), '中央にいた既存シグニはエナへ');
   ok(!result.ownerState.trash.includes('WXDi-P03-087'), 'このカードをトラッシュから取り除く');
+  // 中央にすでにシグニがある＝出せない（どかさない）
+  const oldCenter = fresh();
+  const occ = mkCtx({ signi: [null, oldCenter, null], trash: 0 }, {}, 'WXDi-P03-087');
+  occ.ownerState = { ...occ.ownerState, trash: ['WXDi-P03-087'] };
+  const stay = executeEffect(effect, occ);
+  eq(stay.ownerState.field.signi[1]?.at(-1), oldCenter, '中央のシグニはそのまま');
+  ok(stay.ownerState.trash.includes('WXDi-P03-087'), 'このカードはトラッシュに残る');
 }));
 
 test('manual1 D1 WX24-P2-049: E2を【自】に戻し、parser E3と正規idで共存', () => {
@@ -69696,8 +69699,8 @@ test('Stage2 B47-752 FIELD_SIGNI_ALL_DISTINCT_CLASS honors both directions in ch
   // 🔴対照＝クラスを共有する2体なら**不成立**（片方向だけだと「常に true」でも満点に見える）
   ok(!checkActiveCondition(cond, mkState({ signi: [a, sameCls, null] }), empty, true, cardMap, a),
     '同クラスを共有する2体 → false');
-  // 空盤面は「共有しているペアが無い」＝成立（evalCondition 側と同じ向き）
-  ok(checkActiveCondition(cond, empty, empty, true, cardMap, a), '空盤面 → true（evalCondition と同じ向き）');
+  // 🔴2026-12-26（公式FAQ `WX25-P1-026`）＝シグニ0体では満たさない（evalCondition 側と同じ向き）
+  ok(!checkActiveCondition(cond, empty, empty, true, cardMap, a), '空盤面 → false（公式FAQ WX25-P1-026）');
 }));
 
 // ①-2 \`$ref: 'opp_lrig_level'\`（\`WXDi-P00-012-E1\`）＝値・境界・参照不能の3点セット
@@ -74509,8 +74512,8 @@ test('§5.3 O-60 第70: 引用付与 catch-all の消費地点が engine から�
   // 🆕🏁2026-09-14 `O-344`＝20 → 19。`collectAllColorSigni` の原文 regex を撤去し
   //   `activeCondition`（`TRASH_HAS_CARD`）から読むようにした＝**消化**であって較正ではない。
   // 🆕🏁2026-12-12＝19 → 18。`collectDrawLimits` の枚数 regex を撤去し `drawLimit` から読む（`WXK06-004`）＝消化。
-  ok(/const BASELINE_SELF_TEXT = 17;/.test(census),
-    'BASELINE_SELF_TEXT が消化後の実測 17');
+  ok(/const BASELINE_SELF_TEXT = 15;/.test(census),   // 2026-12-26＝17 → 15（守りの判定2行を JSON から読む形にした）
+    'BASELINE_SELF_TEXT が消化後の実測 15');
 });
 
 // ══════════════════════════════════════════════════════════════════════════════
@@ -79418,7 +79421,7 @@ test('意味照合 段2 WXK10-004-E1: 場以外の5領域が対戦相手の効�
   eq(finish(executeAction(mill, shutD), shutD).otherState.deck.length, shutD.otherState.deck.length,
     '🔴デッキ保護＝削られない');
   // ③ ライフ＝効果によるクラッシュ（ダメージによるクラッシュはこの経路を通らない）
-  const crash = { type: 'LIFE_CRASH', owner: 'opponent', count: 1, triggerBurst: false } as unknown as EffectAction;
+  const crash = { type: 'LIFE_CRASH', owner: 'opponent', count: 1, triggerBurst: false, crashNoBurst: true } as unknown as EffectAction;
   const openL = mk(null); const shutL = mk(['life']);
   ok(finish(executeAction(crash, openL), openL).otherState.life_cloth.length < openL.otherState.life_cloth.length,
     '保護が無ければライフをクラッシュできる');
@@ -79430,6 +79433,9 @@ test('意味照合 段2 WXK10-004-E1: 場以外の5領域が対戦相手の効�
     opp_move_immunity: [{ zones: ['life'], turnsRemaining: 2, excludeCrash: true }] } } as ExecCtx;
   ok(finish(executeAction(crash, exCrash), exCrash).otherState.life_cloth.length < 5,
     'クラッシュ以外＝効果によるクラッシュは素通しする');
+  // 🆕2026-12-26＝クラッシュではない「ライフクロスをトラッシュに置く」は止まる。
+  const lifeTrash = { type: 'LIFE_CRASH', owner: 'opponent', count: 1, triggerBurst: false } as unknown as EffectAction;
+  eq(finish(executeAction(lifeTrash, exCrash), exCrash).otherState.life_cloth.length, 5, 'クラッシュ以外＝トラッシュに置く効果は止まる');
   // ④ 手札／エナからの**除外**（旧実装はここに保護判定が無く、除外だけ通っていた）
   const exileHand = { type: 'EXILE', target: { type: 'HAND_CARD', owner: 'opponent', count: 1 } } as unknown as EffectAction;
   const shutH = mk(['hand']);
@@ -87634,16 +87640,19 @@ test('O-353 WXK09-001-E3 E2E: deck＋hand＋field の有色シグニ名だけを
   const opened = executeEffect(effect, ctx);
   ok(!opened.done && opened.pending.type === 'CHOOSE', 'カード名宣言の CHOOSE が開く');
   if (opened.done || opened.pending.type !== 'CHOOSE') return;
-  const labels = opened.pending.options.map(o => o.label);
-  ok(labels.includes(declaredName), '🔴デッキにだけある有色シグニ名が候補に出る');
-  ok(labels.includes(otherName), '手札・場にある有色シグニ名も候補に出る');
-  ok(!labels.includes(cardMap.get(underColored)!.CardName), '場のシグニの下にあるカード名は候補外');
+  // 🔴2026-12-26＝宣言できる名前は限られない（公式FAQ `WX22-021`）＝無色ではないシグニの名前すべて。自分のデッキの名前は先頭に並ぶ。
+  const pool9 = opened.pending.namePool!;
+  ok(!!pool9 && pool9.ownDeckFirst === true, '全カードからの宣言（自分のデッキの名前を先頭）になっていない');
+  const labels = declareNameCandidates(ctx.cardMap, pool9, '', 99999);
+  ok(labels.includes(declaredName) && labels.includes(otherName), '有色シグニ名が候補に出る');
+  ok(labels.includes(cardMap.get(underColored)!.CardName), '持っていないカードの名前も宣言できる');
   ok(!labels.includes(cardMap.get(colorless)!.CardName), '無色シグニ名は候補外');
   ok(!labels.includes(cardMap.get(nonSigni)!.CardName), 'シグニ以外の名前は候補外');
-  const option = opened.pending.options.find(o => o.label === declaredName);
-  if (!option) return;
+  const seen9 = visibleCardNames(ctx.cardMap, ctx.ownerState, ctx.otherState, pool9.ownDeckFirst);
+  ok(seen9.has(declaredName), '自分のデッキの名前が先頭の組に入らない');
+  ok(!visibleCardNames(ctx.cardMap, ctx.otherState, ctx.ownerState, true).has(declaredName) || ctx.otherState.deck.some(n => cardMap.get(n)?.CardName === declaredName), '⚠相手のデッキの名前が並ぶ');
 
-  const done = finish(resumeChoose(option.id, opened.pending, execCtxFrom(opened, ctx)), ctx);
+  const done = finish(resumeChoose(declaredName, opened.pending, execCtxFrom(opened, ctx)), ctx);
   const named = declaredSigniOverride(done.ownerState, declaredName);
   const different = declaredSigniOverride(done.ownerState, otherName);
   ok(named.levelZero, '宣言した名前のシグニだけ基本レベル0');
@@ -87673,8 +87682,9 @@ test('O-353 Part B live: 宣言プール14件を self 6 / all 6 / opponent公開
     // 🆕2026-09-16（§5.3 `O-431` / `O-440`）＝`WX18-028-E1`（self_deck→all_cards）と `WXK03-002-E2`（opp_public_signi→all_cards）＝
     //   原文はどちらも「シグニのカード名１つを宣言する」で**宣言できる名前を限定していない**。
     // 🆕2026-11-27＝WX26-P2 の「シグニのカード名１つを宣言する」5効果（015-E2/053-E2/067-E1/070-E1/074-E1）＝all_cards。
+    // 🆕2026-12-26＝`WXEX2-10-E2`（opp_public_signi→all_cards）。`self_deck` は候補の並びだけの違い（どちらも全カードから）。
     // 🆕同日 §5.3 `O-548`＝`WX26-P2-092-E1`「スペルのカード名１つを宣言」も all_cards（filter スペル）。
-    '{"self_deck":5,"all_cards":14,"opp_public_signi":1,"unspecified":0}',
+    '{"self_deck":5,"all_cards":15,"opp_public_signi":0,"unspecified":0}',
     'Part A を維持し、原文が名前を限定しない宣言は all_cards');
 });
 
@@ -87752,24 +87762,29 @@ test('カード名の宣言: 見えているカードの名前を先に並べ、
   eq(declareNameCards(cards, { source: 'all_cards' }, '', 2).total, 3, '打ち切っても総数は全件');
 });
 
-test('DECLARE_CARD_NAME_LOCK: 名前が9種以上あっても全部宣言できる（旧＝先頭8つで打ち切り）', () => withSavedCursor(() => {
-  const spellNums: string[] = [];
-  const seenSpell = new Set<string>();
-  for (const c of cardMap.values()) {
-    if (c.Type !== 'スペル' || !c.CardName || seenSpell.has(c.CardName)) continue;
-    seenSpell.add(c.CardName); spellNums.push(c.CardNum);
-    if (spellNums.length === 10) break;
-  }
-  const ctx = mkCtx({}, {}, spellNums[0]);
-  const r = executeEffect({ effectId: 't', effectType: 'AUTO', duration: 'INSTANT', mandatory: true,
-    action: { type: 'DECLARE_CARD_NAME_LOCK', declarer: 'self', lockedPlayer: 'opponent',
-      cardType: 'スペル', mode: 'blacklist', until: 'NEXT_TURN' } as unknown as EffectAction } as CardEffect,
-    { ...ctx, otherState: { ...ctx.otherState, trash: [...spellNums] } } as ExecCtx);
-  ok(!r.done && r.pending.type === 'CHOOSE', '宣言の CHOOSE が開かない');
+test('DECLARE_CARD_NAME_LOCK: 相手の公開領域に無いスペルの名前も宣言できる（公式FAQ WX22-021）', () => withSavedCursor(() => {
+  const effect = effectsMap.get('PR-K046')!.find(e => e.effectId === 'PR-K046-E1')!;
+  const base = mkCtx({}, {}, 'PR-K046');
+  const ctx = { ...base, otherState: { ...base.otherState, trash: [], energy: [] } } as ExecCtx;
+  const r = executeEffect(effect, ctx);
+  ok(!r.done && r.pending.type === 'CHOOSE', '相手の公開領域にスペルが無いと宣言できない');
   if (r.done || r.pending.type !== 'CHOOSE') return;
-  eq(r.pending.options.length, 10, '10種の名前が全部選択肢に出ない');
-  eq(r.pending.nameDeclare, true, '名前の宣言の画面（画像の一覧）に乗らない');
-  ok(r.pending.options.every(o => !!o.cardNum && cardMap.get(o.cardNum)?.CardName === o.label), '選択肢の画像のカード番号が名前と一致しない');
+  const name = cardMap.get(findCard(c => c.Type === 'スペル'))!.CardName;
+  const names = declareNameCandidates(ctx.cardMap, r.pending.namePool!, '', 99999);
+  ok(names.includes(name) && !names.includes(cardMap.get(SIGNI)!.CardName), '候補がスペルのカード名になっていない');
+  const after = finish(resumeChoose(name, r.pending, execCtxFrom(r, ctx)), ctx);
+  eq(JSON.stringify(after.otherState.blocked_card_names_next_turn), JSON.stringify([name]), '宣言した名前が封じられない');
+  // 相手が宣言する形（`WXEX2-09-E3`）＝コストの無い相手の応答として通る・CPU は自分のアーツの名前を選ぶ
+  const eff9 = effectsMap.get('WXEX2-09')!.find(e => e.effectId === 'WXEX2-09-E3')!;
+  const arts = findCard(c => c.Type === 'アーツ');
+  const b9 = mkCtx({}, {}, 'WXEX2-09');
+  const c9 = { ...b9, otherState: { ...b9.otherState, lrig_deck: [findCard(c => c.Type === 'ルリグ' && c.Level === '4'), arts] } } as ExecCtx;
+  const r9 = executeEffect(eff9, c9);
+  ok(!r9.done && r9.pending.type === 'CHOOSE' && !!r9.pending.opponentResponds && !!r9.pending.costlessOpponentChoice, '相手の応答になっていない');
+  if (r9.done || r9.pending.type !== 'CHOOSE') return;
+  const picked = pickCpuDeclaredName(r9.pending, { cpuState: r9.otherState, oppState: r9.ownerState, cardMap: c9.cardMap });
+  eq(picked, cardMap.get(arts)!.CardName, 'CPU が自分のアーツの名前を宣言しない');
+  eq(JSON.stringify(finish(resumeChoose(picked!, r9.pending, execCtxFrom(r9, c9)), c9).otherState.arts_name_whitelist_this_turn), JSON.stringify([picked]), '宣言した名前だけが許可されない');
 }));
 
 test('WX16-Re02-E1: 「０から５までの数字」で 0 を宣言できる（旧＝1〜5固定）', () => withSavedCursor(() => {
@@ -110710,6 +110725,7 @@ function drive1224(eff: CardEffect | EffectAction, ctx: ExecCtx, pick?: (p: Reco
     else if (p.type === 'SEARCH') r = resumeSearch(own ?? (p.visibleCards as string[]).slice(-(p.maxPick as number)), p as never, c);
     else if (p.type === 'SELECT_SIGNI_ZONE') r = resumeSelectSigniZone(own ? Number(own[0]) : 2, p as never, c);
     else if (p.type === 'CHOOSE') r = resumeChoose(own ?? [(p.options as { id: string }[])[0].id], p as never, c);
+    else if (p.type === 'REARRANGE_SIGNI') r = resumeRearrangeSigni(own ?? (p.signiNums as string[]).slice(0, 1), p as never, c);
     else throw new Error(`想定外の対話 ${String(p.type)}`);
   }
   return { r, asked };
@@ -114710,6 +114726,209 @@ asyncTest('2026-12-26 身代わり・行き先の選択を待つ間、バトル�
   eq(done.vs, 0, '決めた後の再開でも二重に書かない');
   eq(done.st.guest_state.field.signi[0]?.length ?? 0, 0, '身代わりは成立する');
 });
+
+/** 🆕2026-12-26（`census:combos`）＝能力なしのシグニに実在カードの【常】を持たせ、実機と同じ材料（`effectProtectionMaterials`）で相手の効果を1つ解決する。 */
+const plain1226 = (n: number, f: (c: CardData) => boolean = () => true) => [...(cardMap as Map<string, CardData>).values()]
+  .filter(c => isSigni(c) && !(effectsMap.get(c.CardNum) ?? []).length && !/クラフト|レゾナ/.test(c.Type ?? '') && c.Level === '3' && f(c)).slice(0, n).map(c => c.CardNum);
+function combo1226(action: unknown, o: { give?: Record<string, string>; me?: StateOpts; opp?: StateOpts; oppOver?: Partial<PlayerState>; src?: string; pick?: (p: Record<string, unknown>) => string[] | undefined }) {
+  const fx = new Map(effectsMap), cm = new Map(cardMap as Map<string, CardData>);
+  for (const [num, id] of Object.entries(o.give ?? {})) {
+    const e = structuredClone([...effectsMap.values()].flat().find(x => x.effectId === id)!) as CardEffect & { activeCondition?: unknown };
+    delete e.activeCondition; delete (e.action as { protectColor?: string }).protectColor;
+    fx.set(num, [...(fx.get(num) ?? []), e]);
+    cm.set(num, { ...cm.get(num)!, effects: [e] } as CardData);
+  }
+  const base = mkCtx(o.me ?? {}, o.opp ?? {}, o.src ?? 'WX01-104');
+  const me = base.ownerState, opp = { ...base.otherState, ...(o.oppOver ?? {}) } as PlayerState;
+  const mats = effectProtectionMaterials({ ownerState: me, otherState: opp, isOwnerTurn: true, cardMap: cm, effectsMap: fx, turnPhase: 'MAIN', sourceCardNum: base.sourceCardNum, effectType: 'AUTO' } as never);
+  const ctx = { ...base, otherState: opp, cardMap: cm, effectsMap: fx, isOwnerTurn: true, ...effectProtectionCtxFields(mats) } as ExecCtx;
+  const out = drive1224(action as EffectAction, ctx, o.pick);
+  const pw = (n: string) => calcFieldPowers(out.r.otherState, out.r.ownerState, false, fx, cm, 'MAIN').get(n);
+  return { ...out, me: out.r.ownerState, opp: out.r.otherState, before: { me, opp }, pw, log: out.r.logs.join('/') };
+}
+const ALL_OPP_1226 = { type: 'SIGNI', owner: 'opponent', count: 'ALL', filter: { cardType: 'シグニ' } };
+
+test('2026-12-26 組み合わせ：「能力を失わない」は守り手以外を守る（WX25-P2-053・一回きりの能力喪失）', () => withSavedCursor(() => {
+  const [a, b, h] = plain1226(3);
+  const lose = { type: 'REMOVE_ABILITIES', target: ALL_OPP_1226, until: 'UNTIL_END_OF_TURN' };
+  const r = combo1226(lose, { give: { [h]: 'WX25-P2-053-E1' }, opp: { signi: [a, b, h] } });
+  eq((r.opp.abilities_removed ?? []).join(), h, `🔴守られているシグニが能力を失う／守り手まで守る ${r.log}`);
+  eq((combo1226(lose, { opp: { signi: [a, b, h] } }).opp.abilities_removed ?? []).length, 3, '反転：守り手がいなければ全員失う');
+}));
+
+test('2026-12-26 組み合わせ：「場から移動しない」「バニッシュ以外で移動しない」はデッキ戻し・エナ送り・全体トラッシュにも効く', () => withSavedCursor(() => {
+  const [a, b, c] = plain1226(3), signi = [a, b, c];
+  const acts: [string, unknown][] = [
+    ['デッキ戻し', { type: 'TRANSFER_TO_DECK', source: ALL_OPP_1226, shuffle: false, position: 'bottom' }],
+    ['除外', { type: 'EXILE', target: ALL_OPP_1226 }],
+    ['全部トラッシュ', { type: 'STUB', id: 'TRASH_ALL_SIGNI_AND_KEY', trashAllScope: { zones: ['signi'], owner: 'opponent' } }],
+    ['デッキに加えてシャッフル', { type: 'STUB', id: 'OPP_SIGNI_TO_DECK_AND_SHUFFLE', allSigni: true }],
+  ];
+  for (const [name, act] of acts) for (const id of ['WXDi-P07-050-E2', 'WXK11-026-E2']) {
+    const r = combo1226(act, { give: { [a]: id }, opp: { signi } });
+    eq(r.opp.field.signi.map(z => z?.at(-1) ?? '-').join(), `${a},-,-`, `🔴${name}×${id} ${r.log}`);
+  }
+  const ena = { type: 'SEND_TO_ENERGY', target: ALL_OPP_1226 };
+  eq(combo1226(ena, { give: { [a]: 'WXK11-026-E2' }, opp: { signi } }).opp.field.signi[0]?.at(-1), a, '🔴「バニッシュ以外で移動しない」がエナ送りで離れる');
+}));
+
+test('2026-12-26 組み合わせ：ゾーン指定の－・出所の分からない－も「－されない」「増減しない」で止まり、基本パワーの設定は止まらない', () => withSavedCursor(() => {
+  const [a, b] = plain1226(2), base = Number(cardMap.get(a)!.Power);
+  const zone = l2Eff('WX24-P2-039-E1').action;
+  const pick = (p: Record<string, unknown>) => (p.type === 'CHOOSE' ? [(p.options as { id: string }[])[0].id] : p.type === 'SEARCH' ? [] : undefined);
+  const one = { type: 'POWER_MODIFY', target: { ...ALL_OPP_1226 }, delta: -2000 };
+  const drop = (act: unknown, give?: Record<string, string>) => combo1226(act, { give, opp: { signi: [a, b, null] }, pick: p => (p.type === 'SELECT_TARGET' ? [a] : pick(p)), src: 'WXDi-D06-021' }).pw(a);
+  const step = (zone as { steps: unknown[] }).steps.slice(0, 2);
+  eq(drop({ type: 'SEQUENCE', steps: step }), base - 5000, '前提：守りが無ければ－5000');
+  eq(drop({ type: 'SEQUENCE', steps: step }, { [b]: 'WX05-024-E1' }), base, '🔴「増減しない」なのにゾーン指定の－が乗る');
+  eq(drop(one), base - 2000, '前提：守りが無ければ－2000');
+  eq(drop(one, { [b]: 'WX05-024-E1' }), base, '🔴「増減しない」なのに、出所の札が盤面に無い効果の－が乗る');
+  eq(drop({ type: 'POWER_SET', target: { ...ALL_OPP_1226, count: 1 }, value: 1000 }, { [a]: 'WXDi-P11-062-E1' }), 1000 + 3000, '基本パワーの設定は「－されない」では止まらない（公式FAQ WX05-024）');
+}));
+
+test('2026-12-26 組み合わせ：「場以外の領域のカードは移動しない」は手札・エナ・デッキ・トラッシュのどの動きにも効く（WXEX2-22）', () => withSavedCursor(() => {
+  const [a, b, h] = plain1226(3), L = card1224(c => c.Type === 'ルリグ' && c.Level === '4' && c.Limit === '12')[0];
+  const opp: StateOpts = { signi: [a, b, h], lrig: L ? [L] : [] };
+  const ids = ['WXK06-041-E1', 'SPDi43-02-E2', 'WX24-P2-026-E2', 'WX11-039-E1', 'WXK10-045-E2', 'WX10-069-E1', 'WXDi-P00-037-E2', 'WXK09-100-E1'];
+  for (const id of ids) {
+    const act = l2Eff(id).action;
+    const zones = (s: PlayerState) => [s.hand, s.energy, s.life_cloth].map(z => [...z].sort().join()).join('|');
+    const r = combo1226(act, { give: { [h]: 'WXEX2-22-E1' }, opp });
+    eq(zones(r.opp).split('|')[0], zones(r.before.opp).split('|')[0], `🔴${id} 相手の手札が動く ${r.log}`);
+    eq(zones(r.opp), zones(r.before.opp), `🔴${id} 相手のエナ／ライフが動く ${r.log}`);
+    ok(r.before.opp.trash.every(n => r.opp.trash.includes(n)), `🔴${id} 相手のトラッシュが動く`);
+    ok(r.before.opp.deck.every(n => r.opp.deck.includes(n)), `🔴${id} 相手のデッキが減る ${r.log}`);
+  }
+  // 反転：クラッシュは止めない／守りが無ければ動く
+  const crash = combo1226({ type: 'LIFE_CRASH', owner: 'opponent', count: 1, triggerBurst: true }, { give: { [h]: 'WXEX2-22-E1' }, opp });
+  eq(crash.opp.life_cloth.length, crash.before.opp.life_cloth.length - 1, '反転：クラッシュまで止めている');
+  const free = combo1226(l2Eff('WXK06-041-E1').action, { opp });
+  eq(free.opp.hand.length, free.before.opp.hand.length - 1, '反転：守りが無くても動かない');
+}));
+
+test('2026-12-26 組み合わせ：エナゾーンのシグニとの入れ替え＝【シャドウ】は対象外・片方でも動けなければ起きない', () => withSavedCursor(() => {
+  const [a, b, e] = plain1226(3), act = l2Eff('WXDi-P12-043-E2').action, L = card1224(c => c.Type === 'ルリグ' && c.Level === '4')[0];
+  const opp: StateOpts = { signi: [a, null, null], lrig: [L] }, over = { energy: [e] };
+  eq(combo1226(act, { opp, oppOver: over }).opp.field.signi[0]?.at(-1), e, '前提：入れ替わる');
+  for (const id of ['WXDi-P07-050-E2', 'WXEX2-22-E1']) {
+    const r = combo1226(act, { give: { [a]: id }, opp, oppOver: over });
+    eq(`${r.opp.field.signi[0]?.at(-1)}:${r.opp.energy.join()}`, `${a}:${e}`, `🔴動けないカードが入れ替わる ${id} ${r.log}`);
+  }
+  const sh = combo1226(act, { opp: { signi: [a, b, null], lrig: [L] }, oppOver: { ...over, keyword_grants: { [a]: ['シャドウ'] } } as Partial<PlayerState>, pick: p => (p.type === 'SELECT_TARGET' ? (p.candidates as string[]).slice(0, 1) : undefined) });
+  eq(sh.opp.field.signi[0]?.at(-1), a, `🔴【シャドウ】のシグニが入れ替わる ${sh.log}`);
+}));
+
+test('2026-12-26 組み合わせ：「デッキからエナゾーンに移動できない」は探す・公開する処理にも効く（WXK11-068）', () => withSavedCursor(() => {
+  const [h] = plain1226(1), act = l2Eff('WXEX2-70-E2').action, yugu = card1224(c => isSigni(c) && /遊具/.test(c.CardClass ?? ''))[0];
+  const go = (give?: Record<string, string>) => combo1226(act, { give, me: { deckTop: [yugu] }, opp: { signi: [h, null, null] } });
+  const free = go(), lock = go({ [h]: 'WXK11-068-E1' });
+  eq(free.me.energy.length, free.before.me.energy.length + 1, '前提：エナが増える');
+  eq(lock.me.energy.length, lock.before.me.energy.length, `🔴探してエナに置ける ${lock.log}`);
+  eq(lock.me.deck.length, lock.before.me.deck.length, '🔴デッキに戻らない');
+}));
+
+test('2026-12-26 組み合わせ：すべてのシグニを同時にバニッシュ＝行き先の置換はバニッシュ前の場で見る（WX05-018・公式FAQ《大剣デュランダ》）', () => withSavedCursor(() => {
+  const [a, b, h] = plain1226(3), act = { type: 'BANISH', target: { type: 'SIGNI', owner: 'any', count: 'ALL', filter: { cardType: 'シグニ' } } };
+  const r = combo1226(act, { give: { [h]: 'WX05-018-E2' }, me: { signi: [h, null, null] }, opp: { signi: [a, b, null] } });
+  ok(r.opp.trash.includes(a) && r.opp.trash.includes(b) && !r.opp.energy.includes(a), `🔴エナゾーンに置かれる ${r.log}`);
+  const two = combo1226({ type: 'BANISH', target: { type: 'SIGNI', owner: 'any', count: 2, filter: { cardType: 'シグニ' } } }, { give: { [h]: 'WX05-018-E2' }, me: { signi: [h, null, null] }, opp: { signi: [a, b, null] }, pick: () => [h, a] });
+  ok(two.opp.trash.includes(a), `🔴選んだ2体をバニッシュ＝置換を持つ側を先に選ぶとエナゾーンに置かれる ${two.log}`);
+  ok(r.me.energy.includes(h), '反転：自分のシグニはエナゾーンへ');
+  ok(combo1226(act, { me: { signi: [h, null, null] }, opp: { signi: [a, b, null] } }).opp.energy.includes(a), '反転：置換が無ければエナゾーンへ');
+}));
+
+test('2026-12-26 組み合わせ：ダウンだけ防ぐシグニは凍結はする／デッキの上から場に出す処理もライフの移動も守りを見る', () => withSavedCursor(() => {
+  const [a, b, h] = plain1226(3), L = card1224(c => c.Type === 'ルリグ' && c.Level === '4')[0];
+  const guard = { effectId: 'T-E1', effectType: 'CONTINUOUS', parseStatus: 'MANUAL', duration: 'WHILE_ON_FIELD', action: { type: 'GRANT_PROTECTION', target: { type: 'SIGNI', owner: 'self', count: 1, filter: { thisCardOnly: true } }, from: ['DOWN'], sourceOwner: 'opponent', duration: 'PERMANENT' } } as unknown as CardEffect;
+  const src = [...effectsMap.keys()].find(k => k === 'WXDi-P07-050')!, keep = effectsMap.get(src)!;
+  effectsMap.set(src, [...keep, guard]);
+  try {
+    const fr = (give?: Record<string, string>) => combo1226({ type: 'FREEZE', target: { type: 'SIGNI', owner: 'opponent', count: 1, filter: { cardType: 'シグニ' } }, down: true }, { give, opp: { signi: [a, null, null] } });
+    const show = (r: ReturnType<typeof fr>) => `${!!r.opp.field.signi_down?.[0]}:${!!r.opp.field.signi_frozen?.[0]}`;
+    eq(show(fr()), 'true:true', '前提：ダウンし凍結する');
+    eq(show(fr({ [a]: 'T-E1' })), 'false:true', '🔴ダウンしないシグニは凍結だけする');
+  } finally { effectsMap.set(src, keep); }
+  const trash = (give?: Record<string, string>) => { const r = combo1226({ type: 'LIFE_CRASH', owner: 'opponent', count: 1, triggerBurst: false }, { give, opp: { signi: [a, b, h], lrig: [L] } }); return r.before.opp.life_cloth.length - r.opp.life_cloth.length; };
+  eq(`${trash()}:${trash({ [h]: 'WXEX2-22-E1' })}`, '1:0', '🔴「ライフクロスをトラッシュに置く」が領域の移動禁止で止まらない');
+}));
+
+test('公式FAQ WX20-001・WX24-P4-010・WX14-033: 同時に場に出すシグニどうしは、ライズの下にも出す条件にもならない', () => withSavedCursor(() => {
+  const NOBU = 'WX15-032', SANA = 'WX16-027';                               // 【ライズ】＜武勇＞1体／2体の上
+  const [m1, m2, m3] = card1224(x => isSigni(x) && /武勇/.test(x.CardClass ?? '') && x.Level === '1' && !(x.EffectText ?? '').includes('【ライズ】'), 3);
+  const put = (nums: string[], signi: (string | null)[]) => {
+    const base = mkCtx({ signi: signi as string[] }, {});
+    const ctx = { ...base, lrigLimitSelf: 99, ownerState: { ...base.ownerState, trash: nums, field: { ...base.ownerState.field, lrig: ['WX01-005'] } } } as ExecCtx;
+    return drive1224({ type: 'ADD_TO_FIELD', owner: 'self', source: { type: 'TRASH_CARD', owner: 'self', count: nums.length, upToCount: true, filter: { cardType: 'シグニ' } } } as unknown as EffectAction,
+      ctx, p => p.type === 'SELECT_TARGET' ? nums : p.type === 'SELECT_SIGNI_ZONE' ? [String(p.riseOnto ? (p.riseOnto as number[])[0] : ((p.allowedZones as number[] | undefined) ?? [2]).at(-1))] : undefined).r;
+  };
+  const tops = (r: ExecResult) => r.ownerState.field.signi.map(z => z?.join('>') ?? '-').join(' ');
+  const a = put([m1, NOBU], [null, null, null]);
+  ok(a.ownerState.trash.includes(NOBU) && !tops(a).includes(NOBU), `🔴同時に出したシグニの上にライズした：${tops(a)}`);
+  const b = put([NOBU, m1], [m2, null, null]);
+  ok(tops(b).includes(`${m2}>${NOBU}`) && tops(b).includes(m1), `前からいたシグニの上には出せる：${tops(b)}`);
+  const d = put([SANA, m3], [m1, m2, null]);                                 // 2体の上にライズして空いたゾーンは使えないが、もとの空きには出せる
+  ok(tops(d).includes(SANA) && tops(d).includes(m3), `空いていたゾーンには出せる：${tops(d)}`);
+  const e = put([SANA, m3], [m1, m2, SIGNI]);
+  ok(tops(e).includes(SANA) && e.ownerState.trash.includes(m3), `🔴ライズで空いたゾーンに同時に出した：${tops(e)}`);
+}));
+
+test('公式FAQ WXK08-079・WXK09-060: 「N枚を対象とし、このシグニの下に置く」は足りなければ1枚も置けない（組の指定はある方だけ）', () => withSavedCursor(() => {
+  const go = (num: string, trash: string[]) => {
+    const base = mkCtx({ signi: [num, null, null] }, {}, num);
+    const ctx = { ...base, ownerState: { ...base.ownerState, trash } } as ExecCtx;
+    return drive1224(effectsMap.get(num)!.find(x => JSON.stringify(x.action).includes('PLACE_UNDER_SIGNI'))!, ctx).r.ownerState;
+  };
+  const [x, y] = plain1226(2);
+  eq(go('WXK08-079', [x]).trash.length, 1, '🔴1枚だけ下に置いた');
+  eq(go('WXK08-079', [x, y]).trash.length, 0, '2枚そろえば置く');
+  const cat = card1224(q => q.CardName === '楽隊の童話　キャットレ')[0];
+  eq(go('WXK09-060', [cat]).trash.length, 0, '組の片方だけでも置く');
+}));
+
+test('公式FAQ WX25-P1-026: 「すべてのシグニがそれぞれ共通するクラスを持たない」はシグニ0体では満たさず、1体なら満たす', () => withSavedCursor(() => {
+  const cond = { type: 'FIELD_SIGNI_ALL_DISTINCT_CLASS', owner: 'self' } as never;
+  ok(!evalCondition(cond, mkCtx({}, {})), '🔴0体で成立した');
+  ok(evalCondition(cond, mkCtx({ signi: [SIGNI, null, null] }, {})), '1体は成立');
+}));
+
+test('公式FAQ WXK02-002・WXK02-004・WXK10-066・WX24-P4-023: 片方しか無い対象・手札0枚でも残りは処理される', () => withSavedCursor(() => {
+  const base = mkCtx({}, {}, 'WXK02-002');
+  const r1 = drive1224(live1224('WXK02-002', 'WXK02-002-E1'), { ...base, ownerState: { ...base.ownerState, trash: ['WX15-032'], hand: [] } } as ExecCtx).r;
+  eq(r1.ownerState.hand.length, 1, '【ライズ】を持つシグニだけでも手札に加える');
+  const b2 = mkCtx({ trash: 25 }, { signi: [SIGNI, null, null], energy: 1 }, 'WXK02-004');
+  const r2 = drive1224(live1224('WXK02-004', 'WXK02-004-E1'), { ...b2, otherState: { ...b2.otherState, hand: [] } } as ExecCtx).r;
+  eq([r2.otherState.field.signi.filter(z => z?.length).length, r2.otherState.energy.length].join(), '0,0', '手札0枚でもシグニとエナは置く');
+  const anc = card1224(q => isSigni(q) && /古代兵器/.test(q.CardClass ?? '') && q.Level === '2')[0], anc3 = card1224(q => isSigni(q) && /古代兵器/.test(q.CardClass ?? '') && q.Level === '3')[0];
+  const b3 = mkCtx({}, {}, 'WXK10-066');
+  const r3 = drive1224(live1224('WXK10-066', 'WXK10-066-E2'), { ...b3, ownerState: { ...b3.ownerState, trash: [anc, anc3] } } as ExecCtx).r;
+  eq(r3.ownerState.trash.length, 0, '相手のシグニが0体でもデッキに戻す');
+}));
+
+test('公式FAQ SPK01-08: 見た枚数が3枚以下なら全部デッキに戻す（トラッシュに置かない）', () => withSavedCursor(() => {
+  for (const [n, trashed] of [[4, 1], [3, 0], [2, 0]] as const) {
+    const base = mkCtx({}, {}, 'SPK01-08');
+    const deck = base.ownerState.deck.slice(0, n);
+    const ctx = { ...base, ownerState: { ...base.ownerState, deck, trash: [] } } as ExecCtx;
+    const r = finish(executeEffect(effectsMap.get('SPK01-08')!.find(e => e.effectId === 'SPK01-08-E1')!, ctx), ctx);
+    eq(r.ownerState.trash.length, trashed, `デッキ${n}枚のときトラッシュに置く枚数`);
+    eq(r.ownerState.deck.length, n - trashed, `デッキ${n}枚のときデッキに残る枚数`);
+  }
+}));
+
+test('公式FAQ WX22-021: デッキに入っていないカードの名前も宣言できる', () => withSavedCursor(() => {
+  const base = mkCtx({}, {}, 'WX22-021');
+  const d = [SIGNI, SIGNI_P3000];
+  const ctx = { ...base, ownerState: { ...base.ownerState, deck: d } } as ExecCtx;
+  const absent = cardMap.get(findCard(c => isSigni(c) && !d.some(n => cardMap.get(n)!.CardName === c.CardName)))!.CardName;
+  const eff = effectsMap.get('WX22-021')!.find(e => e.effectId === 'WX22-021-E2')!;
+  const r = executeEffect(eff, ctx);
+  ok(!r.done && r.pending.type === 'CHOOSE', '宣言が開かない');
+  if (r.done || r.pending.type !== 'CHOOSE') return;
+  const after = finish(resumeChoose(absent, r.pending, execCtxFrom(r, ctx)), ctx);
+  eq(after.ownerState.declared_card_name, absent, '宣言できない');
+  eq(after.ownerState.deck.length, 2, '公開したカードはデッキに戻る');
+  eq(after.ownerState.hand.length, ctx.ownerState.hand.length, '手札に加わるカードは無い');
+}));
 
 void (async () => {
 for (const t of asyncTestQueue) {

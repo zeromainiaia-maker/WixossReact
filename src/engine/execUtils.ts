@@ -114,6 +114,8 @@ export interface ExecCtx {
    * ⚠**盤面ではなくこの解決だけの印**＝`PlayerState` へ持たせない（次の効果へ持ち越さない）。
    */
   publiclyRevealedCards?: string[];
+  /** まとめてバニッシュする間だけ＝バニッシュする前の両者の場（行き先の置換は同時に見る＝公式FAQ《大剣デュランダ》）。 */
+  banishFieldsAtStart?: { self: PlayerState['field']; opponent: PlayerState['field'] };
   storedTargetCards?: string[]; // 任意コスト支払い前に固定した対象（支払いTRASHでlastProcessedCardsが上書きされても保持）
   leftFieldUnderCards?: string[]; // ON_LEAVE_FIELD 発火元の離場直前の下カード
   // 🆕§5.3 `O-272`＝離場直前のシグニゾーン添字（0〜2）。「正面にあった」の解決に使う（`StackEntry` と同義）。
@@ -191,6 +193,8 @@ export interface ExecCtx {
   // PREVENT_SIGNI_MOVE_BY_OPP_EXCEPT_BANISH / PREVENT_NON_FIELD_MOVE_BY_OPP / SIGNI_PROTECT_MOVE_EXCEPT_ENERGY:
   // 相手効果でフィールドから移動（バウンス/トラッシュ）できないシグニ番号
   otherTrashFieldProtectedNums?: string[];
+  /** 対戦相手の効果でエナゾーンへも移動しないシグニ（バニッシュは別＝`otherBanishProtectedNums`）。 */
+  otherEnergyMoveProtectedNums?: string[];
   // SELF_TRASH_PREVENT（WX07-033）: 効果オーナー自身の効果/コストで場からトラッシュに置けない自シグニ番号
   ownSelfTrashPreventNums?: Set<string>;
   // PREVENT_OPP_SIGNI_ABILITY_GAIN / PREVENT_ABILITY_CHANGE_BY_OPP:
@@ -4353,6 +4357,7 @@ function evalConditionBase(cond: Condition, ctxIn: ExecCtx): boolean {
         .map(stack => stack?.at(-1))
         .filter((n): n is string => !!n)
         .map(n => new Set(signiClassesOf(ctx.cardMap.get(n)?.CardClass)));
+      if (classSets.length === 0) return false;   // 公式FAQ `WX25-P1-026`＝シグニが0体なら条件を満たさない（1体なら満たす）
       for (let i = 0; i < classSets.length; i++) {
         for (let j = i + 1; j < classSets.length; j++) {
           for (const cl of classSets[i]) if (classSets[j].has(cl)) return false;
@@ -5047,12 +5052,31 @@ export function withDownStateImmunity(ctx: ExecCtx): ExecCtx {
   };
 }
 
+/**
+ * 🔴2026-12-26（`census:combos` D3〜D5）＝「対戦相手の効果によって場から移動しない」「能力を失わない」（公式FAQ `WXK11-026`＝手札・デッキ・エナゾーン・
+ *   トラッシュ・除外のどれへも動かない）。旧＝手札・トラッシュ・バニッシュだけが見ており、デッキ・エナ・除外・ライフクロスへの移動と、
+ *   能力を失わせる処理（`REMOVE_ABILITIES` の本体）は素通りだった。
+ */
+function isLeaveOrLossProtected(type: string, cardNum: string, ctx: ExecCtx): boolean {
+  const nums = type === 'REMOVE_ABILITIES' ? ctx.otherProtectedSigniNums
+    : type === 'SEND_TO_ENERGY' ? ctx.otherEnergyMoveProtectedNums
+    : type === 'EXILE' || type === 'TRANSFER_TO_DECK' || type === 'ADD_TO_LIFE' || type === 'FIELD_SIGNI_TO_CHECK_ZONE' ? ctx.otherTrashFieldProtectedNums
+    : undefined;
+  return !!nums?.includes(cardNum) && fieldSigniStacks(ctx.otherState).some(z => z?.at(-1) === cardNum);
+}
+
+/** 場のシグニを場の外へ動かす処理で、そのシグニが動かないか（`isImmovableByEffect`＋「場から移動しない」）。場の中の配置替えには使わない。 */
+export function cannotLeaveFieldByEffect(cardNum: string, ctx: ExecCtx): boolean {
+  return isImmovableByEffect(cardNum, ctx) || isEffectImmuneTarget({ type: 'TRANSFER_TO_DECK' }, cardNum, ctx);
+}
+
 export function isEffectImmuneTarget(action: { type: string }, cardNum: string, ctx: ExecCtx): boolean {
   if (ctx.openTargeting) return false;
   if (!EFFECT_IMMUNE_ACTION_TYPES.has(action.type)) return false;
   // 🔴2026-12-26（公式FAQ `WX18-042`）＝「能力を失い、**新たに得られない**」の後半は「効果を受けない」シグニにも効く＝対象にして処理する
   //   （失わせるかは `removeAbilitiesFrom` が1体ずつ決める）。
   if (blocksGainOfImmune(action)) return false;
+  if (isLeaveOrLossProtected(action.type, cardNum, ctx)) return true;
   if (ctx.otherEffectImmuneNums?.has(cardNum) && fieldSigniStacks(ctx.otherState).some(z => z?.at(-1) === cardNum)) return true;
   return !!ctx.ownEffectImmuneNums?.has(cardNum) && fieldSigniStacks(ctx.ownerState).some(z => z?.at(-1) === cardNum);
 }
@@ -5183,7 +5207,8 @@ export function selectOrInteract(
   // 🆕2026-12-04＝「同じパワーを持つ」（`same:'power'`）は**選ぶ時点の実効パワー**で比べる＝候補のパワーを制約へ焼き込む
   //   （UI・CPU・resume が同じ値で検証する）。🔴旧＝印刷パワーで比べていた（強化中のシグニで卓と食い違う）。
   // 🔴2026-12-25（公式FAQ `WX02-022`＝「パワーの合計が8000以下になるように」は、いまのパワー5000＋5000 なら選べない）＝合計も同じ。
-  const usesPower = (c?: SelectionConstraint) => !!c && (c.same === 'power' || c.totalPowerMax !== undefined || c.totalPowerExact !== undefined);
+  const usesPower = (c?: SelectionConstraint) => !!c && (c.same === 'power' || c.totalPowerMax !== undefined || c.totalPowerExact !== undefined
+    || !!c.groups?.some(g => g.filter?.powerRange));   // 🔴2026-12-26＝「パワー12000以下のシグニ1体とパワー10000以下のシグニ1体」（`WX06-028`）も実効パワー
   if (usesPower(resolvedExtra?.selectionConstraint) && !resolvedExtra!.selectionConstraint!.powerOf && ctx.effectivePowers) {
     const powerOf: Record<string, number> = {};
     for (const n of candidates) { const p = ctx.effectivePowers.get(n); if (p !== undefined) powerOf[n] = p; }
@@ -5310,13 +5335,15 @@ export function canAssignSelectionGroups(
   nums: string[],
   groups: NonNullable<SelectionConstraint['groups']>,
   cardMap: Map<string, CardData>,
+  /** 選ぶ時点の実効パワー・レベルに読み替えたカード（`constraintCards`）。省略＝表記の値。 */
+  cards?: (CardData | undefined)[],
 ): boolean {
   if (nums.length === 0) return true;
   if (groups.length === 0 || nums.length > groups.reduce((sum, group) => sum + group.count, 0)) return false;
   const remaining = groups.map(group => group.count);
-  const candidates = nums.map(num => groups
+  const candidates = nums.map((num, i) => groups
     .map((group, index) => ({ group, index }))
-    .filter(({ group }) => matchesFilter(cardOf(cardMap, num), group.filter))
+    .filter(({ group }) => matchesFilter(cards ? cards[i] : cardOf(cardMap, num), group.filter))
     .map(({ index }) => index));
   if (candidates.some(indices => indices.length === 0)) return false;
   // 制約の強いカードから割り当てると分岐数を抑えられる。
@@ -5387,7 +5414,7 @@ export function satisfiesSelectionConstraint(
     if (constraint.totalPowerMax !== undefined && powerSum > constraint.totalPowerMax) return false;
     if (constraint.totalPowerExact !== undefined && powerSum !== constraint.totalPowerExact) return false;
   }
-  if (constraint.groups && !canAssignSelectionGroups(nums, constraint.groups, cardMap)) return false;
+  if (constraint.groups && !canAssignSelectionGroups(nums, constraint.groups, cardMap, cards)) return false;
   // 🆕`levelMultiset`＝選んだ集合のレベルを**1対1で**参照リストへ割り当てられること（2026-08-31 続き749）。
   //   ⚠「どれかに一致」ではない＝同じレベルを重複して取れないので、まとめてN体の過剰実行にならない。
   //   ⚠レベル不明は不成立（fail-closed）。空選択は常に成立（0体は原文どおり許す形がある）。
