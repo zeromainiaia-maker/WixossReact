@@ -633,6 +633,8 @@ async function play(a0: SelfPlayDeck, b0: SelfPlayDeck, seed: number, drill?: { 
   const drillDone = !!drill && !!fired?.done(drill.d.effect.effectId);
   if (fired) fs.appendFileSync(FIRED_OUT, fired.finish().map(r => JSON.stringify(r) + '\n').join(''));
   if (COV_OUT) fs.appendFileSync(COV_OUT, JSON.stringify({ game: tag, reason, effects: [...covEffects], field: [...covField], conds: [...covConds] }) + String.fromCharCode(10));
+  if (probe) fs.appendFileSync(USE_OUT.replace(/\.jsonl$/, '') + '.surplus.jsonl', probe.surplus().map(x => JSON.stringify({ game: tag, ...x }) + '\n').join(''));
+  if (probe) fs.appendFileSync(USE_OUT.replace(/\.jsonl$/, '') + '.defense.jsonl', probe.lastDefense().map(x => JSON.stringify({ game: tag, ...x }) + '\n').join(''));
   if (probe) fs.appendFileSync(USE_OUT, probe.rows().map(x => JSON.stringify({ game: tag, ...x }) + '\n').join(''));
   console.log(`${tag}: ${reason}${ANSWER_FUZZ > 0 ? ` fuzz=${JSON.stringify(fuzz.counts)}` : ''} steps=${step} turns=${r.turn_count} life H${r.host_state.life_cloth.length}/G${r.guest_state.life_cloth.length} winner=${r.winner_id ?? '-'}`);
   return drillDone;

@@ -112003,6 +112003,30 @@ test('CP-01 エナは5枚まで満額・ライフが少ないときは【ガー�
   ok(!picksCardToHand({ effectType: 'ACTIVATED', action: { type: 'DRAW', owner: 'self', count: 1 } } as never), '対照：ドローは数えない');
 }));
 
+test('CP-12 相手のアーツステップの見積もりで、止める相手を候補ごとに比べる（《ロマネ・ディフェンス》・ベガ軸の負け試合の盤面）', () => withSavedCursor(() => {
+  const allCards = [...cardMap.values()];
+  const LRIG = findCard(c => c.Type === 'ルリグ' && c.Level === '4');
+  const plain = (p: number) => allCards.find(c => isSigni(c) && +c.Power === p && c.Guard !== '1' && !effectsMap.get(c.CardNum)?.some(e => e.effectType !== 'ACTIVATED'))!.CardNum;
+  const WALL = plain(12000), BIG = plain(8000), MID = plain(7000), LOW = plain(2000);
+  const WHITE = findCard(c => c.Type === 'シグニ' && c.Color === '白' && c.Guard !== '1');
+  const cm = new InstanceMap<CardData>(cardMap), em = new InstanceMap<CardEffect[]>(effectsMap);
+  const pick = (policy: CpuPolicy, life = 1, signi: (string | null)[] = [null, WALL + '#1', WALL + '#2']) => {
+    const actor = { ...mkState({ lrig: [LRIG], signi }), life_cloth: Array.from({ length: life }, (_, i) => `${LOW}#l${i}`), hand: [LOW + '#h1', LOW + '#h2'],
+      lrig_deck: ['WX16-Re11'], energy: [WHITE + '#1', WHITE + '#2'] } as PlayerState;
+    const opponent = mkState({ lrig: [LRIG + '#o'], signi: [BIG + '#o1', LOW + '#o2', MID + '#o3'] });
+    return pickCpuResponseArts({
+      actor, opponent, cards: allCards, cardMap: cm, effectsMap: em,
+      payer: buildArtsPayerCtx({ actor, opponent, isActorTurn: false, turnPhase: 'ATTACK_ARTS_OP', cardMap: cm, effectsMap: em }),
+      turnPhase: 'ATTACK_ARTS_OP', alreadyUsedNums: [],
+      isAffordable: (nums, costStr, extra) => canAffordWithExtraCost(nums, allCards, costStr, extra),
+      defenseLookahead: { cardMap: cm, effectsOf: id => em.get(id) ?? [], effectsMap: em, policy, isCpuTurn: false, turnPhase: 'ATTACK_ARTS_OP' },
+    })?.card.CardNum ?? null;
+  };
+  eq(pick(DEFAULT_CPU_POLICY), 'WX16-Re11', '🔴正面の空いた1体を止めれば負けないのに、使わずに負ける');
+  eq(pick(CPU_POLICIES['legacy-defensetarget']), null, '反転：旧挙動では使わない（この検査が効いている）');
+  eq(pick(DEFAULT_CPU_POLICY, 1, [WALL + '#0', WALL + '#1', WALL + '#2']), null, '🔴全部受け止められるのに使う');
+}));
+
 test('CP-02 相手のアーツステップで、このまま負けるなら「アタックできない」を与えるアーツで止める（《バロック・ディフェンス》）', () => withSavedCursor(() => {
   const allCards = [...cardMap.values()];
   const LRIG = findCard(c => c.Type === 'ルリグ' && c.Level === '4');

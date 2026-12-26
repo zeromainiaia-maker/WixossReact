@@ -773,7 +773,9 @@ function answer(pending: PendingInteractionDef, ctx: ExecCtx, lctx: LookaheadCtx
       // 🆕2026-10-26＝`targetLookahead >= 2`＝探索の中でも対象を候補ごとに解決して比べる（相手が選ぶ対話は従来どおり）。
       // 🆕2026-12-20＝2体以上を場に出す形だけは既定でも比べる（どの組を出せるかで、先に撃つか後に撃つかの比較が変わる）。
       const fieldSet = typeof pending.count === 'number' && pending.count >= 2 && pending.thenAction?.type === 'ADD_TO_FIELD';
-      const best = !opponentChooses && ((lctx.policy ?? DEFAULT_CPU_POLICY).targetLookahead >= 2 || fieldSet || isFreeDiscardCount(pending, me, lctx))
+      // 🆕2026-12-26（CP-12）＝相手のアーツステップでも比べる（`defenseTargetSearch`）＝使うかどうかの見積もりを、実際の対象選びと揃える。
+      const defending = lctx.isCpuTurn === false && lctx.turnPhase === 'ATTACK_ARTS_OP' && (lctx.policy ?? DEFAULT_CPU_POLICY).defenseTargetSearch > 0;
+      const best = !opponentChooses && ((lctx.policy ?? DEFAULT_CPU_POLICY).targetLookahead >= 2 || defending || fieldSet || isFreeDiscardCount(pending, me, lctx))
         ? bestTargetByLookahead(pending, ctx, lctx, heuristic, followUpCost, choiceDepth)
         : null;
       return resumeSelectTarget(best ?? heuristic, pending, ctx);
