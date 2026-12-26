@@ -6,7 +6,7 @@ import { dropAssistRolesByFormat } from '../utils/deckAssistFormat';
 import { folderThumbnailOf, groupDecksByFolder } from '../utils/deckFolders';
 import { effectiveDeckFormat } from '../utils/deckFormat';
 import { screenBottomPad } from '../utils/screenPadding';
-import { fetchSharedCpuDecks, type SharedCpuDeck } from '../utils/sharedCpuDecks';
+import { fetchSharedCpuDecks, withdrawSharedCpuDeck, type SharedCpuDeck } from '../utils/sharedCpuDecks';
 import { DeckFolderGrid, DeckFolderHeader, DeckFormatGroups, useLastOpenedFolder } from './deck/DeckFolderGrid';
 import { DeckThumbnail } from './deck/DeckThumbnail';
 import DeckEditorScreen from './DeckEditorScreen';
@@ -17,11 +17,13 @@ const ACCENT = '#28a745';
  * 「CPUデッキDL」＝公開されている CPU デッキをルリグごとのフォルダで並べる（見た目はデッキ一覧と同じ部品）。
  * デッキを押すと中身をデッキ編集画面の「見るだけ」で開き、そこから自分の CPU デッキへダウンロードする。
  */
-export default function SharedCpuDeckScreen({ cards, variantCards, tkCards, folderThumbnails, favorites, onToggleFavorite, onDownload, onBack }: {
+export default function SharedCpuDeckScreen({ cards, variantCards, tkCards, folderThumbnails, myUserId, favorites, onToggleFavorite, onDownload, onBack }: {
   cards: CardData[];
   variantCards: CardData[];
   tkCards: CardData[];
   folderThumbnails: Record<string, string>;
+  /** 自分が公開したデッキにだけ「取り下げ」を出す。 */
+  myUserId: string;
   favorites: CardFavorites;
   onToggleFavorite: (cardNum: string, mark: FavoriteMark) => void;
   onDownload: (deck: Deck) => Promise<void>;
@@ -51,6 +53,19 @@ export default function SharedCpuDeckScreen({ cards, variantCards, tkCards, fold
   const current = folders.find(f => f.name === openFolder) ?? null;
   const openDeck = decks.find(d => d.id === openDeckId);
 
+  const withdraw = async (deck: Deck) => {
+    if (!confirm(`「${deck.name}」の公開を取り下げますか？\n（元のデッキと、ダウンロード済みのデッキは消えません）`)) return;
+    try {
+      await withdrawSharedCpuDeck(deck.id);
+    } catch (e) {
+      alert('公開の取り下げに失敗しました: ' + (e instanceof Error ? e.message : String(e)));
+      return;
+    }
+    setShared(prev => (prev ?? []).filter(d => d.id !== deck.id));
+    setOpenDeckId(null);
+    alert(`「${deck.name}」の公開を取り下げました`);
+  };
+
   if (openDeck) {
     return (
       <DeckEditorScreen
@@ -61,7 +76,10 @@ export default function SharedCpuDeckScreen({ cards, variantCards, tkCards, fold
         tkCards={tkCards}
         favorites={favorites}
         onToggleFavorite={onToggleFavorite}
-        preview={{ authorName: authorOf.get(openDeck.id) ?? '', onDownload: () => onDownload(openDeck) }}
+        preview={{
+          authorName: authorOf.get(openDeck.id) ?? '', onDownload: () => onDownload(openDeck),
+          onWithdraw: openDeck.userId === myUserId ? () => withdraw(openDeck) : undefined,
+        }}
         onBack={() => setOpenDeckId(null)}
       />
     );

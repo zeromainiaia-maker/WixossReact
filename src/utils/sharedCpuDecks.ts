@@ -24,6 +24,12 @@ export async function fetchSharedCpuDecks(): Promise<SharedCpuDeck[]> {
   }
 }
 
+/** 公開の取り下げ（自分が公開したデッキだけ＝行ポリシー）。元のデッキ・ダウンロード済みのデッキは残る。 */
+export async function withdrawSharedCpuDeck(id: string): Promise<void> {
+  const { error } = await supabase.from('shared_cpu_decks').delete().eq('id', id);
+  if (error) throw new Error(error.message);
+}
+
 /** アップロード（同じデッキの2回目からは置き換え）。 */
 export async function uploadSharedCpuDeck(deck: Deck): Promise<void> {
   const { error } = await supabase.from('shared_cpu_decks').upsert({

@@ -408,6 +408,7 @@ export default function App() {
       )}
       {viewMode === 'CPU_DECK_DL' && user && (
         <SharedCpuDeckScreen
+          myUserId={user.id}
           cards={cards}
           variantCards={variantCards}
           tkCards={tkCards}

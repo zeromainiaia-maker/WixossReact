@@ -113559,6 +113559,7 @@ test('2026-12-26 CPUデッキのアップロード：3戦2勝の判定・同名�
   const editor = fs.readFileSync(join(root, 'src/screens/DeckEditorScreen.tsx'), 'utf8');
   ok(editor.includes('{!preview && <CardSearchPanel') && editor.includes('data-testid="preview-download"'), '🔴見るだけの画面でカードを足せる／ダウンロードのボタンが無い');
   ok(/current\.kind === 'cpu' && \(\s*<button\s*data-testid="cpu-upload-open"/.test(editor), '🔴アップロードのボタンが CPU デッキ以外にも出る');
+  ok(fs.readFileSync(join(root, 'src/screens/SharedCpuDeckScreen.tsx'), 'utf8').includes('onWithdraw: openDeck.userId === myUserId ? '), '🔴他人のデッキにも「取り下げ」が出る');
   const start = fs.readFileSync(join(root, 'src/screens/StartScreen.tsx'), 'utf8');
   ok(start.indexOf('data-testid="start-cpu-deck-dl"') > start.indexOf('data-testid="start-mayu-room"'), '🔴メニューに「CPUデッキDL」が無い');
 });

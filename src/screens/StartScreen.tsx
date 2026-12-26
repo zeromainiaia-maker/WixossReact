@@ -108,7 +108,7 @@ export default function StartScreen({ user, setViewMode, onCpuBattle: _onCpuBatt
               繭の部屋
             </button>
             {/* 🆕2026-12-26（ユーザー要望）＝アップロードされた CPU デッキを自分の CPU デッキへ追加する。 */}
-            <button data-testid="start-cpu-deck-dl" onClick={() => setViewMode('CPU_DECK_DL')} style={menuItem('#7fe39a')}>
+            <button data-testid="start-cpu-deck-dl" onClick={() => setViewMode('CPU_DECK_DL')} style={menuItem('#ff8fd8')}>
               CPUデッキDL
             </button>
             {/* 🆕2026-12-23（ユーザー要望）＝フォーマットごとの使用できるパックと例外のカード。 */}

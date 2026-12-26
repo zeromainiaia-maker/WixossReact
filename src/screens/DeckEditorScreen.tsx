@@ -51,7 +51,11 @@ interface Props {
    * 🆕2026-12-26（ユーザー要望）＝**見るだけ**（「CPUデッキDL」の確認ページ）。編集の操作（名前・カードの足し引き・ルリグの指定・
    * 絵柄・デッキ設定・削除）を出さず、代わりにダウンロードのボタンを出す。
    */
-  preview?: { authorName: string; onDownload: () => Promise<void> };
+  preview?: {
+    authorName: string; onDownload: () => Promise<void>;
+    /** 公開の取り下げ（自分が公開したデッキのときだけ渡す）。 */
+    onWithdraw?: () => Promise<void>;
+  };
   onBack: () => void;
   /** 🆕カードのお気に入り（★／♡）＝App が持つ（「カード一覧」画面と共有）。 */
   favorites: CardFavorites;
@@ -77,6 +81,7 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
   const [showCpuPlanModal, setShowCpuPlanModal] = useState(false);
   const [showUploadModal, setShowUploadModal] = useState(false);
   const [downloading, setDownloading] = useState(false);
+  const [withdrawing, setWithdrawing] = useState(false);
   const [showFormatModal, setShowFormatModal] = useState(false);
   const [variantPickerFor, setVariantPickerFor] = useState<{ cardNum: string; from: 'main' | 'lrig' | 'token' } | null>(null);
 
@@ -429,12 +434,18 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
         ) : (
           <h2 onClick={() => setEditingName(true)} style={{ fontSize: '16px', cursor: 'pointer', borderBottom: '1px dashed #999', margin: 0, color: '#333', minWidth: 0, overflowWrap: 'anywhere' }}>{current.name.trim() === '' ? '未設定' : current.name}</h2>
         )}
-        {preview ? (
-          <button data-testid="preview-download" disabled={downloading}
+        {preview ? (<>
+          {preview.onWithdraw && (
+            <button data-testid="preview-withdraw" disabled={downloading || withdrawing}
+              onClick={async () => { setWithdrawing(true); try { await preview.onWithdraw?.(); } finally { setWithdrawing(false); } }}
+              style={{ ...iconButtonStyle, marginLeft: 'auto', flexShrink: 0, color: '#cc2222' }}
+            >取り下げ</button>
+          )}
+          <button data-testid="preview-download" disabled={downloading || withdrawing}
             onClick={async () => { setDownloading(true); try { await preview.onDownload(); } finally { setDownloading(false); } }}
-            style={{ ...iconButtonStyle, marginLeft: 'auto', flexShrink: 0, border: 'none', backgroundColor: '#28a745', color: '#fff', fontWeight: 'bold', opacity: downloading ? 0.5 : 1 }}
+            style={{ ...iconButtonStyle, marginLeft: preview.onWithdraw ? 0 : 'auto', flexShrink: 0, border: 'none', backgroundColor: '#28a745', color: '#fff', fontWeight: 'bold', opacity: downloading ? 0.5 : 1 }}
           >{downloading ? '追加中…' : '⬇ ダウンロード'}</button>
-        ) : (
+        </>) : (
           <>
             <button onClick={() => setShowDeckSettingsMenu(true)} style={{ ...iconButtonStyle, marginLeft: 'auto' }}>⚙ デッキ設定</button>
             <button onClick={() => { if (confirm('このデッキを削除しますか？')) onDelete?.(current.id); }} style={{ ...iconButtonStyle, color: '#cc2222' }}>削除</button>
