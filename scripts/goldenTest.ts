@@ -114646,6 +114646,24 @@ test('公式FAQ WX11-034: チャームの付いたシグニを《ブラッディ
 }));
 
 
+test('R-47 アシスト2体を同じルリグタイプにはできない（指定・自動の割り当て・対戦に出せるかの判定）', () => {
+  const lv0 = [...cardMap.values()].filter(c => isStartingLrig(c) && c.CardClass && !/[/／]/.test(c.CardClass));
+  const a = lv0[0];
+  const a2 = lv0.find(c => c.CardName !== a.CardName && c.CardClass === a.CardClass)!;
+  const [center, b] = lv0.filter((c, i) => c.CardClass !== a.CardClass && lv0.findIndex(x => x.CardClass === c.CardClass) === i);
+  const lrigDeck = [center, a, a2, b].map(c => c.CardNum);
+  const deck = { lrigDeck, centerLrig: center.CardNum, assistLrigR: a.CardNum };
+  eq(lrigRoleBlockReason(deck, a2.CardNum, 'assist_l', cardMap), 'ASSIST_TYPE_CLASH', '🔴同じルリグタイプのアシストを指定できる');
+  eq(lrigRoleBlockReason({ lrigDeck, centerLrig: center.CardNum, assistLrigL: a.CardNum }, a2.CardNum, 'assist_r', cardMap), 'ASSIST_TYPE_CLASH', '🔴左右を逆にすると指定できる');
+  eq(lrigRoleBlockReason(deck, b.CardNum, 'assist_l', cardMap), null, '反転：別のルリグタイプまで止めている');
+  eq(lrigRoleBlockReason(deck, a2.CardNum, 'assist_r', cardMap), null, '反転：同じ役の入れ替えまで止めている');
+  eq(deckLrigSetupProblem({ ...deck, assistLrigL: a2.CardNum }, cardMap), 'ASSIST_TYPE_CLASH', '🔴保存済みのデッキを対戦に出せる');
+  eq(resolveDeckLrigSetup(lrigDeck, { ...deck, assistLrigL: a2.CardNum }, cardMap), null, '🔴対戦開始時に並べて置ける');
+  eq(deckLrigSetupProblem({ ...deck, assistLrigL: b.CardNum }, cardMap), null, '反転：正しいデッキを対戦に出せない');
+  const auto = autoAssignLrigRoles({ lrigDeck: [center, a, a2].map(c => c.CardNum) }, [center, a, a2].map(c => c.CardNum), cardMap);
+  eq(lrigRoleOf(auto, a2.CardNum), null, '🔴自動の割り当てで同じルリグタイプが並ぶ');
+});
+
 void (async () => {
 for (const t of asyncTestQueue) {
   try { await t.fn(); pass++; } catch (e) { if (process.env.GOLDEN_STACK) console.error(String((e as Error).stack).slice(0, 900)); fails.push(`${t.name}: ${(e as Error).message}`); }

@@ -216,7 +216,7 @@ export function deckAddBlockReason(
     //   センター扱いしており、**アシスト系統の Lv0（ウムル＝ノル等・種別は「ルリグ」）と同タイプのアシストが入らなかった**
     //   ＝普通の3ルリグデッキが組めなかった。
     // ⚠**逆向き（センター／アシストの指定側）は `lrigRoleBlockReason`** が止める。
-    // ⚠**アシスト同士の同タイプは止めない**＝裁定はセンターとの重なりについてだけ。
+    // ⚠アシスト同士の同タイプは、アシストに**指定した Lv0 どうし**で決まる＝`deckLrigSetup.ts`（`ASSIST_TYPE_CLASH`）が止める。
     if (card.Type === 'アシストルリグ' && deck.centerLrig) {
       const center = cardMap.get(deck.centerLrig);
       if (center && sharesLrigType(card, center)) return 'LRIG_TYPE_CLASH';

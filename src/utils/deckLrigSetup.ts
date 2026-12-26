@@ -83,6 +83,16 @@ export function lrigTypeClashWithCenter(
 }
 
 /**
+ * 🆕2026-12-26（ユーザー決定・`R-47`）＝アシスト左右に指定した2体のルリグタイプが重なるか。
+ * 並べて置くと場のルール処理で1体がルリグトラッシュへ行くので、デッキの段階で止める。複合タイプはセンターとの判定と同じく1つでも重なれば同タイプ。
+ */
+export function lrigTypeClashBetweenAssists(deck: DeckLrigRoles, cardMap: Map<string, CardData>): boolean {
+  const l = deck.assistLrigL ? cardMap.get(deck.assistLrigL) : undefined;
+  const r = deck.assistLrigR ? cardMap.get(deck.assistLrigR) : undefined;
+  return !!l && !!r && sharesLrigType(l, r);
+}
+
+/**
  * 🆕2026-12-15（ユーザー決定）＝**デッキ編成でレベル0のルリグを入れたら、空いている役へ自動で就ける**。
  *   1枚目＝センター、2枚目＝アシスト右、3枚目＝アシスト左（空いている順に埋める）。
  *   ⚠就けられない（`lrigRoleBlockReason`＝センターとタイプが重なる等）ときは、その役を飛ばして次の空きを見る。
@@ -103,12 +113,13 @@ export function autoAssignLrigRoles<T extends DeckLrigRoles & { lrigDeck: string
   return next;
 }
 
-export type LrigRoleBlockReason = 'NOT_IN_DECK' | 'NOT_LV0' | 'LRIG_TYPE_CLASH';
+export type LrigRoleBlockReason = 'NOT_IN_DECK' | 'NOT_LV0' | 'LRIG_TYPE_CLASH' | 'ASSIST_TYPE_CLASH';
 
 export const LRIG_ROLE_BLOCK_JA: Record<LrigRoleBlockReason, string> = {
   NOT_IN_DECK: 'ルリグデッキに入っていない',
   NOT_LV0: 'レベル0のルリグだけを指定できる',
   LRIG_TYPE_CLASH: 'センターと同じルリグタイプのアシストは入れられない',
+  ASSIST_TYPE_CLASH: 'アシスト2体を同じルリグタイプにはできない',
 };
 
 /** このカードをこの役に指定できるか（`null` なら指定できる）。判定は割り当て後の姿で行う。 */
@@ -120,17 +131,21 @@ export function lrigRoleBlockReason(
 ): LrigRoleBlockReason | null {
   if (!deck.lrigDeck.includes(cardNum)) return 'NOT_IN_DECK';
   if (!isStartingLrig(cardMap.get(cardNum))) return 'NOT_LV0';
-  if (lrigTypeClashWithCenter(assignLrigRole(deck, cardNum, role), cardMap)) return 'LRIG_TYPE_CLASH';
+  const after = assignLrigRole(deck, cardNum, role);
+  if (lrigTypeClashWithCenter(after, cardMap)) return 'LRIG_TYPE_CLASH';
+  // ⚠センターの指定では見ない＝既にアシスト同士が重なっているデッキで、無関係な指定まで止めない。
+  if (role !== 'center' && lrigTypeClashBetweenAssists(after, cardMap)) return 'ASSIST_TYPE_CLASH';
   return null;
 }
 
-export type DeckLrigSetupProblem = 'NO_CENTER' | 'ROLE_INVALID' | 'ASSIST_ONE_SIDED' | 'LRIG_TYPE_CLASH';
+export type DeckLrigSetupProblem = 'NO_CENTER' | 'ROLE_INVALID' | 'ASSIST_ONE_SIDED' | 'LRIG_TYPE_CLASH' | 'ASSIST_TYPE_CLASH';
 
 export const DECK_LRIG_SETUP_PROBLEM_JA: Record<DeckLrigSetupProblem, string> = {
   NO_CENTER: 'センタールリグが未設定',
   ROLE_INVALID: '指定したルリグがデッキに無いかレベル0ではない',
   ASSIST_ONE_SIDED: 'アシストは左右両方を指定するか、両方とも外す',
   LRIG_TYPE_CLASH: 'センターと同じルリグタイプのアシストが入っている',
+  ASSIST_TYPE_CLASH: 'アシスト2体が同じルリグタイプになっている',
 };
 
 /** 対戦に出せるルリグ設定か（`null` なら出せる）。マッチングの一覧と編成画面の表示が使う。 */
@@ -144,6 +159,7 @@ export function deckLrigSetupProblem(
   if (new Set(assigned).size !== assigned.length) return 'ROLE_INVALID';
   if (!!deck.assistLrigL !== !!deck.assistLrigR) return 'ASSIST_ONE_SIDED';
   if (lrigTypeClashWithCenter(deck, cardMap)) return 'LRIG_TYPE_CLASH';
+  if (lrigTypeClashBetweenAssists(deck, cardMap)) return 'ASSIST_TYPE_CLASH';
   return null;
 }
 
