@@ -74,7 +74,7 @@ export default function StartScreen({ user, setViewMode, onCpuBattle: _onCpuBatt
         ↺ リロード
       </button>
 
-      {/* 🆕2026-12-06（ユーザー要望）＝右上のメニュー（≡）に「繭の部屋」「バグ報告・要望」「ログアウト」をこの順でまとめる。 */}
+      {/* 🆕2026-12-06（ユーザー要望）＝右上のメニュー（≡）にまとめる。並びは 2026-12-26 のユーザー指定（バグ報告・要望 → ゲーム設定 → 繭の部屋 → デッキフォーマット → CPUデッキDL → デバッグ対戦 → ログアウト）。 */}
       <button data-testid="start-menu" aria-label="メニュー" onClick={() => setShowMenu(v => !v)} style={{
         position: 'absolute',
         top: '16px',
@@ -104,23 +104,23 @@ export default function StartScreen({ user, setViewMode, onCpuBattle: _onCpuBatt
             backgroundColor: '#13131c', border: '1px solid #333', borderRadius: 8, overflow: 'hidden',
             boxShadow: '0 6px 20px rgba(0,0,0,0.5)',
           }}>
+            {/* 🆕2026-12-05（ユーザー要望）＝スタート画面からの報告（盤面の無い報告＝`ScreenBugReportDialog`）。2026-12-06＝要望も受け付ける。 */}
+            <button data-testid="start-bug-report" onClick={() => { setShowMenu(false); setShowBugReport(true); }} style={menuItem('#ff9b9b')}>
+              バグ報告・要望
+            </button>
+            <button data-testid="start-battle-settings" onClick={() => { setShowMenu(false); setShowBattleSettings(true); }} style={menuItem('#9fd0ff')}>
+              ゲーム設定
+            </button>
             <button data-testid="start-mayu-room" onClick={() => { setShowMenu(false); setShowMayuRoom(true); }} style={menuItem('#c9b8ff')}>
               繭の部屋
-            </button>
-            {/* 🆕2026-12-26（ユーザー要望）＝アップロードされた CPU デッキを自分の CPU デッキへ追加する。 */}
-            <button data-testid="start-cpu-deck-dl" onClick={() => setViewMode('CPU_DECK_DL')} style={menuItem('#ff8fd8')}>
-              CPUデッキDL
             </button>
             {/* 🆕2026-12-23（ユーザー要望）＝フォーマットごとの使用できるパックと例外のカード。 */}
             <button data-testid="start-format-guide" onClick={() => { setShowMenu(false); setShowFormatGuide(true); }} style={menuItem('#8fe0a8')}>
               デッキフォーマット
             </button>
-            <button data-testid="start-battle-settings" onClick={() => { setShowMenu(false); setShowBattleSettings(true); }} style={menuItem('#9fd0ff')}>
-              ゲーム設定
-            </button>
-            {/* 🆕2026-12-05（ユーザー要望）＝スタート画面からの報告（盤面の無い報告＝`ScreenBugReportDialog`）。2026-12-06＝要望も受け付ける。 */}
-            <button data-testid="start-bug-report" onClick={() => { setShowMenu(false); setShowBugReport(true); }} style={menuItem('#ff9b9b')}>
-              バグ報告・要望
+            {/* 🆕2026-12-26（ユーザー要望）＝アップロードされた CPU デッキを自分の CPU デッキへ追加する。 */}
+            <button data-testid="start-cpu-deck-dl" onClick={() => setViewMode('CPU_DECK_DL')} style={menuItem('#ff8fd8')}>
+              CPUデッキDL
             </button>
             <button data-testid="start-debug-battle" onClick={() => { setShowMenu(false); onDebugBattle(); }} style={menuItem('#ffcf6b')}>
               デバッグ対戦

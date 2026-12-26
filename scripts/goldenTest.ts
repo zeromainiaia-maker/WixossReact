@@ -94925,10 +94925,10 @@ test('2026-12-06 「【ランサー】と「…」を得る」は印を常時出
   ok(fs.readFileSync(join(root, 'src/screens/SpectateScreen.tsx'), 'utf8').includes('dynamicKeywords={dynamicKeywords?.host}'), '🔴観戦画面が条件つきのキーワードの印を渡していない');
 }));
 
-test('2026-12-06 スタート画面のメニュー（≡）：繭の部屋→バグ報告・要望→ログアウトの順／ログアウトは確認を挟む／要望を送れる（ユーザー要望）', () => {
+test('2026-12-06 スタート画面のメニュー（≡）：項目の順（2026-12-26 ユーザー指定）／ログアウトは確認を挟む／要望を送れる（ユーザー要望）', () => {
   const start = fs.readFileSync(join(root, 'src/screens/StartScreen.tsx'), 'utf8');
-  const iMayu = start.indexOf('data-testid="start-mayu-room"'), iBug = start.indexOf('data-testid="start-bug-report"'), iOut = start.indexOf('data-testid="start-logout"');
-  ok(start.includes('data-testid="start-menu"') && iMayu > 0 && iMayu < iBug && iBug < iOut, '🔴メニューの並びが「繭の部屋→バグ報告・要望→ログアウト」でない');
+  const order = ['bug-report', 'battle-settings', 'mayu-room', 'format-guide', 'cpu-deck-dl', 'debug-battle', 'logout'].map(k => start.indexOf(`data-testid="start-${k}"`));
+  ok(start.includes('data-testid="start-menu"') && order[0] > 0 && order.every((v, i) => i === 0 || v > order[i - 1]), '🔴メニューの並びがユーザー指定の順（バグ報告→ゲーム設定→繭の部屋→フォーマット→CPUデッキDL→デバッグ対戦→ログアウト）でない');
   ok(start.includes('ログアウトしますか？') && start.includes('onClick={handleLogout}') && !/start-logout"[^>]*onClick=\{handleLogout\}/.test(start), '🔴ログアウトが確認を挟まずに実行される');
   ok(SCREEN_REPORT_TAGS.some(t => t.id === 'request' && t.label === '要望'), '🔴スタート画面の報告で要望を選べない');
   ok(!(BUG_TAGS_ALL as readonly { id: string }[]).some(t => t.id === 'request'), '対戦中のバグ報告にまで要望が混ざった（範囲外）');
