@@ -10,7 +10,7 @@
 ## 2026-12-26 v1.026 アップロードのテスト相手を専用のデッキに変更（ユーザー指示）
 
 - カルカドールの「テスト用タマ」を毎回読む形をやめ、その写しを `src/data/uploadTestDeck.json` に保存して使う（`UPLOAD_OPPONENT`）＝元のデッキを直しても消しても、合格の条件は変わらない。条件を変えるときはこの JSON を直す。
-- DB の関数 `cpu_upload_opponent` は不要になった＝消す SQL は `docs/sql/2026-12-26_drop_cpu_upload_opponent.sql`（この版の公開後に流す）。
+- DB の関数 `cpu_upload_opponent` は不要になった＝消す SQL は `docs/sql/2026-12-26_drop_cpu_upload_opponent.sql`（2026-12-26 本番へ適用済み・ユーザー了承）。
 - 検証＝元のデッキと中身が同じことを照合・golden に「テスト相手が対戦に出せる・全カードがある」を追加・`npm run gates`。
 
 ## 2026-12-26 v1.025 CPUデッキのアップロードと「CPUデッキDL」を追加（ユーザー要望）
