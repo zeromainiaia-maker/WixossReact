@@ -177,7 +177,7 @@ export function execStubPart1(
       ...cards([field.key_piece]), ...cards(field.key_piece_extra),
       ...cards(field.signi_charms), ...(field.signi_acce ?? []).flatMap(acce => acce ?? []), ...cards(field.signi_soul),
       ...cards(field.signi_traps), ...cards(field.signi_magic_boxes), ...cards(field.signi_seeds),
-      ...cards(field.facedown_signi), ...(field.facedown_under ?? []).flatMap(u => u ?? []), ...cards(field.free_zone), ...cards(field.beat_zone), ...cards([field.cheer]), ...cards(field.cheer_under ?? []),
+      ...cards(field.facedown_signi), ...(field.facedown_under ?? []).flatMap(u => u ?? []), ...Object.values(field.trap_under ?? {}).flat(), ...cards(field.free_zone), ...cards(field.beat_zone), ...cards([field.cheer]), ...cards(field.cheer_under ?? []),
     ];
     const newOwnerState: PlayerState = {
       ...ctx.ownerState,
@@ -204,7 +204,7 @@ export function execStubPart1(
         signi_virus: [0, 0, 0], signi_chokkin: [0, 0, 0],
         signi_soul: [null, null, null], signi_traps: [null, null, null],
         signi_magic_boxes: [null, null, null], signi_seeds: [null, null, null],
-        facedown_signi: [null, null, null], facedown_under: [null, null, null], signi_armor: [false, false, false],
+        facedown_signi: [null, null, null], facedown_under: [null, null, null], trap_under: undefined, signi_armor: [false, false, false],
         puppet_signi: [], free_zone: [], beat_zone: [], cheer: null, cheer_down: false, cheer_frozen: false, cheer_under: [],
         cross_state: [false, false, false], heaven_state: [false, false, false],
       },

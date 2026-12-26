@@ -1,6 +1,7 @@
 // 🆕2026-12-25（§5.3 `O-617`）＝パワー0以下でバニッシュされる自分のシグニに「代わりに〜してもよい」があるとき、使うかを選ぶ。
 import { createPortal } from 'react-dom';
 import { C } from '../../../components/BoardComponents';
+import { BANISH_SHIELD_PICK } from '../../../engine/effectEngine';
 import { confirmColor } from '../pickStyle';
 import type { BattleModalCtx } from './types';
 
@@ -9,6 +10,7 @@ export function RuleLeaveModal(p: { ctx: BattleModalCtx; onDecide: (key: string)
   const pend = my.pending_rule_leave_choice;
   if (!pend) return null;
   const victimName = battleCardMap.get(pend.victimNum)?.CardName ?? pend.victimNum;
+  const isShieldPick = pend.victimNum === BANISH_SHIELD_PICK;   // 同時にバニッシュされるシグニから守る1体を選ぶ（`O-621`）
   const buttons = [
     ...pend.options.map(o => ({ key: o.key, label: o.label, stays: o.stays })),
     ...(pend.options.every(o => o.mandatory) ? [] : [{ key: 'none', label: '使わない（バニッシュされる）', stays: false }]),
@@ -24,10 +26,11 @@ export function RuleLeaveModal(p: { ctx: BattleModalCtx; onDecide: (key: string)
         padding: '24px 20px', width: 'min(92vw, 360px)', maxHeight: '86vh', overflowY: 'auto',
         display: 'flex', flexDirection: 'column', gap: 14, textAlign: 'center',
       }}>
-        <p style={{ color: C.life, fontSize: 15, fontWeight: 'bold', margin: 0 }}>パワーが0以下のシグニ</p>
+        <p style={{ color: C.life, fontSize: 15, fontWeight: 'bold', margin: 0 }}>{isShieldPick ? 'バニッシュされるシグニ' : 'パワーが0以下のシグニ'}</p>
         <p style={{ color: C.textSub, fontSize: 13, margin: 0 }}>
-          《{victimName}》がバニッシュされます。代わりの処理を使うかを選択してください。
-          {pend.options.some(o => o.stays) && '場に残してもパワーは0以下のままなので、続けてバニッシュされます。'}
+          {isShieldPick ? '同時にバニッシュされるシグニのうち、バニッシュされない1体を選択してください。'
+            : `《${victimName}》がバニッシュされます。代わりの処理を使うかを選択してください。`}
+          {!isShieldPick && pend.options.some(o => o.stays) && '場に残してもパワーは0以下のままなので、続けてバニッシュされます。'}
         </p>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           {buttons.map(b => (

@@ -680,7 +680,7 @@ export function StackedSigniSlot({ stack, cards, width = 82, height = 82, label,
             // 🆕2026-12-16（ユーザー要望）＝空のゾーンに置かれたものは**全部を横に並べる**（旧＝1つだけ出して他は隠れた・GATE と V は上に重ねた）。
             //   🔴トラップは**名前も画像も描かない**（相手にも同じものが見える）＝自分のぶんは押すと覗ける。
             const marks: { key: string; icon: string; text: string; color: string; title?: string; testId?: string; onTap?: () => void }[] = [];
-            if (trapCardNum) marks.push({ key: 'trap', icon: '🪤', text: iconLabels.zoneTrap, color: '#ffd700', testId: trapPeek.canPeek ? 'my-trap-marker' : 'op-trap-marker', onTap: trapPeek.canPeek ? () => setShowTrapPeek(true) : undefined });
+            if (trapCardNum) marks.push({ key: 'trap', icon: '🪤', text: faceDownUnderCount && !faceDownCardNum ? `${iconLabels.zoneTrap}（下に${faceDownUnderCount}枚）` : iconLabels.zoneTrap, color: '#ffd700', testId: trapPeek.canPeek ? 'my-trap-marker' : 'op-trap-marker', onTap: trapPeek.canPeek ? () => setShowTrapPeek(true) : undefined });
             if (magicBoxCardNum) marks.push({ key: 'mb', icon: '📦', text: iconLabels.zoneMagicBox, color: '#bb88ff', onTap: isMe ? () => setShowMBPeek(true) : undefined });
             if (seedCardNum) marks.push({ key: 'seed', icon: '🌱', text: iconLabels.zoneSeed, color: '#44ff88' });
             if (faceDownCardNum) marks.push({ key: 'fd', icon: '🂠', text: faceDownUnderCount ? `裏向き（下に${faceDownUnderCount}枚）` : '裏向き', color: '#aaccee' });
@@ -1364,7 +1364,7 @@ export function PlayerField({ state, cards, isMe, getSigniZoneActions, getLrigDe
             trapCardNum={state.field.signi_traps?.[rawIdx] ?? null}
             seedCardNum={state.field.signi_seeds?.[rawIdx] ?? null}
             faceDownCardNum={state.field.facedown_signi?.[rawIdx] ?? null}
-            faceDownUnderCount={state.field.facedown_under?.[rawIdx]?.length ?? 0}
+            faceDownUnderCount={(state.field.facedown_under?.[rawIdx]?.length ?? 0) + (state.field.trap_under?.[state.field.signi_traps?.[rawIdx] ?? '']?.length ?? 0)}
             magicBoxCardNum={state.field.signi_magic_boxes?.[rawIdx] ?? null}
             statusKeywords={getSigniStatusKeywords(s, cards, grantedKeywords, lostNums, state.keyword_abilities_removed, dynamicKeywords, state.field_keyword_grants_active, cardOf(s?.at(-1)))}
             isDrive={!!s?.length && (state.lrig_riding_signi ?? []).includes(s[s.length - 1])}

@@ -94,6 +94,8 @@ export type FieldGrant = (
   noNewGain?: boolean;
   /** 🆕2026-12-24＝「次の対戦相手のターンの、**メインフェイズと**アタックフェイズの間」（`WXDi-P04-007`）＝メインフェイズに入るまで効かない（`settlePhaseWindowGrants` が外す）。 */
   fromMainPhase?: boolean;
+  /** 🆕2026-12-26＝「メインフェイズの間」だけ＝アタックフェイズに入るとき消える（`clearAttackPhaseScopedState`・`WX11-038`）。 */
+  untilMainPhaseEnd?: boolean;
   /** 🆕2026-12-24＝「〜アタックフェイズの間」＝アタックフェイズの終わりで消える（`clearEndOfAttackPhaseDelayedTriggers`）。 */
   untilAttackPhaseEnd?: boolean;
   /** 🆕§5.3 `O-611`＝「次のあなたのターンまで」の期限の印（`engine/sourceTurnSpan.ts`）。 */
@@ -454,6 +456,11 @@ export interface PlayerState {
     facedown_signi?: (string | null)[]; // [zone0, zone1, zone2] 裏向きでシグニゾーンに置かれたカード（WXDi-P10-034）。表向きにするまで inert（パワー/能力/アタック無し・場のシグニとして扱わない）。次の自メインフェイズ開始時に表向き分岐（pending_facedown_flip）
     /** 🆕2026-12-26（公式FAQ `WXDi-P05-037`・`WXDi-P07-010`・`WXDi-P09-034`）＝裏向きになったシグニの**下にあったカード**（表向きのまま裏向きのカードの下に残る）。 */
     facedown_under?: (string[] | null)[];
+    /**
+     * 🆕2026-12-26（§5.3 `O-619`・公式FAQ `WX21-003`）＝場のシグニが【トラップ】になったとき、**下にあったカード**は【トラップ】の下に残る（トラップの個体番号 → 下のカード）。
+     * その【トラップ】が場を離れたらルール処理でトラッシュへ＝`trapUnder.ts settleTrapUnder`。
+     */
+    trap_under?: Record<string, string[]>;
     signi_armor?:  boolean[];         // [zone0, zone1, zone2] true=血晶武装状態（場を離れるまで維持）
     puppet_signi?: string[];          // 傀儡状態でこの場に出ている（持ち主＝対戦相手の）シグニのインスタンスID。場を離れると持ち主のトラッシュへ回収される（WDK17-007）
     free_zone?:    string[];          // フリーゾーン（バリアトークン等を置く汎用ゾーン）
@@ -1262,6 +1269,11 @@ export interface PlayerState {
   signi_placed_without_abilities_this_turn?: string[];
   /** いま処理中の効果の間にルール処理でトラッシュへ置いたカード（場を離れたシグニの下・【チャーム】【アクセ】）。次の効果の処理が始まるときに消す。 */
   rule_trashed_in_effect?: string[];
+  /**
+   * 🆕2026-12-26（§5.3 `O-620`・公式FAQ `WX11-034`）＝付いていたシグニが場を離れた【チャーム】。トラッシュに置かれるのはルール処理＝
+   * いまの効果の処理が終わるまでは「場にある【チャーム】」として数える（`acce.ts charmsOnField`）。処理が終わったら消す。
+   */
+  charms_leaving_in_effect?: string[];
 
   // 絆を獲得したカード名一覧（ゲーム中に失われない。【絆】アイコン能力の発動条件として参照）
   bonds?: string[];

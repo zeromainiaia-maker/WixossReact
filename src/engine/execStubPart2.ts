@@ -30,7 +30,7 @@ import {
   lrigZoneTops,
   liveEffectsOf, recordEffectSpellUse, queueEffectSpellUse, declareQueuedSpellModes, dropShadowedTargets, fieldLevelOf,
  addVirusJust, isEffectImmuneTarget, isImmovableByEffect, showOppHand, withAbilitySource, zoneAt, clearForIdentityChange } from './execUtils';
-import { allAcceCards } from '../utils/acce';
+import { allAcceCards, charmsOnField } from '../utils/acce';
 import { lrigDeckCardsOf } from './resonaZone';
 import { applyCoinGain, COIN_CAP_LOG } from './coinGain';
 import { consumeDeclaredGuardRestrictLevel } from '../screens/battle/turnScopedState';
@@ -665,7 +665,7 @@ export function execStubPart2(
   if (stub.id === 'DRAW_BY_CHARM_COUNT') {
     // 🔴2026-12-06（§5.8 `WX18-038-BURST`）＝旧＝山札から手札へ直接移していた＝ドローの記録・「引いたとき」の誘発・
     //   山札が尽きたときのリフレッシュ・引けない封じを通らなかった。⇒ 数だけ数えて DRAW に任せる。
-    const charmCountDBCC = (ctx.otherState.field.signi_charms ?? []).filter(c => c !== null && c !== undefined).length;
+    const charmCountDBCC = charmsOnField(ctx.otherState).length;
     return exec({ type: 'DRAW', owner: 'self', count: charmCountDBCC + 1 } as EffectAction,
       addLog(ctx, `対戦相手の【チャーム】${charmCountDBCC}個＋1枚引く`));
   }
@@ -1810,7 +1810,7 @@ export function execStubPart2(
   }
   // SELF_TRASH_IF_NO_OPP_CHARM: 相手の場に【チャーム】がなければ自トラッシュ（WX13-086等）
   if (stub.id === 'SELF_TRASH_IF_NO_OPP_CHARM') {
-    const hasCharmSTINOC = (ctx.otherState.field.signi_charms ?? []).some(c => c != null);
+    const hasCharmSTINOC = charmsOnField(ctx.otherState).length > 0;
     if (hasCharmSTINOC) return done(addLog(ctx, '相手チャームあり（トラッシュなし）'));
     if (!ctx.sourceCardNum) return done(ctx);
     if (!fieldSigniStacks(ctx.ownerState).some(s => s?.at(-1) === ctx.sourceCardNum))
@@ -2932,16 +2932,19 @@ export function execStubPart2(
       if ((ctx.otherState.field.signi[zi] ?? []).includes(targetIOSTT)) { zoneIdxIOSTT = zi; break; }
     }
     if (zoneIdxIOSTT < 0) return done(addLog(ctx, 'ゾーン特定失敗'));
-    // 🔴2026-10-21＝場を離れる処理の共通の1本（`removeFromField`）を通す＝下に重なっていたカード・【チャーム】【アクセ】はトラッシュ。
-    //   旧＝ゾーンを丸ごと null にしていた＝下のカードが消え、付いていた札が浮いて残った。
+    // 付いているカード（【チャーム】【アクセ】ほか）は `removeFromField` でトラッシュへ。
+    // 🔴2026-12-26（§5.3 `O-619`・公式FAQ `WX21-003`）＝**下にあったカードはそのまま【トラップ】の下に残る**（旧＝すぐトラッシュへ置いていた）。
+    const underIOSTT = (ctx.otherState.field.signi[zoneIdxIOSTT] ?? []).slice(0, -1);
+    const aloneIOSTT = { ...ctx.otherState, field: { ...ctx.otherState.field, signi: ctx.otherState.field.signi.map((st, i) => i === zoneIdxIOSTT ? [targetIOSTT] : st) } };
     const leftIOSTT = ctx.otherState.field.signi[zoneIdxIOSTT]?.at(-1) === targetIOSTT
-      ? removeFromField(targetIOSTT, ctx.otherState)
+      ? removeFromField(targetIOSTT, aloneIOSTT)
       : { ...ctx.otherState, field: { ...ctx.otherState.field, signi: ctx.otherState.field.signi.map((st, i) => i === zoneIdxIOSTT ? null : st) } };
     const newOppTrapsIOSTT = [...(leftIOSTT.field.signi_traps ?? [null, null, null])] as (string | null)[];
     const newOppTrashIOSTT = [...leftIOSTT.trash];
     if (newOppTrapsIOSTT[zoneIdxIOSTT]) newOppTrashIOSTT.push(newOppTrapsIOSTT[zoneIdxIOSTT]!);
     newOppTrapsIOSTT[zoneIdxIOSTT] = targetIOSTT;
-    const newOtherIOSTT = { ...leftIOSTT, trash: newOppTrashIOSTT, field: { ...leftIOSTT.field, signi_traps: newOppTrapsIOSTT } };
+    const newOtherIOSTT = { ...leftIOSTT, trash: newOppTrashIOSTT, field: { ...leftIOSTT.field, signi_traps: newOppTrapsIOSTT,
+      ...(underIOSTT.length ? { trap_under: { ...(leftIOSTT.field.trap_under ?? {}), [targetIOSTT]: underIOSTT } } : {}) } };
     return done(addLog({ ...ctx, otherState: newOtherIOSTT, trapSetOwners: [...(ctx.trapSetOwners ?? []), 'opponent'] }, `相手シグニ→トラップ: ゾーン${zoneIdxIOSTT + 1}`));
   }
   // TRAP_TO_SIGNI_IF_ZONE_EMPTY: このカードのゾーンにシグニがない場合、signi_traps[zone]→signi[zone]

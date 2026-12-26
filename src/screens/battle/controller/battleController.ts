@@ -21,6 +21,8 @@ import { annotateLingeringNotes, type LingeringSource } from '../lingeringEffect
 import { settleColorChangeSeq } from './colorChange';
 import { resetUsageOfArrivals } from '../../../engine/usageKey';
 import { wakeMainPhaseGrants } from '../attackDuration';
+import { settleTrapUnder } from '../../../engine/trapUnder';
+import { clearLeavingCharms } from '../../../utils/acce';
 
 /** プレイヤー状態を書き込む先のカラム。 */
 export type PlayerStateKey = 'host_state' | 'guest_state';
@@ -307,8 +309,9 @@ function settleParkedStack(bs: BattleStateRow, patch: Partial<BattleStateRow>): 
  *   全部が通るここで処理する。⚠強制（ターン終了で場に居ても除外）はしない＝場に居る分は何もしない＝いつ呼んでも正しい。
  */
 function settleLeftFieldExiles<T extends PlayerState | undefined>(state: T): T {
-  if (!state || (!state.pending_exile_nums?.length && !state.exile_on_leave_nums?.length)) return state;
-  return resolvePendingExiles(state) as T;
+  const st = settleTrapUnder(state);   // 🆕2026-12-26（§5.3 `O-619`）＝場を離れた【トラップ】の下のカード
+  if (!st || (!st.pending_exile_nums?.length && !st.exile_on_leave_nums?.length)) return st;
+  return resolvePendingExiles(st) as T;
 }
 
 /**
@@ -349,8 +352,19 @@ export function settleEffectDefeat(bs: BattleStateRow, patch: Partial<BattleStat
 export function reduceBattle(bs: BattleStateRow, action: BattleAction): Partial<BattleStateRow> {
   // 🆕2026-10-23＝**発動中の効果欄**の記録＝全部の書き込みが通るここで前後の状態を比べる（`lingeringEffects.ts`）。
   // 🆕2026-12-23＝色の変化が適用された順番の記録（`colorChange.ts`）も、全部の書き込みが通るここで振る。
-  return annotateLingeringNotes(bs, settlePhaseWindowGrants(bs, settleArrivalUsage(bs, settleSourceTurnStart(bs, settleColorChangeSeq(bs, settleQueuedEffectSpell(bs, settleParkedStack(bs, settleSpellUseTriggers(bs, settleEffectDefeat(bs, settleLeftPuppets(bs, settleDeadStack(bs, reduceBattleRaw(bs, action)))), action))))))),
+  return annotateLingeringNotes(bs, settlePhaseWindowGrants(bs, settleArrivalUsage(bs, settleSourceTurnStart(bs, settleColorChangeSeq(bs, settleQueuedEffectSpell(bs, settleParkedStack(bs, settleSpellUseTriggers(bs, settleEffectDefeat(bs, settleLeftPuppets(bs, settleDeadStack(bs, settleLeavingCharms(bs, reduceBattleRaw(bs, action))))), action))))))),
     (action as { lingeringSource?: LingeringSource }).lingeringSource);
+}
+
+/** 🆕2026-12-26（§5.3 `O-620`）＝処理中の効果が無い盤面では、場を離れた【チャーム】はもうトラッシュにある（バトル・コスト・ルール処理で離れたぶん）。 */
+function settleLeavingCharms(bs: BattleStateRow, patch: Partial<BattleStateRow>): Partial<BattleStateRow> {
+  if ('pending_effect' in patch ? patch.pending_effect : bs.pending_effect) return patch;
+  const out = { ...patch };
+  for (const k of ['host_state', 'guest_state'] as const) {
+    const st = k in patch ? patch[k] : bs[k];
+    if (st?.charms_leaving_in_effect) out[k] = clearLeavingCharms(st);
+  }
+  return out;
 }
 
 /** 🆕2026-12-24＝メインフェイズ以降に入った盤面で、「メインフェイズとアタックフェイズの間」の付与を起こす（人間・CPU 共通の1か所）。 */

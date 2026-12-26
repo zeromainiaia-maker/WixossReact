@@ -691,6 +691,7 @@ function snapshot(ctx: ExecCtx): Snapshot {
     (s.field.signi_magic_boxes ?? []).forEach((id, z) => put(id, `${side}マジックボックス${z}`));
     (s.field.signi_seeds ?? []).forEach((id, z) => put(id, `${side}シード${z}`));
     (s.field.facedown_signi ?? []).forEach((id, z) => put(id, `${side}裏向きシグニ${z}`));
+    Object.values(s.field.trap_under ?? {}).flat().forEach(id => put(id, `${side}トラップの下`));
     (s.field.facedown_under ?? []).forEach((ids, z) => (ids ?? []).forEach(id => put(id, `${side}裏向きシグニの下${z}`)));
     (s.excluded ?? []).forEach(id => put(id, `${side}除外`));
     (s.lrig_deck ?? []).forEach(id => put(id, `${side}ルリグデッキ`));

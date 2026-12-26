@@ -1569,8 +1569,9 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
   //   失効は `clearAttackPhaseScopedState`（ATTACK_ARTS へ入る1点）。
   //   🔴`NEXT_TURN` のままだと**相手のアタックフェイズ中も能力を奇ったまま**になる（過剰）。
   //   ⚠母集団は原文コーパスで**1効果**（「次のターンのメインフェイズの間」の全数）。
+  // 🔴2026-12-26（公式FAQ `WX11-038`）＝そのターンに新しく場に出たシグニも能力を失う＝`fieldWide`（場レベルの付与）。旧＝宣言した時点の場のシグニだけ。
   'WX11-038': [
-    {"effectId":"WX11-038-E2","effectType":"AUTO","timing":["ON_HEAVEN"],"action":{"type":"REMOVE_ABILITIES","noNewGain":true,"target":{"type":"SIGNI","owner":"opponent","count":"ALL"},"until":"NEXT_TURN_MAIN_PHASE"},"duration":"INSTANT","mandatory":true,"parseStatus":"MANUAL","crossOnly":true},
+    {"effectId":"WX11-038-E2","effectType":"AUTO","timing":["ON_HEAVEN"],"action":{"type":"REMOVE_ABILITIES","noNewGain":true,"target":{"type":"SIGNI","owner":"opponent","count":"ALL"},"until":"NEXT_TURN_MAIN_PHASE","fieldWide":true},"duration":"INSTANT","mandatory":true,"parseStatus":"MANUAL","crossOnly":true},
   ],
 
   // WX15-010 ／ 原文：ターン終了時まで、**あなたのすべての＜武勇＞のシグニは**

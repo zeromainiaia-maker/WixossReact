@@ -40,6 +40,7 @@ import { makeRuleChecks, createRuleCheckMemo, type RuleCheckMemo } from './ruleC
 import { resolveStackStep } from './stackResolve';
 import { consumeLifeCrashReplaceDecision } from '../lifeCrashReplace';
 import { acceExcessOf } from '../acceExcess';
+import { lrigTypeClashOf, pickLrigTypeClashSide } from '../lrigTypeClash';
 import { planLimitExcess, pickLimitExcessZone, limitExcessNeedsChoice, limitExcessReason, limitRuleBeforeStack } from '../limitExcess';
 import { powerZeroBeforeStack } from '../powerZeroRule';
 
@@ -444,6 +445,12 @@ export function createHeadlessMatch(initial: BattleStateRow, d: HeadlessMatchDep
       isOwnerTurn: bs.active_user_id === bs.host_id, prevLevels: memo.settledLevelsRef.current.host_state,
     });
     if (!limitExcessNeedsChoice(plan)) {
+      // 同じルリグタイプのアシストルリグが並んだ（画面では `LrigTypeClashModal` が持ち主に問う）。
+      if (lrigTypeClashOf(bs.host_state, ctx.cardMap)?.choice.length) {
+        actor = 'host';
+        await makeRuleChecks(ctx, { loading: false, isCpuBattle: true, memo }).applyLrigTypeClashRule('host_state', [pickLrigTypeClashSide(bs.host_state, ctx.cardMap)]);
+        return true;
+      }
       // 付けられる枚数を超えた【アクセ】（画面では `AcceExcessModal` が持ち主に問う）。
       const acce = acceExcessOf({ owner: bs.host_state, opponent: bs.guest_state, cardMap: ctx.cardMap, effectsMap: ctx.effectsMap, isOwnerTurn: bs.active_user_id === bs.host_id });
       if (!acce) return false;

@@ -181,6 +181,8 @@ import { powerZeroBeforeStack } from './battle/powerZeroRule';
 import {LimitExcessModal} from './battle/modals/LimitExcessModal';
 import {AcceExcessModal} from './battle/modals/AcceExcessModal';
 import {acceExcessOf} from './battle/acceExcess';
+import {LrigTypeClashModal} from './battle/modals/LrigTypeClashModal';
+import {lrigTypeClashOf, type AssistSide} from './battle/lrigTypeClash';
 import {normalizeCpuDeckPlan} from './battle/cpuDeckPlan';
 // 🆕§5.7 `S-5d` 第2段（2026-09-19）＝CPU の対話応答の振り分け（純関数）。
 import {decideCpuInteractionResponse} from './battle/cpuInteractionRespond';
@@ -714,6 +716,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
       (s.field.signi_soul   ?? []).forEach(n => n && nums.add(getCardNum(n)));
       (s.field.signi_seeds  ?? []).forEach(n => n && nums.add(getCardNum(n)));
       (s.field.facedown_signi ?? []).forEach(n => n && nums.add(getCardNum(n))); // 裏向きシグニ（WXDi-P10-034）のカードデータをロード
+      Object.values(s.field.trap_under ?? {}).flat().forEach(n => nums.add(getCardNum(n)));
       (s.field.facedown_under ?? []).forEach(u => u?.forEach(n => nums.add(getCardNum(n)))); // その下に残ったカード
       // signi_acce: 手札/エナから装着されたアクセカード自身のロードに必須（装着でhand/energyから外れるため
       //   これを走査しないと自身のON_ACCE_ATTACH能力等がeffectsMapから脱落する。WXK05-041デコレ）。
@@ -2764,6 +2767,11 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
     && (!bs.effect_stack || limitRuleBeforeStack(bs, battleCardMap, effectsMap, ruleMemoRef.current.settledLevelsRef.current))
     && !my.field.check && !op.field.check
     ? acceExcessOf({ owner: my, opponent: op, cardMap: battleCardMap, effectsMap, isOwnerTurn: isMyTurn }) : null;
+  // 🆕2026-12-26（§5.3 `O-618`）＝同じルリグタイプのアシストルリグが2体並んだ＝どちらをルリグトラッシュに置くか持ち主が選ぶ。
+  const lrigTypeClash = !limitExcessAsk && !acceExcessAsk && bs.global_phase === 'PLAYING' && !bs.pending_effect && !bs.pending_spell
+    && (!bs.effect_stack || limitRuleBeforeStack(bs, battleCardMap, effectsMap, ruleMemoRef.current.settledLevelsRef.current))
+    && !my.field.check && !op.field.check ? lrigTypeClashOf(my, battleCardMap) : null;
+  const lrigTypeClashAsk = lrigTypeClash?.choice.length ? lrigTypeClash : null;
 
 
   // アシストグロウ候補（各ゾーンごとに、lrig_deck からアシストルリグを検索）
@@ -3432,6 +3440,11 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
   const handleAcceExcessPick = async (zone: number, card: string) => {
     if (loading) return;
     await ruleChecks().applyAcceExcessRule(isHost ? 'host_state' : 'guest_state', user.id, zone, card);
+  };
+
+  const handleLrigTypeClashPick = async (side: AssistSide) => {
+    if (loading) return;
+    await ruleChecks().applyLrigTypeClashRule(isHost ? 'host_state' : 'guest_state', [side]);
   };
 
   // refs を常に最新の関数インスタンスに同期（Rules of Hooks 対応）
@@ -4360,6 +4373,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
       {/* リムーブ選択モーダル */}
       <LimitExcessModal ctx={modalCtx} plan={limitExcessAsk} onPick={handleLimitExcessPick} />
       <AcceExcessModal ctx={modalCtx} excess={acceExcessAsk} onPick={handleAcceExcessPick} />
+      <LrigTypeClashModal ctx={modalCtx} clash={lrigTypeClashAsk} onPick={handleLrigTypeClashPick} />
       <RemoveZoneModal ctx={modalCtx} showRemoveModal={showRemoveModal} setShowRemoveModal={setShowRemoveModal} selectedRemoveZones={selectedRemoveZones} toggleRemoveZone={toggleRemoveZone} handleRemove={handleRemove} />
 
       {/* シグニ召喚ゾーン選択 */}

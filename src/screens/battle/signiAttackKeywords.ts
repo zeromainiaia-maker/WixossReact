@@ -38,8 +38,9 @@ export function getSigniAttackKeywordState(
 ): SigniAttackKeywordState {
   // 🆕2026-12-06（§5.8 `WX05-019`）＝喪失の時点（1回きり＋【常】）＝失った後に得たキーワードは残す。
   let loss = perCardLossOf(attacker, cardNum);
+  let cont: ReturnType<typeof collectContinuousAbilitiesRemovedSigni> | undefined;
   if (removalCtx) {
-    const cont = collectContinuousAbilitiesRemovedSigni(attacker, defender, removalCtx.isAttackerTurn, removalCtx.effectsMap, cardMap, '常');
+    cont = collectContinuousAbilitiesRemovedSigni(attacker, defender, removalCtx.isAttackerTurn, removalCtx.effectsMap, cardMap, '常');
     loss = mergeLoss(loss, lossOfRemoved(cont, cardNum));
   }
   if (loss && !attacker.abilities_removed?.includes(cardNum)) {
@@ -48,7 +49,7 @@ export function getSigniAttackKeywordState(
   // 🔴2026-12-06＝能力を失ったシグニは【常】由来のキーワード（`continuousKeywords`）も持たない（旧＝素通り）。
   //   ⚠呼び出し側の `continuousKeywords` は付与の時点を持たない＝失っていれば落とす（`collectContinuousGrantedKeywords` 経由の分は時点つきで別に入る）。
   const lostAll = !!loss;
-  const activeFieldKeywords = activeFieldGrantKeywordsForSigni(attacker, defender, cardNum, cardMap);
+  const activeFieldKeywords = activeFieldGrantKeywordsForSigni(attacker, defender, cardNum, cardMap, cont);
   const continuous = (lostAll ? [] : [...continuousKeywords])
     .filter(keyword => !isKeywordAbilityRemoved(cardNum, keyword, attacker.keyword_abilities_removed));
   const has = (keyword: string): boolean =>

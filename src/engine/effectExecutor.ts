@@ -37,7 +37,7 @@ export type { ExecCtx, ExecResult };
 export { matchesFilter, getCardNum, cardOf, removeFromField, evalUseCondition, payBeatSigniCost, payBeatSigniFromTrashCost, addToBeatZone, analyzeBeatSigniCost, beatSigniCostCount };
 import { moveFieldSigniFacedown } from './facedownSigni';
 import { applyCoinGain, COIN_CAP_LOG } from './coinGain';
-import { BANISH_SHIELD_PICK, banishSubstitutePaidNames, gainedStub, isCrossZone, isDamageUnreplaceable, isAllSigniAbilityGainBlocked, aliveKeywordGrants, calcFieldPowers, collectBanishPreventShield, consumeBanishPreventShield, activeKeyAbilitySources, oppMoveImmunityBlocksCrash, isEffectDamagePreventedByOpp, collectFrozenBanishOverrides, collectOppSigniLeaveToTrash, leaveToTrashWindowApplies, checkActiveCondition, collectBanishSubstitutes, collectMultiAcceLimits, collectForcePlaceFrontZones, applyRearrangeFrontRequirement, extractBlockActions, getCrossConditionText, keySlotCardNums, matchesStateFilter } from './effectEngine';
+import { collectContinuousAbilitiesRemovedSigni, BANISH_SHIELD_PICK, banishShieldContenders, banishSubstitutePaidNames, gainedStub, isCrossZone, isDamageUnreplaceable, isAllSigniAbilityGainBlocked, aliveKeywordGrants, calcFieldPowers, collectBanishPreventShield, consumeBanishPreventShield, activeKeyAbilitySources, oppMoveImmunityBlocksCrash, isEffectDamagePreventedByOpp, collectFrozenBanishOverrides, collectOppSigniLeaveToTrash, leaveToTrashWindowApplies, checkActiveCondition, collectBanishSubstitutes, collectMultiAcceLimits, collectForcePlaceFrontZones, applyRearrangeFrontRequirement, extractBlockActions, getCrossConditionText, keySlotCardNums, matchesStateFilter } from './effectEngine';
 import type { BanishSubstituteOption } from './effectEngine';
 import { deployLimitBlockReason, deployLimitLogMessage, effectPlacementSource, type DeployBlockReason } from './deployLimit';
 import { allowedLifeCrashCount } from './lifeCrashGate';
@@ -53,7 +53,7 @@ import { damageDefenseAskOptions, effectDamageReplaceContext, effectDamageSource
 import { expireMissedNextReplacements, lifeCrashPayPicker } from '../screens/battle/lifeCrashReplace';
 import { effectiveLrigClass, meetsRestriction } from '../screens/battle/growLogic';
 import { collectReturnableAssistLrigTops } from './assistLrig';
-import { acceCardsAt, allAcceCards, cloneAcceSlots, normalizeAcceSlot } from '../utils/acce';
+import { acceCardsAt, allAcceCards, charmsOnField, clearLeavingCharms, cloneAcceSlots, normalizeAcceSlot } from '../utils/acce';
 import { withMovedCardNames } from './movedNamesLog';
 import { diffEnergyPlacements, recordEnergyPlacements } from './energyPlacement';
 import { acAll } from './effectConditions';
@@ -781,7 +781,12 @@ function enforceAbilityGainBlock(ctx: ExecCtx, result: ExecResult): ExecResult {
       && isAllSigniAbilityGainBlocked(holderA, otherA, side === 'self', holderTurn, ctx.cardMap, em);
     // 🆕2026-12-22（§5.3 `O-605`）＝「対戦相手の効果によって能力を得られない」シグニ（`WXEX2-49` ほか）も同じ出口で見る
     //   （旧＝キーワードの付与だけが見ていて、効果文の付与 `GRANT_EFFECT` は素通りだった）。
-    const protectedNums = new Set([...(side === 'opponent' ? ctx.otherAbilityGainProtectedNums ?? [] : []), ...Object.keys(holderB.abilities_gain_blocked ?? {})]);
+    // 🆕2026-12-26（§5.3 `O-622`）＝「新たに得られない」だけを受けているシグニ（ゾーン指定・【常】の喪失を「効果を受けない」で防いだもの）も。
+    //   増えた付与が無ければ数えない（毎回の効果で場の喪失を数え直さない）。
+    const grew = (['keyword_grants', 'keyword_grants_until_opp_turn', 'granted_effects', 'granted_effects_until_opp_turn'] as const).some(k => holderA[k] !== holderB[k]);
+    const removedB = grew ? collectContinuousAbilitiesRemovedSigni(holderB, otherB, holderTurn, em, ctx.cardMap) : undefined;
+    const protectedNums = new Set([...(side === 'opponent' ? ctx.otherAbilityGainProtectedNums ?? [] : []),
+      ...(removedB?.gainBlocked?.keys() ?? []), ...[...(removedB?.lossOf ?? [])].filter(([, l]) => l.ng).map(([n]) => n)]);
     if (!allBlocked && protectedNums.size === 0) continue;
     let st: PlayerState = holderA;
     let changed = false;
@@ -2627,12 +2632,7 @@ function banishShieldPickAsk(victims: readonly string[], ctx: ExecCtx, then: Eff
     if (st.leave_substitute_choices?.[BANISH_SHIELD_PICK] !== undefined) continue;
     const mine = victims.filter(n => isOnFieldTop(n, own, ctx) && !(own === 'opponent' && ctx.otherEffectImmuneNums?.has(n)));
     const turn = own === 'self' ? (ctx.isOwnerTurn ?? true) : !(ctx.isOwnerTurn ?? true);
-    const bySource = new Map<string, string[]>();
-    for (const n of mine) {
-      const s = collectBanishPreventShield(st, other, turn, ctx.cardMap, ctx.effectsMap, n);
-      if (s && s.src !== n) bySource.set(s.src, [...(bySource.get(s.src) ?? []), n]);
-    }
-    const group = [...bySource.values()].find(g => g.length > 1);
+    const group = banishShieldContenders(st, other, turn, ctx.cardMap, ctx.effectsMap, mine);
     if (!group) continue;
     return needsInteraction(addLog(ctx, `バニッシュされないシグニ１体を選びます${own === 'opponent' ? '（対戦相手が選択）' : ''}`), {
       type: 'CHOOSE', count: 1, opponentResponds: own === 'opponent', leaveSubstituteAsk: true,
@@ -12661,19 +12661,20 @@ function execRemoveAbilities(a: RemoveAbilitiesAction, ctx: ExecCtx): ExecResult
   //   ＝効果の持ち主の次のターンだけ・その間に場に出たシグニにも。旧＝per-card の「次のターン」（直後のターン）＝
   //   自分のターンに LB を使うと**相手のターン**に効き、自分の次のターンには効かなかった。
   const fieldWideRA = !!a.fieldWide && a.target.type === 'SIGNI'
-    && (a.until === 'UNTIL_END_OF_TURN' || a.until === 'UNTIL_OPP_TURN_END' || a.until === 'NEXT_TURN');
+    && (a.until === 'UNTIL_END_OF_TURN' || a.until === 'UNTIL_OPP_TURN_END' || a.until === 'NEXT_TURN' || a.until === 'NEXT_TURN_MAIN_PHASE');
   if ((a.target.zoneSource === 'designated' || fieldWideRA) && a.target.count === 'ALL' && !a.keywords?.length) {
     const raFilter = fieldWideRA
       ? resolveDynamicFilter(a.target.filter, ctx.ownerState, ctx.cardMap, ctx.otherState,
         ctx.lastProcessedCards, ctx.effectivePowers, ctx.sourceCardNum, ctx.triggeringCardNum, undefined, undefined, ctx.allColorSigniNums)
       : a.target.filter;
     const raTarget: EffectTarget = { ...a.target, filter: raFilter };
-    const grant: FieldGrant = { kind: 'abilityLoss', filter: raFilter, ...(a.noNewGain ? { noNewGain: true } : {}),
+    const mainOnly = a.until === 'NEXT_TURN_MAIN_PHASE';   // 「次のターンのメインフェイズの間」（公式FAQ `WX11-038`＝後から場に出たシグニにも）
+    const grant: FieldGrant = { kind: 'abilityLoss', filter: raFilter, ...(mainOnly ? { fromMainPhase: true, untilMainPhaseEnd: true } : {}), ...(a.noNewGain ? { noNewGain: true } : {}),
       ...(tgtOwner === 'opponent' && ctx.sourceCardNum ? { byOpponent: true, srcCardNum: ctx.sourceCardNum, srcType: cardOf(ctx.cardMap, ctx.sourceCardNum)?.Type ?? '' } : {}) };
     let cur = ctx;
     let touched = false;
-    if (a.until === 'NEXT_TURN' || a.until === 'UNTIL_OPP_TURN_END') {
-      const reservation = reserveFieldGrant(raTarget, grant, fieldWideRA ? (a.until === 'NEXT_TURN' ? 'self' : 'opponent') : undefined, cur);
+    if (a.until === 'NEXT_TURN' || a.until === 'UNTIL_OPP_TURN_END' || mainOnly) {
+      const reservation = reserveFieldGrant(raTarget, grant, fieldWideRA ? (mainOnly ? 'next' : a.until === 'NEXT_TURN' ? 'self' : 'opponent') : undefined, cur);
       cur = reservation.ctx;
       touched ||= reservation.reserved;
     }
@@ -12767,7 +12768,7 @@ function execRemoveAbilities(a: RemoveAbilitiesAction, ctx: ExecCtx): ExecResult
         ...state.deck, ...state.life_cloth, ...(state.field.check ? [state.field.check] : []),
         ...fieldSigniStacks(state).flatMap(z => (z ?? []).slice(0, -1)),
         ...(state.field.facedown_signi ?? []).filter((n): n is string => !!n),
-        ...(state.field.facedown_under ?? []).flatMap(u => u ?? []),
+        ...(state.field.facedown_under ?? []).flatMap(u => u ?? []), ...Object.values(state.field.trap_under ?? {}).flat(),
       ] : [])
       .filter(n => matchesFilter(cardOf(ctx.cardMap, n), resolvedFilter));
     cands = [...new Set([...cands, ...zoneCards])];
@@ -12916,7 +12917,7 @@ function execPowerModifyPerCharm(a: import('../types/effects').PowerModifyPerCha
     const modAction: PowerModifyAction = { type: 'POWER_MODIFY', target: a.target, delta };
     return executeAction(modAction, newCtx);
   }
-  const countCharms = (state: PlayerState) => (state.field.signi_charms ?? []).filter(c => c !== null).length;
+  const countCharms = (state: PlayerState) => charmsOnField(state).length;
   const charmCount = a.sourceOwner === 'self' ? countCharms(ctx.ownerState)
     : a.sourceOwner === 'opponent' ? countCharms(ctx.otherState)
     : countCharms(ctx.ownerState) + countCharms(ctx.otherState);
@@ -15205,9 +15206,17 @@ function applyClassEffectLevelAs(effect: CardEffect, ctx: ExecCtx): CardEffect {
     ...(effect.resolveCondition ? { resolveCondition: widen(effect.resolveCondition) as CardEffect['condition'] } : {}) };
 }
 
+/** 効果の処理が最後まで終わったら、場を離れた【チャーム】を「場にある」と数えるのをやめる（ルール処理でトラッシュに置かれた）。 */
+const withCharmsSettled = (r: ExecResult): ExecResult => r.done && (r.ownerState?.charms_leaving_in_effect || r.otherState?.charms_leaving_in_effect)
+  ? { ...r, ownerState: clearLeavingCharms(r.ownerState), otherState: clearLeavingCharms(r.otherState) } : r;
+
 export function executeEffect(effectIn: CardEffect, ctxIn: ExecCtx): ExecResult {
-  const fresh = (s: PlayerState): PlayerState => (s?.rule_trashed_in_effect ? { ...s, rule_trashed_in_effect: undefined } : s);
-  const ctx: ExecCtx = ctxIn.ownerState?.rule_trashed_in_effect || ctxIn.otherState?.rule_trashed_in_effect
+  return withCharmsSettled(executeEffectImpl(effectIn, ctxIn));
+}
+
+function executeEffectImpl(effectIn: CardEffect, ctxIn: ExecCtx): ExecResult {
+  const fresh = (s: PlayerState): PlayerState => clearLeavingCharms(s?.rule_trashed_in_effect ? { ...s, rule_trashed_in_effect: undefined } : s);
+  const ctx: ExecCtx = [ctxIn.ownerState, ctxIn.otherState].some(s => s?.rule_trashed_in_effect || s?.charms_leaving_in_effect)
     ? { ...ctxIn, ownerState: fresh(ctxIn.ownerState), otherState: fresh(ctxIn.otherState) } : ctxIn;
   noteEffectRun(effectIn.effectId, ctx.sourceCardNum);
   const effect = applyClassEffectLevelAs(effectIn, ctx);
@@ -18350,8 +18359,8 @@ function applyDirectActionImpl(action: EffectAction, cardNum: string, ctx: ExecC
 const gateResume = <A extends unknown[]>(f: (...a: A) => ExecResult, opts: { isPayment?: boolean } = {}) => (...a: A): ExecResult => {
   const ctx = a.find(x => !!x && typeof x === 'object' && 'ownerState' in x && 'cardMap' in x) as ExecCtx | undefined;
   const r = f(...a);
-  if (!ctx) return r;
-  return stampPowerModSources(ctx, withMovedCardNames(ctx, stampAbilityRecords(ctx, recordLeftFieldAttrs(ctx, enforceHandGainBlock(ctx, enforceAbilityGainBlock(ctx, enforceTurnSigniLocks(ctx, opts.isPayment ? r : enforcePowerImmunity(ctx, enforceTrashImmunity(ctx, r)))))))));
+  if (!ctx) return withCharmsSettled(r);
+  return withCharmsSettled(stampPowerModSources(ctx, withMovedCardNames(ctx, stampAbilityRecords(ctx, recordLeftFieldAttrs(ctx, enforceHandGainBlock(ctx, enforceAbilityGainBlock(ctx, enforceTurnSigniLocks(ctx, opts.isPayment ? r : enforcePowerImmunity(ctx, enforceTrashImmunity(ctx, r))))))))));
 };
 export const resumeSelectVirusZone = gateResume(resumeSelectVirusZoneImpl);
 export const resumeSelectTarget = gateResume(resumeSelectTargetImpl);

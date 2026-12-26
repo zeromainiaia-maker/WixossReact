@@ -334,7 +334,8 @@ function buildAugmentedEffectsMapRaw(p: {
     }
 
     // 🆕2026-12-26（公式FAQ `WX18-042`）＝「新たに得られない」シグニは、下のカード・レイヤー・【アクセ】・【ソウル】から得続けている能力を失う。
-    const gainBlocked = (num: string) => [myS, opS].some(st => st.abilities_gain_blocked?.[num] !== undefined);
+    // 🆕（`O-622`）＝ゾーン指定・【常】の「新たに得られない」を「効果を受けない」で受けたものも（`lostByType` が数えている）。
+    const gainBlocked = (num: string) => !!lostByType.常.gainBlocked?.has(num);
     // under-signi → top-signi 効果付与（collectGrantedFromUnderSigni）
     if (hasStack) {
       const myUnder = collectGrantedFromUnderSigni(myS, opS, myTurn, augMap, battleCardMap, bs.turn_phase);

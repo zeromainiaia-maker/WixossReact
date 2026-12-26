@@ -119,6 +119,7 @@ export function detectPlacedFromZone(
     ...(before.field.signi_seeds ?? []),
     ...(before.field.facedown_signi ?? []),
     ...(before.field.facedown_under ?? []).flatMap(u => u ?? []),
+    ...Object.values(before.field.trap_under ?? {}).flat(),
   ];
   if (fieldCards.includes(cardNum)) return 'field';
   return undefined;
@@ -319,7 +320,8 @@ export function detectLeftFieldSigni(before: PlayerState, after: PlayerState): {
     const beforeStack = before.field.signi[i] ?? [];
     const beforeTop = beforeStack.at(-1);
     if (!beforeTop) continue;
-    if (!afterFieldCards.has(beforeTop)) {
+    // 公式FAQ `WX21-003`＝その場で【トラップ】になったシグニは場を離れていない。
+    if (!afterFieldCards.has(beforeTop) && after.field.signi_traps?.[i] !== beforeTop) {
       result.push({ cardNum: beforeTop, under: beforeStack.slice(0, -1), zoneIdx: i });
     }
   }

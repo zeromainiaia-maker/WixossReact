@@ -281,7 +281,20 @@ export function stampAbilityRecords<T extends { ownerState: PlayerState; otherSt
 }
 
 /** 失っている札の集合＋それぞれの喪失の時点（`collectContinuousAbilitiesRemovedSigni` などが返す）。 */
-export type RemovedSet = Set<string> & { lossOf?: Map<string, LossStamp> };
+export type RemovedSet = Set<string> & {
+  lossOf?: Map<string, LossStamp>;
+  /**
+   * 🆕2026-12-26（§5.3 `O-622`・公式FAQ `WXEX2-04`・`WX11-038`）＝「効果を受けない」ので能力は失わないが、「新たに得られない」は受けているシグニ → その時点。
+   *   ほかのカードから得続けている能力は失い、新たに能力を得られない（すでに与え終わった1回きりの付与は残る＝公式FAQ）。
+   */
+  gainBlocked?: Map<string, number>;
+};
+
+/** 能力は失わないが新たに得られないシグニを足す（早い時点を残す）。 */
+export function addGainBlock(set: RemovedSet, num: string, t: number): void {
+  const m = (set.gainBlocked ??= new Map());
+  m.set(num, Math.min(m.get(num) ?? Infinity, t));
+}
 
 /** 集合に1枚足す（時点は合わせる）。 */
 export function addLoss(set: RemovedSet, num: string, loss: LossStamp): void {
@@ -319,6 +332,7 @@ export function unionRemoved(...sets: (ReadonlySet<string> | RemovedSet | undefi
     if (!set) continue;
     const m = (set as RemovedSet).lossOf;
     for (const n of set) addLoss(out, n, m?.get(n) ?? { t: Infinity, ng: false });
+    for (const [n, t] of (set as RemovedSet).gainBlocked ?? []) addGainBlock(out, n, t);
   }
   return out;
 }

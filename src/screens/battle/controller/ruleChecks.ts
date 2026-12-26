@@ -2,7 +2,7 @@ import { powerZeroBeforeStack, powerZeroFingerprint } from '../powerZeroRule';
 import { powerZeroBanishCandidates } from './resolveSigniBattle';
 import { energyAddedIo } from './energyAddedCommit';
 import { isZoneFrozen } from '../../../engine/cheerZoneView';
-import { aliveKeywordGrants, gainsEnergyToDeckBottom, collectBanishPreventShield, consumeBanishPreventShield, calcFieldPowers, calcContinuousSigniMutations, settleContinuousLrigLoss, collectBanishEffectProtectedSigni, banishRedirectAppliesFrom, banishRedirectFrontMatches, banishRedirectHolders, checkActiveCondition , divertRestrictedEnergyPlacements} from '../../../engine/effectEngine';
+import { aliveKeywordGrants, gainsEnergyToDeckBottom, collectBanishPreventShield, consumeBanishPreventShield, banishShieldContenders, BANISH_SHIELD_PICK, calcFieldPowers, calcContinuousSigniMutations, settleContinuousLrigLoss, collectBanishEffectProtectedSigni, banishRedirectAppliesFrom, banishRedirectFrontMatches, banishRedirectHolders, checkActiveCondition , divertRestrictedEnergyPlacements} from '../../../engine/effectEngine';
 import { cardOf, removeFromField, refreshPlayersIfDeckEmpty, applyRuleBanishLeaveSubstitute } from '../../../engine/effectExecutor';
 import { initStack, pushToStack } from '../../../engine/effectStack';
 import { collectSigniDownUpTriggers as pureCollectSigniDownUpTriggers, recordSigniDownedThisTurn, collectBanishTriggers as pureCollectBanishTriggers, collectLeaveFieldTriggers as pureCollectLeaveFieldTriggers, collectPowerZeroTriggers as pureCollectPowerZeroTriggers, collectRefreshTriggers as pureCollectRefreshTriggers, collectTrashTriggers as pureCollectTrashTriggers, collectAnyZoneTrashSelfTriggers as pureCollectAnyZoneTrashSelfTriggers } from '../../../engine/triggerCollect';
@@ -18,6 +18,7 @@ import { applyForcedTurnEnd } from '../turnScopedState';
 import { isSelectedPowerZeroBanishRedirect } from '../battleUtils';
 import { applyLimitExcessTrash, planLimitExcess, pickLimitExcessZone, planRestrictionLoss, limitExcessReason, isLimitSettled, settledLevelsOf, limitRuleBeforeStack } from '../limitExcess';
 import { acceExcessOf, trashExcessAcce } from '../acceExcess';
+import { lrigTypeClashOf, pickLrigTypeClashSide, trashAssistLrigs, type AssistSide } from '../lrigTypeClash';
 import { resolveLrigAttackContinuation } from '../attackNegation';
 import { CPU_PLAYER_ID } from '../battleUtils';
 import { reduceBattle, type PlayerStateKey } from './battleController';
@@ -192,6 +193,15 @@ export function makeRuleChecks(c: PerformCtx, p: RuleChecksUi) {
     }
   };
 
+  /** 🆕2026-12-26（§5.3 `O-621`）＝同時にバニッシュされるシグニのうち守る1体の選択肢（選ぶ必要が無い・もう選んだ・CPU＝`null`）。 */
+  const shieldPickAsk = (owner: PlayerState, other: PlayerState, isOwnerTurn: boolean, victims: readonly string[], isCpu: boolean): RuleLeaveOption[] | null => {
+    if (isCpu) return null;   // CPU は並びの最初の1体を守る
+    const group = banishShieldContenders(owner, other, isOwnerTurn, battleCardMap, effectsMap, victims);
+    const picked = owner.leave_substitute_choices?.[BANISH_SHIELD_PICK];
+    if (!group || (picked !== undefined && group.includes(picked))) return null;
+    return group.map(n => ({ key: n, label: `${battleCardMap.get(n)?.CardName ?? n}（${['左', '中央', '右'][owner.field.signi.findIndex(s => s?.at(-1) === n)] ?? 'チアゾーン'}）を守る`, stays: true, mandatory: true }));
+  };
+
   // パワー0以下シグニの自動バニッシュ処理
   const checkAndBanishPowerZero = async () => {
     if (!bs || loading || bs.global_phase !== 'PLAYING') return;
@@ -237,16 +247,19 @@ export function makeRuleChecks(c: PerformCtx, p: RuleChecksUi) {
       const { grants, lost } = aliveKeywordGrants(ownerState, opStateP02, isOwnerTurnP02, effectsMap, battleCardMap);
       const banishProtected2 = collectBanishEffectProtectedSigni(ownerState, opStateP02, isOwnerTurnP02, effectsMap, battleCardMap, undefined, 'rule', bs.turn_phase);
 
-      for (const stack of ownerState.field.signi) {
-        if (!stack?.length) continue;
-        const topNum = stack[stack.length - 1];
-        const rawPower = battleCardMap.get(topNum)?.Power;
-        const power = powers.get(topNum) ?? (rawPower === '∞' ? Infinity : parseInt(rawPower ?? '0', 10));
+      const victimsP0 = ownerState.field.signi.flatMap(stack => {
+        const top = stack?.at(-1);
+        if (!top) return [];
+        const rawPower = battleCardMap.get(top)?.Power;
+        const power = powers.get(top) ?? (rawPower === '∞' ? Infinity : parseInt(rawPower ?? '0', 10));
         // NaN（Power「-」等の非数値）はバニッシュ対象にしない
-        if (isNaN(power) || power > 0) continue;
-        if (banishProtected2.has(topNum)) continue;
-        if (hasBanishResist(topNum, battleCardMap, grants, undefined, lost(topNum))) continue;
+        return isNaN(power) || power > 0 || banishProtected2.has(top) || hasBanishResist(top, battleCardMap, grants, undefined, lost(top)) ? [] : [top];
+      });
+      // 🔴2026-12-26（§5.3 `O-621`・公式FAQ `WX16-001`）＝1体だけ守る盾に同時に2体以上が掛かる＝守る1体を持ち主が選ぶ。
+      const shieldAskP0 = shieldPickAsk(ownerState, opStateP02, isOwnerTurnP02, victimsP0, isCpuBattle && ownerId === CPU_PLAYER_ID);
+      if (shieldAskP0) { askLeave = { ownerIsHost, victimNum: BANISH_SHIELD_PICK, options: shieldAskP0 }; break; }
 
+      for (const topNum of victimsP0) {
         let currentOwner = ownerIsHost ? hostState : guestState;
         // 🆕2026-12-04＝「（このシグニが）次に／バニッシュされる場合、代わりにバニッシュされない」はルール処理のバニッシュにも効く
         //   （公式FAQ WX15-010＝パワー0以下のバニッシュを1回防ぐ。パワーは戻らないので次のルール処理で改めてバニッシュされる）。
@@ -395,7 +408,8 @@ export function makeRuleChecks(c: PerformCtx, p: RuleChecksUi) {
       const ownerSt = askLeave.ownerIsHost ? bs.host_state : bs.guest_state;
       if (ownerSt.pending_rule_leave_choice) return;
       await persist.commit(reduceBattle(bs, { type: 'WRITE_STATE', myKey: key, myState: { ...ownerSt, pending_rule_leave_choice: { victimNum: askLeave.victimNum, options: askLeave.options } } }));
-      appendBattleLogs([`${battleCardMap.get(askLeave.victimNum)?.CardName ?? askLeave.victimNum}がバニッシュされる代わりの処理を使うかの選択を待っています`]);
+      appendBattleLogs([askLeave.victimNum === BANISH_SHIELD_PICK ? 'バニッシュされないシグニ１体の選択を待っています'
+        : `${battleCardMap.get(askLeave.victimNum)?.CardName ?? askLeave.victimNum}がバニッシュされる代わりの処理を使うかの選択を待っています`]);
       return;
     }
     if (askP0) {
@@ -443,6 +457,17 @@ export function makeRuleChecks(c: PerformCtx, p: RuleChecksUi) {
       bs.host_state, bs.guest_state, hostIsActive, effectsMap, battleCardMap,
     );
     if (mutations.length === 0) return;
+    if (bs.host_state.pending_rule_leave_choice || bs.guest_state.pending_rule_leave_choice) return;
+    // 🔴2026-12-26（§5.3 `O-621`）＝【常】のバニッシュも同時に2体以上なら守る1体を持ち主が選ぶ。
+    for (const key of ['host_state', 'guest_state'] as const) {
+      const isHostCM = key === 'host_state';
+      const victims = [...new Set(mutations.filter(m => m.type === 'BANISH' && m.targetIsHost === isHostCM).flatMap(m => m.targetNums))];
+      const ask = shieldPickAsk(bs[key], isHostCM ? bs.guest_state : bs.host_state, isHostCM === hostIsActive, victims, isCpuBattle && !isHostCM);
+      if (!ask) continue;
+      await persist.commit(reduceBattle(bs, { type: 'WRITE_STATE', myKey: key, myState: { ...bs[key], pending_rule_leave_choice: { victimNum: BANISH_SHIELD_PICK, options: ask } } }));
+      appendBattleLogs(['バニッシュされないシグニ１体の選択を待っています']);
+      return;
+    }
     const mutKey = mutations.map(m => `${m.effectId}:${m.targetNums.sort().join(',')}`).sort().join('|');
     if (mutKey === lastContMutationKeyRef.current) return;
     lastContMutationKeyRef.current = mutKey;
@@ -761,6 +786,28 @@ export function makeRuleChecks(c: PerformCtx, p: RuleChecksUi) {
     }
   };
 
+  /** 🆕2026-12-26（§5.3 `O-618`・公式FAQ `WX24-P2-043`）＝同じルリグタイプのルリグが並んだとき、アシストルリグを下のカードごとルリグトラッシュに置く（ルール処理）。 */
+  const applyLrigTypeClashRule = async (ownerKey: PlayerStateKey, sides: readonly AssistSide[]) => {
+    const owner = ownerKey === 'host_state' ? bs.host_state : bs.guest_state;
+    const fingerprint = `lrigType:${ownerKey}:${sides.map(s => (s === 'l' ? owner.field.assist_lrig_l : owner.field.assist_lrig_r)?.join('+')).join(',')}`;
+    if (lastLimitExcessKeyRef.current === fingerprint) return;
+    const after = trashAssistLrigs(owner, sides);
+    if (after === owner) return;
+    lastLimitExcessKeyRef.current = fingerprint;
+    setLoading(true);
+    try {
+      const names = sides.map(s => (s === 'l' ? owner.field.assist_lrig_l : owner.field.assist_lrig_r)?.at(-1)).map(n => n && (battleCardMap.get(n)?.CardName ?? n)).join('・');
+      appendBattleLogs([withLogActor(`ルリグタイプの重複：${names}を下のカードごとルリグトラッシュに置く（ルール処理）`, ownerKey === 'host_state' ? 'host' : 'guest')]);
+      await persist.commit(reduceBattle(bs, {
+        type: 'WRITE_STATE', myKey: 'host_state', myState: ownerKey === 'host_state' ? after : bs.host_state,
+        opp: { key: 'guest_state', state: ownerKey === 'host_state' ? bs.guest_state : after },
+      }));
+      await flushBattleLogs();
+    } finally {
+      setLoading(false);
+    }
+  };
+
   /** 🆕§5.3 `O-539`＝前回値と比べて「限定条件を満たさなくなった」ゾーン（前回値はここで更新する）。 */
   const restrictionLossOf = (owner: PlayerState, ownerKey: PlayerStateKey, levels: ReadonlyMap<number, number>): number[] => {
     const plan = planRestrictionLoss(owner, battleCardMap, effectsMap, restrictionMatchedRef.current[ownerKey], levels);
@@ -804,6 +851,12 @@ export function makeRuleChecks(c: PerformCtx, p: RuleChecksUi) {
       await applyLimitExcessRule(my, myKey, user.id, myLoss, '限定条件');
       return;
     }
+    // 🆕2026-12-26（`O-618`）＝センタールリグと同じルリグタイプのアシストルリグは自動でルリグトラッシュへ（アシストどうしは持ち主が選ぶ＝`LrigTypeClashModal`）。
+    const myClash = lrigTypeClashOf(my, battleCardMap);
+    if (myClash?.forced.length) {
+      await applyLrigTypeClashRule(myKey, myClash.forced);
+      return;
+    }
     // ② **リミット超過**は持ち主が1体ずつ選ぶ＝自分の盤面は `LimitExcessModal` が受ける（ここでは何もしない）。
     // ③ CPU の盤面＝問う相手が居ないので①②とも自動で解く（ホスト側のクライアントが回す）。
     if (isCpuBattle && isHost) {
@@ -827,6 +880,11 @@ export function makeRuleChecks(c: PerformCtx, p: RuleChecksUi) {
         await applyLimitExcessRule(cpuSt, 'guest_state', CPU_PLAYER_ID, cpuLoss, '[CPU] 限定条件');
         return;
       }
+      const cpuClash = lrigTypeClashOf(cpuSt, battleCardMap);
+      if (cpuClash) {
+        await applyLrigTypeClashRule('guest_state', cpuClash.forced.length ? cpuClash.forced : [pickLrigTypeClashSide(cpuSt, battleCardMap)]);
+        return;
+      }
       const pick = pickLimitExcessZone(cpuPlan);
       if (pick !== null) {
         // 🆕2026-12-05＝体数の上限（《白羅星　サタン》ほか）で落とすときは、その理由をログに出す（旧＝常に「リミット超過」）。
@@ -840,6 +898,6 @@ export function makeRuleChecks(c: PerformCtx, p: RuleChecksUi) {
 
   return {
     resolvePendingLrigAttack, triggerPendingCrash, checkAndBanishPowerZero, checkAndApplyContMutations,
-    checkDeferredRefreshRule, checkRefreshForcedTurnEnd, confirmRefreshEndDiscard, applyLimitExcessRule, checkLimitExcessRule, applyAcceExcessRule,
+    checkDeferredRefreshRule, checkRefreshForcedTurnEnd, confirmRefreshEndDiscard, applyLimitExcessRule, checkLimitExcessRule, applyAcceExcessRule, applyLrigTypeClashRule,
   };
 }

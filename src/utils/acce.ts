@@ -39,13 +39,34 @@ export function signiZoneCards(field: Field): string[] {
     out.push(...acceCardsAt(field, zi));
     const soul = field.signi_soul?.[zi]; if (soul) out.push(soul);
     out.push(...(field.signi_facedown_attached?.[zi] ?? []));
-    const trap = field.signi_traps?.[zi]; if (trap) out.push(trap);
+    const trap = field.signi_traps?.[zi]; if (trap) out.push(trap, ...(field.trap_under?.[trap] ?? []));
     const seed = field.signi_seeds?.[zi]; if (seed) out.push(seed);
     const box = field.signi_magic_boxes?.[zi]; if (box) out.push(box);
     const fd = field.facedown_signi?.[zi]; if (fd) out.push(fd);
     out.push(...(field.facedown_under?.[zi] ?? []));
   }
   return out;
+}
+
+/**
+ * 🆕2026-12-26（§5.3 `O-620`・公式FAQ `WX11-034`）＝**いま場にある【チャーム】**。
+ * 付いているシグニが効果で場を離れても、【チャーム】がトラッシュに置かれるのはルール処理＝その効果の処理が終わるまでは場にある。
+ */
+export function charmsOnField(state: PlayerState): string[] {
+  return [...(state.field.signi_charms ?? []).filter((n): n is string => !!n), ...(state.charms_leaving_in_effect ?? [])];
+}
+
+/** 「場に【チャーム】がある」（`HAS_CARD_IN_FIELD{hasCharm}` だけの形）で、処理中に離れたぶんを足す枚数。 */
+export function leavingCharmHits(state: PlayerState, filter: object | undefined): number {
+  if (!state.charms_leaving_in_effect?.length || !filter || !('hasCharm' in filter) || filter.hasCharm !== true) return 0;
+  return Object.keys(filter).every(k => k === 'hasCharm' || k === 'cardType') ? state.charms_leaving_in_effect.length : 0;
+}
+
+/** 効果の処理が終わった＝離れたぶんを数えるのをやめる。 */
+export function clearLeavingCharms<T extends PlayerState | undefined>(state: T): T {
+  if (!state?.charms_leaving_in_effect) return state;
+  const { charms_leaving_in_effect: _c, ...rest } = state;
+  return rest as T;
 }
 
 /**

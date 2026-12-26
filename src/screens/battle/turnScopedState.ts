@@ -843,6 +843,10 @@ function clearAttackPhaseScopedStateRaw(state: PlayerState): PlayerState {
   //   ⚠**その分だけ抜く**＝`abilities_removed` には別の効果由来の分も入っているので、丸ごと空にしない。
   // ⚠**`reset` ではなく `state` から読む**＝このキーは上の登録で
   //   `attack-phase-start` 境界に入っているので、`resetBoundary` の後はもう空になっている。
+  if (reset.field_grants_active?.some(g => g.untilMainPhaseEnd)) {
+    const kept = reset.field_grants_active.filter(g => !g.untilMainPhaseEnd);
+    reset.field_grants_active = kept.length ? kept : undefined;
+  }
   const untilAttack = state.abilities_removed_until_attack_phase ?? [];
   if (untilAttack.length === 0) return reset;
   const remaining = (reset.abilities_removed ?? []).filter(n => !untilAttack.includes(n));

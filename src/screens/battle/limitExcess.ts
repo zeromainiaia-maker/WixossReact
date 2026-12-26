@@ -12,6 +12,7 @@ import { clearZoneOnSigniLeave } from './leaveFieldZone';
 import { deployCountCap } from '../../engine/deployLimit';
 import { signiLimitCost } from '../../engine/signiLimitCost';
 import { acceExcessOf } from './acceExcess';
+import { lrigTypeClashOf } from './lrigTypeClash';
 
 const baseNum = (id: string): string => { const h = id.indexOf('#'); return h > 0 ? id.slice(0, h) : id; };
 
@@ -71,6 +72,7 @@ export function limitRuleBeforeStack(
   const hostTurn = bs.active_user_id === bs.host_id;
   if (acceExcessOf({ owner: bs.host_state, opponent: bs.guest_state, cardMap, effectsMap, isOwnerTurn: hostTurn })
     || acceExcessOf({ owner: bs.guest_state, opponent: bs.host_state, cardMap, effectsMap, isOwnerTurn: !hostTurn })) return true;
+  if (lrigTypeClashOf(bs.host_state, cardMap) || lrigTypeClashOf(bs.guest_state, cardMap)) return true;
   return !isLimitSettled(planLimitExcess({ owner: bs.host_state, opponent: bs.guest_state, cardMap, effectsMap, isOwnerTurn: hostTurn, prevLevels: settledLevels.host_state }))
     || !isLimitSettled(planLimitExcess({ owner: bs.guest_state, opponent: bs.host_state, cardMap, effectsMap, isOwnerTurn: !hostTurn, prevLevels: settledLevels.guest_state }));
 }

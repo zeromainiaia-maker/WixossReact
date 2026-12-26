@@ -17,6 +17,7 @@ import { cardClassMatches, signiClassesOf } from './cardClasses';
 import { fieldSigniStacks, cheerCardOf, isZoneFrozen, signiDownOf, placeUnderFieldSigni } from './cheerZoneView';
 import { privateLine, isInPublicZone } from './hiddenInfo';
 import { hasShadowLrig, getShadowScopes, getFieldGrantedShadowScopes, evaluateShadowScope, decodeShadowKeyword, textHasKeyword, isKeywordAbilityRemoved, normalizeKeywordName } from '../utils/keywords';
+import { settleTrapUnder } from './trapUnder';
 import { enforceResonaZoneRule, lrigDeckCardsOf, resonaLeaveDestination } from './resonaZone';
 import { collectContinuousGrantedKeywords, activeFieldGrantKeywordsForSigni, nonAbilityFieldKeywords, checkBeatCondition, checkActiveCondition, lrigTeamMatches, fieldEffectBanishRedirectToTrash, computeBanishedAttrs, matchesStateFilter, matchesLrigStateFilter, calcSigniLevels, collectForcePlaceFrontZones, leaveToTrashWindowApplies, gainsKeywordAbilityContinuously, type BanishedCardAttrs } from './effectEngine';
 import type {
@@ -37,7 +38,7 @@ import { computeEffectiveLrigLimit } from '../screens/battle/lrigLimit';
 import { matchesTrashArtsFromLrigDeckCost } from '../screens/battle/artsTrashCost';
 import { fieldTrashGroupsAffordable } from '../screens/battle/fieldLimit';
 import { underAnySigniCostCandidates } from '../screens/battle/underAnySigniCost';
-import { acceCardsAt, cloneAcceSlots, facedownCardCount, hasAcceAt, signiZoneCards } from '../utils/acce';
+import { acceCardsAt, charmsOnField, cloneAcceSlots, leavingCharmHits, facedownCardCount, hasAcceAt, signiZoneCards } from '../utils/acce';
 import { countEnergyPlacedThisTurn } from './energyPlacement';
 import { signiPlaceableByLevel } from './placeLevelGate';
 import { signiPlaceableByLimit } from './placeLimitGate';
@@ -427,7 +428,7 @@ export function zoneCardsOf(
     : fromZone.zone === 'lrig_trash' ? state.lrig_trash ?? []
     : fromZone.zone === 'deck' ? state.deck
     : fromZone.zone === 'acce' ? (state.field.signi_acce ?? []).flatMap(slot => slot ?? [])
-    : fromZone.zone === 'charm' ? (state.field.signi_charms ?? []).filter((n): n is string => !!n)
+    : fromZone.zone === 'charm' ? charmsOnField(state)
     : fromZone.zone === 'check' ? checkZoneCards(state)
     : (state.field.signi_traps ?? []).filter((n): n is string => !!n);
 }
@@ -460,6 +461,7 @@ export function signiZoneNonSigniCards(state: PlayerState, zoneIdx: number): str
   return [
     ...slot(f.facedown_signi), ...slot(f.signi_traps), ...slot(f.signi_magic_boxes), ...slot(f.signi_seeds),
     ...slot(f.signi_charms), ...slots(f.signi_acce), ...slots(f.signi_facedown_attached), ...slots(f.facedown_under),
+    ...((f.signi_traps?.[zoneIdx] && f.trap_under?.[f.signi_traps[zoneIdx]!]) || []),
     ...under,
   ];
 }
@@ -480,6 +482,7 @@ export function stripSigniZoneNonSigniCards(state: PlayerState, zoneIdx: number)
     return next;
   };
   const stack = f.signi[zoneIdx] ?? [];
+  const { [f.signi_traps?.[zoneIdx] ?? '']: _trapUnder, ...restTrapUnder } = f.trap_under ?? {};
   const nextSigni = [...f.signi];
   if (stack.length > 1) nextSigni[zoneIdx] = [stack[stack.length - 1]];
   return {
@@ -491,6 +494,7 @@ export function stripSigniZoneNonSigniCards(state: PlayerState, zoneIdx: number)
         facedown_signi: clearSlot(f.facedown_signi, null),
         facedown_under: clearSlot(f.facedown_under, null),
         signi_traps: clearSlot(f.signi_traps, null),
+        ...(_trapUnder ? { trap_under: Object.keys(restTrapUnder).length ? restTrapUnder : undefined } : {}),
         signi_magic_boxes: clearSlot(f.signi_magic_boxes, null),
         signi_seeds: clearSlot(f.signi_seeds, null),
         signi_charms: clearSlot(f.signi_charms, null),
@@ -541,6 +545,8 @@ export function pluckSigniZoneNonSigniCard(state: PlayerState, cardNum: string):
       return { state: { ...state, field: { ...f, [key]: next } }, ok: true };
     }
   }
+  const trapKey = Object.keys(f.trap_under ?? {}).find(k => f.trap_under![k].includes(cardNum));
+  if (trapKey) return { state: { ...state, field: { ...f, trap_under: { ...f.trap_under, [trapKey]: f.trap_under![trapKey].filter(n => n !== cardNum) } } }, ok: true };
   // 下敷き（最上面より下）。最上面は「シグニ」なので対象外＝BOUNCE へ委譲する側が扱う。
   const zIdx = f.signi.findIndex(stack => (stack ?? []).slice(0, -1).includes(cardNum));
   if (zIdx >= 0) {
@@ -1895,8 +1901,8 @@ export function done(ctx: ExecCtx): ExecResult {
   //   ここは engine の**全アクションの終端1箇所**＝場を離れる書き込み（約70箇所）を個別に直さずに済む。
   //   ⚠SEQUENCE の途中の `done` でも掛かるので「手札に戻してから手札を捨てる」型の連鎖も塞がる。
   //   ⚠正すだけ（`lrig_deck`/`lrig_trash`/`excluded` は走査しない）＝詳細は `enforceResonaZoneRule`。
-  const ownerState = enforceResonaZoneRule(ctx.ownerState, ctx.cardMap);
-  const otherState = enforceResonaZoneRule(ctx.otherState, ctx.cardMap);
+  const ownerState = enforceResonaZoneRule(settleTrapUnder(ctx.ownerState), ctx.cardMap);
+  const otherState = enforceResonaZoneRule(settleTrapUnder(ctx.otherState), ctx.cardMap);
   return { done: true, ownerState, otherState, logs: ctx.logs, forceEndTurn: ctx.forceEndTurn, zoneMoveBlocked: ctx.zoneMoveBlocked, lastProcessedCards: ctx.lastProcessedCards, lastProcessedCount: ctx.lastProcessedCount, lastLookTrashedCards: ctx.lastLookTrashedCards, storedTargetCards: ctx.storedTargetCards, autoTargetedCards: ctx.autoTargetedCards, fieldTrashCostCards: ctx.fieldTrashCostCards, trapActivated: ctx.trapActivated, trapSetOwners: ctx.trapSetOwners, abilitySource: ctx.abilitySource, lastAbilitySource: ctx.abilitySource ?? ctx.lastAbilitySource };
 }
 
@@ -3498,6 +3504,8 @@ function evalConditionBase(cond: Condition, ctxIn: ExecCtx): boolean {
           : { ...restCNMS, cardNames: ['__NO_SUCH_CARD__'] };
       }
       const fieldStates = cond.owner === 'any' ? [ctx.ownerState, ctx.otherState] : [st(cond.owner)];
+      const leavingHits = fieldStates.reduce((n, s) => n + leavingCharmHits(s, cond.filter), 0);   // 公式FAQ `WX11-034`
+      if (leavingHits > 0 && leavingHits >= (cond.minCount ?? 1)) return !cond.negate;
       // distinctNames:true は「N種類以上」＝カード名の異なる数を数える（「＜ブルアカ＞のシグニが３種類以上
       // ある場合」WX25-CP1-041/045・「それぞれ名前の異なる＜原子＞のシグニが３体あるかぎり」WX12-Re01）。
       // 一致したカード番号を集めてから数える（従来は件数だけ数えて distinctNames を黙って無視していた＝
@@ -4010,7 +4018,7 @@ function evalConditionBase(cond: Condition, ctxIn: ExecCtx): boolean {
       return cmp(ctx.ownerState.subscriber_count ?? 0, cond.operator, cond.value);
     // 場に付いている【チャーム】の枚数（signi_charms は「ゾーンごとに1枚 or null」）。
     case 'CHARM_COUNT':
-      return cmp((st(cond.owner).field.signi_charms ?? []).filter(Boolean).length, cond.operator, cond.value);
+      return cmp(charmsOnField(st(cond.owner)).length, cond.operator, cond.value);
     case 'ZONE_SUM_COUNT': {
       // 「〈ゾーンA〉と〈ゾーンB〉に〈filter〉のカードが合計N枚以上ある場合」。
       // ⚠数え方は `countFromZone` に一本化（filter/unitSize/per/distinctBy を共有）＝AND 近似では表せない軸。
@@ -4828,11 +4836,12 @@ export function removeFromField(cardNum: string, state: PlayerState, opts?: { ke
     ? [...state.field.signi_facedown_attached] : undefined;
   const revealedFacedown: string[] = [];
   const extraTrash: string[] = [];
+  const leavingCharms: string[] = [];
   const extraLrigTrash: string[] = [];
   // 🆕§5.3 `O-540`＝**チアゾーンのシグニが場を離れる**ときも、付いていた【チャーム】【アクセ】はトラッシュ（`R-41`）。
   //   置き場は添字3（`signi_charms[3]`／`signi_acce[3]`）。
   if (state.field.cheer === cardNum) {
-    if (newCharms[3]) { extraTrash.push(newCharms[3]!); newCharms[3] = null; }
+    if (newCharms[3]) { extraTrash.push(newCharms[3]!); leavingCharms.push(newCharms[3]!); newCharms[3] = null; }
     if (newAcce[3])   { extraTrash.push(...newAcce[3]!); newAcce[3] = null; }
     // 🆕§5.3 `O-542`(b)＝下のカード（`cheer_under`）もルール処理でトラッシュ（シグニゾーンの重なりと同じ）。
     extraTrash.push(...(state.field.cheer_under ?? []));
@@ -4840,7 +4849,7 @@ export function removeFromField(cardNum: string, state: PlayerState, opts?: { ke
   if (zoneIdx >= 0) {
     newDown[zoneIdx]   = false;
     newFrozen[zoneIdx] = false;
-    if (newCharms[zoneIdx]) { extraTrash.push(newCharms[zoneIdx]!); newCharms[zoneIdx] = null; }
+    if (newCharms[zoneIdx]) { extraTrash.push(newCharms[zoneIdx]!); leavingCharms.push(newCharms[zoneIdx]!); newCharms[zoneIdx] = null; }
     if (newAcce[zoneIdx])   { extraTrash.push(...newAcce[zoneIdx]!); newAcce[zoneIdx] = null; }
     // ソウルはシグニが場を離れるとルリグトラッシュへ
     if (newSoul[zoneIdx])   { extraLrigTrash.push(newSoul[zoneIdx]!); newSoul[zoneIdx] = null; }
@@ -4898,6 +4907,7 @@ export function removeFromField(cardNum: string, state: PlayerState, opts?: { ke
     hand: revealedFacedown.length > 0 ? [...state.hand, ...revealedFacedown] : state.hand,
     trash: extraTrash.length > 0 ? [...state.trash, ...extraTrash] : state.trash,
     ...(extraTrash.length > 0 ? { rule_trashed_in_effect: [...(state.rule_trashed_in_effect ?? []), ...extraTrash] } : {}),
+    ...(leavingCharms.length > 0 ? { charms_leaving_in_effect: [...(state.charms_leaving_in_effect ?? []), ...leavingCharms] } : {}),
     lrig_trash: extraLrigTrash.length > 0 ? [...state.lrig_trash, ...extraLrigTrash] : state.lrig_trash,
     field: {
       ...(zoneIdx >= 0 ? clearSigniMarks(state.field, zoneIdx) : state.field),
