@@ -18,6 +18,8 @@ import { collectMarkedHandDiscardTriggers as pureCollectMarkedHandDiscardTrigger
 import { collectLrigAttackGuardedTriggers as pureCollectLrigAttackGuardedTriggers, collectRevealedFromHandTriggers as pureCollectRevealedFromHandTriggers, collectSelfRevealFromHandTriggers as pureCollectSelfRevealFromHandTriggers} from '../engine/triggerCollect';
 import {allAcceCards} from '../utils/acce';
 import {C, CardModal, HandCards, PlayerField} from '../components/BoardComponents';
+import { ActivationGlowContext } from '../components/glow';
+import { useActivationGlow } from './battle/hooks/useActivationGlow';
 import { BoardCardMapContext, printedCardOf } from '../components/changedCards';
 import { PickZoomHost } from './battle/modals/CardThumb';
 import type {CardAction} from '../components/BoardComponents';
@@ -227,6 +229,8 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
     roomId,
     onRoomDeleted: () => { if (!leavingRef.current) { leavingRef.current = true; onBack(!endAckedRef.current); } },
   });
+  // 発動中の効果のカードを金色に光らせる（光っている間は次の効果へ進まない＝`resolveStackNext`）。
+  const { glow, waiting: glowWaiting } = useActivationGlow(bs);
   // 試合セッション/構成レベル（読み込み・自/CPU デッキ・CPU 戦フラグ）
   const {
     loading: sessionLoading, setLoading, myDeckData, setMyDeckData,
@@ -1321,7 +1325,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
     if (!isCpuBattle && stackResolverId(bs) !== user.id) return;
     resolveStackNextRef.current?.();
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [loading, bs?.effect_stack, bs?.pending_effect, bs?.host_state, bs?.guest_state]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [loading, glowWaiting, bs?.effect_stack, bs?.pending_effect, bs?.host_state, bs?.guest_state]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // 「このメインフェイズを終了する」（`SKIP_MAIN_PHASE`＝`WXK06-078-E1`・§6.4 O-3 続き491）。
   // ⚠🔴従来は**ログを1行出すだけのハンドラ**で、`census:stubs` は「ハンドラがある＝実装済み」と
@@ -2262,6 +2266,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
   // PLAYING フェイズ
   // ══════════════════════════════════════════
   const my = isHost ? bs.host_state : bs.guest_state;
+  const glowValue = glow ? { id: glow.id, isMe: glow.onHost === isHost } : null;
   const op = isHost ? bs.guest_state : bs.host_state;
   const isMyTurn = bs.active_user_id === user.id;
   // LIMIT_ALL_FIELD_N: すべてのプレイヤーのシグニ場出し数の上限（WX04-005-E3）。無ければ3。
@@ -2567,6 +2572,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
     // 🆕同日（`O-612`）＝パワー0以下のバニッシュも（こちらが先）。解決するクライアントがそのまま片付ける。
     if (powerZeroBeforeStack(bs, battleCardMap, effectsMap, ruleMemoRef.current.lastBanishedKeyRef)) { await checkPowerZeroBanishRef.current?.(); return; }
     if (limitRuleBeforeStack(bs, battleCardMap, effectsMap, ruleMemoRef.current.settledLevelsRef.current)) return;
+    if (glowWaiting) return;   // 🆕2026-12-27＝前に発動したカードが光っている間は次へ進まない（1枚ずつ順番に光らせる）
     if (stackProcessingRef.current) return;  // stale closure による多重実行を防ぐ
     // DB伝播前に setLoading(false) で useEffect が再発火しても同一エントリを二重処理しない
     if (stack.queue[0].id === lastResolvedEntryIdRef.current) return;
@@ -4556,6 +4562,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
         {/* 🆕2026-10-23＝発動中の効果（盤面に出ない付与・禁止など）。記録は reduceBattle が書く（lingeringEffects.ts）。 */}
         <LingeringEffectsPanel my={my} op={op} cardMap={battleCardMap} effectsMap={effectsMap} onZoom={setLogZoomCard} />
 
+        <ActivationGlowContext.Provider value={glowValue}>
         <BoardCardMapContext.Provider value={battleCardMap}>
         {/* 相手盤面 */}
         <div style={{ border: C.borderPanel, borderRadius: 6, padding: '4px 6px', backgroundColor: C.bgOpponent }}>
@@ -4572,6 +4579,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
           <HandCards cardNums={my.hand} cards={battleCards} getCardActions={getMyHandCardActions} />
         </div>
         </BoardCardMapContext.Provider>
+        </ActivationGlowContext.Provider>
       </div>
 
       {/* ===== キーピース 使用モーダル ===== */}
@@ -4601,7 +4609,9 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
       <StackOrderModal ctx={modalCtx} stackOrderIds={stackOrderIds} setStackOrderIds={setStackOrderIds} handleConfirmStackOrder={handleConfirmStackOrder} />
 
       {/* ===== 効果インタラクション モーダル ===== */}
+      <ActivationGlowContext.Provider value={glowValue}>
       <EffectInteractionModal key={pendingEffectKey ?? 'none'} ctx={modalCtx} effectSelectedNums={effectSelectedNums} setEffectSelectedNums={setEffectSelectedNums} selectedOptCost={selectedOptCost} setSelectedOptCost={setSelectedOptCost} selectedMultiChoiceIds={selectedMultiChoiceIds} setSelectedMultiChoiceIds={setSelectedMultiChoiceIds} lookReorderOrder={lookReorderOrder} setLookReorderOrder={setLookReorderOrder} lookReorderTrash={lookReorderTrash} setLookReorderTrash={setLookReorderTrash} lookReorderBottom={lookReorderBottom} setLookReorderBottom={setLookReorderBottom} rearrangeSlots={rearrangeSlots} setRearrangeSlots={setRearrangeSlots} handleEffectInteraction={handleEffectInteraction} handleSelectZoneForEffect={handleSelectZoneForEffect} handleSelectSigniZoneForEffect={handleSelectSigniZoneForEffect} handleSelectVirusZoneForEffect={handleSelectVirusZoneForEffect} handleRearrangeSigniConfirm={handleRearrangeSigniConfirm} handleAllocatePowerConfirm={handleAllocatePowerConfirm} />
+      </ActivationGlowContext.Provider>
 
       {/* ===== 観戦表示＋終了ボタン ===== */}
       <RefreshNoticeModal kind={refreshNotice} onClose={() => setRefreshNotice(null)} />

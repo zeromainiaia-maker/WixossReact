@@ -120,7 +120,7 @@ export function targetAnswer(t: TargetSet, rand: Rand, pe: { effectId?: string; 
 export interface FireRecord { effectId: string; card: string; game: string; turn: number; changed: string[]; logs: string[] }
 /** 本体が何かをしたか（断った・条件を満たさなかった回と、コストや時刻の印しか変わらない回を除く）。 */
 const NOISE = new Set(['last_cost_energy_trash_count', 'last_cost_energy_trash_colors', 'last_cost_trashed_cards', 'entered_at', 'ability_clock', 'ability_stamps', 'moved_card_refs',
-  'spell_in_check_zone', 'using_cards', 'last_used_in_check', 'declared_spell_targets', 'lingering_notes', 'last_cost_discarded', 'declared_modes', 'last_effect_draw_source']);
+  'spell_in_check_zone', 'using_cards', 'last_used_in_check', 'last_activation', 'declared_spell_targets', 'lingering_notes', 'last_cost_discarded', 'declared_modes', 'last_effect_draw_source']);
 export function didSomething(r: FireRecord): boolean {
   if (/（断る）|コスト支払いエラー|条件を満たしていない|選択: (?:スキップ|.{0,12}しない)/.test(r.logs.join(' '))) return false;
   const spell = r.logs.slice(0, 2).some(l => l.includes('を使用'));

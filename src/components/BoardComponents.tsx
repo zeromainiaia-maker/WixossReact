@@ -4,7 +4,9 @@ import { isChangedCard, pagesOfCard, swipePage, useBoardCard, type CardPage } fr
 import { misprintOfCard } from '../utils/misprint';
 import { shownCardNum } from '../utils/cardArtVariants';
 import { isZoneFrozen } from '../engine/cheerZoneView';
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useContext } from 'react';
+import { ActivationGlowContext, GLOW_BORDER, GLOW_SHADOW } from './glow';
+import { glowSpotOf, type GlowSpot } from '../screens/battle/activationGlow';
 import { createPortal } from 'react-dom';
 import type { CardData, PlayerState } from '../types';
 import { getCardNum } from '../engine/effectExecutor';
@@ -326,6 +328,8 @@ function CardPagesModal({ pages, onClose, actions: actionsIn, zIndex = 3000 }: {
 
 // ─── CardSlot: フィールド用 ─────────────────────────────────────────
 export interface CardSlotProps {
+  /** 効果が発動中＝枠を金色に光らせる。 */
+  glow?: boolean;
   cardNum: string | null;
   cards: CardData[];
   width?: number;
@@ -338,7 +342,7 @@ export interface CardSlotProps {
   flipped?: boolean;
 }
 
-export function CardSlot({ cardNum, cards, width = 60, height = 84, label, faceDown, actions, testId, flipped = false }: CardSlotProps) {
+export function CardSlot({ cardNum, cards, width = 60, height = 84, label, faceDown, actions, testId, flipped = false, glow }: CardSlotProps) {
   const [enlarged, setEnlarged] = useState(false);
   const px = useIconSize();
   const touchPos = useRef<{ x: number; y: number } | null>(null);
@@ -364,7 +368,8 @@ export function CardSlot({ cardNum, cards, width = 60, height = 84, label, faceD
         style={{
           position: 'relative', width, height, flexShrink: 0, borderRadius: 4, overflow: 'hidden',
           display: 'flex', alignItems: 'center', justifyContent: 'center',
-          border: cardNum ? C.borderCard : C.borderEmpty,
+          border: glow ? GLOW_BORDER : cardNum ? C.borderCard : C.borderEmpty,
+          boxShadow: glow ? GLOW_SHADOW : undefined,
           backgroundColor: cardNum ? C.bgCard : C.bgCardEmpty,
           userSelect: 'none', touchAction: 'none',
           cursor: cardNum && !faceDown ? 'pointer' : 'default',
@@ -397,6 +402,8 @@ export function CardSlot({ cardNum, cards, width = 60, height = 84, label, faceD
 
 // ─── StackSlot: ルリグ・アシストルリグ用スタックスロット ─────────────
 export interface StackSlotProps {
+  /** 効果が発動中＝枠を金色に光らせる。 */
+  glow?: boolean;
   stack: string[];
   cards: CardData[];
   width?: number;
@@ -415,7 +422,7 @@ export interface StackSlotProps {
   flipped?: boolean;
 }
 
-export function StackSlot({ stack, cards, width = 60, height = 84, label, faceDown, actions, isDown = false, isFrozen = false, marks, abilityMark, testId, flipped = false }: StackSlotProps) {
+export function StackSlot({ stack, cards, width = 60, height = 84, label, faceDown, actions, isDown = false, isFrozen = false, marks, abilityMark, testId, flipped = false, glow }: StackSlotProps) {
   const [showModal, setShowModal] = useState(false);
   const iconLabels = useIconLabels();
   const px = useIconSize();
@@ -489,6 +496,7 @@ export function StackSlot({ stack, cards, width = 60, height = 84, label, faceDo
           </div>
         )}
         {topCard && !faceDown && <AbilityMarks mark={abilityMark} />}
+        {glow && <div data-testid="activation-glow" style={{ position: 'absolute', top: 0, left: 0, width, height, boxSizing: 'border-box', borderRadius: 4, border: GLOW_BORDER, boxShadow: GLOW_SHADOW, pointerEvents: 'none', zIndex: 1 }} />}
         {isFrozen && (
           // 🆕2026-12-16（ユーザー要望）＝シグニと同じく左上（旧＝下端の帯で右下の ×N と重なった）。
           <div title="凍結" style={{
@@ -605,6 +613,8 @@ export interface StackedSigniSlotProps {
   virusCount?: number;
   chokkinCount?: number;
   isMe?: boolean;
+  /** 効果が発動中＝枠を金色に光らせる。 */
+  glow?: boolean;
   trapCardNum?: string | null;
   seedCardNum?: string | null;
   faceDownCardNum?: string | null; // 裏向きでシグニゾーンに置かれたカード（WXDi-P10-034）
@@ -624,7 +634,7 @@ export interface StackedSigniSlotProps {
   flipped?: boolean;
 }
 
-export function StackedSigniSlot({ stack, cards, width = 82, height = 82, label, actions, isDown = false, isFrozen = false, isArmored = false, soulCardNum = null, abilityMark, effectivePowers, charmCardNum, facedownAttachedNums, acceCardNums, virusCount = 0, chokkinCount = 0, isMe, trapCardNum, seedCardNum, faceDownCardNum, faceDownUnderCount = 0, magicBoxCardNum, statusKeywords = [], hasGate = false, hasHastarliq = false, isDrive = false, isPuppet = false, isAwakened = false, levelMark, zoneBlock, flipped = false }: StackedSigniSlotProps) {
+export function StackedSigniSlot({ stack, cards, width = 82, height = 82, label, actions, isDown = false, isFrozen = false, isArmored = false, soulCardNum = null, abilityMark, effectivePowers, charmCardNum, facedownAttachedNums, acceCardNums, virusCount = 0, chokkinCount = 0, isMe, trapCardNum, seedCardNum, faceDownCardNum, faceDownUnderCount = 0, magicBoxCardNum, statusKeywords = [], hasGate = false, hasHastarliq = false, glow, isDrive = false, isPuppet = false, isAwakened = false, levelMark, zoneBlock, flipped = false }: StackedSigniSlotProps) {
   const [showModal, setShowModal] = useState(false);
   const [showCharmModal, setShowCharmModal] = useState(false);
   const [showFacedownModal, setShowFacedownModal] = useState(false);
@@ -687,6 +697,7 @@ export function StackedSigniSlot({ stack, cards, width = 82, height = 82, label,
             else if (trapPeek.canPeek) setShowTrapPeek(true);
           }}
         >
+          {glow && <div data-testid="activation-glow" style={{ position: 'absolute', top: 0, left: 0, width, height, boxSizing: 'border-box', borderRadius: 4, border: GLOW_BORDER, boxShadow: GLOW_SHADOW, pointerEvents: 'none', zIndex: 5 }} />}
           {hastarliqCard && (
             <img src={hastarliqCard.ImgURL} alt={hastarliqCard.CardName} data-testid="hastarliq-token" draggable={false}
               style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'contain', pointerEvents: 'none', transform: boardCardTransform({ down: false, flipped, card: hastarliqCard }) }}
@@ -844,6 +855,7 @@ export function StackedSigniSlot({ stack, cards, width = 82, height = 82, label,
           );
         })()}
         <AbilityMarks mark={abilityMark} offset={extraH} zIndex={n + 6} />
+        {glow && <div data-testid="activation-glow" style={{ position: 'absolute', top: 0, left: 0, width, height, boxSizing: 'border-box', borderRadius: 4, border: GLOW_BORDER, boxShadow: GLOW_SHADOW, pointerEvents: 'none', zIndex: n + 7 }} />}
         {(() => {
           // 🆕2026-12-16（ユーザー要望）＝**キーワード能力と凍結は左上に縦に並べ、それ以外の印は右上に縦に並べる**
           //   （旧＝右上の V・×N・MB が同じ位置で重なり、TRAP・SEED・ACE・菌は下に散っていた）。
@@ -1067,6 +1079,7 @@ export function HandCards({ cardNums, cards, faceDown, getCardActions }: {
     return () => ro.disconnect();
   }, []);
 
+  const glowing = useContext(ActivationGlowContext);
   const cardW = 50;
   const cardH = 70;
   const n = cardNums.length;
@@ -1083,7 +1096,7 @@ export function HandCards({ cardNums, cards, faceDown, getCardActions }: {
           {cardNums.map((num, i) => (
             <div key={i} data-testid={`${faceDown ? 'op' : 'my'}-hand-card-${i}`} data-card-num={faceDown ? undefined : getCardNum(num)}
               style={{ position: 'absolute', left: i * spacing, top: 0, zIndex: i }}>
-              <CardSlot cardNum={num} cards={cards} width={cardW} height={cardH} faceDown={faceDown}
+              <CardSlot cardNum={num} cards={cards} width={cardW} height={cardH} faceDown={faceDown} glow={!faceDown && glowing?.id === num}
                 actions={!faceDown && getCardActions ? getCardActions(num, i) : undefined} />
             </div>
           ))}
@@ -1094,8 +1107,8 @@ export function HandCards({ cardNums, cards, faceDown, getCardActions }: {
 }
 
 // ─── 数値バッジ ──────────────────────────────────────────────────────
-export function Stat({ label, value, color = C.statDefault, onClick, testId }: {
-  label: string; value: number; color?: string; onClick?: () => void; testId?: string;
+export function Stat({ label, value, color = C.statDefault, onClick, testId, glow }: {
+  glow?: boolean; label: string; value: number; color?: string; onClick?: () => void; testId?: string;
 }) {
   return onClick ? (
     <div
@@ -1105,6 +1118,7 @@ export function Stat({ label, value, color = C.statDefault, onClick, testId }: {
         display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1,
         padding: '5px 5px', borderRadius: 7,
         backgroundColor: C.bgBadge, border: C.borderBadge,
+        ...(glow ? { outline: GLOW_BORDER, boxShadow: GLOW_SHADOW } : {}),
         cursor: 'pointer', userSelect: 'none',
       }}
     >
@@ -1112,7 +1126,7 @@ export function Stat({ label, value, color = C.statDefault, onClick, testId }: {
       <span style={{ fontSize: 8, color: C.textBadge, lineHeight: 1 }}>{label}</span>
     </div>
   ) : (
-    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1, padding: '3px 4px' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1, padding: '3px 4px', borderRadius: 7, ...(glow ? { outline: GLOW_BORDER, boxShadow: GLOW_SHADOW } : {}) }}>
       <span style={{ fontSize: 13, fontWeight: 'bold', color, lineHeight: 1 }}>{value}</span>
       <span style={{ fontSize: 8, color: C.textStatDim, lineHeight: 1 }}>{label}</span>
     </div>
@@ -1213,6 +1227,9 @@ export function PlayerField({ state, cards, isMe, getSigniZoneActions, getLrigDe
     if (closeZoneSignal) setZoneModal(null);
   }, [closeZoneSignal]);
   const lingering = useLingeringCheck(state);
+  const glowing = useContext(ActivationGlowContext);
+  const glowSpot = glowing && glowing.isMe === isMe ? glowSpotOf(state, glowing.id) : null;
+  const glowAt = (s: GlowSpot) => glowSpot === s;
   const cardOf = useBoardCard(cards);
   const iconPx = useIconSize();
   const signiW = 82, signiH = 82;
@@ -1222,21 +1239,21 @@ export function PlayerField({ state, cards, isMe, getSigniZoneActions, getLrigDe
 
   const statsRow = (
     <div style={{ display: 'flex', gap: 3, justifyContent: 'center', flexWrap: 'wrap', padding: '2px 0', alignItems: 'center' }}>
-      <Stat label="手札"        value={state.hand.length} color="#7ab8ff" />
-      <Stat label="デッキ"      value={state.deck.length} />
+      <Stat label="手札" glow={glowAt('hand')}        value={state.hand.length} color="#7ab8ff" />
+      <Stat label="デッキ" glow={glowAt('deck')}      value={state.deck.length} />
       {isMe || revealLrigDeck
-        ? <Stat label="ルリグDK" value={state.lrig_deck.length} testId={isMe ? 'my-lrig-dk' : 'op-lrig-dk'} onClick={() => setZoneModal({ title: 'ルリグデッキ', cardNums: state.lrig_deck, isLrigDeck: true })} />
-        : <Stat label="ルリグDK" value={state.lrig_deck.length} />
+        ? <Stat label="ルリグDK" glow={glowAt('lrig_deck')} value={state.lrig_deck.length} testId={isMe ? 'my-lrig-dk' : 'op-lrig-dk'} onClick={() => setZoneModal({ title: 'ルリグデッキ', cardNums: state.lrig_deck, isLrigDeck: true })} />
+        : <Stat label="ルリグDK" glow={glowAt('lrig_deck')} value={state.lrig_deck.length} />
       }
-      <Stat label="ライフ"      value={state.life_cloth.length} color="#bb3333" />
-      <Stat label="エナ"        value={state.energy.length}     testId={isMe ? 'my-energy' : undefined} onClick={() => setZoneModal({ title: 'エナゾーン', cardNums: state.energy, isEnergy: isMe })} />
+      <Stat label="ライフ" glow={glowAt('life')}      value={state.life_cloth.length} color="#bb3333" />
+      <Stat label="エナ" glow={glowAt('energy')}        value={state.energy.length}     testId={isMe ? 'my-energy' : undefined} onClick={() => setZoneModal({ title: 'エナゾーン', cardNums: state.energy, isEnergy: isMe })} />
       {/* 🆕**§5.3 `O-185`（2026-09-04）＝相手のトラッシュにもカードアクションを出せるようにした。**
           原文「**対戦相手の**トラッシュからスペルを…このターン、あなたはそれらを使用してもよい」は、
           **相手のトラッシュに置いたまま使う**ので、入口が相手側のゾーンにしか無い。
           ⚠`isTrash` を `isMe` で切っていたため、相手のトラッシュは**アクション欄そのものが無効**だった。
           ⚠`getTrashCardActions` が未指定の呼び出し（従来どおり）では何も出ないので、既存画面は変わらない。 */}
-      <Stat label="トラッシュ"  value={state.trash.length}      testId={isMe ? 'my-trash' : 'op-trash'} onClick={() => setZoneModal({ title: 'トラッシュ', cardNums: state.trash, isTrash: true })} />
-      <Stat label="Lトラッシュ" value={state.lrig_trash.length} testId={isMe ? 'my-lrig-trash' : 'op-lrig-trash'} onClick={() => setZoneModal({ title: 'ルリグトラッシュ', cardNums: state.lrig_trash, isLrigTrash: true })} />
+      <Stat label="トラッシュ" glow={glowAt('trash')}  value={state.trash.length}      testId={isMe ? 'my-trash' : 'op-trash'} onClick={() => setZoneModal({ title: 'トラッシュ', cardNums: state.trash, isTrash: true })} />
+      <Stat label="Lトラッシュ" glow={glowAt('lrig_trash')} value={state.lrig_trash.length} testId={isMe ? 'my-lrig-trash' : 'op-lrig-trash'} onClick={() => setZoneModal({ title: 'ルリグトラッシュ', cardNums: state.lrig_trash, isLrigTrash: true })} />
       <Stat label="コイン"      value={state.coins} color="#cc8800" />
       {/* 🆕§5.3 `O-292`＝ライバートークン（「コラボライバーN人を呼ぶ」で得て「コラボする」で使う）。持っているときだけ出す。 */}
       {(state.liver_tokens ?? 0) > 0 && (
@@ -1280,7 +1297,8 @@ export function PlayerField({ state, cards, isMe, getSigniZoneActions, getLrigDe
       onClick={() => allFreeCards.length > 0 && setZoneModal({ title: 'フリーゾーン/ビート', cardNums: [...allFreeCards, ...(cheerNum ? (normalizeAcceSlot(state.field.signi_acce?.[3]) ?? []) : []), ...(cheerCharm ? [cheerCharm] : []), ...cheerUnderCards], isFreeZone: isMe })}
       style={{
         width: freeZoneW, height: freeZoneH, borderRadius: 6, flexShrink: 0,
-        border: hasBeat ? '1px solid #ff8844' : (allFreeCards.length > 0 ? '1px solid #5599bb' : '1px dashed #334455'),
+        boxShadow: glowAt('free') ? GLOW_SHADOW : undefined,
+        border: glowAt('free') ? GLOW_BORDER : hasBeat ? '1px solid #ff8844' : (allFreeCards.length > 0 ? '1px solid #5599bb' : '1px dashed #334455'),
         backgroundColor: hasBeat ? 'rgba(120,50,0,0.35)' : (allFreeCards.length > 0 ? 'rgba(40,80,100,0.35)' : 'rgba(20,30,40,0.2)'),
         cursor: allFreeCards.length > 0 ? 'pointer' : 'default',
         display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
@@ -1373,7 +1391,7 @@ export function PlayerField({ state, cards, isMe, getSigniZoneActions, getLrigDe
         const rawIdx = isMe ? i : (rawSigni.length - 1 - i);
         return (
           <div key={i} data-testid={`${isMe ? 'my' : 'op'}-signi-zone-${rawIdx}`} style={{ display: 'flex' }}>
-          <StackedSigniSlot flipped={flipped} stack={s} cards={cards} width={signiW} height={signiH}
+          <StackedSigniSlot flipped={flipped} glow={glowAt(`signi${rawIdx as 0 | 1 | 2}`)} stack={s} cards={cards} width={signiW} height={signiH}
             label={`シグニ${rawIdx + 1}`}
             actions={getSigniZoneActions ? getSigniZoneActions(rawIdx) : undefined}
             isDown={state.field.signi_down?.[rawIdx] ?? false}
@@ -1464,7 +1482,7 @@ export function PlayerField({ state, cards, isMe, getSigniZoneActions, getLrigDe
       {lowerSlots.map((slot, i) =>
         slot.stack !== undefined
           ? <StackSlot
-              key={i} flipped={flipped} testId={`${isMe ? 'my' : 'op'}-lrig-slot-${slot.key}`} stack={slot.stack} cards={cards} width={slot.w} height={slot.h} label={slot.label}
+              key={i} glow={glowAt(slot.key)} flipped={flipped} testId={`${isMe ? 'my' : 'op'}-lrig-slot-${slot.key}`} stack={slot.stack} cards={cards} width={slot.w} height={slot.h} label={slot.label}
               actions={
                 slot.label === 'LRIG'      && isMe && getLrigFieldActions ? getLrigFieldActions() :
                 slot.label === 'アシスト左' && isMe && getAssistLActions  ? getAssistLActions()  :
@@ -1486,7 +1504,7 @@ export function PlayerField({ state, cards, isMe, getSigniZoneActions, getLrigDe
                 : slot.label === 'アシスト左' ? (state.field.assist_lrig_l_frozen ?? false)
                 : slot.label === 'アシスト右' ? (state.field.assist_lrig_r_frozen ?? false) : false}
             />
-          : <CardSlot key={i} flipped={flipped} testId={`${isMe ? 'my' : 'op'}-lrig-slot-${slot.key}`} cardNum={slot.cardNum ?? null} cards={cards} width={slot.w} height={slot.h} label={slot.label}
+          : <CardSlot key={i} glow={glowAt(slot.key)} flipped={flipped} testId={`${isMe ? 'my' : 'op'}-lrig-slot-${slot.key}`} cardNum={slot.cardNum ?? null} cards={cards} width={slot.w} height={slot.h} label={slot.label}
               actions={slot.key === 'key' && isMe && getKeyPieceActions ? getKeyPieceActions() : undefined} />
       )}
     </div>

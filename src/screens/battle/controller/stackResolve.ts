@@ -1,4 +1,5 @@
 import { usageIdOf } from '../../../engine/usageKey';
+import { markActivation } from '../activationGlow';
 import { noEffectLogOf } from '../noEffectLog';
 import { abilitySourcePatch, lingeringSourceOf } from '../abilitySourceOf';
 import { consumeDelayedOnceByKey } from '../delayedTrigger';
@@ -316,6 +317,9 @@ export function resolveStackStep(bs: BattleStateRow, input: StackResolveDeps): S
       logs.push(...['ターンが強制終了されました', ...(forced.log ? [forced.log] : [])]);
     }
   }
+
+  // 🆕2026-12-27＝発動しているカードを画面で光らせる印。
+  [hostAcc, guestAcc] = markActivation(hostAcc, guestAcc, ownerIsHost, entry);
 
   return {
     entryId: entry.id,

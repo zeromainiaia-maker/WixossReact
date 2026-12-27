@@ -1,5 +1,7 @@
 // 効果の選択肢の共通見出し（2026-10-01 ユーザー要望）＝「どのカードの・どの能力か・誰が選ぶのか」。
 // 判定は `../effectSourceInfo.ts`（純関数・golden で固定）。ここは描画だけ。
+import { useContext } from 'react';
+import { ActivationGlowContext, GLOW_BORDER, GLOW_SHADOW } from '../../../components/glow';
 import { C } from '../../../components/BoardComponents';
 import type { CardData, PendingEffect } from '../../../types';
 import { effectSourceInfo } from '../effectSourceInfo';
@@ -16,6 +18,7 @@ interface Props {
 
 export function EffectSourceHeader({ pe, viewerId, cardMap, title }: Props) {
   const info = effectSourceInfo(pe, viewerId, cardMap);
+  const glow = useContext(ActivationGlowContext)?.id === pe.sourceCardNum;
   const ownerColor = info.owner === 'あなた' ? '#7fb8ff' : '#ff9a8a';
   return (
     <div data-testid="effect-source-header" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -25,7 +28,7 @@ export function EffectSourceHeader({ pe, viewerId, cardMap, title }: Props) {
       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
         {info.card && (
           <CardThumb card={info.card} tapZoom
-            style={{ ...CARD_SIZE.row, borderRadius: 3, flexShrink: 0, border: `1px solid ${ownerColor}` }} />
+            style={{ ...CARD_SIZE.row, borderRadius: 3, flexShrink: 0, border: glow ? GLOW_BORDER : `1px solid ${ownerColor}`, boxShadow: glow ? GLOW_SHADOW : undefined }} />
         )}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
           <span data-testid="effect-source-heading" style={{ color: ownerColor, fontSize: 13, fontWeight: 'bold' }}>{info.heading}</span>

@@ -18,6 +18,7 @@ import { planEnergyPayment, type EnergyPayEntry } from '../energyPaySource';
 import { payUnderSelfTrash } from '../underAnySigniCost';
 import { removeKeyToLrigTrash } from '../keyZone';
 import { recordActivatedUsage } from '../cutinCandidates';
+import { markActivation } from '../activationGlow';
 import { finalizeUsedCardPlacement } from '../spellPlacement';
 import { holdUsingCard } from '../../../engine/usingCards';
 import { isCraftNum } from '../../../engine/resonaZone';
@@ -499,6 +500,8 @@ export const performCutinUse = async (
         ctx.io.appendLogs(['ターンが強制終了されました', ...(forcedFE.log ? [forcedFE.log] : [])]);
         cutinStack = null; // スタック解決の強制終了と同じ＝残りの誘発は捨てる
       }
+      // 🆕2026-12-27＝カットインで使った【起】も光らせる（アーツ・スペル・ピースは対象外）。
+      if (!/アーツ|スペル|ピース/.test(cutinCard.Type)) [hostState, guestState] = markActivation(hostState, guestState, p.actorId === ctx.bs.host_id, { cardNum: cutinInstanceId, effect: cutinEff });
       const cutinStackChanged = cutinStack !== (ctx.bs.effect_stack ?? null);
       await ctx.io.commit(reduceBattle(ctx.bs, {
         // 🔴2026-12-04＝打ち消さないカットイン（打ち消しを持たないアーツ）はスペルを残す＝応答側のパスで解決される。

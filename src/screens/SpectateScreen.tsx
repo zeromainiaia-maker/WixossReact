@@ -6,6 +6,9 @@ import { createPortal } from 'react-dom';
 import { supabase } from '../supabaseClient';
 import type { BattleStateRow, CardData, Deck, GameLog } from '../types';
 import { C, CardModal, HandCards, PlayerField } from '../components/BoardComponents';
+import { ActivationGlowContext } from '../components/glow';
+import { activationGlowSide, latestActivation } from './battle/activationGlow';
+import { GLOW_MS } from './battle/hooks/useActivationGlow';
 import { BoardCardMapContext, printedCardOf } from '../components/changedCards';
 import { buildLogCardMatcher } from './battle/logCardLinks';
 import { CPU_PLAYER_ID } from './battle/battleUtils';
@@ -350,6 +353,13 @@ function Replay({ rec, cards, initialFrame, onLeave }: {
   const last = rec.frames.length - 1;
   const frame = rec.frames[idx];
   const bs = frame.row;
+  // 発動中の効果のカードを光らせる＝この手で発動したか、選択で止まっている間（手を戻しても同じ手なら同じ表示）。
+  const activation = latestActivation(bs);
+  const glows = !!activation && (activation.held || activation.n > (latestActivation(rec.frames[idx - 1]?.row)?.n ?? 0));
+  const glowSide = glows ? activationGlowSide(bs, activation) : null;
+  const glowValue = glowSide ? { id: glowSide.id, isMe: glowSide.onHost } : null;
+  // 1秒の再生では、光っている手だけ 1.5秒見せる（0.5秒を選んだときは選んだ速さのまま）。
+  const frameMs = glows && speed >= 1000 ? Math.max(speed, GLOW_MS) : speed;
 
   // 手の位置を覚える（リロードでここから再開）。
   useEffect(() => { safeSession.set(SPECTATE_FRAME_KEY, String(idx)); }, [idx]);
@@ -360,9 +370,9 @@ function Replay({ rec, cards, initialFrame, onLeave }: {
     const t = setTimeout(() => {
       if (idx >= last) { setPlaying(false); return; }
       setIdx(i => Math.min(last, i + 1));
-    }, speed);
+    }, frameMs);
     return () => clearTimeout(t);
-  }, [playing, idx, last, speed, showEnd]);
+  }, [playing, idx, last, frameMs, showEnd]);
 
   // 表示用のパワー（【常】込み）。静的な効果表は1回だけ組む。
   const usedCards = useMemo(() => {
@@ -498,6 +508,7 @@ function Replay({ rec, cards, initialFrame, onLeave }: {
         {/* B（上） */}
         {/* ⚠ライフは盤面に出ている（ユーザー指摘）＝ここはどちらが B かだけ。1行固定（折り返すと盤面がガタつく）。 */}
         <div style={{ fontSize: 11, color: C.textDim, height: 16, lineHeight: '16px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>B「{rec.nameB}」</div>
+        <ActivationGlowContext.Provider value={glowValue}>
         <BoardCardMapContext.Provider value={boardCardMap ?? null}>
         <HandCards cardNums={bs.guest_state.hand} cards={cards} />
         <div style={{ border: C.borderPanel, borderRadius: 6, padding: '4px 6px', backgroundColor: C.bgOpponent }}>
@@ -510,6 +521,7 @@ function Replay({ rec, cards, initialFrame, onLeave }: {
           <HandCards cardNums={bs.host_state.hand} cards={cards} />
         </div>
         </BoardCardMapContext.Provider>
+        </ActivationGlowContext.Provider>
         <div style={{ fontSize: 11, color: C.textDim, height: 16, lineHeight: '16px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>A「{rec.nameA}」</div>
 
         {/* 操作 */}

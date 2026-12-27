@@ -8,6 +8,7 @@
  * 使い方: npx tsx scripts/goldenTest.ts   （npm run golden）
  * テストの足し方: test('名前', () => { ... assert ... }) を追加するだけ。
  */
+import { glowSpotOf, latestActivation, markActivation } from '../src/screens/battle/activationGlow';
 import { acceExcessOf, trashExcessAcce } from '../src/screens/battle/acceExcess';
 import { lrigTypeClashOf, trashAssistLrigs } from '../src/screens/battle/lrigTypeClash';
 import { cheerAttackTargets, pickCheerAttackTarget } from '../src/screens/battle/cheerAttack';
@@ -115600,6 +115601,32 @@ test('2026-12-27 「このシグニの下にあるカード」「このシグニ
   const paid = payBeatSigniCost(st, me, cardMap as Map<string, CardData>, { includeSelf: true, otherCount: 0 } as never);
   eq(paid.moved.join(), me, '🔴同名の別の1体を【ビート】にした');
 }));
+
+test('発動中の効果のカードを光らせる印＝【出】【自】【起】を1つずつ（2026-12-27）', () => {
+  const A = 'WD01-009#g1', B = 'WD01-010#g2';
+  const eff = (effectId: string, effectType: string) => ({ effectId, effectType, timing: ['ON_PLAY'], action: { type: 'DRAW', owner: 'self', count: 1 } }) as unknown as CardEffect;
+  const entry = (id: string, playerId: string, cardNum: string, effect: CardEffect) => ({ id, playerId, cardNum, effectId: effect.effectId, label: id, effect });
+  const host = mkState({}), guest = mkState({});
+  host.field = { ...host.field, signi: [[A], null, null] };
+  guest.field = { ...guest.field, signi: [null, null, [B]] };
+  const row0 = { host_id: 'H', guest_id: 'G', active_user_id: 'H', turn_phase: 'MAIN', turn_count: 2, host_state: host, guest_state: guest, pending_effect: null, pending_spell: null,
+    effect_stack: { turnPlayerId: 'H', pendingTurn: [], pendingOpp: [], orderTurnDone: true, orderOppDone: true,
+      queue: [entry('e1', 'H', A, eff('g-E1', 'AUTO')), entry('e2', 'G', B, eff('g-E2', 'ACTIVATED')), entry('e3', 'H', A, eff('g-LB', 'LIFE_BURST'))] } } as unknown as BattleStateRow;
+  const next = (r: BattleStateRow) => ({ ...r, ...reduceBattle(r, resolveStackStep(r, { cardMap, effectsMap: new Map(), userId: 'H', isHost: true, effectivePowers: new Map() })!.action) }) as BattleStateRow;
+  eq(latestActivation(row0), null, 'まだ光らない（誘発しただけ）');
+  const r1 = next(row0), a1 = latestActivation(r1)!;
+  eq([a1.id, a1.n, a1.ownerIsHost, a1.held].join(), [A, 1, true, false].join(), '1つ目だけ');
+  eq(glowSpotOf(r1.host_state, a1.id), 'signi0', '場の枠');
+  const r2 = next(r1), a2 = latestActivation(r2)!;
+  eq([a2.id, a2.n, a2.ownerIsHost].join(), [B, 2, false].join(), '次に相手の1枚');
+  eq(latestActivation(next(r2))!.n, 2, 'ライフバーストは対象外');
+  const pend = { ...r2, pending_effect: { sourceCardNum: B, effectId: 'g-E2' } } as unknown as BattleStateRow;
+  ok(latestActivation(pend)!.held, '選択で止まっている間は光り続ける');
+  const moved = { ...r2, guest_state: { ...r2.guest_state, field: { ...r2.guest_state.field, signi: [null, null, null] }, trash: [...r2.guest_state.trash, B] } } as BattleStateRow;
+  eq(glowSpotOf(moved.guest_state, B), 'trash', '場を離れたら今ある場所');
+  const using = { ...host, using_cards: [{ id: A, place: 'lrig_trash' }] } as PlayerState;
+  eq(markActivation(using, guest, true, { cardNum: A, effect: eff('x', 'ACTIVATED') })[0].last_activation, undefined, '使用中のアーツ・ピースは対象外');
+});
 
 test('使用中のアーツ・ピースは処理が終わるまでチェックゾーンに置く（2026-12-27）', () => {
   const A = 'WD01-007#u1', row = (host: PlayerState, extra: object = {}) => ({ host_id: 'H', guest_id: 'G', active_user_id: 'H', turn_phase: 'MAIN',
