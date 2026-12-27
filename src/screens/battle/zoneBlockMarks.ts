@@ -33,7 +33,7 @@ const blockMark = (b: SigniZoneBlock, later: boolean): ZoneBlockMark => {
   const base = { icon: '🚫', text: '配置不可', ...(later ? { later: true, note: '次のターン', badge: '次ターン配置不可' } : { badge: '配置不可' }) };
   if (b.erased) return { ...base, title: `${when}このシグニゾーンは消えている（シグニを配置できない）` };
   if (b.colorless) {
-    return { ...base, icon: '💰', text: '配置コスト', badge: `${later ? '次ターン' : ''}配置コスト無×${b.colorless}`, note: `${later ? '次ターン ' : ''}無×${b.colorless}`, title: `${when}《無》×${b.colorless}を支払わないかぎり、シグニを新たに配置できない` };
+    return { ...base, icon: '⚠️', text: '配置コスト', badge: `${later ? '次ターン' : ''}配置コスト無×${b.colorless}`, note: `${later ? '次ターン ' : ''}無×${b.colorless}`, title: `${when}《無》×${b.colorless}を支払わないかぎり、シグニを新たに配置できない` };
   }
   return { ...base, title: `${when}シグニを新たに配置できない` };
 };

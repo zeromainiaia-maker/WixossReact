@@ -8,6 +8,7 @@ import { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import type { CardData, PlayerState } from '../types';
 import { getCardNum } from '../engine/effectExecutor';
+import { HASTARLIQ_CARD } from '../engine/triggerCollect';
 import { boardCardTransform } from '../utils/boardCardRotation';
 import { normalizeAcceSlot } from '../utils/acce';
 import { facedownPeek } from '../screens/battle/facedownPeek';
@@ -626,7 +627,10 @@ export function StackedSigniSlot({ stack, cards, width = 82, height = 82, label,
   const [showCharmModal, setShowCharmModal] = useState(false);
   const [showFacedownModal, setShowFacedownModal] = useState(false);
   const [showMBPeek, setShowMBPeek] = useState(false);
+  const [showHastarliq, setShowHastarliq] = useState(false);
   const cardOf = useBoardCard(cards);
+  // 🆕2026-12-27（ユーザー要望）＝シグニのいないゾーンの【ハスターリク】は、トークンのカードそのものを置いて見せる。
+  const hastarliqCard = hasHastarliq ? cardOf(HASTARLIQ_CARD) : undefined;
   const iconLabels = useIconLabels();
   const px = useIconSize();
   // 🔑**自分の【トラップ】だけ中身を見られる**＝裏向きなのは「相手に」であって所有者ではない（`§5.1 V-285`）。
@@ -673,13 +677,19 @@ export function StackedSigniSlot({ stack, cards, width = 82, height = 82, label,
               : faceDownCardNum ? 'rgba(20,30,50,0.7)'
               : virusCount > 0 ? 'rgba(60,0,0,0.55)'
               : hasGate ? 'rgba(20,40,90,0.6)' : C.bgCardEmpty,
-            cursor: (magicBoxCardNum && isMe) || trapPeek.canPeek ? 'pointer' : undefined,
+            cursor: hastarliqCard || (magicBoxCardNum && isMe) || trapPeek.canPeek ? 'pointer' : undefined,
           }}
           onClick={() => {
-            if (magicBoxCardNum && isMe) setShowMBPeek(true);
+            if (hastarliqCard) setShowHastarliq(true);   // 一緒に置かれた【トラップ】などは、それぞれの印を押す
+            else if (magicBoxCardNum && isMe) setShowMBPeek(true);
             else if (trapPeek.canPeek) setShowTrapPeek(true);
           }}
         >
+          {hastarliqCard && (
+            <img src={hastarliqCard.ImgURL} alt={hastarliqCard.CardName} data-testid="hastarliq-token" draggable={false}
+              style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'contain', pointerEvents: 'none', transform: boardCardTransform({ down: false, flipped, card: hastarliqCard }) }}
+              onError={e => { const img = e.target as HTMLImageElement; if (!img.src.endsWith('/ErrerCard.webp')) img.src = '/ErrerCard.webp'; }} />
+          )}
           {(() => {
             // 🆕2026-12-16（ユーザー要望）＝空のゾーンに置かれたものは**全部を横に並べる**（旧＝1つだけ出して他は隠れた・GATE と V は上に重ねた）。
             //   🔴トラップは**名前も画像も描かない**（相手にも同じものが見える）＝自分のぶんは押すと覗ける。
@@ -691,8 +701,8 @@ export function StackedSigniSlot({ stack, cards, width = 82, height = 82, label,
             if (faceDownCardNum) marks.push({ key: 'fd', icon: '🂠', text: faceDownUnderCount ? `裏向き（下に${faceDownUnderCount}枚）` : '裏向き', color: '#aaccee' });
             if (virusCount > 0) marks.push({ key: 'virus', icon: '🦠', text: iconLabels.zoneVirus, color: '#ff8888' });
             if (hasGate) marks.push({ key: 'gate', icon: '🚪', text: iconLabels.zoneGate, color: '#9fd0ff', title: 'THE DOOR【ゲート】' });
-            if (hasHastarliq) marks.push({ key: 'hastarliq', icon: '🐙', text: 'ハスターリク', color: '#66ddcc', title: '【ハスターリク】' });
-            if (!marks.length) return <span style={{ fontSize: 8, color: C.textGhost, textAlign: 'center', padding: 2, lineHeight: 1.3 }}>{label}</span>;
+            if (hasHastarliq && !hastarliqCard) marks.push({ key: 'hastarliq', icon: '🐙', text: 'ハスターリク', color: '#66ddcc', title: '【ハスターリク】' });
+            if (!marks.length) return hastarliqCard ? null : <span style={{ fontSize: 8, color: C.textGhost, textAlign: 'center', padding: 2, lineHeight: 1.3 }}>{label}</span>;
             // 数が多いほど小さく描く＝枠からはみ出さない（枠の幅を個数で割った幅に収める）。
             const big = px > DEFAULT_ICON_SIZE;   // 大きくするときは1段の個数を減らして、文字の幅を空ける
             const perRow = big ? (marks.length <= 2 ? 1 : 2) : marks.length <= 3 ? marks.length : Math.ceil(marks.length / 2);
@@ -709,6 +719,7 @@ export function StackedSigniSlot({ stack, cards, width = 82, height = 82, label,
               <div style={{
                 display: 'flex', flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center',
                 gap: 2, width: '100%', height: '100%', padding: 2, boxSizing: 'border-box', overflow: 'hidden',
+                ...(hastarliqCard ? { position: 'relative', backgroundColor: 'rgba(0,0,0,0.55)' } : {}),   // トークンの上に重ねても読めるように
               }}>
                 {marks.map(m => (
                   <div key={m.key} data-testid={m.testId} title={m.title}
@@ -733,6 +744,7 @@ export function StackedSigniSlot({ stack, cards, width = 82, height = 82, label,
         {facedownTop && (
           <CharmPeek flipped={flipped} width={width} testId={`${isMe ? 'my' : 'op'}-facedown-peek`} onTap={() => setShowFacedownModal(true)} />
         )}
+        {showHastarliq && hastarliqCard && <CardModal card={hastarliqCard} onClose={() => setShowHastarliq(false)} />}
         {showCharmModal && charmCardNum && (
           <CharmModal cardNum={charmCardNum} cards={cards} canView onClose={() => setShowCharmModal(false)} />
         )}
@@ -843,7 +855,7 @@ export function StackedSigniSlot({ stack, cards, width = 82, height = 82, label,
           const rightTexts = [
             ...(zoneBlock ? [zoneBlock.badge] : []),
             ...(topCard && misprintOfCard(topCard) ? ['誤', '誤'] : []), ...(isChangedCard(topCard) ? ['変化'] : []), ...(n > 1 ? [`×${n}`] : []), ...(virusCount > 0 ? ['感染'] : []),
-            ...(hasGate ? [iconLabels.gate] : []), ...(hasHastarliq ? ['ハスタ'] : []), ...(levelMark ? [`Lv${levelMark.now}`] : []), ...(isDrive ? [iconLabels.drive] : []), ...(isAwakened ? ['覚醒'] : []), ...(isPuppet ? ['傀儡'] : []),
+            ...(hasGate ? [iconLabels.gate] : []), ...(hasHastarliq ? ['ハスターリク'] : []), ...(levelMark ? [`Lv${levelMark.now}`] : []), ...(isDrive ? [iconLabels.drive] : []), ...(isAwakened ? ['覚醒'] : []), ...(isPuppet ? ['傀儡'] : []),
             ...(charmCardNum ? ['チャーム'] : []), ...(isArmored ? ['血晶'] : []), ...(soulCardNum ? ['ソウル'] : []), ...(chokkinCount > 0 ? [`菌×${chokkinCount}`] : []),
             ...(acceCardNums?.length ? [`アクセ${acceCardNums.length > 1 ? `×${acceCardNums.length}` : ''}`] : []),
             ...(trapCardNum ? [iconLabels.trap] : []), ...(seedCardNum ? [iconLabels.seed] : []), ...(magicBoxCardNum ? [iconLabels.magicBox] : []),
@@ -885,7 +897,7 @@ export function StackedSigniSlot({ stack, cards, width = 82, height = 82, label,
                 {n > 1 && <div style={badge(C.accent, C.text)}>×{n}</div>}
                 {virusCount > 0 && <div style={badge('rgba(180,0,0,0.88)', '#fff')}>感染</div>}
                 {hasGate && <div title="THE DOOR【ゲート】" style={badge('rgba(20,40,90,0.92)', '#9fd0ff')}>{iconLabels.gate}</div>}
-                {hasHastarliq && <div title="【ハスターリク】" style={badge('rgba(0,70,70,0.92)', '#66ddcc')}>ハスタ</div>}
+                {hasHastarliq && <div title="【ハスターリク】" style={badge('rgba(0,70,70,0.92)', '#66ddcc', 'ハスターリク')}>ハスターリク</div>}
                 {/* 🆕2026-12-19（報告）＝レベルの変動・ドライブ・覚醒・傀儡・チャーム */}
                 {levelMark && <div title="レベルが変わっている" style={changeMarkStyle(levelMark.up, colPx)}>Lv{levelMark.now}</div>}
                 {isDrive && <div style={badge('rgba(0,90,160,0.92)', '#fff')}>{iconLabels.drive}</div>}
