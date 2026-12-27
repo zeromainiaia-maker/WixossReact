@@ -47,3 +47,10 @@ begin
     raise exception 'src=% users=% missing=% shared=%', n_src, n_users, n_missing, n_shared;
   end if;
 end $$;
+
+-- フォルダの表紙（CPU デッキのフォルダだけ）も全アカウントへ写す（2026-12-27・ユーザー依頼・本番へ適用済み）。自分で設定した表紙がある人のものは変えない。
+insert into public.deck_folders (user_id, deck_kind, folder_name, thumbnail_card_num)
+select u.id, f.deck_kind, f.folder_name, f.thumbnail_card_num
+from auth.users u cross join public.deck_folders f
+where f.user_id = '98803b55-5f99-4282-a160-7ba2e24edae6' and f.deck_kind = 'cpu' and u.id <> f.user_id
+on conflict (user_id, deck_kind, folder_name) do nothing;
