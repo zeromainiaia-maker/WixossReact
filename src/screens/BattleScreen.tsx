@@ -230,7 +230,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
     onRoomDeleted: () => { if (!leavingRef.current) { leavingRef.current = true; onBack(!endAckedRef.current); } },
   });
   // 発動中の効果のカードを金色に光らせる（光っている間は次の効果へ進まない＝`resolveStackNext`）。
-  const { glow, waiting: glowWaiting } = useActivationGlow(bs);
+  const { glow, waiting: glowWaiting, intro: glowIntro } = useActivationGlow(bs);
   // 試合セッション/構成レベル（読み込み・自/CPU デッキ・CPU 戦フラグ）
   const {
     loading: sessionLoading, setLoading, myDeckData, setMyDeckData,
@@ -4609,9 +4609,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
       <StackOrderModal ctx={modalCtx} stackOrderIds={stackOrderIds} setStackOrderIds={setStackOrderIds} handleConfirmStackOrder={handleConfirmStackOrder} />
 
       {/* ===== 効果インタラクション モーダル ===== */}
-      <ActivationGlowContext.Provider value={glowValue}>
-      <EffectInteractionModal key={pendingEffectKey ?? 'none'} ctx={modalCtx} effectSelectedNums={effectSelectedNums} setEffectSelectedNums={setEffectSelectedNums} selectedOptCost={selectedOptCost} setSelectedOptCost={setSelectedOptCost} selectedMultiChoiceIds={selectedMultiChoiceIds} setSelectedMultiChoiceIds={setSelectedMultiChoiceIds} lookReorderOrder={lookReorderOrder} setLookReorderOrder={setLookReorderOrder} lookReorderTrash={lookReorderTrash} setLookReorderTrash={setLookReorderTrash} lookReorderBottom={lookReorderBottom} setLookReorderBottom={setLookReorderBottom} rearrangeSlots={rearrangeSlots} setRearrangeSlots={setRearrangeSlots} handleEffectInteraction={handleEffectInteraction} handleSelectZoneForEffect={handleSelectZoneForEffect} handleSelectSigniZoneForEffect={handleSelectSigniZoneForEffect} handleSelectVirusZoneForEffect={handleSelectVirusZoneForEffect} handleRearrangeSigniConfirm={handleRearrangeSigniConfirm} handleAllocatePowerConfirm={handleAllocatePowerConfirm} />
-      </ActivationGlowContext.Provider>
+      {!glowIntro && <EffectInteractionModal key={pendingEffectKey ?? 'none'} ctx={modalCtx} effectSelectedNums={effectSelectedNums} setEffectSelectedNums={setEffectSelectedNums} selectedOptCost={selectedOptCost} setSelectedOptCost={setSelectedOptCost} selectedMultiChoiceIds={selectedMultiChoiceIds} setSelectedMultiChoiceIds={setSelectedMultiChoiceIds} lookReorderOrder={lookReorderOrder} setLookReorderOrder={setLookReorderOrder} lookReorderTrash={lookReorderTrash} setLookReorderTrash={setLookReorderTrash} lookReorderBottom={lookReorderBottom} setLookReorderBottom={setLookReorderBottom} rearrangeSlots={rearrangeSlots} setRearrangeSlots={setRearrangeSlots} handleEffectInteraction={handleEffectInteraction} handleSelectZoneForEffect={handleSelectZoneForEffect} handleSelectSigniZoneForEffect={handleSelectSigniZoneForEffect} handleSelectVirusZoneForEffect={handleSelectVirusZoneForEffect} handleRearrangeSigniConfirm={handleRearrangeSigniConfirm} handleAllocatePowerConfirm={handleAllocatePowerConfirm} />}
 
       {/* ===== 観戦表示＋終了ボタン ===== */}
       <RefreshNoticeModal kind={refreshNotice} onClose={() => setRefreshNotice(null)} />

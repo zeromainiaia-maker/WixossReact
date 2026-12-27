@@ -8,7 +8,7 @@
  * 使い方: npx tsx scripts/goldenTest.ts   （npm run golden）
  * テストの足し方: test('名前', () => { ... assert ... }) を追加するだけ。
  */
-import { glowSpotOf, latestActivation, markActivation } from '../src/screens/battle/activationGlow';
+import { activationGlowSide, glowSpotOf, latestActivation, markActivation } from '../src/screens/battle/activationGlow';
 import { acceExcessOf, trashExcessAcce } from '../src/screens/battle/acceExcess';
 import { lrigTypeClashOf, trashAssistLrigs } from '../src/screens/battle/lrigTypeClash';
 import { cheerAttackTargets, pickCheerAttackTarget } from '../src/screens/battle/cheerAttack';
@@ -115624,6 +115624,11 @@ test('発動中の効果のカードを光らせる印＝【出】【自】【�
   ok(latestActivation(pend)!.held, '選択で止まっている間は光り続ける');
   const moved = { ...r2, guest_state: { ...r2.guest_state, field: { ...r2.guest_state.field, signi: [null, null, null] }, trash: [...r2.guest_state.trash, B] } } as BattleStateRow;
   eq(glowSpotOf(moved.guest_state, B), 'trash', '場を離れたら今ある場所');
+  // 🔴グロウしたルリグの【出】は個体番号なしで積まれる＝場のルリグを光らせる（v1.055 で光らなかった）。
+  const grown = { ...host, hand: ['WD01-001#h'], field: { ...host.field, lrig: ['WD01-005#l0', 'WD01-001#l1'] } } as PlayerState;
+  eq(glowSpotOf(grown, 'WD01-001'), 'center', 'ルリグの【出】');
+  eq(activationGlowSide({ host_state: grown, guest_state: guest }, { n: 1, id: 'WD01-001', ownerIsHost: true, held: false }).id, 'WD01-001#l1', '光るのは場の1枚');
+  eq(glowSpotOf(grown, 'WD01-001#zz'), null, '個体番号があるものは同名の別の1枚を光らせない');
   const using = { ...host, using_cards: [{ id: A, place: 'lrig_trash' }] } as PlayerState;
   eq(markActivation(using, guest, true, { cardNum: A, effect: eff('x', 'ACTIVATED') })[0].last_activation, undefined, '使用中のアーツ・ピースは対象外');
 });

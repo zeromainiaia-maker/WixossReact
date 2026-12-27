@@ -1,5 +1,6 @@
 import type { BattleStateRow, PlayerState } from '../../types';
 import type { CardEffect } from '../../types/effects';
+import { getCardNum } from '../../engine/effectExecutor';
 
 /**
  * **発動中の効果のカードを金色に光らせる**ための印（2026-12-27・ユーザー要望）。
@@ -28,11 +29,24 @@ export function latestActivation(bs: Pick<BattleStateRow, 'host_state' | 'guest_
   return { n: m.n, id: m.id, ownerIsHost, held: !!pe && pe.sourceCardNum === m.id && pe.effectId === m.effectId };
 }
 
+/**
+ * 個体番号の無い番号（グロウしたルリグの【出】は番号だけで積まれる）を、盤面にある1枚へ直す。
+ * ⚠個体番号があるものは直さない（同名の別の1枚を光らせない）。場の一番上のカードを先に探す。
+ */
+function glowInstanceOf(s: PlayerState, id: string): string {
+  if (!id || id.includes('#')) return id;
+  const f = s.field, tops = [f.lrig, f.assist_lrig_l, f.assist_lrig_r, ...(f.signi ?? [])].map(z => z?.at(-1));
+  const all = [...tops, f.key_piece, ...(f.key_piece_extra ?? []), f.cheer, ...(f.free_zone ?? []), ...(f.lrig ?? []), ...(f.signi ?? []).flatMap(z => z ?? []),
+    ...s.hand, ...s.energy, ...s.trash, ...s.lrig_trash, ...s.lrig_deck];
+  return all.find(n => !!n && getCardNum(n) === id) ?? id;
+}
+
 /** 光らせる場所（場の枠／手札・エナ・トラッシュなどは枚数の欄）。発動したあとに動いたカードは今ある場所。 */
 export type GlowSpot = 'signi0' | 'signi1' | 'signi2' | 'center' | 'assist-l' | 'assist-r' | 'key' | 'check' | 'free'
   | 'hand' | 'deck' | 'lrig_deck' | 'life' | 'energy' | 'trash' | 'lrig_trash';
 
-export function glowSpotOf(s: PlayerState, id: string): GlowSpot | null {
+export function glowSpotOf(s: PlayerState, rawId: string): GlowSpot | null {
+  const id = glowInstanceOf(s, rawId);
   const f = s.field, has = (xs: readonly (string | null | undefined)[] | null | undefined) => !!xs?.includes(id);
   for (const i of [0, 1, 2] as const) {
     if (has(f.signi?.[i]) || has(f.signi_acce?.[i]) || has(f.signi_facedown_attached?.[i])
@@ -57,5 +71,5 @@ export function glowSpotOf(s: PlayerState, id: string): GlowSpot | null {
 export function activationGlowSide(bs: Pick<BattleStateRow, 'host_state' | 'guest_state'>, a: ActivationNow): { id: string; onHost: boolean } {
   const own = a.ownerIsHost ? bs.host_state : bs.guest_state, other = a.ownerIsHost ? bs.guest_state : bs.host_state;
   const moved = !glowSpotOf(own, a.id) && !!glowSpotOf(other, a.id);
-  return { id: a.id, onHost: moved ? !a.ownerIsHost : a.ownerIsHost };
+  return { id: glowInstanceOf(moved ? other : own, a.id), onHost: moved ? !a.ownerIsHost : a.ownerIsHost };
 }
