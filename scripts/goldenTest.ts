@@ -103879,9 +103879,11 @@ test('2026-10-01 シグニのスワイプ画面＝シグニ → アクセ → �
   eq(JSON.stringify(v.stack), JSON.stringify(['U1', 'U2', 'A1', 'TOP']), '並び（先頭が一番下）＝下のカード → アクセ → シグニ');
   eq(JSON.stringify(v.labels), JSON.stringify(['下のカード', '下のカード', 'アクセ', undefined]), '種類ラベル');
   eq(JSON.stringify(signiStackView(['TOP'], null).stack), JSON.stringify(['TOP']), '重なりもアクセも無ければシグニだけ');
-  eq(signiStackView([], ['A1']).stack.length, 0, 'シグニが居なければ何も出さない');
+  const z = signiStackView(['U1', 'TOP'], ['A1'], ['TK']);
+  eq(JSON.stringify([z.stack, z.labels]), JSON.stringify([['TK', 'U1', 'A1', 'TOP'], ['ゾーンのトークン', '下のカード', 'アクセ', undefined]]), '🔴【ハスターリク】は一番下');
+  eq(signiStackView([], ['A1'], ['TK']).stack.length, 0, 'シグニが居なければ何も出さない');
   const src = fs.readFileSync(join(root, 'src/components/BoardComponents.tsx'), 'utf-8');
-  ok(/const view = signiStackView\(stack, acceCardNums\);\s*return <CardStackModal stack=\{view\.stack\} labels=\{view\.labels\}/.test(src),
+  ok(/const view = signiStackView\(stack, acceCardNums, hastarliqCard \? \[HASTARLIQ_CARD\] : \[\]\);\s*return <CardStackModal stack=\{view\.stack\} labels=\{view\.labels\}/.test(src),
     '🔴シグニをタップしたスワイプ画面にアクセが入っていない（ACE の印だけで中身が見えない）');
 });
 

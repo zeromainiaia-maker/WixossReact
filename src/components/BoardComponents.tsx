@@ -507,15 +507,16 @@ export function StackSlot({ stack, cards, width = 60, height = 84, label, faceDo
 
 /**
  * 🆕2026-10-01＝シグニゾーンのスワイプ画面に並べるカード（先頭が一番下）。
- * 並び＝下のカード（古いほど下）→ アクセ → シグニ（最上層）＝**上からスワイプすると シグニ → アクセ → 下のカード**。
+ * 並び＝下のカード（古いほど下）→ アクセ → シグニ（最上層）＝**上からスワイプすると シグニ → アクセ → 下のカード → ゾーンのトークン**。
+ * `zoneTokens`＝シグニゾーンに置かれたトークン（【ハスターリク】）＝一番下。シグニの下のカードではないので種類を書き分ける。
  */
-export function signiStackView(stack: string[], acceCardNums?: string[] | null): { stack: string[]; labels: (string | undefined)[] } {
+export function signiStackView(stack: string[], acceCardNums?: string[] | null, zoneTokens: string[] = []): { stack: string[]; labels: (string | undefined)[] } {
   if (!stack.length) return { stack: [], labels: [] };
   const under = stack.slice(0, -1);
   const acce = acceCardNums ?? [];
   return {
-    stack: [...under, ...acce, stack[stack.length - 1]],
-    labels: [...under.map(() => '下のカード'), ...acce.map(() => 'アクセ'), undefined],
+    stack: [...zoneTokens, ...under, ...acce, stack[stack.length - 1]],
+    labels: [...zoneTokens.map(() => 'ゾーンのトークン'), ...under.map(() => '下のカード'), ...acce.map(() => 'アクセ'), undefined],
   };
 }
 
@@ -962,7 +963,7 @@ export function StackedSigniSlot({ stack, cards, width = 82, height = 82, label,
         // 🆕2026-10-01（ユーザー要望「アクセなど重なったカードの下が見えない。ルリグと同じスワイプで」）＝
         //   **シグニ → アクセ → 下のカード** の順にスワイプで見られる（アクセは別の置き場なので、旧は「ACE」の印しか無かった）。
         //   ⚠チャーム（お互いに見られる）・裏向きで付いたカード（持ち主だけ）は下の小窓をタップして見る＝ここには入れない。
-        const view = signiStackView(stack, acceCardNums);
+        const view = signiStackView(stack, acceCardNums, hastarliqCard ? [HASTARLIQ_CARD] : []);
         return <CardStackModal stack={view.stack} labels={view.labels} cards={cards} onClose={() => setShowModal(false)} actions={actions} />;
       })()}
       {showMBPeek && magicBoxCardNum && isMe && (() => {
