@@ -92,10 +92,12 @@ const onImgError = (e: React.SyntheticEvent<HTMLImageElement>) => {
  * 🆕2026-11-29（ユーザー要望）＝アシスト左右があるデッキは**中央のカードを大きく、左下と右下にアシストを小さく重ねる**
  * （3等分の横並び・1行2デッキの横長の枠は「細い／1列1個になる」で取りやめ）。
  */
-export function DeckThumbnail({ deck, cardMap, marginBottom }: {
+export function DeckThumbnail({ deck, cardMap, marginBottom, unusableReasons = [] }: {
   deck: ThumbDeck;
   cardMap: Map<string, CardData>;
   marginBottom: number | string;
+  /** 対戦に使用できない理由（`deckUnusableReasons`）。あれば暗くして「使用不可」を重ね、すぐ下に理由を並べる（枠の中だと長い理由がはみ出す）。 */
+  unusableReasons?: readonly string[];
 }) {
   const cards = deckThumbnailCards(deck, cardMap);
   const [left, center, right] = cards.length > 1 ? cards : [undefined, cards[0], undefined];
@@ -107,9 +109,10 @@ export function DeckThumbnail({ deck, cardMap, marginBottom }: {
         borderRadius: 3, boxShadow: '0 2px 6px rgba(0,0,0,0.7)',
       }} />
   );
-  return (
+  const unusable = unusableReasons.length > 0;
+  return (<>
     <div data-testid="deck-thumbnail" data-thumb-count={cards.length}
-      style={{ width: '100%', aspectRatio: '3/4', backgroundColor: '#1a1a2e', borderRadius: 4, overflow: 'hidden', marginBottom, position: 'relative' }}>
+      style={{ width: '100%', aspectRatio: '3/4', backgroundColor: '#1a1a2e', borderRadius: 4, overflow: 'hidden', marginBottom: unusable ? 6 : marginBottom, position: 'relative' }}>
       {center ? (
         <img src={center.ImgURL} alt={center.CardName} loading="lazy" onError={onImgError}
           style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
@@ -118,6 +121,17 @@ export function DeckThumbnail({ deck, cardMap, marginBottom }: {
       )}
       {assist(left, 'left')}
       {assist(right, 'right')}
+      {unusable && (
+        <div data-testid="deck-unusable" style={{
+          position: 'absolute', inset: 0, backgroundColor: 'rgba(0,0,0,0.72)', display: 'flex', alignItems: 'center', justifyContent: 'center',
+          color: '#ff4444', fontSize: 16, fontWeight: 'bold', whiteSpace: 'nowrap',
+        }}>使用不可</div>
+      )}
     </div>
-  );
+    {unusable && (
+      <div data-testid="deck-unusable-reasons" style={{ marginBottom, color: '#ff6b6b', fontSize: 11, lineHeight: 1.35, overflowWrap: 'anywhere' }}>
+        {unusableReasons.map(r => <div key={r}>・{r}</div>)}
+      </div>
+    )}
+  </>);
 }

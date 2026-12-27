@@ -4,6 +4,7 @@ import { ALL_LRIG_FOLDER, ALL_LRIG_FOLDER_JA, decksInFolders, folderThumbnailOf,
 import { DECK_FORMATS, DECK_FORMAT_JA, effectiveDeckFormat, type DeckFormat } from '../../utils/deckFormat';
 import { DeckFolderGrid, DeckFolderHeader, DeckFormatGroups, useLastOpenedFolder } from './DeckFolderGrid';
 import { DeckThumbnail } from './DeckThumbnail';
+import { deckUnusableReasons, isDeckUsable } from '../../utils/deckUsable';
 
 /**
  * 🆕**CPU デッキの選択パネル**（2026-09-22・`MatchmakingScreen` の CPU デッキ選択から切り出し）。
@@ -17,9 +18,11 @@ import { DeckThumbnail } from './DeckThumbnail';
 
 export type CpuPickMode = 'pick' | 'random';
 
-export function useCpuDeckPicker(validCpuDecks: Deck[], cardMap: Map<string, CardData>, variantNumIndex: Parameters<typeof effectiveDeckFormat>[2]) {
+/** `cpuDecks`＝並べるデッキ。対戦に使用できないものは「デッキを選ぶ」に暗く出すだけで、選べず、ランダムの候補にも入らない。 */
+export function useCpuDeckPicker(cpuDecks: Deck[], cardMap: Map<string, CardData>, variantNumIndex: Parameters<typeof effectiveDeckFormat>[2]) {
   // 🆕2026-11-29＝「デッキを選ぶ」はルリグタイプ別フォルダ1段（フォーマットはフォルダの中で分ける＝`DeckFormatGroups`）。
-  const cpuFolders = useMemo(() => groupDecksByFolder(validCpuDecks, cardMap), [validCpuDecks, cardMap]);
+  const cpuFolders = useMemo(() => groupDecksByFolder(cpuDecks, cardMap), [cpuDecks, cardMap]);
+  const validCpuDecks = useMemo(() => cpuDecks.filter(d => isDeckUsable(d, cardMap)), [cpuDecks, cardMap]);
   const formatOf = (d: Deck) => effectiveDeckFormat(d, cardMap, variantNumIndex);
   const [openFolder, setOpenFolder] = useState<string | null>(null);
   const lastOpened = useLastOpenedFolder(openFolder);
@@ -66,7 +69,7 @@ export function useCpuDeckPicker(validCpuDecks: Deck[], cardMap: Map<string, Car
     : (validCpuDecks.find(d => d.id === deckId)?.name ?? null);
 
   return {
-    validCpuDecks, cpuFolders, formatOf, openFolder, setOpenFolder, lastOpened, mode, setMode,
+    cpuFolders, formatOf, openFolder, setOpenFolder, lastOpened, mode, setMode,
     randomFolderNames, toggleFolder, randomFormats, toggleFormat, startWithFormat, randomDecks, randomFolders,
     deckId, setDeckId, canStart, resolve, summary,
   };
@@ -74,24 +77,27 @@ export function useCpuDeckPicker(validCpuDecks: Deck[], cardMap: Map<string, Car
 
 export type CpuDeckPickerState = ReturnType<typeof useCpuDeckPicker>;
 
-/** デッキ1つのタイル（サムネイル＋名前）。 */
+/** デッキ1つのタイル（サムネイル＋名前）。対戦に使用できないデッキは暗く出し、押しても選べない。 */
 export function DeckTile({ deck, isSelected, color, onClick, cardMap, myUserId, testId }: {
   deck: Deck; isSelected: boolean; color: string; onClick: () => void;
   cardMap: Map<string, CardData>; myUserId: string; testId?: string;
 }) {
   const shared = !!deck.userId && deck.userId !== myUserId;
+  const unusableReasons = deckUnusableReasons(deck, cardMap);
+  const usable = unusableReasons.length === 0;
   return (
     <div
       data-testid={testId ?? `match-deck-${deck.name}`}
-      onClick={onClick}
+      aria-disabled={!usable}
+      onClick={usable ? onClick : undefined}
       style={{
-        cursor: 'pointer', backgroundColor: '#111', borderRadius: 8, padding: 8,
+        cursor: usable ? 'pointer' : 'not-allowed', backgroundColor: '#111', borderRadius: 8, padding: 8,
         border: `2px solid ${isSelected ? color : '#222'}`,
       }}
     >
       {/* 🆕2026-11-29＝アシスト左右があるデッキは3枚（`DeckThumbnail`）。デッキ枚数の行は消した（ユーザー要望・「公開」の印だけ残す）。 */}
-      <DeckThumbnail deck={deck} cardMap={cardMap} marginBottom={8} />
-      <p style={{ fontSize: 12, fontWeight: 'bold', margin: 0, color: isSelected ? color : '#ccc', overflowWrap: 'anywhere' }}>{deck.name}</p>
+      <DeckThumbnail deck={deck} cardMap={cardMap} marginBottom={8} unusableReasons={unusableReasons} />
+      <p style={{ fontSize: 12, fontWeight: 'bold', margin: 0, color: !usable ? '#777' : isSelected ? color : '#ccc', overflowWrap: 'anywhere' }}>{deck.name}</p>
       {shared && <p style={{ fontSize: 10, color: '#555', margin: '2px 0 0' }}>公開</p>}
     </div>
   );
@@ -124,7 +130,7 @@ export function CpuDeckPickerBody({ picker, cardMap, variantMap, folderThumbnail
   accent?: string;
 }) {
   const p = picker;
-  if (p.validCpuDecks.length === 0) {
+  if (p.cpuFolders.length === 0) {
     return (
       <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
         <p style={{ color: '#888', textAlign: 'center', maxWidth: 300, lineHeight: 1.6 }}>

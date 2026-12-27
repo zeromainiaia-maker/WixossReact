@@ -7,7 +7,7 @@ import { DeckFolderGrid, DeckFolderHeader, DeckFormatGroups, useLastOpenedFolder
 import { DeckTile } from './CpuDeckPicker';
 
 export function PlayerDeckPicker({ decks, cardMap, variantMap, variantNumIndex, folderThumbnails, selectedId, onSelect, myUserId, accent = '#007bff', kind = 'player', emptyNote, recentDecks = [] }: {
-  /** 対戦に出せるデッキだけ（呼び手が絞る）。 */
+  /** 並べるデッキ（呼び手が絞る）。対戦に使用できないものは `DeckTile` が暗く出して選べなくする。 */
   decks: Deck[];
   cardMap: Map<string, CardData>;
   variantMap: Map<string, CardData>;

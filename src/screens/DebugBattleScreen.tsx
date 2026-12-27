@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from '../supabaseClient';
 import type { User } from '@supabase/supabase-js';
 import type { CardData, Deck } from '../types';
-import { deckLrigSetupProblem } from '../utils/deckLrigSetup';
+import { isDeckUsable } from '../utils/deckUsable';
 import { dropAssistRolesByFormat } from '../utils/deckAssistFormat';
 import { DECK_KIND_JA, deckKindOf, type DeckKind } from '../utils/deckFolders';
 import { deckFromRow, type DeckRow } from '../utils/deckRow';
@@ -47,7 +47,7 @@ export default function DebugBattleScreen({ user, decks, cards, variantCards, fo
   const cardMap = useMemo(() => new Map(cards.map(c => [c.CardNum, c])), [cards]);
   const variantNumIndex = useMemo(() => buildVariantNumIndex(variantCards), [variantCards]);
   const variantMap = useMemo(() => new Map(variantCards.map(c => [c.CardNum, c] as const)), [variantCards]);
-  const isPlayable = (d: Deck) => d.mainDeck.length === 40 && deckLrigSetupProblem(d, cardMap) === null;
+  const isPlayable = (d: Deck) => isDeckUsable(d, cardMap);
   // オンライン対戦と同じ＝自分のデッキ（`player`）のうち対戦に出せるもの（`MatchmakingScreen` と同じ判定）。
   const playable = useMemo(() => decks.filter(d => deckKindOf(d) === 'player' && isPlayable(d)), [decks, cardMap]); // eslint-disable-line react-hooks/exhaustive-deps
   // 🆕2026-12-16（ユーザー要望）＝CPU デッキも選べる（CPU対戦・CPU観戦と同じ引き方＝公開分も並ぶ）。

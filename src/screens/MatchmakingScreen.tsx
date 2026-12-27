@@ -4,7 +4,7 @@ import { useOnResume } from '../utils/resumeSync';
 import { supabase } from '../supabaseClient';
 import type { User } from '@supabase/supabase-js';
 import type { CardData, Deck, Room } from '../types';
-import { deckLrigSetupProblem } from '../utils/deckLrigSetup';
+import { isDeckUsable } from '../utils/deckUsable';
 import { dropAssistRolesByFormat } from '../utils/deckAssistFormat';
 import { deckKindOf } from '../utils/deckFolders';
 import { deckFromRow, normalizeDeckFormat, type DeckRow } from '../utils/deckRow';
@@ -82,11 +82,11 @@ export default function MatchmakingScreen({ user, decks, cards, variantCards = [
   const variantNumIndex = useMemo(() => buildVariantNumIndex(variantCards), [variantCards]);
   const variantMap = useMemo(() => new Map(variantCards.map(c => [c.CardNum, c] as const)), [variantCards]);
 
-  // メインデッキ40枚 かつ「最初に場に出すルリグ」の指定が対戦に出せる形のデッキのみ表示
-  // （2026-09-17＝対戦開始時のルリグ選択を廃止し、デッキ編成で指定する＝`utils/deckLrigSetup.ts`）
-  const isPlayable = (deck: Deck) => deck.mainDeck.length === 40 && deckLrigSetupProblem(deck, cardMap) === null;
+  // 🆕2026-12-27（ユーザー要望）＝対戦に使用できないデッキも並べる（暗く出して理由を添え、選べない＝`DeckTile`・判定は `utils/deckUsable.ts`）。
+  //   カードデータを読み込むまでは判定できない＝何も並べない。
+  const cardsReady = cardMap.size > 0;
   // 🆕2026-09-17＝**自分が使うのは `player` のデッキだけ**（CPU デッキと混ぜない）。
-  const validDecks = useMemo(() => decks.filter(d => deckKindOf(d) === 'player' && isPlayable(d)), [decks, cardMap]); // eslint-disable-line react-hooks/exhaustive-deps
+  const ownDecks = useMemo(() => (cardsReady ? decks.filter(d => deckKindOf(d) === 'player') : []), [decks, cardsReady]);
   // 🆕CPU が使うのは `cpu` のデッキだけ。**`user_id` で絞らずに引く**＝いまは行ポリシーで自分の行だけが返り、
   //   リリース時に公開ポリシーを足すと他人（管理者）の CPU デッキも自動で並ぶ。
   const [cpuDecks, setCpuDecks] = useState<Deck[]>([]);
@@ -94,20 +94,21 @@ export default function MatchmakingScreen({ user, decks, cards, variantCards = [
     supabase.from('decks').select('*').eq('deck_kind', 'cpu').order('sort_order', { ascending: true })
       .then(({ data }) => { if (data) setCpuDecks((data as DeckRow[]).map(deckFromRow)); });
   }, []);
-  const validCpuDecks = useMemo(() => cpuDecks.map(d => dropAssistRolesByFormat(d, cardMap, variantNumIndex)).filter(isPlayable), [cpuDecks, cardMap, variantNumIndex]); // eslint-disable-line react-hooks/exhaustive-deps
+  const shownCpuDecks = useMemo(() => (cardsReady ? cpuDecks.map(d => dropAssistRolesByFormat(d, cardMap, variantNumIndex)) : []), [cpuDecks, cardMap, variantNumIndex, cardsReady]);
   // 🆕2026-09-22＝CPU デッキの選び方は共有部品（CPU観戦と同じ画面＝`deck/CpuDeckPicker.tsx`）。
-  const cpuPicker = useCpuDeckPicker(validCpuDecks, cardMap, variantNumIndex);
+  const cpuPicker = useCpuDeckPicker(shownCpuDecks, cardMap, variantNumIndex);
 
   const [step, setStep] = useState<Step>('SELECT_MODE');
   const [intent, setIntent] = useState<Intent>({ kind: 'cpu' });
   const formatOf = (d: Deck) => effectiveDeckFormat(d, cardMap, variantNumIndex);
   // 部屋に入るときは、部屋が指定したフォーマットで使えるデッキだけから選ぶ。
   const joinLimit = intent.kind === 'join' ? parseFormatList(intent.room.guest_format) : [];
-  const pickableDecks = joinLimit.length > 0 ? validDecks.filter(d => joinLimit.includes(formatOf(d))) : validDecks;
+  const shownDecks = joinLimit.length > 0 ? ownDecks.filter(d => joinLimit.includes(formatOf(d))) : ownDecks;
+  const pickableDecks = shownDecks.filter(d => isDeckUsable(d, cardMap));
   const [pickedDeckId, setSelectedDeckId] = useState<string>('');
   // 🆕2026-12-27（ユーザー要望）＝最初に選ばれているのは、いちばん最後に使ったデッキ（この部屋で使えるもののうち）。
-  const recentDecks = recentDecksOf(recentIds, pickableDecks);
-  const selectedDeck = pickableDecks.find(d => d.id === pickedDeckId) ?? recentDecks[0] ?? pickableDecks[0];
+  const recentDecks = recentDecksOf(recentIds, shownDecks);
+  const selectedDeck = pickableDecks.find(d => d.id === pickedDeckId) ?? recentDecksOf(recentIds, pickableDecks)[0] ?? pickableDecks[0];
   const selectedDeckId = selectedDeck?.id ?? '';
   /** 部屋を作るときの、相手が使えるフォーマット（複数可・初期値＝自分の使用デッキと同じ）。 */
   const [guestFormats, setGuestFormats] = useState<DeckFormat[]>([]);
@@ -328,9 +329,9 @@ export default function MatchmakingScreen({ user, decks, cards, variantCards = [
         </p>
       </div>
       {/* 🆕2026-12-15＝デバッグ対戦と共有（`deck/PlayerDeckPicker.tsx`）。 */}
-      <PlayerDeckPicker decks={pickableDecks} cardMap={cardMap} variantMap={variantMap} variantNumIndex={variantNumIndex}
+      <PlayerDeckPicker decks={shownDecks} cardMap={cardMap} variantMap={variantMap} variantNumIndex={variantNumIndex}
         folderThumbnails={folderThumbnails} selectedId={selectedDeckId} onSelect={setSelectedDeckId} myUserId={user.id} recentDecks={recentDecks.slice(0, recentCount)}
-        emptyNote={joinLimit.length > 0 && validDecks.length > 0 ? `このルームで使えるデッキ（${formatsJa(joinLimit)}）がありません。` : undefined} />
+        emptyNote={joinLimit.length > 0 && ownDecks.length > 0 ? `このルームで使えるデッキ（${formatsJa(joinLimit)}）がありません。` : undefined} />
       {error && <p style={{ color: '#ff4444', margin: '0 16px 8px' }}>{error}</p>}
       <div style={{ padding: '12px 16px', borderTop: '1px solid #222', display: 'flex', gap: 10 }}>
         <button style={{ ...ghostBtn, flex: 1, maxWidth: 'none' }} onClick={() => { setError(null); setStep('SELECT_MODE'); }} disabled={loading}>戻る</button>

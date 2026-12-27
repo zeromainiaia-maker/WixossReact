@@ -22,6 +22,7 @@ import { buildVariantNumIndex } from '../utils/cardSearch';
 import { CardThumbnailPicker } from './deck/CardThumbnailPicker';
 import { DeckFolderGrid, DeckFolderHeader, DeckFormatGroups, useLastOpenedFolder } from './deck/DeckFolderGrid';
 import { DeckThumbnail } from './deck/DeckThumbnail';
+import { deckUnusableReasons } from '../utils/deckUsable';
 import { NewDeckModal } from './deck/NewDeckModal';
 
 interface Props {
@@ -87,7 +88,8 @@ function SortableDeckCard({ deck, cardMap, isCpuKind, isSortMode, onClick }: Sor
         </div>
       )}
       {/* 🆕2026-11-29＝アシスト左右があるデッキは3枚（`DeckThumbnail`）。デッキ枚数の行は消した（ユーザー要望）。 */}
-      <DeckThumbnail deck={deck} cardMap={cardMap} marginBottom={12} />
+      {/* カードデータを読み込むまでは判定しない（全部が使用不可に見えるため）。 */}
+      <DeckThumbnail deck={deck} cardMap={cardMap} marginBottom={12} unusableReasons={cardMap.size > 0 ? deckUnusableReasons(deck, cardMap) : []} />
       <p style={{ fontSize: '14px', fontWeight: 'bold', margin: 0, overflowWrap: 'anywhere' }}>{deck.name}</p>
     </div>
   );

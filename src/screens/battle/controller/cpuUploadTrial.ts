@@ -2,7 +2,7 @@ import { currentRng, mulberry32, random, setRng } from '../../../engine/rng';
 import uploadTestDeck from '../../../data/uploadTestDeck.json';
 import type { CardData, Deck } from '../../../types';
 import { deckFromRow } from '../../../utils/deckRow';
-import { deckLrigSetupProblem } from '../../../utils/deckLrigSetup';
+import { isDeckUsable } from '../../../utils/deckUsable';
 import { CPU_PLAYER_ID } from '../battleUtils';
 import { normalizeCpuDeckPlan, pruneCpuDeckPlan } from '../cpuDeckPlan';
 import { cardsForMatch } from '../matchCards';
@@ -34,8 +34,7 @@ export function trialVerdict(results: readonly TrialResult[]): 'pass' | 'fail' |
 }
 
 /** CPU に使わせられるデッキか（メイン40枚・最初に出すルリグの指定が正しい）。 */
-export const isCpuPlayable = (d: Deck, cardMap: Map<string, CardData>): boolean =>
-  d.mainDeck.length === 40 && deckLrigSetupProblem(d, cardMap) === null;
+export const isCpuPlayable = (d: Deck, cardMap: Map<string, CardData>): boolean => isDeckUsable(d, cardMap);
 
 export const toHeadlessDeck = (d: Deck): HeadlessDeck => ({
   lrigDeck: d.lrigDeck, mainDeck: d.mainDeck,

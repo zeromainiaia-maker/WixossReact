@@ -330,6 +330,7 @@ import { applyMulligan } from '../src/screens/battle/mulligan';
 import { buildLrigSetupState } from '../src/screens/battle/lrigSetup';
 import { phaseButtonLabel, resolveNextPhaseAfterMain } from '../src/screens/battle/attackStepPhase';
 import { CPU_GUARD_KEEP_VALUE, isDeclineOption, pickCpuAllocatePower, pickCpuChoice, pickCpuEmptySigniZone, pickCpuLookReorder, pickCpuSearch, pickCpuVirusZone, pickCpuTargets, targetBeatsFrontBy, targetIntentFor, targetIntentOf, targetIsUp, targetKillableBy } from '../src/screens/battle/cpuInteraction';
+import { deckUnusableReasons, isDeckUsable } from '../src/utils/deckUsable';
 import { assignLrigRole, autoAssignLrigRoles, deckLrigSetupProblem, isStartingLrig, lrigRoleBlockReason, lrigRoleOf, lrigRolesOfRow, pruneLrigRoles, resolveDeckLrigSetup } from '../src/utils/deckLrigSetup';
 import { buildVariantNumIndex, cardMatchesSearch, matchedVariantNums } from '../src/utils/cardSearch';
 import { emptyFavorites, favoritesFromRows, matchesFavoriteFilter, withFavorite } from '../src/utils/cardFavorites';
@@ -95278,16 +95279,32 @@ test('デッキのフォルダ（センターのルリグタイプ別）・種�
   eq(deckFromRow({ id: 'r', name: 'n', main_deck: [], lrig_deck: [], deck_kind: 'cpu', user_id: 'u' }).userId, 'u', '作成者が読めない');
   // 画面の配線＝自分が使うのは player だけ／CPU は cpu だけ（`user_id` で絞らない＝公開ポリシーを足すと並ぶ）／ランダムは pickRandomDeck。
   const mm = fs.readFileSync(join(root, 'src/screens/MatchmakingScreen.tsx'), 'utf8');
-  ok(/deckKindOf\(d\) === 'player' && isPlayable\(d\)/.test(mm), '🔴自分の使用デッキに CPU デッキが混ざる');
+  ok(/decks\.filter\(d => deckKindOf\(d\) === 'player'\)/.test(mm), '🔴自分の使用デッキに CPU デッキが混ざる');
   ok(/from\('decks'\)\.select\('\*'\)\.eq\('deck_kind', 'cpu'\)\.order/.test(mm), '🔴CPU デッキの取得が deck_kind=cpu になっていない（または user_id で絞っている）');
   // 🆕2026-09-20＝抽選は**フォーマットで絞り込んだ後**のフォルダから引く（`cpuRandomFolders`）。
   //   ⚠**絞り込み前の `cpuFolders` に戻すとフォーマット指定が黙って効かなくなる**（`utils/deckFormat.ts`）。
   // 🆕2026-09-22＝CPU デッキの選び方は共有部品（CPU観戦と同じ）＝`deck/CpuDeckPicker.tsx` を見る。
   const picker = fs.readFileSync(join(root, 'src/screens/deck/CpuDeckPicker.tsx'), 'utf8');
-  ok(/useCpuDeckPicker\(validCpuDecks, cardMap, variantNumIndex\)/.test(mm), '🔴マッチングが共有の CPU デッキ選択を通っていない');
+  ok(/useCpuDeckPicker\(shownCpuDecks, cardMap, variantNumIndex\)/.test(mm), '🔴マッチングが共有の CPU デッキ選択を通っていない');
   ok(picker.includes('randomCandidates = decksInFolders(randomFolders, randomFolderNames)') && picker.includes('pickRandomDeck(randomCandidates)'),
     '🔴ランダムモードが選んだフォルダから引いていない');
 }));
+
+test('対戦に使用できないデッキ＝一覧と対戦の選択で暗く出し、理由を添えて選べなくする（2026-12-27 ユーザー要望）', () => {
+  const good = UPLOAD_OPPONENT;
+  const why = (d: Parameters<typeof deckUnusableReasons>[0]) => deckUnusableReasons(d, cardMap).join('／');
+  eq(why(good), '', '使用できるデッキに「使用不可」が出る');
+  eq(why({ ...good, mainDeck: good.mainDeck.slice(3) }), 'メインデッキが37枚（3枚不足）', '🔴枚数不足の理由が違う');
+  eq(why({ ...good, mainDeck: [...good.mainDeck, good.mainDeck[0]] }), 'メインデッキが41枚（1枚超過）', '枚数超過の理由が違う');
+  eq(why({ ...good, centerLrig: null, assistLrigL: null, assistLrigR: null }), 'センタールリグが未設定', '🔴センター未設定の理由が違う');
+  eq(why({ mainDeck: [], lrigDeck: [] }), 'メインデッキが0枚（40枚不足）／センタールリグが未設定', '🔴理由が2つあるのに両方出ない');
+  ok(isDeckUsable(good, cardMap) && !isDeckUsable({ ...good, mainDeck: [] }, cardMap), '使用できるかの判定が理由と食い違う');
+  const read = (f: string) => fs.readFileSync(join(root, 'src/screens', f), 'utf8');
+  ok(read('DeckListScreen.tsx').includes('deckUnusableReasons(deck, cardMap)'), '🔴デッキ一覧に使用不可が出ない');
+  ok(read('deck/CpuDeckPicker.tsx').includes('onClick={usable ? onClick : undefined}'), '🔴使用できないデッキを対戦の画面で選べる');
+  ok(read('deck/CpuDeckPicker.tsx').includes('cpuDecks.filter(d => isDeckUsable(d, cardMap))'), '🔴使用できない CPU デッキがランダムで選ばれる');
+  ok(/pickableDecks = shownDecks\.filter\(d => isDeckUsable/.test(read('MatchmakingScreen.tsx')), '🔴使用できないデッキが最初から選ばれる');
+});
 
 test('CPU 戦のじゃんけんは1回で決まる・CPU のランダムは複数選べる（2026-12-27）', () => withSavedCursor(() => {
   for (const human of ['GU', 'CHOKI', 'PA']) {
