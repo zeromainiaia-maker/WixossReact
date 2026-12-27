@@ -2231,7 +2231,7 @@ export interface PlayerState {
    *   **必ず同じ行に並べて書く**（別々に書くと片方だけがターンを跨ぐ）。golden がこの並びを機械で強制する。
    */
   turn_pieces_used_names?: string[];
-  /** 🆕2026-12-24（§5.3 `O-614`）＝**このゲームの間に使用した**ピース・リレーピースのカード番号（「このゲームの間にあなたが〜を使用している」）。消さない。 */
+  /** 🆕2026-12-24（§5.3 `O-614`）＝**このゲームの間に使用した**ピースのカード番号（「このゲームの間にあなたが〜を使用している」）。消さない。 */
   game_pieces_used_nums?: string[];
   // v0.278: WX25-P2-001 GAIN_ABILITY_THIS_GAME で付与されるゲーム全体フラグ
   // 【ルリグバリア】【シグニバリア】は field.free_zone にトークンカードとして設置する
@@ -3006,6 +3006,6 @@ export interface RewindRequest {
 }
 
 // ルリグデッキに入るカードタイプ
-export const LRIG_TYPES = ['ルリグ', 'アーツ', 'キー', 'ピース', 'チームピース', 'リレーピース', 'レゾナ', 'アシストルリグ'];
+export const LRIG_TYPES = ['ルリグ', 'アーツ', 'キー', 'ピース', 'チームピース', 'レゾナ', 'アシストルリグ'];
 
 export const isLrigCard = (card: CardData) => LRIG_TYPES.includes(card.Type);

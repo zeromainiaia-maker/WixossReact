@@ -5,7 +5,7 @@ import { isSelfTrashBanned, movedRefCardMap } from './zoneColors';
 import { clearSigniMarks } from './signiZoneMove';
 import { hasFrameIcon, hasRiseIcon } from '../utils/riseIcon';
 import { noPairSharesColor } from '../utils/pairwiseColors';
-import { cardTypeMatches, isSigniCard } from '../utils/cardType';
+import { cardTypeMatches, isSigniCard, sameCardName } from '../utils/cardType';
 import { centerLrigAbilitiesLost, grantSurvives, keywordGrantAt, NON_ABILITY_STAMP, perCardLossOf } from './abilityStamps';
 import { selfRestrictBlocksPlacement } from './deployLimit';
 import { hasPrintedMultiEna } from './enaMulti';
@@ -2066,8 +2066,8 @@ export function matchesFilter(
   // 🔴2026-10-24＝**カード名は全角・半角を揃えて比べる**（NFKC）。名前は原文から取るので全角（《羅星　人生さんＲ》）、カードデータは
   //   表記ゆれの統合（2026-10-23）で半角に揃った本体がある（「羅星　人生さんR」）＝「《X》がある場合」が永久に成立しなかった（4効果）。
   if (filter.cardName && !(card.CardName ?? '').normalize('NFKC').includes(filter.cardName.normalize('NFKC'))) return false;
-  if (filter.cardNames && !filter.cardNames.some(n => n.normalize('NFKC') === (card.CardName ?? '').normalize('NFKC'))) return false;
-  if (filter.excludeCardName && (card.CardName ?? '').normalize('NFKC') === filter.excludeCardName.normalize('NFKC')) return false;
+  if (filter.cardNames && !filter.cardNames.some(n => sameCardName(n, card.CardName))) return false;
+  if (filter.excludeCardName && sameCardName(filter.excludeCardName, card.CardName)) return false;
   // 🆕§5.3 `O-459`（2026-09-16）＝「【チーム】を持つシグニ」（`WXDi-P16-094-E1`）。
   // 🔴**シグニの【チーム】は CSV の `Team` 列ではなく能力の見出し**（`【チーム自】`／`【チーム常】`…）に入っている
   //   （実測＝シグニ3,763枚で `Team` 列が埋まっているのは 0枚）。本文中の言及「【チーム】を持つ」は見出しではないので拾わない。

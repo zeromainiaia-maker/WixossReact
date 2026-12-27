@@ -7493,7 +7493,7 @@ test('O-321 WXDi-P11-046-E2: このターンのピース使用履歴だけで発
   //   🔑教訓＝**テストが state を手で作るときは「本番のどこがその列を書くか」を1つ挙げられること**。
   const eff = effectsMap.get('WXDi-P11-046')!.find(e => e.effectId === 'WXDi-P11-046-E2')!;
   eq(JSON.stringify(condOf(eff)), JSON.stringify({ type: 'ARTS_USED_THIS_TURN', owner: 'self',
-    filter: { cardType: ['ピース', 'リレーピース', 'ピース/クラフト'] } }), 'ピース限定の履歴条件');
+    filter: { cardType: ['ピース', 'ピース/クラフト'] } }), 'ピース限定の履歴条件');
   const pieceNum = findCard(c => c.Type === 'ピース');
   const artsNum = findCard(c => c.Type === 'アーツ');
   const pieceName = cardMap.get(pieceNum)!.CardName;
@@ -71212,7 +71212,7 @@ test('O-161 fresh/engine: WXDi-P16-058-E3 は効果元と共通色のない相�
 
 // ── §5.3 `O-97`＝印刷済み【使用条件】が複数あるピース ────────────────────
 const o97Expected = [
-  ['WXDi-CP01-004', '白', { cardType: 'リレーピース' }],
+  ['WXDi-CP01-004', '白', { cardNames: ['世怜音女学院　After　School', 'OBSYDIA　SALVAGE'] }],
   ['WXDi-CP02-002', '青', { cardNames: ['連邦生徒会', 'クロノス報道部'] }],
   ['WXDi-CP02-003', '緑', { cardNames: ['連邦生徒会', 'クロノス報道部'] }],
   ['WXDi-CP02-004', '黒', { cardNames: ['連邦生徒会', 'クロノス報道部'] }],
@@ -71242,7 +71242,7 @@ test('O-97 parser/live: 複数の印刷済み【使用条件】を4効果ともA
   eq(JSON.stringify(partialFresh.condition), JSON.stringify({
     type: 'AND', conditions: [
       { type: 'FIELD_LRIGS_HAVE_COLORS', owner: 'self', colors: ['黒'], minLrigs: 3 },
-      { type: 'GAME_PIECE_USED', filter: { cardType: 'リレーピース' } },
+      { type: 'GAME_PIECE_USED', filter: { cardNames: ['世怜音女学院　After　School', 'OBSYDIA　SALVAGE'] } },
     ],
   }), 'WXDi-CP01-002-E1(fresh): 2本の使用条件を保持');
   eq(partialFresh.action.type, 'CONDITIONAL', 'WXDi-CP01-002-E1(fresh): 本文先頭のレベル3ゲートへ到達');
@@ -71254,10 +71254,10 @@ test('O-97 parser/live: 複数の印刷済み【使用条件】を4効果ともA
 });
 
 test('O-97 evalUseCondition: 使用歴ありは使用可、なしはlive/freshとも使用不可', () => {
-  const relay = findCard(c => c.Type === 'リレーピース');
+  const relay = 'WXDi-CP01-001';
   const named = cardMap.get('WXDi-CP02-005')?.CardNum;
   const unrelatedPiece = findCard(c => c.Type === 'ピース'
-    && c.CardName !== '連邦生徒会' && c.CardName !== 'クロノス報道部');
+    && c.CardName !== '連邦生徒会' && c.CardName !== 'クロノス報道部' && !c.CardNum.startsWith('WXDi-CP01-'));
   ok(!!relay && !!named && !!unrelatedPiece, 'O-97: 使用歴の正負に使うカードが存在する');
 
   for (const [cardNum, color] of o97Expected.map(([num, c]) => [num, c] as const)) {
@@ -71680,19 +71680,19 @@ test('索引C 2026-09-02: O-202 離場置換に「宣言者が自分をダウン
 //   「型を足したのに常時 false（または常時 true）」が全ゲート緑のまま素通りする。
 // ══════════════════════════════════════════════════════════════════════════════
 
-test('索引C 2026-09-02: O-213 WXDi-CP01-002-E1 はリレーピース使用歴を【使用条件】に持つ', () => withSavedCursor(() => {
+test('索引C 2026-09-02: O-213 WXDi-CP01-002-E1 は2枚のピースの使用歴を【使用条件】に持つ', () => withSavedCursor(() => {
   const eff = (effectsMap.get('WXDi-CP01-002') ?? []).find(e => e.effectId === 'WXDi-CP01-002-E1')!;
   const cond = eff.condition as Condition;
   eq(cond.type, 'AND', '2つの【使用条件】は AND（原文が「両方の…」と明記）');
   const subs = (cond as { conditions: Condition[] }).conditions;
   ok(subs.some(c => c.type === 'FIELD_LRIGS_HAVE_COLORS'), '【ドリームチーム】黒');
   const relay = subs.find(c => c.type === 'GAME_PIECE_USED');
-  ok(!!relay, 'リレーピース使用歴');
-  // 🔵成立側＝リレーピースを使用した記録があれば通る
-  const relayNum = findCard(c => c.Type === 'リレーピース');
+  ok(!!relay, 'ピースの使用歴');
   const ctx213 = mkCtx({}, {});
-  const withRelay = { ...ctx213, ownerState: { ...ctx213.ownerState, game_pieces_used_nums: [relayNum] } } as ExecCtx;
-  ok(evalCondition(relay!, withRelay), '🔵リレーピースがあれば成立');
+  const used = (num: string) => ({ ...ctx213, ownerState: { ...ctx213.ownerState, game_pieces_used_nums: [num] } } as ExecCtx);
+  // 🔵成立側＝名指しの2枚のどちらか（1枚目はカード名の末尾に全角スペースがある＝それでも一致する）
+  for (const num of ['WXDi-CP01-001', 'WXDi-CP01-003']) ok(evalCondition(relay!, used(num)), `🔵${num} を使用していれば成立`);
+  ok(!evalCondition(relay!, used('WXDi-CP01-004')), '🔴名指しでないピースで成立した');
   // 🔴反転確認＝ルリグトラッシュが空なら成立しない（＝いつでも撃てる旧挙動へ戻らない）
   ok(!evalCondition(relay!, ctx213), '🔴使用歴が無ければ不成立');
 }));
@@ -78247,9 +78247,9 @@ test('§5.3 O-259 第2: 3枚とも「このターンだけ《インビンシブ�
      '🔴ピース／キーの支払いモーダルも同じ式を通す');
 });
 
-test('§5.1 V-158: ピース判定が CSV の派生型（ピース/クラフト・リレーピース）を取りこぼさない', () => {
+test('§5.1 V-158: ピース判定が CSV の派生型（ピース/クラフト・チームピース）を取りこぼさない', () => {
   // 🔴**実機で出た穴**＝提示ゲートも実行経路も `Type === 'ピース'` の**完全一致**だったため、
-  //   `'ピース/クラフト'`（1枚）と `'リレーピース'`（2枚）が**一度も「ピースを使用」を提示されなかった**。
+  //   `'ピース/クラフト'`（1枚）などが**一度も「ピースを使用」を提示されなかった**。
   //   アーツ側は `'アーツ/クラフト'` を並記済みだった＝**同じ穴の片側だけが塞がっていた**。
   // 🔑**ラチェットは CSV 由来のデータ駆動**にする＝将来 `'ピース/○○'` が増えたらここで落ちる
   //   （定数リストを golden にも書き写すと、写し忘れが検出できない）。
@@ -83708,8 +83708,8 @@ test('第276 §5.3 O-321①: 「このターンにピースを使用していた
   ok(!!e, 'WXDi-P11-046-E2 が live にある'); if (!e) return;
   const cond = condOf(e) as { type: string; filter?: { cardType?: string[] } };
   eq(cond?.type, 'ARTS_USED_THIS_TURN', '条件型');
-  eq(JSON.stringify(cond?.filter?.cardType), '["ピース","リレーピース","ピース/クラフト"]',
-     '🔴`ピース/クラフト` が抜けると CSV の Type 3値のうち1つを取りこぼす');
+  eq(JSON.stringify(cond?.filter?.cardType), '["ピース","ピース/クラフト"]',
+     '🔴`ピース/クラフト` が抜けると クラフトのピースを取りこぼす');
 
   const pieceCard = findCard(c => c.Type === 'ピース');
   const artsCard = findCard(c => c.Type === 'アーツ');
@@ -106260,10 +106260,10 @@ test('O-555 後半: 相手の効果で他の領域に移動したライフクロ
   eq(n1.otherState.life_crashed_by_opp_effect_this_turn ?? 0, 0, '🔴(n) トラッシュに置いただけなのに「クラッシュされた」に数えた');
   const has = (num: string, id: string, needle: string) => JSON.stringify(findEffectDeep(effectsMap.get(num) ?? [], id) ?? {}).includes(needle);
   ok(has('WX26-P1-048', 'WX26-P1-048-E1', 'self_life_moved_by_opp_effect_this_turn'), 'WX26-P1-048-E1: 「他の領域に移動した」の台帳を読んでいない');
-  // (o) リレーピースも「公開したカードと名前の異なる、アーツとピース」の封じに掛かる
-  const relay = [...cardMap.values()].find(c => c.Type === 'リレーピース')!;
-  ok(cardNameUseBlocked({ arts_piece_name_whitelist_this_turn: [] } as unknown as PlayerState, relay.CardName, relay.Type), '🔴(o) リレーピースが使用封じを素通りした');
-  ok(!cardNameUseBlocked({ arts_piece_name_whitelist_this_turn: [relay.CardName] } as unknown as PlayerState, relay.CardName, relay.Type), '(o) 公開したリレーピースまで封じた');
+  // (o) チームピースも「公開したカードと名前の異なる、アーツとピース」の封じに掛かる
+  const relay = [...cardMap.values()].find(c => c.Type === 'チームピース')!;
+  ok(cardNameUseBlocked({ arts_piece_name_whitelist_this_turn: [] } as unknown as PlayerState, relay.CardName, relay.Type), '🔴(o) チームピースが使用封じを素通りした');
+  ok(!cardNameUseBlocked({ arts_piece_name_whitelist_this_turn: [relay.CardName] } as unknown as PlayerState, relay.CardName, relay.Type), '(o) 公開したチームピースまで封じた');
   // (q) アタック／ガードの各ステップの間だけ・宣言してからの合計
   const qSpec = { scope: 'ALL', maxPerTurn: 2, protects: 'self', attackStepsOnly: true, crashedBaseline: 1 } as const;
   const qV = { ...mkState({ life: 5 }), life_crashed_this_turn: 2 } as PlayerState;
@@ -111260,7 +111260,9 @@ test('2026-12-24 チームピース：CSV の種類・デッキに1枚まで・�
   }
   eq(reason(plain[0], [team[0].CardNum]), null, 'チームピースとふつうのピースは一緒に入る');
   eq(reason(team[0], plain.map(c => c.CardNum)), 'LRIG_EXTRA_MAX', '🔴チームピースが＋2枠に数えられていない');
-  ok(fs.readFileSync(join(root, 'src/screens/deck/CardSearchPanel.tsx'), 'utf8').includes("'ピース', 'チームピース', 'リレーピース'"), '🔴絞り込みでピースの次に並んでいない');
+  ok(fs.readFileSync(join(root, 'src/screens/deck/CardSearchPanel.tsx'), 'utf8').includes("'ピース', 'チームピース', 'シグニ'"), '🔴絞り込みでピースの次に並んでいない');
+  // 2026-12-27（ユーザー指定）＝「リレーピース」という分類は使わない（2枚ともふつうのピース）。
+  ok(![...cardMap.values()].some(c => (c.Type + c.EffectText).includes('リレーピース')), '🔴リレーピースという分類・文章が残っている');
 });
 
 test('2026-12-24 WX24-P1-003③: ライフバーストを止めるのはクラッシュしたその1枚だけ', () => {
@@ -111756,7 +111758,7 @@ test('2026-12-24 WXK03-026：移動・ライフバーストで《棘々迷路》
 
 test('2026-12-24 効果データのカード名は、必ず実在するカードを指す（綴り違いの検出）', () => {
   const norm = (x: string) => x.normalize('NFKC');
-  const names = [...cardMap.values()].map(c => (c.CardName ?? '').normalize('NFKC'));
+  const names = [...cardMap.values()].map(c => (c.CardName ?? '').normalize('NFKC').trim());   // 前後の空白は照合（`sameCardName`）でも無視する
   const crafts = new Set([...cardMap.values()].filter(c => c.Type?.includes('クラフト')).map(c => c.CardName));
   const bad: string[] = [];
   const walk = (id: string, v: unknown): void => {

@@ -63247,7 +63247,7 @@ scenarios.teamPieceLimit = {
       await page.getByTestId('new-deck-create').click(); await page.waitForTimeout(2000);
       await page.getByRole('button', { name: 'カード追加' }).first().click(); await page.waitForTimeout(600);
       const types = (await page.locator('[data-testid^="search-type-"]').allTextContents()).join();
-      if (!types.includes('ピース,チームピース,リレーピース')) ng.push(`絞り込みの並び ${types}`);
+      if (!types.includes('ピース,チームピース') || types.includes('リレーピース')) ng.push(`絞り込みの並び ${types}`);
       await page.getByTestId('search-reset').click().catch(() => {});
       for (const v of ['no', 'yes']) if (await page.getByTestId(`search-restriction-${v}`).getAttribute('aria-pressed') === 'true') await page.getByTestId(`search-restriction-${v}`).click();
       await page.getByTestId('search-lrig-type').click(); await page.getByTestId('search-lrig-type-option-').click();

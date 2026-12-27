@@ -1224,7 +1224,7 @@ function condJa(c?: any): string {
     case 'ARTS_USED_THIS_TURN': {
       const artsCondition = c as { color?: string; minCount?: number; exactCount?: number; filter?: { cardType?: string | string[] } };
       const usedTypes = ([] as string[]).concat(artsCondition.filter?.cardType ?? []);
-      const usedNoun = usedTypes.some(type => type === 'ピース' || type === 'リレーピース') ? 'ピース' : 'アーツ';
+      const usedNoun = usedTypes.some(type => type === 'ピース') ? 'ピース' : 'アーツ';
       // exactCount＝「N枚目のアーツだった場合」＝**ちょうどN枚目**（minCount の「N回以上」とは別物）。
       if (artsCondition.exactCount !== undefined) return `それがこのターンに${c.owner === 'opponent' ? '対戦相手' : 'あなた'}が使用した${numJa(artsCondition.exactCount)}枚目のアーツだった`;
       return `このターンに${c.owner === 'opponent' ? '対戦相手' : 'あなた'}が${artsCondition.color ? `${artsCondition.color}の` : ''}${usedNoun}を${(artsCondition.minCount ?? 1) > 1 ? `${numJa(artsCondition.minCount!)}回以上` : ''}使用していた`;

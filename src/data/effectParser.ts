@@ -24765,11 +24765,10 @@ function parseBlock(cardNum: string, block: string, index: number): CardEffect |
   //   **その台帳へピースを積む地点が1つも無かった**（`executeArts` だけが積む）＝**恒久 no-op**。
   //   いまは `executeKeyPiece` が `turn_pieces_used_names` を積み、`evalCondition` が
   //   **`filter` つきのときだけ**両方を母集団にする。
-  // ⚠**`ピース/クラフト` を落とさない**＝CSV の `Type` は3値（`ピース` / `リレーピース` / `ピース/クラフト`）で、
-  //   `matchesFilter` の `cardType` は**完全一致**（`isPieceCardType` と同じ集合を書く）。
+  // ⚠**`ピース/クラフト` を落とさない**＝CSV の `Type` には `ピース` / `チームピース` / `ピース/クラフト` がある。
   if (actionText && /このターンにあなたがピースを使用していた場合/.test(actionText)) {
     const pieceCond: Condition = { type: 'ARTS_USED_THIS_TURN', owner: 'self',
-      filter: { cardType: ['ピース', 'リレーピース', 'ピース/クラフト'] } };
+      filter: { cardType: ['ピース', 'ピース/クラフト'] } };
     extractedTriggerCondition = extractedTriggerCondition
       ? { type: 'AND', conditions: [extractedTriggerCondition, pieceCond] }
       : pieceCond;
@@ -26177,13 +26176,6 @@ function parseArtsEffect(card: CardData): CardEffect | null {
       build: match => ({
         type: 'GAME_PIECE_USED',
         filter: { cardNames: [match[1], match[2]] },
-      }),
-    },
-    {
-      pattern: /^【使用条件】このゲームの間にあなたが(リレーピース|ピース)を使用している/,
-      build: () => ({
-        type: 'GAME_PIECE_USED',
-        filter: { cardType: 'リレーピース' },
       }),
     },
     {
@@ -32180,7 +32172,7 @@ export function parseCardEffects(card: CardData): CardEffect[] {
   _parsingCardNum = card.CardNum;
   _parsingCardText = `${card.EffectText ?? ''}\n${card.BurstText ?? ''}`;
   _parsingBaseType = baseType;
-  if (baseType === 'アーツ' || baseType === 'ピース' || baseType === 'チームピース' || baseType === 'リレーピース') {
+  if (baseType === 'アーツ' || baseType === 'ピース' || baseType === 'チームピース') {
     // 「」『』外側にある【自】：セクションを分離してパース（ARTS_SELF_RECYCLE_ON_TRIGGER等）
     // 「」内の【自】は付与能力なので除外する
     const rawEff = card.EffectText ?? '';

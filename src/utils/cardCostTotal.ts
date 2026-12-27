@@ -4,12 +4,12 @@ import { signiAbilityCosts } from './signiAbilityCost';
 /**
  * 🆕2026-12-18（ユーザー要望）＝カード一覧のリストに出す「コスト」と、絞り込みの「コスト」。
  * - ルリグ・アシストルリグ＝グロウコスト（`GrowCost`）のエナの数の合計
- * - アーツ・スペル・ピース・リレーピース・キー＝使用コスト（`Cost`）のエナの数の合計（「／クラフト」も同じ）
+ * - アーツ・スペル・ピース・キー＝使用コスト（`Cost`）のエナの数の合計（「／クラフト」も同じ）
  * - それ以外（シグニ・レゾナ・トークンなど）はコストなし（null）
  * 例＝`《白》×１《無》×２` → 3。⚠**コイン（`《コイン》×２`）は数えない**＝エナではない。
  */
 const GROW_COST_TYPES = new Set(['ルリグ', 'アシストルリグ']);
-const USE_COST_TYPES = new Set(['アーツ', 'スペル', 'ピース', 'チームピース', 'リレーピース', 'キー']);
+const USE_COST_TYPES = new Set(['アーツ', 'スペル', 'ピース', 'チームピース', 'キー']);
 
 const toHalfDigits = (s: string) => s.replace(/[０-９]/g, ch => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0));
 

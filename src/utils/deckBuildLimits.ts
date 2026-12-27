@@ -13,9 +13,9 @@ export const COPY_MAX = 4;
 export const LRIG_COPY_MAX = 1;
 export const TEAM_PIECE_MAX = 1;
 
-/** ルリグデッキの「＋2枠」に入る札（ピース／チームピース／リレーピース）。 */
+/** ルリグデッキの「＋2枠」に入る札（ピース／チームピース）。 */
 export const isExtraLrigCard = (card: CardData) =>
-  card.Type === 'ピース' || card.Type === 'チームピース' || card.Type === 'リレーピース';
+  card.Type === 'ピース' || card.Type === 'チームピース';
 
 /**
  * 🆕2026-11-30（ユーザー要望）＝**表と裏をまとめて入れる両面レゾナ**（表＝A・裏＝B。どちらもパックの CSV にある）。

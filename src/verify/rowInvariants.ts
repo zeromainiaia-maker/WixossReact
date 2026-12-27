@@ -2,7 +2,7 @@
 import type { BattleStateRow, CardData, PlayerState } from '../types';
 
 export const numOf = (id: string) => id.split('#')[0];
-export const LRIG_TYPES = new Set(['ルリグ', 'アシストルリグ', 'アーツ', 'ピース', 'チームピース', 'リレーピース', 'キー', 'レゾナ', 'クラフト']);
+export const LRIG_TYPES = new Set(['ルリグ', 'アシストルリグ', 'アーツ', 'ピース', 'チームピース', 'キー', 'レゾナ', 'クラフト']);
 
 export function locate(r: BattleStateRow) {
   const loc = new Map<string, string>();

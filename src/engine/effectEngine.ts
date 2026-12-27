@@ -3,7 +3,7 @@ import type { ZoneColoredMap } from './zoneColors';
 import { hasAcceIcon } from '../utils/acceIcon';
 import { hasFrameIcon, hasRiseIcon } from '../utils/riseIcon';
 import { noPairSharesColor } from '../utils/pairwiseColors';
-import { cardTypeMatches, isSigniCard, isSigniType } from '../utils/cardType';
+import { cardTypeMatches, isSigniCard, isSigniType, sameCardName } from '../utils/cardType';
 import { addGainBlock, addLoss, aliveGrantedKeywords, centerLrigAbilitiesLost, effectsSurvivingLoss, enteredAt, grantSurvives, lossOfRemoved, lrigLossOf, mergeLoss, type LossStamp, perCardLossOf, perCardRemoved, survivingEffects, type RemovedSet } from './abilityStamps';
 import type { PlayerState, CardData, TurnPhase, FieldGrant } from '../types';
 import { cardClassMatches, signiClassesOf } from './cardClasses';
@@ -1077,7 +1077,7 @@ function matchesFilter(cardData: CardData | undefined, filter: TargetFilter | un
   if (filter.anyOf && !filter.anyOf.some(sub => matchesFilter(cardData, sub))) return false;
   // 🔴2026-10-24＝カード名は全角・半角を揃えて比べる（execUtils.matchesFilter と同じ。原文由来の全角名 × 半角に揃った本体）。
   if (filter.cardName && !(cardData.CardName ?? '').normalize('NFKC').includes(filter.cardName.normalize('NFKC'))) return false;
-  if (filter.cardNames && !filter.cardNames.some(n => n.normalize('NFKC') === (cardData.CardName ?? '').normalize('NFKC'))) return false;
+  if (filter.cardNames && !filter.cardNames.some(n => sameCardName(n, cardData.CardName))) return false;
   if (filter.cardNum  && cardData.CardNum  !== filter.cardNum)  return false;
   if (filter.cardType) {
     // 🔴2026-12-14＝種別は execUtils 版と同じ `cardTypeMatches`（旧＝完全一致＝レゾナとクラフトが「シグニ」に入らず、【常】の＋も条件も効かなかった）。
@@ -1131,7 +1131,7 @@ function matchesFilter(cardData: CardData | undefined, filter: TargetFilter | un
     const exClasses = Array.isArray(filter.cardClassExclude) ? filter.cardClassExclude : [filter.cardClassExclude];
     if (exClasses.some(c => cardData.CardClass?.includes(c))) return false;
   }
-  if (filter.excludeCardName && (cardData.CardName ?? '').normalize('NFKC') === filter.excludeCardName.normalize('NFKC')) return false;
+  if (filter.excludeCardName && sameCardName(filter.excludeCardName, cardData.CardName)) return false;
   // ⚠**execUtils 版とのパリティ欠落**（§5d パターンA・続き372 で発見）。この3つは execUtils の matchesFilter に
   //   あるのにこちらに無く、CONTINUOUS のパワー計算・activeCondition・HAS_CARD_IN_FIELD の評価では
   //   **黙って無視されていた**（＝絞り込みが効かない過剰判定）。live JSON の使用数は

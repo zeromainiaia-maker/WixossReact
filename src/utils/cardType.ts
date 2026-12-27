@@ -15,7 +15,7 @@ export function isSigniType(type: string | undefined): boolean {
 export function isSigniCard<T extends Pick<CardData, 'Type'>>(card: T | null | undefined): card is T {
   return isSigniType(card?.Type);
 }
-/** ピースか（リレーピース・チームピース・クラフトのピースを含む）。 */
+/** ピースか（チームピース・クラフトのピースを含む）。 */
 export function isPieceType(type: string | null | undefined): boolean {
   return !!type && type.includes('ピース');
 }
@@ -27,11 +27,21 @@ export function isResonaType(type: string | undefined): boolean {
 /**
  * `TargetFilter.cardType` に一致するか（2つの `matchesFilter` が共用する）。
  * 「シグニ」はレゾナとクラフトを含む。「レゾナ」はレゾナだけ（クラフトのレゾナを含む）。「アーツ」「スペル」「ピース」はクラフトを含む。
- * 「ピース」はリレーピース・チームピース（2026-12-24）を含む＝どちらもピースの一種。
+ * 「ピース」はチームピース（2026-12-24）を含む。
  */
 export function cardTypeMatches(type: string | undefined, wanted: string | readonly string[]): boolean {
   if (!type) return false;
   const parts = partsOf(type);
   return (Array.isArray(wanted) ? wanted as readonly string[] : [wanted as string]).some(w =>
     w === type || parts.includes(w) || (w === 'シグニ' && isSigniType(type)) || (w === 'ピース' && isPieceType(type)) || (w === 'レゾナ' && isResonaType(type)));
+}
+
+/**
+ * カード名が同じか（名前の完全一致）。全角・半角の違いと、前後の空白を無視する。
+ * 🔴2026-12-27＝カードデータには末尾に全角スペースが付いた名前がある（「世怜音女学院　After　School　」ほか20枚）＝
+ *   効果の文から取った《世怜音女学院　After　School》と一致しなかった。
+ */
+export function sameCardName(a: string | undefined, b: string | undefined): boolean {
+  const norm = (s: string | undefined) => (s ?? '').normalize('NFKC').trim();
+  return norm(a) === norm(b);
 }

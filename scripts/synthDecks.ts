@@ -59,7 +59,7 @@ for (const f of cardCsvRelPaths()) {
 }
 const cardMap = new Map(cards.map(c => [c.CardNum, c]));
 const byName = new Map<string, CardData[]>();
-for (const c of cards) { if (/-TK/.test(c.CardNum)) continue; (byName.get(c.CardName) ?? byName.set(c.CardName, []).get(c.CardName)!).push(c); }
+for (const c of cards) { if (/-TK/.test(c.CardNum)) continue; (byName.get(c.CardName.trim()) ?? byName.set(c.CardName.trim(), []).get(c.CardName.trim())!).push(c); }
 
 // ── 効果 ID（live JSON）──
 const effectIdsOf = new Map<string, { id: string; type: string }[]>();
@@ -82,7 +82,7 @@ const isCovered = (c: CardData): boolean => {
   return effs.length > 0 && effs.every(e => e.type === 'CONTINUOUS') && covField.has(c.CardNum);
 };
 const MAIN_TYPES = new Set(['シグニ', 'スペル']);
-const LRIG_SIDE = new Set(['ルリグ', 'アシストルリグ', 'アーツ', 'ピース', 'キー', 'レゾナ', 'チームピース', 'リレーピース']);
+const LRIG_SIDE = new Set(['ルリグ', 'アシストルリグ', 'アーツ', 'ピース', 'キー', 'レゾナ', 'チームピース']);
 const hasEffect = (c: CardData) => (effectIdsOf.get(c.CardNum)?.length ?? 0) > 0;
 const targets = cards.filter(c => !/-TK/.test(c.CardNum) && hasEffect(c) && (MAIN_TYPES.has(c.Type) || LRIG_SIDE.has(c.Type)));
 
