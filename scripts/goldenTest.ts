@@ -340,7 +340,7 @@ import { markMainPhaseAct, needsMainPhaseSkipConfirm, MAIN_PHASE_ACT_MARK } from
 import { FORMAT_HIGHLIGHT, FORMAT_PACKS, formatExceptionGroups, keyReprintCardNums } from '../src/utils/deckFormatGuide';
 import { poolsOfCardNum, type DeckFormat as GuideFormat } from '../src/utils/deckFormat';
 import { formatListToText, parseFormatList, formatChecksLrigColor, formatUsesAssistLrig, cardAllowedInFormat, cardPoolsOf, detectDeckFormat, effectiveDeckFormat, isDivaCardNum, isKeyCardNum, outOfFormatCardNums, DECK_FORMATS, DECK_FORMAT_JA } from '../src/utils/deckFormat';
-import { jankenWinner } from '../src/screens/battle/battleUtils';
+import { jankenResultMs, jankenWinner, CPU_PLAYER_ID as JK_CPU } from '../src/screens/battle/battleUtils';
 import { ALL_LRIG_FOLDER, decksInFolders, toggleRandomFolder, withAllLrigFolder } from '../src/utils/deckFolders';
 import { isCpuPlayable, runUploadTrial, trialVerdict, UPLOAD_OPPONENT } from '../src/screens/battle/controller/cpuUploadTrial';
 import { applyFolderReorder, compareDeckFolders, folderLrigTypeCards, folderThumbnailOf, withEmptyLrigFolders, copyDeckName, deckFolderOf, deckKindOf, folderFaceCard, folderThumbKey, folderThumbnailCandidates, groupDecksByFolder, groupDecksByFormat, pickRandomDeck, UNSET_FOLDER } from '../src/utils/deckFolders';
@@ -95294,6 +95294,7 @@ test('CPU 戦のじゃんけんは1回で決まる・CPU のランダムは複�
     rngResetG();
     eq([...results].sort().join(), 'C,H', `🔴${human}：勝ちと負けが半々にならない（あいこがある）`);
   }
+  ok(jankenResultMs(JK_CPU) <= 1000 && jankenResultMs('human') === 1800, 'じゃんけんの結果の表示時間が違う（CPU 戦は短く・対人戦はそのまま）');
   eq(toggleRandomFolder(['タマ'], 'ウムル').join(), 'タマ,ウムル', 'ルリグタイプを複数選べない');
   eq(toggleRandomFolder(['タマ', 'ウムル'], 'タマ').join(), 'ウムル', 'もう一度押しても外れない');
   eq(toggleRandomFolder(['タマ', 'ウムル'], ALL_LRIG_FOLDER).join(), ALL_LRIG_FOLDER, '全員と個別が同時に選ばれる');

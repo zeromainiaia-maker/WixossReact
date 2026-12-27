@@ -7,7 +7,7 @@ import { supabase } from '../../supabaseClient';
 import type { BattleStateRow, CardData, PlayerState } from '../../types';
 import { C } from '../../components/BoardComponents';
 import { JANKEN_LABEL, setupWrap, primaryBtn } from './uiConstants';
-import { CPU_PLAYER_ID, jankenWinner } from './battleUtils';
+import { CPU_PLAYER_ID, jankenResultMs, jankenWinner } from './battleUtils';
 import { reduceBattle } from './controller/battleController';
 import type { BattlePersist } from './controller/persist';
 import type { useBattleSession } from './hooks/useBattleSession';
@@ -122,7 +122,7 @@ const setupLeaveConfirmModal = showSetupLeaveConfirm && (
           transitioningRef.current = true;
           const winner = jankenWinner(fresh.host_janken, fresh.guest_janken, bs.host_id, bs.guest_id);
           const transUpdate = reduceBattle(bs, { type: 'RESOLVE_JANKEN', winnerId: winner });
-          await new Promise(resolve => setTimeout(resolve, 1800));
+          await new Promise(resolve => setTimeout(resolve, jankenResultMs(bs.guest_id)));
           // 相手が先に解決して次の段階へ進んでいたら書かない（後から書くと段階が巻き戻る）
           if (bsRef.current?.setup_phase === 'JAN_KEN') await persist.commit(transUpdate);
           transitioningRef.current = false;

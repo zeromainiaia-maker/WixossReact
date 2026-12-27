@@ -58,7 +58,7 @@ interface Props {
 }
 
 import { cpuJankenPick } from './battle/cpuDriver';
-import {CPU_PLAYER_ID, CPU_ACTION_DELAY, generateUUID, shuffle, assignInstanceIds, assignGuestInstanceIds, jankenWinner} from './battle/battleUtils';
+import {CPU_PLAYER_ID, CPU_ACTION_DELAY, generateUUID, shuffle, assignInstanceIds, assignGuestInstanceIds, jankenResultMs, jankenWinner} from './battle/battleUtils';
 import {performEnergyCharge, type EnergyChargeSource} from './battle/controller/performEnergyCharge';
 import {isEnaMultiStripped, applyGrowCostReduction, parseCoinCost, canAffordEnergyCostWithSubstitutes} from './battle/costs';
 import {effectiveLrigClass, listGrowCandidates} from './battle/growLogic';
@@ -624,7 +624,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
         persist.commit(update)
           .then(() => { jankenResolveRef.current = null; })
           .catch(() => { jankenResolveRef.current = null; });
-      }, 1800);
+      }, jankenResultMs(bs.guest_id));
       return;
     }
 

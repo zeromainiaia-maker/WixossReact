@@ -214,6 +214,9 @@ export function drawCards(state: PlayerState, count: number, preventLifeToTrash 
   return drew.deck.length === 0 ? applyRefresh(drew, preventLifeToTrash) : drew;
 }
 
+/** じゃんけんの結果を見せてから次へ進むまでの時間（ms）。対人戦は、通知が遅れて届く相手にも読めるように長めに取る。 */
+export const jankenResultMs = (guestId: string): number => (guestId === CPU_PLAYER_ID ? 800 : 1800);
+
 export function jankenWinner(h: string, g: string, hostId: string, guestId: string): string | null {
   if (h === g) return null;
   if (
