@@ -15,7 +15,7 @@ import SharedCpuDeckScreen from './screens/SharedCpuDeckScreen';
 import CardListScreen from './screens/CardListScreen';
 import { useCardFavorites } from './hooks/useCardFavorites';
 import { SPECTATE_ACTIVE_KEY } from './utils/spectateStore';
-import { copyDeckName, uniqueDeckName, deckNamesOfKind, deckFolderOf, deckKindOf, DECK_KIND_JA, folderThumbKey, type DeckKind } from './utils/deckFolders';
+import { copyDeckName, deckFolderOf, deckKindOf, DECK_KIND_JA, folderThumbKey, type DeckKind } from './utils/deckFolders';
 import { deckFromRow } from './utils/deckRow';
 import { createLatestSaver } from './utils/latestSaver';
 import { dropAssistRolesByFormat } from './utils/deckAssistFormat';
@@ -237,24 +237,10 @@ export default function App() {
     });
   }, [user]);
 
-  /**
-   * 🆕2026-12-27（ユーザー報告）＝同じ種類のデッキが使っている名前。デッキを作る・名前を変える・コピー・DL の全部がここを通る。
-   * 🔴旧＝コピーと DL だけが重複を見ていて、新しく作る・名前を変えるでは同じ名前が作れた。
-   * 別の端末で作ったデッキとも重ならないように DB の最新の名前も見る（読めなければ手元の一覧だけで決める）。
-   */
-  const takenDeckNames = async (kind: DeckKind, exceptId?: string): Promise<string[]> => {
-    const local = deckNamesOfKind(decks, kind, exceptId);
-    if (!user) return local;
-    const { data } = await supabase.from('decks').select('id, name, deck_kind').eq('user_id', user.id);
-    const saved = (data ?? []).map(r => ({ id: r.id as string, name: r.name as string, kind: r.deck_kind === 'cpu' ? 'cpu' as const : 'player' as const }));
-    return [...local, ...deckNamesOfKind(saved, kind, exceptId)];
-  };
-
   // 🆕2026-12-20（ユーザー要望 `d63134b1`）＝作るときに**フォーマットとセンタールリグ**も決める（どちらも最初から設定済みで編成画面へ）。
   //   旧＝フォーマットは「自動」（null）・ルリグデッキは空で作っていた。
-  const handleCreateDeck = async (wanted: string, kind: DeckKind, format: DeckFormat, centerLrig: string) => {
+  const handleCreateDeck = async (name: string, kind: DeckKind, format: DeckFormat, centerLrig: string) => {
     if (!user) return;
-    const name = uniqueDeckName(wanted, await takenDeckNames(kind));
     const nextOrder = decks.length;
     const { data, error } = await supabase
       .from('decks')
@@ -267,18 +253,17 @@ export default function App() {
   };
 
   // 🆕2026-10-02＝デッキを別の種類（自分のデッキ ⇄ CPU デッキ）へコピーする（デッキ設定のボタン）。
-  //   名前は `<名前>コピー`、コピー先の種類に同名があれば `(1)`… を付ける（`copyDeckName`）。
+  //   名前は `<名前>コピー`（`copyDeckName`・同名があっても番号は付けない）。
   //   🔑元のデッキは変えない・編集画面も元のデッキのまま（コピー先は一覧の該当タブに並ぶ）。
   const handleCopyDeckToKind = async (src: Deck, kind: DeckKind) => {
     if (!user) return;
-    const name = copyDeckName(src.name, await takenDeckNames(kind));
+    const name = copyDeckName(src.name);
     if (await insertDeckCopy(src, kind, name)) alert(`${DECK_KIND_JA[kind]}に「${name}」としてコピーしました`);
   };
 
-  // 🆕2026-12-26（ユーザー要望）＝「CPUデッキDL」＝公開されているデッキを自分の CPU デッキへ追加する（同名があれば「(1)」…）。
+  // 🆕2026-12-26（ユーザー要望）＝「CPUデッキDL」＝公開されているデッキを自分の CPU デッキへ追加する（名前はそのまま）。
   const handleDownloadCpuDeck = async (src: Deck) => {
-    const name = uniqueDeckName(src.name, await takenDeckNames('cpu'));
-    if (await insertDeckCopy(src, 'cpu', name)) alert(`${DECK_KIND_JA.cpu}に「${name}」を追加しました`);
+    if (await insertDeckCopy(src, 'cpu', src.name)) alert(`${DECK_KIND_JA.cpu}に「${src.name}」を追加しました`);
   };
 
   /** `src` と同じ中身の新しいデッキを自分のデッキに足す（失敗したら知らせて false）。 */
@@ -388,7 +373,6 @@ export default function App() {
           variantCards={variantCards}
           tkCards={tkCards}
           onUpdate={handleUpdateDeck}
-          resolveName={async name => uniqueDeckName(name, await takenDeckNames(deckKindOf(currentDeck), currentDeck.id))}
           onDelete={handleDeleteDeck}
           onCopyToKind={kind => handleCopyDeckToKind(currentDeck, kind)}
           favorites={favorites}

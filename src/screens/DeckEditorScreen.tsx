@@ -3,7 +3,7 @@ import { screenBottomPad } from '../utils/screenPadding';
 import { shownCardNum } from '../utils/cardArtVariants';
 import { CardFurigana, CardFlavor } from '../components/CardTextParts';
 import { ExpandedCardFooter, closeOnBlank } from '../components/ExpandedCardFooter';
-import { useState, useMemo, useEffect, useRef } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import type { CardData, Deck } from '../types';
 import {
   deckAddBlockReason, goesToLrigDeck, isExtraLrigCard, lrigColorClash, lrigSlotCount, pairedFaceOf, type DeckAddBlockReason,
@@ -44,8 +44,6 @@ interface Props {
   variantCards?: CardData[];
   tkCards?: CardData[];
   onUpdate?: (deck: Deck) => void;
-  /** 🆕2026-12-27＝名前を変えるとき、同じ種類のほかのデッキと重なれば「(1)」…を付けた名前を返す。 */
-  resolveName?: (name: string) => Promise<string>;
   onDelete?: (id: string) => void;
   /** 🆕このデッキを別の種類（自分のデッキ ⇄ CPU デッキ）へコピーする。 */
   onCopyToKind?: (kind: 'player' | 'cpu') => void;
@@ -65,7 +63,7 @@ interface Props {
 }
 
 
-export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCards = [], onUpdate = () => {}, resolveName, onDelete, onCopyToKind, preview, onBack, favorites, onToggleFavorite }: Props) {
+export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCards = [], onUpdate = () => {}, onDelete, onCopyToKind, preview, onBack, favorites, onToggleFavorite }: Props) {
   const [current, setCurrent] = useState<Deck>(deck);
   // 🆕2026-11-30＝カード追加の並べ方・画像の大きさ＝操作は絞り込み欄の中（ユーザー要望）。カード一覧とは別に覚える。
   const cardLayout = useCardLayout('deckAddLayout');
@@ -73,9 +71,6 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
   const [screenTab, setScreenTab] = useState<'deck' | 'search'>('deck');
   const [editingName, setEditingName] = useState(false);
   const [nameInput, setNameInput] = useState(deck.name);
-  // 名前の確認を待つ間にカードを足し引きしても、最新の中身に名前を付ける。
-  const latest = useRef(current);
-  useEffect(() => { latest.current = current; }, [current]);
   const [expandedCardNum, setExpandedCardNum] = useState<string | null>(null);
   const [expandedTokenCardNum, setExpandedTokenCardNum] = useState<string | null>(null);
   const [showThumbnailModal, setShowThumbnailModal] = useState(false);
@@ -233,13 +228,10 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
     onUpdate(updated);
   };
 
-  const saveName = async () => {
+  const saveName = () => {
     // 🆕2026-12-15（ユーザー報告）＝空白だけの名前で保存すると見出しが幅0になり、押して直せなくなった＝空白なら「未設定」。
-    const wanted = nameInput.trim() || '未設定';
-    // 名前を変えていなければ何もしない（欄を開いて閉じただけで番号を付けない）。
-    if (wanted === current.name) { setNameInput(wanted); setEditingName(false); return; }
-    const name = resolveName ? await resolveName(wanted) : wanted;
-    const updated = { ...latest.current, name };
+    const name = nameInput.trim() === '' ? '未設定' : nameInput;
+    const updated = { ...current, name };
     setNameInput(name);
     setCurrent(updated);
     onUpdate(updated);
@@ -662,7 +654,7 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
                 style={{ padding: '12px', borderRadius: '8px', border: 'none', backgroundColor: '#2e4a2e', color: '#fff', fontSize: '14px', cursor: 'pointer', textAlign: 'left' }}
               >⬆ CPUデッキをアップロード</button>
             )}
-            {/* 🆕2026-10-02＝自分のデッキ ⇄ CPU デッキへコピー（名前は「<名前>コピー」・同名があれば「(1)」…）。 */}
+            {/* 🆕2026-10-02＝自分のデッキ ⇄ CPU デッキへコピー（名前は「<名前>コピー」）。 */}
             {(() => {
               const target = current.kind === 'cpu' ? 'player' : 'cpu';
               const label = target === 'cpu' ? 'CPUデッキにコピー' : '自分のデッキにコピー';

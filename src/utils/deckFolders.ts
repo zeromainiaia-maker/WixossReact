@@ -199,28 +199,7 @@ export function folderThumbnailCandidates(
 }
 
 /**
- * 🆕**デッキを別の種類（自分のデッキ ⇄ CPU デッキ）へコピーするときの名前**（2026-10-02 ユーザー要望）。
- * 既定は `<名前>コピー`。**コピー先の種類に同じ名前があれば** `<名前>コピー(1)`・`(2)`… と空いている番号を使う。
+ * デッキを別の種類（自分のデッキ ⇄ CPU デッキ）へコピーするときの名前（2026-10-02 ユーザー要望）＝`<名前>コピー`。
+ * 🔑デッキの名前は重なってよい＝番号は付けない（2026-12-27 ユーザー決定。作る・名前を変える・コピー・DL の全部）。
  */
-export function copyDeckName(baseName: string, existingNames: Iterable<string>): string {
-  return uniqueDeckName(`${baseName}コピー`, existingNames);
-}
-
-/**
- * 🆕2026-12-27（ユーザー指定）＝名前の重複を見る相手＝**同じ種類（自分のデッキ同士・CPUデッキ同士）の全部のデッキ**。
- * フォルダ（ルリグタイプ）が違っても同じ名前は使えない。自分のデッキと CPU デッキの間では同じ名前でよい。
- * `exceptId`＝名前を変えるデッキ自身。
- */
-export function deckNamesOfKind(decks: readonly Pick<Deck, 'id' | 'name' | 'kind'>[], kind: DeckKind, exceptId?: string): string[] {
-  return decks.filter(d => deckKindOf(d) === kind && d.id !== exceptId).map(d => d.name);
-}
-
-/** 同じ名前が無ければそのまま、あれば `<名前>(1)`・`(2)`… の空いている番号を付ける（CPUデッキDL でも使う）。 */
-export function uniqueDeckName(name: string, existingNames: Iterable<string>): string {
-  const taken = new Set(existingNames);
-  if (!taken.has(name)) return name;
-  for (let n = 1; ; n++) {
-    const numbered = `${name}(${n})`;
-    if (!taken.has(numbered)) return numbered;
-  }
-}
+export const copyDeckName = (baseName: string): string => `${baseName}コピー`;

@@ -338,7 +338,7 @@ import { poolsOfCardNum, type DeckFormat as GuideFormat } from '../src/utils/dec
 import { formatListToText, parseFormatList, formatChecksLrigColor, formatUsesAssistLrig, cardAllowedInFormat, cardPoolsOf, detectDeckFormat, effectiveDeckFormat, isDivaCardNum, isKeyCardNum, outOfFormatCardNums, DECK_FORMATS, DECK_FORMAT_JA } from '../src/utils/deckFormat';
 import { ALL_LRIG_FOLDER, withAllLrigFolder } from '../src/utils/deckFolders';
 import { isCpuPlayable, runUploadTrial, trialVerdict, UPLOAD_OPPONENT } from '../src/screens/battle/controller/cpuUploadTrial';
-import { applyFolderReorder, compareDeckFolders, folderLrigTypeCards, folderThumbnailOf, withEmptyLrigFolders, copyDeckName, uniqueDeckName, deckNamesOfKind, deckFolderOf, deckKindOf, folderFaceCard, folderThumbKey, folderThumbnailCandidates, groupDecksByFolder, groupDecksByFormat, pickRandomDeck, UNSET_FOLDER } from '../src/utils/deckFolders';
+import { applyFolderReorder, compareDeckFolders, folderLrigTypeCards, folderThumbnailOf, withEmptyLrigFolders, copyDeckName, deckFolderOf, deckKindOf, folderFaceCard, folderThumbKey, folderThumbnailCandidates, groupDecksByFolder, groupDecksByFormat, pickRandomDeck, UNSET_FOLDER } from '../src/utils/deckFolders';
 import { DECK_FOLDER_ORDER, NON_CENTER_LRIG_TYPES } from '../src/utils/deckFolderOrder';
 import { freeZoneTokenNums, withLiverArtVariants } from '../src/screens/battle/freeZoneTokens';
 import { DEFAULT_FOLDER_THUMBNAILS } from '../src/utils/deckFolderThumbnails';
@@ -95157,15 +95157,12 @@ test('デッキのフォルダ（センターのルリグタイプ別）・種�
     '🔴ランダムモードが選んだフォルダから引いていない');
 }));
 
-test('デッキのコピー（自分のデッキ ⇄ CPU デッキ）＝名前は「<名前>コピー」・同名があれば(1)(2)…', () => withSavedCursor(() => {
+test('デッキのコピー（自分のデッキ ⇄ CPU デッキ）＝名前は「<名前>コピー」', () => withSavedCursor(() => {
   // 🆕2026-10-02（ユーザー要望）＝デッキ設定のボタンで別の種類へコピーする。名前の規則は `copyDeckName`。
-  eq(copyDeckName('赤', []), '赤コピー', '既定の名前が「<名前>コピー」にならない');
-  eq(copyDeckName('赤', ['赤']), '赤コピー', '元の名前と同じだけで番号を付けた');
-  eq(copyDeckName('赤', ['赤コピー']), '赤コピー(1)', '🔴同名があるのに番号が付かない');
-  eq(copyDeckName('赤', ['赤コピー', '赤コピー(1)', '赤コピー(3)']), '赤コピー(2)', '空いている番号を使わない');
-  // 画面の配線＝コピー先の種類の名前だけで重複を見る／CPU の作戦は自分のデッキへ持ち込まない。
+  eq(copyDeckName('赤'), '赤コピー', '既定の名前が「<名前>コピー」にならない');
+  // 画面の配線＝CPU の作戦は自分のデッキへ持ち込まない。
   const app = fs.readFileSync(join(root, 'src/App.tsx'), 'utf8');
-  ok(app.includes("copyDeckName(src.name, await takenDeckNames(kind))"), '🔴コピー名の重複判定がコピー先の種類で行われていない');
+  ok(app.includes('copyDeckName(src.name)'), '🔴コピーの名前が「<名前>コピー」になっていない');
   ok(app.includes("const cpuPlan = kind === 'cpu' ? src.cpuPlan : undefined;"), '🔴CPU の作戦を自分のデッキへ持ち込む');
   const editor = fs.readFileSync(join(root, 'src/screens/DeckEditorScreen.tsx'), 'utf8');
   ok(editor.includes('data-testid="deck-copy-to-kind"'), '🔴デッキ設定にコピーのボタンが無い');
@@ -109929,15 +109926,10 @@ test('2026-12-27 最近使用したデッキ：新しい順・自分のデッキ
   ok(!/recordRecentDeck\([^)]*cpu/i.test(src), '🔴CPU のデッキを記録している');
 });
 
-test('2026-12-27 デッキ名：同じ種類の中では同じ名前を使えない（作る・名前を変える・コピー・DL）', () => {
-  const ds = [{ id: '1', name: '赤', kind: 'player' as const }, { id: '2', name: '青', kind: 'cpu' as const }, { id: '3', name: '白' }];
-  eq(deckNamesOfKind(ds, 'player').join(), '赤,白', '自分のデッキ（種類の無い古いデッキも含む）');
-  eq(deckNamesOfKind(ds, 'cpu').join(), '青', 'CPU デッキ＝自分のデッキとは同じ名前でよい');
-  eq(deckNamesOfKind(ds, 'player', '1').join(), '白', '名前を変えるデッキ自身とは比べない');
-  const app = fs.readFileSync(join(root, 'src/App.tsx'), 'utf-8'), ed = fs.readFileSync(join(root, 'src/screens/DeckEditorScreen.tsx'), 'utf-8');
-  ok(app.includes('uniqueDeckName(wanted, await takenDeckNames(kind))'), '🔴新しく作るときに同じ名前を見ていない');
-  ok(app.includes('uniqueDeckName(name, await takenDeckNames(deckKindOf(currentDeck), currentDeck.id))') && ed.includes('await resolveName(wanted)'), '🔴名前を変えるときに同じ名前を見ていない');
-  ok(app.includes("uniqueDeckName(src.name, await takenDeckNames('cpu'))"), '🔴CPUデッキDL で同じ名前を見ていない');
+test('2026-12-27 デッキ名：同じ名前を使える＝番号を付けない（作る・名前を変える・コピー・DL・ユーザー決定）', () => {
+  const src = ['src/App.tsx', 'src/screens/DeckEditorScreen.tsx', 'src/utils/deckFolders.ts'].map(f => fs.readFileSync(join(root, f), 'utf-8')).join('\n');
+  ok(!/uniqueDeckName|takenDeckNames|\(\$\{n\}\)/.test(src), '🔴デッキの名前に番号を付ける処理が残っている');
+  ok(src.includes("insertDeckCopy(src, 'cpu', src.name)"), '🔴CPUデッキDL が名前を変える');
 });
 
 test('2026-12-27 アシストグロウはコスト0でも支払い画面を通る＝アーツと同じ（報告 6a4709eb）', () => {
@@ -113771,8 +113763,6 @@ test('2026-12-26 CPUデッキのアップロード：3戦2勝の判定・同名�
   // テストの相手はアプリに保存した専用の写し（だれかのデッキを直しても変わらない）。
   ok(isCpuPlayable(UPLOAD_OPPONENT, cardMap), '🔴アップロードのテスト相手が対戦に出せない');
   eq([...UPLOAD_OPPONENT.mainDeck, ...UPLOAD_OPPONENT.lrigDeck].filter(n => !cardMap.has(n)).join(','), '', '🔴テスト相手にカードデータの無い番号がある');
-  eq(uniqueDeckName('赤', []), '赤', '同名が無いのに名前を変えた');
-  eq(uniqueDeckName('赤', ['赤', '赤(1)']), '赤(2)', '🔴同名のデッキに番号が付かない');
   const editor = fs.readFileSync(join(root, 'src/screens/DeckEditorScreen.tsx'), 'utf8');
   ok(editor.includes('{!preview && <CardSearchPanel') && editor.includes('data-testid="preview-download"'), '🔴見るだけの画面でカードを足せる／ダウンロードのボタンが無い');
   ok(/current\.kind === 'cpu' && \(\s*<button\s*data-testid="cpu-upload-open"/.test(editor), '🔴アップロードのボタンが CPU デッキ以外にも出る');
