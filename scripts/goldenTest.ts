@@ -96137,6 +96137,29 @@ test('2026-10-23 発動中の効果欄：解決で増えた付与・禁止を発
   ok(iLog >= 0 && iLog < iPanel && iPanel < iOpp, '🔴発動中の効果欄がログと相手の盤面の間に無い');
 }));
 
+test('2026-12-27 発動中の効果欄：盤面にトークンが出る5種（リミットアッパー・ルリグ/シグニバリア・みこみこ親衛隊・ホログラフ）は載せない／同じカードの別の効果は載せる', () => withSavedCursor(() => {
+  const src = 'WX26-P1-046';
+  const HOST = 'user-host', GUEST = 'user-guest';
+  const source = { playerId: HOST, cardNum: `${src}#1`, effectId: `${src}-E1` };
+  const c = mkCtx({}, {}, `${src}#1`);
+  const notesAfter = (own: PlayerState, oth: PlayerState) => {
+    const row = { host_id: HOST, guest_id: GUEST, host_state: c.ownerState, guest_state: c.otherState, active_user_id: HOST, turn_count: 3,
+      pending_effect: null, effect_stack: null, pending_spell: null } as unknown as BattleStateRow;
+    const p = reduceBattle(row, { type: 'RESOLVE_EFFECT_STEP', hostState: own, guestState: oth, pending: null, lingeringSource: source });
+    return [...(p.host_state?.lingering_notes ?? []), ...(p.guest_state?.lingering_notes ?? [])].map(n => n.key).join('|');
+  };
+  for (const id of ['PLACE_LIMIT_UPPER', 'GAIN_LRIG_BARRIER', 'GAIN_SIGNI_BARRIER', 'GAIN_MIKOMIKO_GUARD', 'GAIN_HOLOGRAPH_TOKEN']) {
+    const r = run({ type: 'STUB', id } as EffectAction, c);
+    ok(JSON.stringify([r.ownerState, r.otherState]) !== JSON.stringify([c.ownerState, c.otherState]), `${id}: トークンを得ていない（検査が空振り）`);
+    eq(notesAfter(r.ownerState, r.otherState), '', `🔴${id} が発動中の効果欄に載る`);
+    // 同じ効果が残す別のもの（コスト・付与など）は載る
+    eq(notesAfter({ ...r.ownerState, blocked_card_names: ['千切'] } as PlayerState, r.otherState), 'blocked_card_names', `🔴${id} と一緒に残した別の効果が載らない`);
+  }
+  // 変更前に保存された対戦の記録も出さない
+  const old = { ...mkState(), limit_upper_token: true, lingering_notes: [{ key: 'limit_upper_token', leaves: ['=true'], sourceCardNum: `${src}#1`, sourceIsSelf: true }] } as unknown as PlayerState;
+  eq(lingeringEffectRows(old, mkState(), cardMap, effectsMap).length, 0, '🔴保存済みのリミットアッパーの記録が欄に出る');
+}));
+
 test('シグニのクラスは「上位：下位」で1つ（公式FAQ WXDi-D01-004・WX09-041）／「/」も全角「／」も分ける／engine の数え方を1本にした', () => withSavedCursor(() => {
   eq(signiClassesOf('精武：アーム').join('|'), '精武：アーム', '🔴精武：アーム を2つに数えた（ユーザー裁定 2026-10-23）');
   eq(signiClassesOf('精武：アーム/ウェポン').join('|'), '精武：アーム|精武：ウェポン', '🔴精武：アーム/ウェポン の2つ目に頭が付かない');

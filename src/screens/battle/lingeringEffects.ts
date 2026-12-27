@@ -68,6 +68,9 @@ const EXTRA_LINGERING = new Set([
 const EXTRA_NOT_LINGERING = new Set([
   'declared_number', 'declared_card_name', 'declared_class', 'declared_colors', 'declared_color',
   'pending_lrig_limit_mod', 'trap_removed_zones', 'negated_attacks', 'negated_attacks_every', 'negated_attacks_escape',
+  // 🆕2026-12-27（ユーザー指示）＝トークンを持っていることは載せない（盤面にトークンが出ていて、効果文もそこに書いてある）。
+  //   【ルリグバリア】【シグニバリア】【ホログラフ】（`field.free_zone`）・【みこみこ親衛隊】（`mikomiko_guards`）は名前の規約で元から入らない。
+  'limit_upper_token',
 ]);
 
 export function isLingeringKey(key: string): boolean {
@@ -100,6 +103,8 @@ const keyLeaves = (state: PlayerState | undefined, key: string): Set<string> =>
 
 /** 記録した効果がまだ残っているか（葉が1つでもその状態に残っていれば残っている）。 */
 export function isNoteAlive(state: PlayerState, note: LingeringNote): boolean {
+  // 載せないと決めたキーの記録は、決める前に保存された対戦のものでも出さない。
+  if (!isLingeringKey(note.key)) return false;
   const now = keyLeaves(state, note.key);
   return note.leaves.some(l => now.has(l));
 }
