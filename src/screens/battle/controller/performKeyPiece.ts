@@ -10,6 +10,8 @@ import { type EnergyPayEntry, planEnergyPayment } from '../energyPaySource';
 import { fieldWithKeyPlaced } from '../keyPieceUseGate';
 import { MAYU_ENCOUNTER_A, MAYU_ENCOUNTER_B, prepareMayuEncounter } from '../mayuEncounter';
 import { collectPieceCutinCandidates } from '../pieceCutin';
+import { holdUsingCard } from '../../../engine/usingCards';
+import { isCraftNum } from '../../../engine/resonaZone';
 import type { PerformCtx } from './performCtx';
 import { additionalUseCostOf, payAdditionalUseCost } from '../additionalUseCost';
 import { applyExceedCostUsed, collectExceedCostTriggers, exceedPaidCardsOf } from '../exceedCostTriggers';
@@ -241,6 +243,8 @@ export const performKeyPiece = async (
       }
       paidWithCoin = { ...paidWithCoin, spell_pre_use_cost: { cardNum: instanceId, paid: okKP, count: okKP ? picksKP.length : 0, cards: okKP ? [...picksKP] : [] } };
     }
+    // ピースは処理が終わるまでチェックゾーンに置く（ルリグトラッシュへは `settleUsingCards` が移す）。
+    if (isPiece) [paidWithCoin] = holdUsingCard(paidWithCoin, op, instanceId, { craft: isCraftNum(instanceId, ctx.cardMap) });
     // ⚠**ピースは `ACTIVATED` も積む**＝118枚の本体がここに入っている。`queueCardEffects` は
     //   `effect.cost` を**徴収しない**（コスト徴収は UI 経路の担当）ので、印刷 Cost の1回払いだけになる。
     // §6.4 O-10（続き518）＝ピース使用への**カットイン応答窓**。

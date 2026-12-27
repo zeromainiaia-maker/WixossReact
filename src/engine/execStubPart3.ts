@@ -5994,7 +5994,8 @@ export function execStubPart3(
     const uses = cardName
       ? (ctx.ownerState.turn_arts_used_names ?? []).filter(name => name === cardName).length
       : 0;
-    if (!src || !cardName || uses !== 1 || !ctx.ownerState.lrig_trash.includes(src)) {
+    if (!src || !cardName || uses !== 1
+      || !(ctx.ownerState.lrig_trash.includes(src) || ctx.ownerState.using_cards?.some(c => c.id === src && c.place === 'lrig_trash'))) {
       return done(ctx);
     }
     const returnSelf: StubAction = { type: 'STUB', id: 'RETURN_SELF_ARTS_TO_LRIG_DECK' };

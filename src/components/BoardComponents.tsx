@@ -1410,7 +1410,8 @@ export function PlayerField({ state, cards, isMe, getSigniZoneActions, getLrigDe
   // 🆕**チェックゾーンに留まっているカード**（§5.3 `O-143`）＝`check_rest`。1枚も無ければ従来どおり
   //   `CardSlot`（バースト確認中の1枚だけ）を描く＝**既存カードの見た目は1ピクセルも変えない**。
   //   ⚠ここを描かないと、プレイヤーは「チェックゾーンにあるカード1枚につき－1000」の枚数を**盤面から読めない**。
-  const checkRest = state.field.check_rest ?? [];
+  //   解決待ち・解決中のスペル（`spell_in_check_zone`）もここに並べる。使用中のアーツ・ピースは `check_rest` に居る。
+  const checkRest = [...(state.field.check_rest ?? []), ...(state.spell_in_check_zone ? [state.spell_in_check_zone] : [])];
   const assist_l  = state.field.assist_lrig_l ?? [];
   const lrig      = state.field.lrig ?? [];
   const assist_r  = state.field.assist_lrig_r ?? [];

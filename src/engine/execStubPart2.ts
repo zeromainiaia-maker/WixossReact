@@ -1,3 +1,5 @@
+import { holdUsingCard, idleCheckRest, releaseUsingCard } from './usingCards';
+import { isCraftNum } from './resonaZone';
 import { usageIdOf, usedCount } from './usageKey';
 import { resetUsageForNewLrig } from './grantedStore';
 import { askEffectUsePayment, canUseByEffect, cannotUseByEffect } from './effectUseGate';
@@ -3244,12 +3246,12 @@ export function execStubPart2(
       // 変更せず、末尾が同一個体のまま保たれる。通常の `field.check` が同時にあっても巻き込まない。
       const fromRest = !!stub.trapCheckRest;
       const checked = fromRest
-        ? (ctx.ownerState.field.check_rest?.at(-1) ?? null)
-        : (ctx.ownerState.field.check ?? ctx.ownerState.field.check_rest?.at(-1) ?? null);
+        ? (idleCheckRest(ctx.ownerState).at(-1) ?? null)
+        : (ctx.ownerState.field.check ?? idleCheckRest(ctx.ownerState).at(-1) ?? null);
       if (!checked) return done(addLog(ctx, 'チェックゾーン：カードなし'));
       const newField = !fromRest && ctx.ownerState.field.check === checked
         ? { ...ctx.ownerState.field, check: null }
-        : { ...ctx.ownerState.field, check_rest: (ctx.ownerState.field.check_rest ?? []).slice(0, -1) };
+        : { ...ctx.ownerState.field, check_rest: (ctx.ownerState.field.check_rest ?? []).filter(x => x !== checked) };
       return done(addLog({
         ...ctx,
         ownerState: { ...ctx.ownerState, trash: [...ctx.ownerState.trash, checked], field: newField },
@@ -4477,8 +4479,14 @@ export function execStubPart2(
       // 「次に使うアーツのコストは減る」は、効果で使っても使い終わる（公式FAQ `WX10-004`＝実際に減ったかは問わない）。
       if (cardPF.Type === 'アーツ') stateAfterPF = { ...stateAfterPF, next_arts_cost_reduction: remainingNextArtsReductions(stateAfterPF.next_arts_cost_reduction, cardPF.Color) };
       const execCtxPF = recordEffectSpellUse({ ...newCtxPF, ownerState: stateAfterPF, otherState: stateOtherAfterPF }, cnPF, oppOwnedPF);
-      const resPF = exec(mainEffPF.action, addLog(execCtxPF, `${cardPF.CardName}を${stub.ownCostIncreasePaid ? '' : 'コストなしで'}使用`));
-      return resPF;
+      // 使ったアーツは処理が終わるまでチェックゾーンに置く（対話で止まった続きは `settleUsingCards` が片付ける）。
+      const [heldOwnPF, heldOppPF] = cardPF.Type === 'アーツ'
+        ? holdUsingCard(execCtxPF.ownerState, execCtxPF.otherState, cnPF, { by: ctx.sourceCardNum, craft: isCraftNum(cnPF, ctx.cardMap) })
+        : [execCtxPF.ownerState, execCtxPF.otherState];
+      const resPF = exec(mainEffPF.action, addLog({ ...execCtxPF, ownerState: heldOwnPF, otherState: heldOppPF }, `${cardPF.CardName}を${stub.ownCostIncreasePaid ? '' : 'コストなしで'}使用`));
+      if (!resPF.done) return resPF;
+      const [ownDonePF, oppDonePF] = releaseUsingCard(resPF.ownerState, resPF.otherState, cnPF);
+      return { ...resPF, ownerState: ownDonePF, otherState: oppDonePF };
     }
     // シグニは場に出す
     if (isSigniType(cardPF.Type)) {

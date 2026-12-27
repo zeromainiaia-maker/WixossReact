@@ -1591,6 +1591,8 @@ export interface PlayerState {
    *   `QUEUE_SPELL` / `FINISH_SPELL` / `FINISH_CUTIN` から呼ぶ）。保険で turn-scoped レジストリにも登録。
    */
   spell_in_check_zone?: string;
+  /** 使用中のアーツ・ピース（札は `field.check_rest`）と、処理が終わったあとの行き先（`engine/usingCards.ts`）。 */
+  using_cards?: UsingCard[];
   /**
    * 🆕**このプレイヤーが直前に（アタックによる）ダメージを受けた**（§5.3 `O-160`・2026-09-02）。
    * `TriggerTiming.ON_PLAYER_DAMAGED` の唯一の発生地点。
@@ -2925,6 +2927,15 @@ export interface StackEntry {
   triggeringKeyword?: string;                  // ON_KEYWORD_GAINED で得られたキーワード（COPY_ABILITY が「その能力」として参照・WXDi-P04-035）
   battleAttackerCardNum?: string;              // ON_SIGNI_BANISH_OPPONENT/_BATTLE の battleBanishEntries：バニッシュを行ったアタッカー自身のカード番号（triggeringCardNum は被バニッシュ相手用に既に使用中のため別軸。「そのアタックしているシグニ」参照用・WX17-032）
   banishedSigniPower?: number;                  // ON_SIGNI_BANISH_BATTLE の被バニッシュシグニのバニッシュ直前実効パワー
+}
+
+/** 使用中のカード1枚。`by`＝効果で使ったときの、使わせた効果のカード（その処理が続く間もチェックゾーンに残る）。 */
+export interface UsingCard {
+  id: string;
+  place: 'lrig_trash' | 'lrig_deck' | 'trash' | 'excluded';
+  /** 借りた相手のカード＝行き先は相手側の置き場。 */
+  ownerIsOpponent?: boolean;
+  by?: string;
 }
 
 export interface EffectStack {

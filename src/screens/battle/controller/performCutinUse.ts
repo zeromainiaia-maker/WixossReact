@@ -19,6 +19,7 @@ import { payUnderSelfTrash } from '../underAnySigniCost';
 import { removeKeyToLrigTrash } from '../keyZone';
 import { recordActivatedUsage } from '../cutinCandidates';
 import { finalizeUsedCardPlacement } from '../spellPlacement';
+import { holdUsingCard } from '../../../engine/usingCards';
 import { isCraftNum } from '../../../engine/resonaZone';
 import { effectiveCoinCost } from '../lrigActivateGate';
 import { coinLedger } from '../../../engine/coinAbilityNegation';
@@ -120,12 +121,12 @@ export const performCutinUse = async (
         const lrigIdxPC = p.actor.lrig_deck.findIndex(id => id === cutinInstanceId);
         const newLrigDeckPC = lrigIdxPC === -1 ? p.actor.lrig_deck
           : [...p.actor.lrig_deck.slice(0, lrigIdxPC), ...p.actor.lrig_deck.slice(lrigIdxPC + 1)];
-        const paidPC: PlayerState = piecePay.applyTo({
+        const [paidPC] = holdUsingCard(piecePay.applyTo({
           ...p.actor,
           lrig_deck: newLrigDeckPC,
           lrig_trash: [...p.actor.lrig_trash, cutinInstanceId],
           trash: [...p.actor.trash, ...piecePay.paidNums],
-        });
+        }), p.opponent, cutinInstanceId, { craft: isCraftNum(cutinInstanceId, ctx.cardMap) });
         ctx.io.appendLogs([`[カットイン] ${cutinCard.CardName}を使用`]);
         const stateKeyPC: PlayerStateKey = p.actorIsHost ? 'host_state' : 'guest_state';
         const completed = await completePieceCutinResponseAfterEffects<BattleStateRow>({
@@ -381,6 +382,8 @@ export const performCutinUse = async (
           : initStack(ctx.bs.active_user_id ?? p.actorId, cutinCoin.entries))
         : undefined;
       if (effectUseCounteredToResponder) cutinPaid = putEffectUse(cutinPaid);
+      // ルリグデッキのアーツ・ピースは、処理が終わるまでチェックゾーンに置く。
+      if (source === 'lrig_deck') [cutinPaid, newCasterState] = holdUsingCard(cutinPaid, newCasterState, cutinInstanceId, { craft: isCraftNum(cutinInstanceId, ctx.cardMap) });
       // カットイン使用・スペル打ち消しログ（打ち消すのは `shouldCounterSpell` のときだけ）
       const counterSpellName = ctx.cardMap.get(card_num)?.CardName ?? card_num;
       // 🔴2026-12-22＝旧は「[自分]」固定＝CPU のカットインが画面に「[自分]」と出ていた。

@@ -1,0 +1,66 @@
+import type { PlayerState, UsingCard } from '../types';
+
+/**
+ * **使用中のカードをチェックゾーンに置いておく**（2026-12-27・ユーザー指示）。
+ *
+ * アーツ・ピースは使ったら効果の処理が終わるまで使った側のチェックゾーンにあり、終わってからルリグトラッシュ
+ * （アンコールならルリグデッキ・クラフトは除外）へ移る。旧＝使った瞬間に行き先へ置いていた。
+ * - 札は `field.check_rest` に置く（チェックゾーンの枚数・表示・置き場の走査がそのまま効く）。
+ * - 行き先は `using_cards` に控える。片付けは `reduceBattle` の `settleUsingCards` が全部の書き込みで行う。
+ * - 「このカードをルリグデッキに戻す」など自分を動かす効果は、実行の直前に `releaseUsingCard` で行き先へ置いてから動かす（`execStub`）。
+ * ⚠手札などから使うふつうのスペルは `spell_in_check_zone`（行き先は `finalizeUsedCardPlacement`）。
+ */
+type Pair = [user: PlayerState, other: PlayerState];
+const without = (xs: readonly string[] | undefined, id: string) => (xs ?? []).filter(x => x !== id);
+const PLACES = ['lrig_trash', 'lrig_deck', 'trash', 'excluded'] as const;
+
+/** もう行き先に置いてある使用カードを、使った側のチェックゾーンへ移す（どこにも見つからなければ何もしない）。 */
+export function holdUsingCard(user: PlayerState, other: PlayerState, id: string, opts: { by?: string; craft?: boolean } = {}): Pair {
+  for (const mine of [true, false]) {
+    const st = mine ? user : other;
+    const at = PLACES.find(z => (st[z] ?? []).includes(id));
+    if (!at) continue;
+    const taken: PlayerState = { ...st, [at]: (st[at] ?? []).filter((_, i, xs) => i !== xs.lastIndexOf(id)) };
+    const u = mine ? taken : user;
+    const mark: UsingCard = { id, place: opts.craft && at !== 'lrig_deck' ? 'excluded' : at,
+      ...(mine ? {} : { ownerIsOpponent: true }), ...(opts.by && opts.by !== id ? { by: opts.by } : {}) };
+    return [
+      { ...u, using_cards: [...(u.using_cards ?? []).filter(c => c.id !== id), mark],
+        field: { ...u.field, check_rest: [...without(u.field.check_rest, id), id] } },
+      mine ? other : taken,
+    ];
+  }
+  return [user, other];
+}
+
+/** 効果で別の場所へ動いたか（手札・場の下・付属など）。 */
+function movedElsewhere(s: PlayerState, id: string): boolean {
+  const f = s.field;
+  const inAny = (xs: readonly (string | null | undefined)[] | null | undefined) => !!xs?.includes(id);
+  return [s.hand, s.deck, s.energy, s.life_cloth, s.trash, s.lrig_trash, s.lrig_deck, s.excluded].some(inAny)
+    || f.signi.some(inAny) || inAny(f.lrig) || inAny(f.assist_lrig_l) || inAny(f.assist_lrig_r)
+    || f.cheer === id || inAny(f.cheer_under) || inAny(f.signi_charms) || inAny(f.signi_soul)
+    || !!f.signi_acce?.some(inAny) || !!f.signi_facedown_attached?.some(inAny)
+    || f.key_piece === id || inAny(f.key_piece_extra);
+}
+
+/** 使用中のカードを控えておいた行き先へ置く（使用中でなければ何もしない＝同じ参照を返す）。 */
+export function releaseUsingCard(user: PlayerState, other: PlayerState, id: string | null | undefined): Pair {
+  const mark = id ? user.using_cards?.find(c => c.id === id) : undefined;
+  if (!mark) return [user, other];
+  const inCheck = (user.field.check_rest ?? []).includes(mark.id);
+  const rest = user.using_cards!.filter(c => c.id !== mark.id);
+  const u: PlayerState = { ...user, using_cards: rest.length > 0 ? rest : undefined,
+    ...(inCheck ? { field: { ...user.field, check_rest: without(user.field.check_rest, mark.id) } } : {}) };
+  if (!inCheck || movedElsewhere(u, mark.id) || movedElsewhere(other, mark.id)) return [u, other];
+  const put = (s: PlayerState): PlayerState => mark.place === 'lrig_deck'
+    ? { ...s, lrig_deck: [mark.id, ...s.lrig_deck] }
+    : { ...s, [mark.place]: [...(s[mark.place] ?? []), mark.id] };
+  return mark.ownerIsOpponent ? [u, put(other)] : [put(u), other];
+}
+
+/** チェックゾーンに留まっている札のうち、使用中のカードを除いたもの（ターン終了時の片付け・「チェックゾーンから」の自動選択用）。 */
+export function idleCheckRest(state: PlayerState): string[] {
+  const rest = state.field.check_rest ?? [];
+  return state.using_cards?.length ? rest.filter(n => !state.using_cards!.some(c => c.id === n)) : rest;
+}

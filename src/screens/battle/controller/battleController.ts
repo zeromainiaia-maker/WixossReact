@@ -23,6 +23,7 @@ import { resetUsageOfArrivals } from '../../../engine/usageKey';
 import { wakeMainPhaseGrants } from '../attackDuration';
 import { settleTrapUnder } from '../../../engine/trapUnder';
 import { clearLeavingCharms } from '../../../utils/acce';
+import { releaseUsingCard } from '../../../engine/usingCards';
 
 /** プレイヤー状態を書き込む先のカラム。 */
 export type PlayerStateKey = 'host_state' | 'guest_state';
@@ -352,8 +353,33 @@ export function settleEffectDefeat(bs: BattleStateRow, patch: Partial<BattleStat
 export function reduceBattle(bs: BattleStateRow, action: BattleAction): Partial<BattleStateRow> {
   // 🆕2026-10-23＝**発動中の効果欄**の記録＝全部の書き込みが通るここで前後の状態を比べる（`lingeringEffects.ts`）。
   // 🆕2026-12-23＝色の変化が適用された順番の記録（`colorChange.ts`）も、全部の書き込みが通るここで振る。
-  return annotateLingeringNotes(bs, settlePhaseWindowGrants(bs, settleArrivalUsage(bs, settleSourceTurnStart(bs, settleColorChangeSeq(bs, settleQueuedEffectSpell(bs, settleParkedStack(bs, settleSpellUseTriggers(bs, settleEffectDefeat(bs, settleLeftPuppets(bs, settleDeadStack(bs, settleLeavingCharms(bs, reduceBattleRaw(bs, action))))), action))))))),
+  return annotateLingeringNotes(bs, settlePhaseWindowGrants(bs, settleArrivalUsage(bs, settleSourceTurnStart(bs, settleColorChangeSeq(bs, settleUsingCards(bs, settleQueuedEffectSpell(bs, settleParkedStack(bs, settleSpellUseTriggers(bs, settleEffectDefeat(bs, settleLeftPuppets(bs, settleDeadStack(bs, settleLeavingCharms(bs, reduceBattleRaw(bs, action))))), action)))))))),
     (action as { lingeringSource?: LingeringSource }).lingeringSource);
+}
+
+/**
+ * 使用中のアーツ・ピース（`using_cards`）を、処理が終わった書き込みで行き先へ置く。
+ * 処理中＝そのカード（効果で使ったなら使わせた側のカードも）の効果がスタック・対話・応答窓のどれかに残っている間。
+ */
+function settleUsingCards(bs: BattleStateRow, patch: Partial<BattleStateRow>): Partial<BattleStateRow> {
+  let host = patch.host_state ?? bs.host_state;
+  let guest = patch.guest_state ?? bs.guest_state;
+  if (!host?.using_cards?.length && !guest?.using_cards?.length) return patch;
+  const spell = 'pending_spell' in patch ? patch.pending_spell : bs.pending_spell;
+  const busy = new Set<string | undefined>([
+    ('pending_effect' in patch ? patch.pending_effect : bs.pending_effect)?.sourceCardNum, spell?.card_num]);
+  const scan = (st: EffectStack | null | undefined): void => {
+    if (!st) return;
+    for (const e of [...st.queue, ...(st.orderTurnDone ? [] : st.pendingTurn), ...(st.orderOppDone ? [] : st.pendingOpp)]) busy.add(e.cardNum);
+    scan(st.after);
+  };
+  scan('effect_stack' in patch ? patch.effect_stack : bs.effect_stack);
+  scan(spell?.parked_stack);
+  const isBusy = (c: { id: string; by?: string }) => busy.has(c.id) || (!!c.by && busy.has(c.by));
+  let changed = false;
+  for (const c of host?.using_cards ?? []) if (!isBusy(c)) { [host, guest] = releaseUsingCard(host, guest, c.id); changed = true; }
+  for (const c of guest?.using_cards ?? []) if (!isBusy(c)) { [guest, host] = releaseUsingCard(guest, host, c.id); changed = true; }
+  return changed ? { ...patch, host_state: host, guest_state: guest } : patch;
 }
 
 /** 🆕2026-12-26（§5.3 `O-620`）＝処理中の効果が無い盤面では、場を離れた【チャーム】はもうトラッシュにある（バトル・コスト・ルール処理で離れたぶん）。 */

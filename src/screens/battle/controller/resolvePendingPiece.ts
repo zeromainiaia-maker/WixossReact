@@ -3,6 +3,7 @@ import { cardOf } from '../../../engine/execUtils';
 import { closeTeamPieceCutinWindow } from '../turnScopedState';
 import { type PlayerStateKey, reduceBattle } from './battleController';
 import { queueCardEffects } from './queueCardEffects';
+import { releaseUsingCard } from '../../../engine/usingCards';
 import type { PerformCtx } from './performCtx';
 
 /**
@@ -35,12 +36,13 @@ export const resolvePendingPiece = async (c: PerformCtx): Promise<void> => {
   const oppClosed: PlayerState = closeTeamPieceCutinWindow(oppState);
   // 打ち消されたか＝`COUNTER_TEAM_PIECE_AND_EXILE` が使った側に立てたフラグ（⚠読んだら落とす）。
   if (casterState.piece_use_countered) {
-    // 打ち消し＝ルリグトラッシュへ置いた自分自身を**除外**へ移す。
+    // 打ち消し＝チェックゾーンの自分自身を**除外**へ移す。
+    const [placed] = releaseUsingCard(casterState, oppClosed, ps.card_num);
     const casterExiled: PlayerState = {
-      ...casterState,
+      ...placed,
       piece_use_countered: undefined,
-      lrig_trash: casterState.lrig_trash.filter(n => n !== ps.card_num),
-      excluded: [...(casterState.excluded ?? []), ps.card_num],
+      lrig_trash: placed.lrig_trash.filter(n => n !== ps.card_num),
+      excluded: [...(placed.excluded ?? []).filter(n => n !== ps.card_num), ps.card_num],
     };
     appendBattleLogs([`${pieceName}の効果は打ち消され、ゲームから除外された`]);
     await persist.commit(reduceBattle(bs, {

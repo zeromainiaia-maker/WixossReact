@@ -257,6 +257,7 @@ import { burstDeclareWaiting } from '../src/screens/battle/burstDeclare';
 import { CPU_PLAYER_ID as CPU_ID_O607 } from '../src/screens/battle/battleUtils';
 import { makeRuleChecks } from '../src/screens/battle/controller/ruleChecks';
 import { recordEffectSpellUse } from '../src/engine/execUtils';
+import { holdUsingCard, releaseUsingCard } from '../src/engine/usingCards';
 import { createBoardScene } from './boardScene';
 import { lrigActivateCostOf, useCostIncreases, useCostOf } from '../src/screens/battle/useCost';
 import { createHeadlessMatch, mirrorSeats } from '../src/screens/battle/controller/headlessMatch';
@@ -80374,8 +80375,13 @@ test('§5.3 O-259 第10 A3: 両者のルリグトラッシュを合わせ、選�
   const pick = (cn: string) => resumeSelectTarget([cn], r.pending,
     { ...ctx, ownerState: r.ownerState, otherState: r.otherState, logs: r.logs } as ExecCtx);
   const ownResult = pick(ownArts);
-  ok(ownResult.ownerState.lrig_trash.includes(ownArts), '自分側は既存 USE_SPELL_FROM_TRASH 経路へ委譲');
-  const oppResult = pick(oppArts);
+  ok(ownResult.done ? ownResult.ownerState.lrig_trash.includes(ownArts)
+    : (ownResult.ownerState.field.check_rest ?? []).includes(ownArts) && ownResult.ownerState.using_cards?.[0]?.place === 'lrig_trash',
+  '自分側は既存 USE_SPELL_FROM_TRASH 経路へ委譲（処理中はチェックゾーン）');
+  const oppRaw = pick(oppArts);
+  // 対話で止まっている間は使った側のチェックゾーン＝処理が終わったあとの置き場で確かめる。
+  const [oppOwn, oppOther] = releaseUsingCard(oppRaw.ownerState, oppRaw.otherState, oppArts);
+  const oppResult = { ...oppRaw, ownerState: oppOwn, otherState: oppOther };
   // 🆕2026-10-20＝使い終えたアーツは**持ち主（相手）のルリグトラッシュの一番上へ戻る**（旧＝取り除くだけでゲームから消えていた）。
   eq(oppResult.otherState.lrig_trash.at(-1), oppArts, '🔴相手側は CAST_FROM_OPP_TRASH 経路へ委譲し、使用後は持ち主のルリグトラッシュへ戻る');
   ok(!oppResult.ownerState.lrig_trash.includes(oppArts), '使った側の置き場には入らない');
@@ -91167,12 +91173,18 @@ asyncTest('O-586 performArts: 借りたアーツは使ったら持ち主のル�
     return persist.current()!;
   };
   const used = await run(false);
+  eq((used.host_state.field.check_rest ?? []).join(), encoreArts, '🔴処理が終わるまで使った側のチェックゾーンにある');
+  ok(!used.guest_state.lrig_trash.includes(encoreArts), '🔴処理中は相手のルリグトラッシュに無い');
+  const stackedArts = [...(used.effect_stack?.queue ?? []), ...(used.effect_stack?.pendingTurn ?? [])].some(e => e.cardNum === encoreArts);
+  Object.assign(used, reduceBattle(used, { type: 'SET_STACK', stack: null }));
+  eq((used.host_state.field.check_rest ?? []).length, 0, '🔴処理が終わったらチェックゾーンを離れる');
   eq(used.guest_state.lrig_trash.at(-1), encoreArts, '🔴使ったら相手のルリグトラッシュの一番上（FAQ①）');
   eq(used.guest_state.lrig_trash.filter(x => x === encoreArts).length, 1, '🔴相手のルリグトラッシュで二重にならない');
   ok(!used.host_state.lrig_trash.includes(encoreArts) && !used.host_state.lrig_deck.includes(encoreArts), '🔴自分の置き場に入らない（持ち主は相手）');
   eq((used.host_state.opp_lrig_arts_usable_this_turn ?? []).length, 0, '🔴使ったら許可は消える');
-  ok([...(used.effect_stack?.queue ?? []), ...(used.effect_stack?.pendingTurn ?? [])].some(e => e.cardNum === encoreArts), 'アーツの効果がスタックに載る（効果の持ち主は使った側）');
+  ok(stackedArts, 'アーツの効果がスタックに載る（効果の持ち主は使った側）');
   const enc = await run(true);
+  Object.assign(enc, reduceBattle(enc, { type: 'SET_STACK', stack: null }));
   eq(enc.guest_state.lrig_deck[0], encoreArts, '🔴アンコールなら相手のルリグデッキへ（FAQ②）');
   ok(!enc.guest_state.lrig_trash.includes(encoreArts), 'アンコールならルリグトラッシュには無い');
   ok(!enc.host_state.lrig_deck.includes(encoreArts), '🔴自分のルリグデッキには戻らない');
@@ -115588,6 +115600,30 @@ test('2026-12-27 「このシグニの下にあるカード」「このシグニ
   const paid = payBeatSigniCost(st, me, cardMap as Map<string, CardData>, { includeSelf: true, otherCount: 0 } as never);
   eq(paid.moved.join(), me, '🔴同名の別の1体を【ビート】にした');
 }));
+
+test('使用中のアーツ・ピースは処理が終わるまでチェックゾーンに置く（2026-12-27）', () => {
+  const A = 'WD01-007#u1', row = (host: PlayerState, extra: object = {}) => ({ host_id: 'H', guest_id: 'G', active_user_id: 'H', turn_phase: 'MAIN',
+    turn_count: 2, host_state: host, guest_state: mkState({}), pending_effect: null, pending_spell: null, effect_stack: null, ...extra }) as unknown as BattleStateRow;
+  const [held] = holdUsingCard({ ...mkState({}), lrig_trash: ['WD02-007#x', A] } as PlayerState, mkState({}), A);
+  eq((held.field.check_rest ?? []).join(), A, 'チェックゾーンに在る');
+  eq(held.lrig_trash.join(), 'WD02-007#x', 'ルリグトラッシュには無い');
+  const pend = { sourcePlayerId: 'H', sourceCardNum: A, effectId: 'x', interaction: {} } as never;
+  const mid = reduceBattle(row(held, { pending_effect: pend }), { type: 'WRITE_STATE', myKey: 'host_state', myState: held });
+  ok((mid.host_state!.field.check_rest ?? []).includes(A), '🔴対話で止まっている間も残る');
+  const ended = clearTurnEndScopedState(held);
+  ok(!ended.trash.includes(A) && (ended.field.check_rest ?? []).includes(A), '🔴ターン終了の片付けでトラッシュへ行かない');
+  const fin = reduceBattle(row(held), { type: 'WRITE_STATE', myKey: 'host_state', myState: held }).host_state!;
+  eq(fin.lrig_trash.at(-1), A, '🔴終わったらルリグトラッシュの一番上');
+  eq((fin.field.check_rest ?? []).length + (fin.using_cards ?? []).length, 0, '印も札も残らない');
+  const back = (id: string, o: object = {}) => executeAction({ type: 'STUB', id, ...o } as never, { ...mkCtx({}, {}, A), ownerState: held });
+  for (const [r2, zone] of [[back('RETURN_SELF_ARTS_TO_LRIG_DECK'), 'lrig_deck'], [back('INTERNAL_ARTS_RECYCLE_EXECUTE'), 'lrig_deck'],
+    [back('EXILE_SELF_AFTER_USE'), 'excluded'], [back('SOUL_OP', { soulOp: { kind: 'self_to_under_center' } }), 'lrig']] as const) {
+    const st = reduceBattle(row(r2.ownerState), { type: 'WRITE_STATE', myKey: 'host_state', myState: r2.ownerState }).host_state!;
+    const at = zone === 'lrig' ? st.field.lrig : st[zone] ?? [];
+    ok(at.includes(A), `🔴自分を動かす効果は動かした先に在る（${zone}）`);
+    ok(!st.lrig_trash.includes(A) && !(st.field.check_rest ?? []).includes(A), `二重に存在しない（${zone}）`);
+  }
+});
 
 void (async () => {
 for (const t of asyncTestQueue) {

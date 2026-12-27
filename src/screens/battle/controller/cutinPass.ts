@@ -8,8 +8,9 @@ import {parseGrowCost} from '../costs';
 import type {PerformCtx} from './performCtx';
 import {fieldPlacementOnPlayOpts} from './stackResolve';
 import {reduceBattle} from './battleController';
+import { holdUsingCard, releaseUsingCard } from '../../../engine/usingCards';
 import {finalizeUsedCardPlacement, type UsedCardPlacement} from '../spellPlacement';
-import {consumeSpellNegationThisTurn, consumeCounterableSpellThisTurn} from '../turnScopedState';
+import {closeSpellCheckZone, consumeSpellNegationThisTurn, consumeCounterableSpellThisTurn} from '../turnScopedState';
 
 
 /** 画面だけが持つもの（カットインの UI・グロウのモーダル・ピースの解決）。 */
@@ -60,7 +61,7 @@ export async function handleCutinPass(c: PerformCtx, ui: CutinPassUi): Promise<v
         return;
       }
     }
-    // 🆕§5.3 `O-582`＝**効果で使ったスペルは解決の前に持ち主の置き場へ置く**（その場で解決していた旧来の効果経路と同じ順）。
+    // 🆕§5.3 `O-582`＝**効果で使ったスペル**の行き先を決める（札は処理が終わるまでチェックゾーンに置く＝`holdUsingCard`）。
     //   持ち主＝`effect_use.owner`（相手のスペルを使ったなら相手のトラッシュ）／`exile`＝ゲームから除外。
     if (effect_use) {
       const put = (st: PlayerState): PlayerState => effect_use.exile
@@ -68,6 +69,7 @@ export async function handleCutinPass(c: PerformCtx, ui: CutinPassUi): Promise<v
         : { ...st, trash: [...st.trash, card_num] };
       if (effect_use.owner === 'other') nonCasterState = put(nonCasterState);
       else casterState = put(casterState);
+      [casterState, nonCasterState] = holdUsingCard(closeSpellCheckZone(casterState), nonCasterState, card_num);
     }
     // 使用後の置き場所: フェゾーネマジック等（ルリグデッキ由来）はゲームから除外、通常スペルはトラッシュへ
     const spellPlacement: UsedCardPlacement | undefined = effect_use ? undefined : from_lrig_deck ? 'lrig_trash' : 'trash';
@@ -127,6 +129,10 @@ export async function handleCutinPass(c: PerformCtx, ui: CutinPassUi): Promise<v
     //   解決し、スペルをトラッシュに置いてからリフレッシュ」＝スペルとコストは新しいデッキに入る）。旧＝リフレッシュの後に置いていた
     //   （スペルだけ新しいデッキに入らずトラッシュに残る・トラッシュ0枚のときは保留になる）。
     if (result.done) result = { ...result, ownerState: finalizeUsedCardPlacement(result.ownerState, card_num, spellPlacement, battleCardMap) };
+    if (result.done && effect_use) {
+      const [ownerState, otherState] = releaseUsingCard(result.ownerState, result.otherState, card_num);
+      result = { ...result, ownerState, otherState };
+    }
     result = applyRefreshOnDone(result, battleCardMap); // デッキ0枚→リフレッシュ（効果1つの解決後）
     // 🔴engine の本文は使用者の視点＝見送った側（相手・CPU を動かす人間）が書くときは入れ替えて保存する（`toWriterPerspective`）。
     if (result.logs.length > 0) appendBattleLogs(result.logs, { actor: caster_id, perspective: true });

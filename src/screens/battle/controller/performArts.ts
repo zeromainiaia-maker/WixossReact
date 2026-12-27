@@ -15,6 +15,8 @@ import { encoreCostOf, paidEnergyColorsOf, handDiscardHistoryRecord, remainingNe
 import { type EnergyPayEntry, planEnergyPayment } from '../energyPaySource';
 import { removeKeyToLrigTrash } from '../keyZone';
 import { payUseTimeCost, resolveUseTimeCost } from '../useTimeCost';
+import { holdUsingCard } from '../../../engine/usingCards';
+import { isCraftNum } from '../../../engine/resonaZone';
 import type { PerformCtx } from './performCtx';
 
 /**
@@ -248,6 +250,8 @@ export const performArts = async (
     const artsDiscard = withCostDiscardTriggers(ctx.trigCtx(), { discarded: discardNums, paid: paidAfterMaterial,
       actorId: p.actorId, opponent: opAfterUse, opponentId: ctx.bs.host_id === p.actorId ? ctx.bs.guest_id : ctx.bs.host_id, sourceCardNum: instanceId });
     paidAfterMaterial = artsDiscard.paid;
+    // 処理が終わるまでチェックゾーンに置く（行き先＝上で決めた置き場へは `settleUsingCards` が移す）。
+    [paidAfterMaterial, opAfterUse] = holdUsingCard(paidAfterMaterial, opAfterUse, instanceId, { craft: isCraftNum(instanceId, ctx.cardMap) });
     // アーツ効果を発火
     const fired = await queueCardEffectsImpl(instanceId, ['ACTIVATED'], [], paidAfterMaterial, opAfterUse,
       opAfterUse !== op ? { key: opKey, state: opAfterUse } : undefined, 1,

@@ -1,3 +1,4 @@
+import { idleCheckRest } from '../../engine/usingCards';
 import { keepSourceTurnBlocks, keepSourceTurnFieldGrants } from '../../engine/sourceTurnSpan';
 import { pruneAbilityStamps } from '../../engine/abilityStamps';
 import type { PlayerState } from '../../types';
@@ -646,12 +647,13 @@ function clearTurnEndScopedStateRaw(state: PlayerState): PlayerState {
   //   `WXDi-P11-006` の括弧書き「チェックゾーンにあるカードはターン終了時にトラッシュに置かれる」）。
   //   ⚠**リセットではなく移動**なので登録表（`resetBoundary`）ではここで書く。
   //   ⚠`field.check`（バースト確認中の1枚）は触らない＝あちらはバースト解決の経路が自分で片付ける。
-  const checkRest = reset.field.check_rest ?? [];
+  //   ⚠使用中のアーツ・ピース（`using_cards`）は動かさない＝行き先へは `settleUsingCards` が置く。
+  const checkRest = idleCheckRest(reset);
   // safety は戻り値の最終段に置く。呼び出し側の古い値を spread し直して復活させない。
   return {
     ...reset,
     ...(checkRest.length > 0
-      ? { trash: [...reset.trash, ...checkRest], field: { ...reset.field, check_rest: [] } }
+      ? { trash: [...reset.trash, ...checkRest], field: { ...reset.field, check_rest: (reset.field.check_rest ?? []).filter(n => !checkRest.includes(n)) } }
       : {}),
     life_crashed_last_turn: lifeCrashedLastTurn,
     coin_abilities_used_last_turn: coinAbilityLastTurn,
@@ -1031,8 +1033,8 @@ export function clearTurnEndScopedState(state: PlayerState): PlayerState {
   // イノセンスで止めていた長い効果を戻してから失効を掛ける（`engine/innocence.ts`）。
   let resumed = restoreInnocence(state);
   // チェックゾーンに留まっている札はターン終了時にトラッシュへ（ターンを終える側は `clearEndingPlayerTurnState` が済ませている）。
-  const rest = resumed.field.check_rest;
-  if (rest?.length) resumed = { ...resumed, trash: [...resumed.trash, ...rest], field: { ...resumed.field, check_rest: [] } };
+  const rest = idleCheckRest(resumed);
+  if (rest.length) resumed = { ...resumed, trash: [...resumed.trash, ...rest], field: { ...resumed.field, check_rest: (resumed.field.check_rest ?? []).filter(n => !rest.includes(n)) } };
   return pruneAbilityStamps(resumed, clearTurnEndScopedStateRaw(resumed));
 }
 

@@ -27,6 +27,7 @@ import { collectTrapActivateTriggers as pureCollectTrapActivateTriggers, collect
 import type { EffectStack, PendingEffect, PendingInteractionDef, PlayerState, StackEntry } from '../../../types';
 import { buildRearrangeSigniArrangement } from '../rearrangeSigniUi';
 import { finalizeUsedCardPlacement } from '../spellPlacement';
+import { releaseUsingCard } from '../../../engine/usingCards';
 import { isSpellTargetDeclaration } from '../declaredModes';
 import { resolveTargetDodgeFlip } from '../targetDodgeFlip';
 import { artsUseCollectedPatch, collectArtsUseForResolution as bdCollectArtsUse, collectOppArtsUseForResolution as bdCollectOppArtsUse, oppArtsAffectedSoFar } from './artsUseTriggers';
@@ -37,9 +38,15 @@ import type { PerformCtx } from './performCtx';
 import { fieldPlacementOnPlayOpts } from './stackResolve';
 
 // 🆕§5.7 `S-5d` 第1段＝画面のモジュール直下から逐語で移設（呼び出しは下の7本の中だけ）。
+const isSpellCard = (id: string, cardMap?: Map<string, import('../../../types').CardData>) =>
+  !!cardMap && cardOf(cardMap, id)?.Type === 'スペル';
 function finalizePendingSpellPlacement(result: ExecResult, pe: PendingEffect, cardMap?: Map<string, import('../../../types').CardData>): ExecResult {
-  // ⚠効果で使ったスペルは `spellPlacement` が無い（置き場へは移し済み）＝チェックゾーンの在席だけ片付ける。
+  // ⚠効果で使ったスペルは `spellPlacement` が無い＝行き先は `using_cards` が持つ（リフレッシュより先に置く）。
   if (!result.done || !pe.sourceCardNum) return result;
+  if (result.ownerState.using_cards?.some(c => c.id === pe.sourceCardNum && !pe.spellPlacement && isSpellCard(pe.sourceCardNum, cardMap))) {
+    const [ownerState, otherState] = releaseUsingCard(result.ownerState, result.otherState, pe.sourceCardNum);
+    return { ...result, ownerState, otherState };
+  }
   return {
     ...result,
     ownerState: finalizeUsedCardPlacement(result.ownerState, pe.sourceCardNum, pe.spellPlacement, cardMap),

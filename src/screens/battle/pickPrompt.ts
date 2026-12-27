@@ -36,7 +36,7 @@ function locateOn(id: string, s: PlayerState): { zone: PickZone; index?: number 
   if (f.key_piece === id || f.key_piece_extra?.includes(id)) return { zone: 'key' };
   if (f.signi_traps?.includes(id)) return { zone: 'trap' };
   if (f.signi_seeds?.includes(id)) return { zone: 'seed' };
-  if (f.check === id || f.check_rest?.includes(id)) return { zone: 'check' };
+  if (f.check === id || f.check_rest?.includes(id) || s.spell_in_check_zone === id) return { zone: 'check' };
   if (f.signi_charms?.includes(id) || f.signi_soul?.includes(id) || f.signi_acce?.some(a => a?.includes(id))
     || f.signi_facedown_attached?.some(a => a?.includes(id))) return { zone: 'attached' };
   const piles: [PickZone, readonly string[] | undefined][] = [['hand', s.hand], ['energy', s.energy], ['trash', s.trash], ['life', s.life_cloth],
