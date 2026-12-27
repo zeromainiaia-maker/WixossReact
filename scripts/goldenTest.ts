@@ -94787,7 +94787,7 @@ test('繭の部屋：禁止・制限・同時使用不可がデッキ編成に�
     ok(!!c.name && !!c.type, `${c.num} の名前・種類が空`);
   }
   // 🆕2026-12-16（ユーザー決定）＝エラッタカード（テキスト変更前の印刷）＝カードデータにも絵柄違いにも無い・本体は別の印刷。
-  eq(MAYU_ROOM_ERRATUM_ART.map(c => c.num).join(","), "WX03-032,PR-093,PR-097,WXDi-CP02-103", "エラッタカードの一覧が変わった（変えたらここも更新）");
+  eq(MAYU_ROOM_ERRATUM_ART.map(c => c.num).join(","), "WX03-032,PR-093,PR-097,WXDi-CP02-103,WD09-001,PR-074,PR-079", "エラッタカードの一覧が変わった（変えたらここも更新）");
   const erratumVariantText = fs.readFileSync(variantsCsvPath(), "utf-8");
   for (const c of MAYU_ROOM_ERRATUM_ART) {
     ok(!cardMap.has(c.num), `🔴エラッタカード ${c.num} がカードデータに入っている`);
@@ -94810,8 +94810,8 @@ test('繭の部屋：禁止・制限・同時使用不可がデッキ編成に�
   eq(mayuRoomViolations(['WX24-P2-052', 'WX24-P2-052', 'WX06-030'], cardMap).length, 0, '違反の無いデッキに警告が出る');
 }));
 
-test('2026-12-16 誤表記カード：12枚が実在・訂正の手がかりが本文にある・表示している絵柄で判定（ユーザー決定）', () => withSavedCursor(() => {
-  eq(MISPRINT_CARDS.length, 14, "誤表記カードの数が変わった（変えたらここも更新）");
+test('2026-12-16 誤表記カード：全部が実在・訂正の手がかりが本文にある・表示している絵柄で判定（ユーザー決定）', () => withSavedCursor(() => {
+  eq(MISPRINT_CARDS.length, 11, "誤表記カードの数が変わった（変えたらここも更新）");
   const vRows = Papa.parse<Record<string, string>>(fs.readFileSync(variantsCsvPath(), "utf-8").replace(/^\uFEFF/, ""), { header: true, skipEmptyLines: true }).data;
   for (const m of MISPRINT_CARDS) {
     const body = cardMap.get(m.num);
@@ -94833,9 +94833,9 @@ test('2026-12-16 誤表記カード：12枚が実在・訂正の手がかりが�
     }
   }
   const ik = "https://ik.imagekit.io/x";
-  eq(misprintOfImgUrl(`${ik}/tr:w-192,h-268,q-70/WD09-001.webp`)?.num, "WD09-001", "変換つきの URL から判定できない");
-  eq(misprintOfImgUrl(`${ik}/WX20-Re04.webp`), undefined, "🔴正しい印刷（本体）に「誤」が出る");
-  eq(misprintOfCard({ CardNum: "WD09-001", ImgURL: `${ik}/WX20-Re04.webp` }), undefined, "🔴絵柄で判定していない（番号で判定している）");
+  eq(misprintOfImgUrl(`${ik}/tr:w-192,h-268,q-70/WXEX1-15.webp`)?.num, "WXEX1-15", "変換つきの URL から判定できない");
+  eq(misprintOfImgUrl(`${ik}/WX20-Re04.webp`), undefined, "🔴ほかの印刷に「誤」が出る");
+  eq(misprintOfCard({ CardNum: "WXEX1-15", ImgURL: `${ik}/WX20-Re04.webp` }), undefined, "🔴絵柄で判定していない（番号で判定している）");
   const skandaText = cardMap.get("WXDi-P00-067")!.EffectText;
   const segs = misprintSegments(skandaText, misprintOfNum("WXDi-P00-067"), "EffectText");
   eq(segs.filter(x => x.fixed).map(x => x.text).join("|"), "【出】", "スカンダの赤字は【出】だけ");
@@ -96497,7 +96497,7 @@ test('2026-12-02 代表絵柄（src/data/artRepresentatives.json）＝本体の�
   const vRows = Papa.parse<Record<string, string>>(fs.readFileSync(variantsCsvPath(), 'utf-8').replace(/^﻿/, ''), { header: true, skipEmptyLines: true }).data as unknown as CardData[];
   const vByNum = new Map(vRows.map(r => [r.CardNum, r]));
   const reps = Object.entries(artRepresentatives as Record<string, string>);
-  eq(reps.length, 181, '代表絵柄の数が変わった（docs/variant_representatives.csv を反映し直したらここも更新）');
+  eq(reps.length, 179, '代表絵柄の数が変わった（docs/variant_representatives.csv を反映し直したらここも更新）');
   for (const [main, rep] of reps) {
     ok(cardMap.has(main), `🔴代表絵柄のキー ${main} が本体に無い`);
     ok(vByNum.get(rep)?.CardName === cardMap.get(main)?.CardName, `🔴代表絵柄 ${rep} が ${main} の絵柄違いに無い（名前が違う／外された）`);

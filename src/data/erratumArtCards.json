@@ -22,5 +22,23 @@
     "name": "物語の起動",
     "type": "スペル",
     "replacedBy": "WX25-CP1-094"
+  },
+  {
+    "num": "WD09-001",
+    "name": "悠久の使者　サシェ・プレンヌ",
+    "type": "ルリグ",
+    "replacedBy": "WX20-Re04"
+  },
+  {
+    "num": "PR-074",
+    "name": "デス・バイ・デス",
+    "type": "スペル",
+    "replacedBy": "WX09-Re21"
+  },
+  {
+    "num": "PR-079",
+    "name": "デス・バイ・デス",
+    "type": "スペル",
+    "replacedBy": "WX09-Re21"
   }
 ]
