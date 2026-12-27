@@ -6037,7 +6037,9 @@ export function fieldLevelOf(cardNum: string, a: PlayerState, b: PlayerState | u
 export function processedLevelOf(cardNum: string, a: PlayerState, b: PlayerState | undefined, cardMap: Map<string, CardData>): number {
   const onField = [a, b].some(st => st && fieldSigniStacks(st).some(x => x?.at(-1) === cardNum));
   const left = onField ? undefined : (a.left_field_attrs?.[cardNum] ?? b?.left_field_attrs?.[cardNum])?.level;
-  return left ?? fieldLevelOf(cardNum, a, b, cardMap);
+  // 🆕2026-12-27＝「めくれるまで公開」した札は公開したときのレベル（デッキにあるシグニのレベルの上書き・`deckLevels.ts`）。
+  const revealed = onField ? undefined : (a.moved_card_refs?.[cardNum] ?? b?.moved_card_refs?.[cardNum])?.Level;
+  return revealed !== undefined ? parseInt(revealed, 10) : left ?? fieldLevelOf(cardNum, a, b, cardMap);
 }
 
 /**

@@ -2991,7 +2991,7 @@ export function execStubPart2(
     const noopPTFR: SequenceAction = { type: 'SEQUENCE', steps: [], pickVerb: '【トラップ】にする' };
     const contPTFR: StubAction = { type: 'STUB', id: 'INTERNAL_PTFR_CHOOSE_ZONE' };
     return needsInteraction(
-      addLog(ctxPTFR, `デッキ公開${topCardsPTFR.length}枚からトラップを選択（任意）`),
+      addLog(ctxPTFR, `デッキの上から${topCardsPTFR.length}枚を見て【トラップ】にするカードを選択（任意）`),
       {
         type: 'SEARCH', visibleCards: topCardsPTFR, maxPick: 1,
         thenAction: noopPTFR as EffectAction,

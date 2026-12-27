@@ -210,12 +210,17 @@ export function decideCpuInteractionResponse(
     reserveFor: s => withEnaPayRank(
       buildCpuGrowReserve({ actor: s, opponent: cpuCtx.oppState, cardMap: d.cardMap, effectsMap: d.effectsMap, cards: d.cards }), d.cpuPlan),
   });
+  /** 自分のメインフェイズの続きを浅く探索した点。 */
+  const searchOn = (c: PlayerState, o: PlayerState): number =>
+    searchCpuMove(withBoard(moveCtx(), c, o), 'MAIN', { width: 2, depth: 2, pendingSpell: false }).score;
   if (inter.type === 'SELECT_TARGET') {
     selected = pickCpuTargets(inter, cpuCtx);
     // 🆕2026-10-26＝**候補ごとに効果を解決した盤面で比べ、従来の選び方より良ければ差し替える**（`targetLookahead`）。
     //   ⚠CPU の効果のときだけ（相手の効果で CPU が選ぶ形は、効果の持ち主の目線で解決するので採点が逆になる）。
     const looked = pe.sourcePlayerId === d.cpuPlayerId && !('opponentResponds' in inter && inter.opponentResponds)
-      ? pickCpuTargetsByLookahead(inter, lookCtx(), lookLctx(), selected)
+      ? pickCpuTargetsByLookahead(inter, lookCtx(), lookLctx(), selected,
+        // 🆕2026-12-27（報告 bf6fe6ff）＝レベルを変える効果は、リミットの空きで次のシグニが出せるかまで読む（`levelTargetSearch`）。
+        inMyMain && (d.policy ?? DEFAULT_CPU_POLICY).levelTargetSearch > 0 && inter.thenAction?.type === 'LEVEL_MODIFY' ? searchOn : undefined)
       : null;
     // ⚠先読みで選んだことはログに出さない（2026-12-01 ユーザー指示＝対戦ログに流す必要はない）。
     if (looked) selected = looked;
@@ -247,8 +252,7 @@ export function decideCpuInteractionResponse(
         ...lookLctx(),
         // 🆕2026-12-19（報告 9787360a）＝メインフェイズなら続きを浅く探索して比べる（`optionalCostSearch`）。
         ...(inMyMain && (d.policy ?? DEFAULT_CPU_POLICY).optionalCostSearch > 0 ? {
-          extend: (c: PlayerState, o: PlayerState) =>
-            searchCpuMove(withBoard(moveCtx(), c, o), 'MAIN', { width: 2, depth: 2, pendingSpell: false }).score,
+          extend: searchOn,
         } : {}),
       }) : null;
     if (declined) selected = [declined];

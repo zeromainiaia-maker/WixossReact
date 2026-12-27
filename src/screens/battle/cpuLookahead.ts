@@ -10,7 +10,7 @@ import {
   resumeSelectZone, type ExecCtx,
 } from '../../engine/effectExecutor';
 import type { ExecResult } from '../../engine/execUtils';
-import { banishDestination, cardOf, matchesFilter, removeFromField } from '../../engine/execUtils';
+import { banishDestination, cardOf, matchesFilter, removeFromField, satisfiesSelectionConstraint } from '../../engine/execUtils';
 import { grantedEffectsOf, lrigStoreEffects } from '../../engine/grantedStore';
 import { crossSlotScore } from './cpuCrossSlot';
 import { calcFieldPowers, calcContinuousBlockedActions, checkActiveCondition, collectCrossGroups, collectCrossStates, collectHandGuardIconClasses, collectHandLimits, filterIconGated } from '../../engine/effectEngine';
@@ -20,6 +20,7 @@ import { effectProtectionCtxFields, effectProtectionMaterials } from './controll
 import { makeFillDeployCaps } from './controller/execCtxDeps';
 import { effectValueOf } from './cpuCardStrength';
 import { conditionAdjust } from './cpuCondition';
+import { beatPayoffCond, beatProgress } from './cpuBeat';
 import { cpuAttackValueOf, heavenKeywordGrant } from './cpuBoardEval';
 import { getSigniAttackKeywordState } from './signiAttackKeywords';
 import { attackBannedSignis, crashesAreLethal, crashLanesOf, lrigCrashCount, signiAttacksLeft, survivesBattle, zoneCanStillAttack, type CrashLane, type CrashLaneCtx } from './crashLanes';
@@ -722,6 +723,28 @@ export function evaluateBoard(cpu: PlayerState, opp: PlayerState, ctx: Lookahead
       }, sum);
     }, 0);
   })() : 0;
+  // 🆕2026-12-27（報告 c208935d）＝【ビート】の枚数が条件の能力は、このターンの達成度で点を足す（`beatValue`）。
+  //   相手のシグニを対象に取る能力は、相手のシグニがいるときだけ。
+  const beat = pol.beatValue > 0 && preAttackNow ? (() => {
+    const zone = cpu.field.beat_zone ?? [];
+    const oppHasSigni = [0, 1, 2].some(zi => topOf(opp, zi) !== undefined);
+    const of = (id: string, timing: 'ON_ATTACK_PHASE_START' | 'ON_ATTACK_SIGNI') => ctx.effectsOf(id).reduce((sum, e) => {
+      const cond = beatPayoffCond(e, timing);
+      const tgt = (e.action as { target?: { owner?: string; type?: string } }).target;
+      if (!cond || (tgt?.owner === 'opponent' && tgt.type === 'SIGNI' && !oppHasSigni)) return sum;
+      const p = beatProgress(cond, zone, ctx.cardMap) ?? 0;
+      return sum + Math.max(0, effectValueOf([e], 'field', ctx.policy)) * p * p;
+    }, 0);
+    const lrig = cpu.field.lrig.at(-1);
+    let sum = ctx.turnPhase === 'MAIN' && lrig ? of(lrig, 'ON_ATTACK_PHASE_START') : 0;
+    for (const zi of [0, 1, 2]) {
+      const top = topOf(cpu, zi);
+      if (!top) continue;
+      if (ctx.turnPhase === 'MAIN') sum += of(top, 'ON_ATTACK_PHASE_START');
+      if (canAttack(cpu, zi)) sum += of(top, 'ON_ATTACK_SIGNI');
+    }
+    return sum * pol.beatValue;
+  })() : 0;
   // 🆕2026-12-19（報告 6e91cc5d）＝トラッシュを使うデッキはトラッシュが増えるほど良い（25枚まで・山が残り少ないときは数えない）。
   //   🆕2026-12-25（CP-09）＝山が8枚を切ったら**山の枚数に比例して**下げる（`trashFuelTaper`）。🔴旧＝9枚から6枚になった瞬間に全額（最大1万点）が消え、
   //   山を削る【出】を持つシグニ（《堕落の砲女　サキュ》）を、空いたゾーンがあっても出さなかった。
@@ -742,7 +765,7 @@ export function evaluateBoard(cpu: PlayerState, opp: PlayerState, ctx: Lookahead
   const crossSlot = pol.crossSlotValue > 0
     ? (crossSlotScore(cpu, ctx.cardMap, cpu.hand) - crossSlotScore(opp, ctx.cardMap)) * pol.crossSlotValue : 0;
   return fieldValue(cpu) - fieldValue(opp)
-    + spellCount + grantedAttack + trashFuel + coins + lrigReady + rideLoss + crossSlot
+    + spellCount + grantedAttack + beat + trashFuel + coins + lrigReady + rideLoss + crossSlot
     + (openLanes(cpu, opp) - openLanes(opp, cpu) + keywordLanes) * W.openLane
     + (attackerOpenLanes + crashNow.lancerLanes) * W.turnDamage
     + lethal
@@ -917,7 +940,9 @@ function runToDone(
     if (!next) return null;
     result = next;
   }
-  const end = { cpu: result.ownerState, opp: result.otherState };
+  let end = { cpu: result.ownerState, opp: result.otherState };
+  // 🆕2026-12-27（報告 c208935d）＝この効果で【ビート】になったカードの【自】も解決する（`beatValue`）。
+  if ((lctx.policy ?? DEFAULT_CPU_POLICY).beatValue > 0 && !lctx.inLeaveTrigger && end.cpu.beat_became_just?.length) end = applyBeatTriggersSim(base.ownerState, end, lctx);
   // 🆕2026-12-19（報告 cf92d815）＝この効果でドライブ状態になったシグニの【自】も解決する（`driveTriggers`）。
   return (lctx.policy ?? DEFAULT_CPU_POLICY).driveTriggers > 0 && !lctx.inLeaveTrigger && end.cpu.drive_became_just?.length
     ? applyDriveTriggersSim(base.ownerState, end, lctx) : end;
@@ -1084,7 +1109,12 @@ export function pickCpuOptionalCostByLookahead(pending: PendingInteractionDef, p
     if (!pay || !dec) return null;
     // 🆕2026-12-19（報告 9787360a）＝続きを浅く探索した点で比べる（`extend`・メインフェイズだけ渡る）。
     const score = (b: { cpu: PlayerState; opp: PlayerState }) => lctx.extend?.(b.cpu, b.opp) ?? evaluateBoard(b.cpu, b.opp, lctx);
-    return score(dec) > score(pay) ? decline.id : null;
+    // 🆕2026-12-27（報告 2399a90a）＝払って得るコインは、使い道のある分だけ高く見る（`coinGainValue`）。
+    const pol = lctx.policy ?? DEFAULT_CPU_POLICY;
+    const useful = (st: PlayerState) => usefulCoins(st, lctx.effectsOf, lctx.cardMap, pol.coinKeyCost > 0);
+    const coinGain = pol.coinGainValue > 0 && (pay.cpu.coins ?? 0) > (dec.cpu.coins ?? 0)
+      ? Math.max(0, useful(pay.cpu) - useful(dec.cpu)) * pol.coinGainValue : 0;
+    return score(dec) > score(pay) + coinGain ? decline.id : null;
   } catch {
     return null;
   } finally {
@@ -1121,9 +1151,13 @@ export function pickCpuMultiChoiceByLookahead(pending: PendingInteractionDef, ct
 function bestTargetByLookahead(
   pending: PendingInteractionDef, ctx: ExecCtx, lctx: LookaheadCtx, heuristic: string[],
   followUpCost: DeclarationScalingCost | undefined, choiceDepth: number,
+  /** 🆕2026-12-27＝続きまで読んだ点（レベルを変える効果だけ・`levelTargetSearch`）。 */
+  extend?: (cpu: PlayerState, opp: PlayerState) => number,
 ): string[] | null {
   if (pending.type !== 'SELECT_TARGET' || choiceDepth >= CHOICE_DEPTH) return null;
-  if (pending.totalPowerMax !== undefined || pending.selectionConstraint) return null;
+  // 🆕2026-12-27＝「それぞれレベルの異なる」（`distinct` だけ）は、守る組の中で入れ替えて比べる（【ビート】にするレベルの組など）。
+  const constraint = pending.selectionConstraint;
+  if (pending.totalPowerMax !== undefined || (constraint && Object.keys(constraint).some(k => k !== 'distinct'))) return null;
   const want = typeof pending.count === 'number' ? pending.count : 1;
   if (want !== 1) return bestTargetSetByLookahead(pending, want, ctx, lctx, heuristic, followUpCost, choiceDepth);
   const unplaceable = new Set(pending.unplaceableCards ?? []);
@@ -1132,7 +1166,7 @@ function bestTargetByLookahead(
   if (options.length < 2) return null;
   const score = (sel: string[]): number | null => {
     const end = runToDone(resumeSelectTargetPreview(sel, pending, ctx), ctx, lctx, followUpCost, choiceDepth + 1);
-    return end ? evaluateBoard(end.cpu, end.opp, lctx) : null;
+    return end ? extend?.(end.cpu, end.opp) ?? evaluateBoard(end.cpu, end.opp, lctx) : null;
   };
   const base = score(heuristic);
   if (base === null) return null;
@@ -1179,6 +1213,7 @@ function bestTargetSetByLookahead(
     let best: { sel: string[]; v: number } | null = null;
     for (const c of cands) {
       const sel = i < cur.length ? cur.map((x, k) => (k === i ? c : x)) : [...cur, c];
+      if (pending.selectionConstraint && !satisfiesSelectionConstraint(sel, pending.selectionConstraint, lctx.cardMap)) continue;
       const v = score(sel);
       if (v !== null && v > curV && (!best || v > best.v)) best = { sel, v };
     }
@@ -1298,6 +1333,7 @@ export function pickCpuRearrangeByLookahead(
  */
 export function pickCpuTargetsByLookahead(
   pending: PendingInteractionDef, ctx: ExecCtx, lctx: LookaheadCtx, heuristic: string[],
+  extend?: (cpu: PlayerState, opp: PlayerState) => number,
 ): string[] | null {
   if ((lctx.policy ?? DEFAULT_CPU_POLICY).targetLookahead <= 0) return null;
   const prevRng = currentRng();
@@ -1310,7 +1346,7 @@ export function pickCpuTargetsByLookahead(
     };
     // 🆕2026-12-01（バグ報告 e605399b）＝自分のターンのアタック前は「このターンにアタックできるシグニの正面が空く」に点を乗せる
     //   （`targetTurnDamage`）＝《ダウン》で撃った自分の正面ではなく、これからアタックするシグニの正面を空ける。
-    return bestTargetByLookahead(pending, hidden, withTurnDamage(lctx), heuristic, undefined, 0);
+    return bestTargetByLookahead(pending, hidden, withTurnDamage(lctx), heuristic, undefined, 0, extend);
   } catch {
     return null;
   } finally {
@@ -1444,6 +1480,36 @@ function applyDriveTriggersSim(cpu0: PlayerState, after: { cpu: PlayerState; opp
         if (e.effectType !== 'AUTO' || !e.timing?.includes('ON_SIGNI_BECOMES_DRIVE')) continue;
         if ((e.triggerScope ?? 'self') === 'self' ? src !== id : e.triggerScope !== 'any_ally' && e.triggerScope !== 'any') continue;
         if (acAll(e) && !checkActiveCondition(acAll(e)!, cpu, opp, lctx.isCpuTurn ?? true, lctx.cardMap, src)) continue;
+        const r = simulateEffect(e, src, cpu, opp, { ...lctx, inLeaveTrigger: true });
+        if (r) { cpu = r.cpu; opp = r.opp; }
+      }
+    }
+  }
+  return { cpu, opp };
+}
+
+/**
+ * 🆕2026-12-27（CPU観戦の報告 c208935d）＝**カードが【ビート】になったときの【自】を先読みに入れる**（1段まで・規則は `collectBeatBecameTriggers` と同じ）。
+ * 🔴旧＝《炎魔の孔雀　カイム》の【出】（他のシグニ1体を【ビート】に：1枚引く）を、自分の「他のカードが【ビート】になったとき、《赤》《赤》で
+ *   パワー12000以下をバニッシュ」を数えずに断っていた。
+ */
+function applyBeatTriggersSim(cpu0: PlayerState, after: { cpu: PlayerState; opp: PlayerState }, lctx: LookaheadCtx): { cpu: PlayerState; opp: PlayerState } {
+  let { cpu, opp } = after;
+  const became = (cpu.beat_became_just ?? []).slice((cpu0.beat_became_just ?? []).length);
+  const used: string[] = [];
+  for (const id of became) {
+    const own = cpu.field.signi.map(z => z?.at(-1)).filter((x): x is string => !!x && x !== id);
+    for (const src of [id, ...own]) {
+      for (const e of lctx.effectsOf(src)) {
+        if (e.effectType !== 'AUTO' || !e.timing?.includes('ON_BECOME_BEAT')) continue;
+        const scope = e.triggerScope ?? 'self';
+        if (src === id ? scope !== 'self' : scope !== 'any_ally' && scope !== 'any') continue;
+        const { excludeSelf: _x, ...filter } = e.triggerFilter ?? {};
+        if (src !== id && Object.keys(filter).length > 0 && !matchesFilter(cardOf(lctx.cardMap, id), filter)) continue;
+        if (e.usageLimit === 'once_per_turn' || e.usageLimit === 'twice_per_turn') {
+          if (usedCount(cpu.actions_done, e) + usedCount(used, e) >= (e.usageLimit === 'once_per_turn' ? 1 : 2)) continue;
+          used.push(usageIdOf(e));
+        }
         const r = simulateEffect(e, src, cpu, opp, { ...lctx, inLeaveTrigger: true });
         if (r) { cpu = r.cpu; opp = r.opp; }
       }

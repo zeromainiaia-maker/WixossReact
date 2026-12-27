@@ -603,7 +603,7 @@ export interface PlayerState {
    */
   left_field_attrs?: Record<string, { power?: number; level?: number; /** 離れる直前のシグニゾーン（0〜2） */ zone?: number; /** 離れる直前にアップ状態だったか */ up?: boolean }>;
   /** 公開領域から動いたカードの、動く前の色とクラス（色を変えるカードがいるときだけ・`engine/zoneColors.ts`）。処理が全部終わったら消す。 */
-  moved_card_refs?: Record<string, { Color: string; CardClass: string }>;
+  moved_card_refs?: Record<string, { Color: string; CardClass: string; /** デッキから公開したときのレベル（`engine/deckLevels.ts`） */ Level?: string }>;
   // 次の対戦相手のターン終了時までの一時パワー修正（temp_power_modsの長期版。UNTIL_OPP_TURN_END）
   // ⚠`srcCardNum` は `execPowerModify` が既に書いている（型宣言だけ欠けていた）＝§5.3 `O-247` の
   //   「対戦相手の効果によって減少しない」保護は発生元の支配者で判定するので、ここに無いと長期版だけ素通しになる。

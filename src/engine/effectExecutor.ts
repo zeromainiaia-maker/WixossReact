@@ -1,6 +1,7 @@
 import { noteEffectRun, probeCondition, probeVisit } from './routeProbe';
 import { usageIdOf, usedCount } from './usageKey';
 import { canUseByEffect } from './effectUseGate';
+import { clearRevealedLevels, recordRevealedLevels, refreshDeckLevels } from './deckLevels';
 import { isSelfTrashBanned, movedRefCardMap, recordMovedCardRefs, refreshZoneColors, zoneColorsActive } from './zoneColors';
 import { cardTypeMatches, isResonaType, isSigniCard, isSigniType } from '../utils/cardType';
 import { declareNamePoolOf } from './declareNamePool';
@@ -11874,7 +11875,7 @@ function execRevealUntilBanishSameLevel(
   if (foundIdx < 0) {
     // 見つからない：デッキ全体を見たがいない（実質シャッフルのみ）
     const newS: PlayerState = { ...state, deck: shuffle([...state.deck]) };
-    return done(addLog(setOwnerState('self', newS, ctx), `デッキに＜${a.revealClass}＞のシグニがなかった`));
+    return done(addLog(setOwnerState('self', newS, ctx), `デッキに＜${a.revealClass}＞のシグニがなかった（公開${state.deck.length}枚：${revealedNamesLog(state.deck, ctx)}）`));
   }
   const revealed = state.deck.slice(0, foundIdx + 1);
   const foundCard = ctx.cardMap.get(state.deck[foundIdx]);
@@ -11883,7 +11884,7 @@ function execRevealUntilBanishSameLevel(
   const remaining = state.deck.slice(foundIdx + 1);
   const newDeck = [...remaining, ...shuffle(revealed)];
   const newCtx = setOwnerState('self', { ...state, deck: newDeck }, ctx);
-  const logged = addLog(newCtx, `＜${a.revealClass}＞のシグニ（レベル${level}）が公開された`);
+  const logged = addLog(newCtx, `＜${a.revealClass}＞のシグニ（レベル${level}）が公開された（公開${revealed.length}枚：${revealedNamesLog(revealed, ctx)}）`);
   // そのレベルの相手シグニ1体をバニッシュ
   const banishState = ownerState(a.banishOwner, logged);
   const cands = fieldCandidates(banishState, { cardType: 'シグニ', level }, logged.cardMap, logged.effectivePowers, logged.allColorSigniNums, logged.fieldSigniExtraColors);
@@ -11993,7 +11994,10 @@ function execRevealUntil(a: import('../types/effects').RevealUntilAction, ctx: E
   if (state.deck.length === 0) return done({ ...addLog(ctx, 'デッキが空のため公開しない'), lastProcessedCards: [] });
   const stopResult = revealUntilStopIndex(a.stopCondition, a.owner, ctx);
   const revealed = state.deck.slice(0, Math.max(0, stopResult.endIndex + 1));
-  const logged = addLog(ctx, `デッキ上${revealed.length}枚を公開`);
+  // 🔴2026-12-27（報告 aaac80d8）＝公開した札の名前を全部書く（旧＝枚数だけ＝何がめくれたか分からなかった）。
+  //   公開したときのレベルも残す（続きの「この方法で公開したシグニのレベル」が読む・`deckLevels.ts`）。
+  const logged = addLog(setOwnerState(a.owner, recordRevealedLevels(state, state, revealed, ctx.cardMap), ctx),
+    `デッキ上${revealed.length}枚を公開：${revealedNamesLog(revealed, ctx)}`);
   if (!a.hit) {
     const moved = moveRevealedDirect(a.owner, revealed, a.restDestination, logged);
     return done({ ...moved, lastProcessedCards: revealed });
@@ -12075,7 +12079,7 @@ function execRevealUntilToHand(a: import('../types/effects').RevealUntilToHandAc
     // 該当シグニなし：公開した全カード（=デッキ全体）を restDest へ（シャッフル）
     const newS: PlayerState = { ...state, deck: a.restDest === 'trash' ? [] : shuffle([...state.deck]),
       ...(a.restDest === 'trash' ? { trash: [...state.trash, ...state.deck] } : {}) };
-    return done(addLog(setOwnerState(a.owner, newS, ctx), `デッキに${a.revealClass ? `＜${a.revealClass}＞の` : ''}シグニがなかった`));
+    return done(addLog(setOwnerState(a.owner, newS, ctx), `デッキに${a.revealClass ? `＜${a.revealClass}＞の` : ''}シグニがなかった（公開${state.deck.length}枚：${revealedNamesLog(state.deck, ctx)}）`));
   }
   const foundIdx = stopResult.endIndex;
   const hit = state.deck[foundIdx];
@@ -12088,7 +12092,7 @@ function execRevealUntilToHand(a: import('../types/effects').RevealUntilToHandAc
   else newDeck = [...remaining, ...revealedRest];
   const newS: PlayerState = { ...state, deck: newDeck, trash: newTrash, hand: [...state.hand, hit] };
   return done(addLog(setOwnerState(a.owner, newS, ctx),
-    `${ctx.cardMap.get(hit)?.CardName ?? hit}を手札に加える（公開${revealedRest.length + 1}枚）`));
+    `${ctx.cardMap.get(hit)?.CardName ?? hit}を手札に加える（公開${revealedRest.length + 1}枚：${revealedNamesLog([...revealedRest, hit], ctx)}）`));
 }
 
 // REVEAL_UNTIL_TO_FIELD: デッキ上からシグニがめくれるまで公開→そのシグニを場に出し、公開した他のカードをトラッシュへ。
@@ -12106,14 +12110,14 @@ function execRevealUntilToField(a: import('../types/effects').RevealUntilToField
     if (state.deck.length === 0) return done(addLog(ctx, 'デッキが空のため何もしない'));
     const newS: PlayerState = { ...state, deck: [], trash: [...state.trash, ...state.deck] };
     return done(addLog(setOwnerState(a.owner, newS, ctx),
-      `デッキに${a.revealClass ? `＜${a.revealClass}＞の` : ''}シグニがなかった（${state.deck.length}枚をトラッシュ）`));
+      `デッキに${a.revealClass ? `＜${a.revealClass}＞の` : ''}シグニがなかった（公開した${state.deck.length}枚をトラッシュ：${revealedNamesLog(state.deck, ctx)}）`));
   }
   const hit = state.deck[foundIdx];
   const revealedRest = state.deck.slice(0, foundIdx); // ヒット手前の公開カード → トラッシュ
   const remaining = state.deck.slice(foundIdx + 1);   // 未公開の残りデッキ
   // ヒットをデッキから除去し、手前の公開カードをトラッシュへ
   let cur = addLog(setOwnerState(a.owner, { ...state, deck: remaining, trash: [...state.trash, ...revealedRest] }, ctx),
-    `${ctx.cardMap.get(hit)?.CardName ?? hit}を公開（手前${revealedRest.length}枚をトラッシュ）`);
+    `${ctx.cardMap.get(hit)?.CardName ?? hit}を公開（手前${revealedRest.length}枚をトラッシュ${revealedRest.length ? `：${revealedNamesLog(revealedRest, ctx)}` : ''}）`);
   const next: import('../types/effects').RevealUntilToFieldAction = {
     type: 'REVEAL_UNTIL_TO_FIELD', owner: a.owner, repeat: a.repeat - 1,
     ...(a.revealClass ? { revealClass: a.revealClass } : {}),
@@ -14101,7 +14105,7 @@ export function leftFieldAttr(cardNum: string, a: PlayerState | undefined, b: Pl
 
 export function executeAction(action: EffectAction, ctxIn: ExecCtx): ExecResult {
   probeVisit(action);
-  const ctx = refreshZoneColors(ctxIn);
+  const ctx = refreshDeckLevels(refreshZoneColors(ctxIn));
   const res = executeActionStamped(action, ctx);
   if (!zoneColorsActive(ctx.cardMap, ctx.ownerState, ctx.otherState)) return res;
   return { ...res, ownerState: recordMovedCardRefs(ctx.ownerState, res.ownerState, ctx.cardMap), otherState: recordMovedCardRefs(ctx.otherState, res.otherState, ctx.cardMap) };
@@ -15493,8 +15497,11 @@ export function executeEffect(effectIn: CardEffect, ctxIn: ExecCtx): ExecResult 
 
 function executeEffectImpl(effectIn: CardEffect, ctxIn: ExecCtx): ExecResult {
   const fresh = (s: PlayerState): PlayerState => clearLeavingCharms(s?.rule_trashed_in_effect ? { ...s, rule_trashed_in_effect: undefined } : s);
-  const ctx: ExecCtx = [ctxIn.ownerState, ctxIn.otherState].some(s => s?.rule_trashed_in_effect || s?.charms_leaving_in_effect)
+  const cleaned: ExecCtx = [ctxIn.ownerState, ctxIn.otherState].some(s => s?.rule_trashed_in_effect || s?.charms_leaving_in_effect)
     ? { ...ctxIn, ownerState: fresh(ctxIn.ownerState), otherState: fresh(ctxIn.otherState) } : ctxIn;
+  // 🆕2026-12-27＝「めくれるまで公開」した札の、公開したときのレベルは前の効果から持ち込まない（`deckLevels.ts`）。
+  const [ownLv, oppLv] = [clearRevealedLevels(cleaned.ownerState), clearRevealedLevels(cleaned.otherState)];
+  const ctx: ExecCtx = ownLv === cleaned.ownerState && oppLv === cleaned.otherState ? cleaned : { ...cleaned, ownerState: ownLv, otherState: oppLv };
   noteEffectRun(effectIn.effectId, ctx.sourceCardNum);
   const effect = applyClassEffectLevelAs(effectIn, ctx);
   // Cards in an energy zone with this turn-wide marker have no abilities.

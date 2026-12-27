@@ -294,6 +294,9 @@ import { cpuPlanBoardCtx, cpuPlanDeploysFit, planAllowsUseIn, cpuTargetCondHolds
 import { performCpuMulligan } from '../src/screens/battle/controller/performMulligan';
 import { decideCpuInteractionResponse } from '../src/screens/battle/cpuInteractionRespond';
 import { numberInputChoiceId, parseDeclaredNumberInput } from '../src/screens/battle/declareNumberInput';
+import { processedLevelOf } from '../src/engine/execUtils';
+import { beatProgress } from '../src/screens/battle/cpuBeat';
+import { clearRevealedLevels, recordRevealedLevels, refreshDeckLevels } from '../src/engine/deckLevels';
 import { cpuOnPlayEffectsOf, pickCpuChoiceByLookahead, pickCpuMultiChoiceByLookahead, pickCpuOptionalCostByLookahead, pickCpuRearrangeByLookahead, pickCpuResponderChoiceByLookahead, pickCpuTargetsByLookahead, scoreCardUseGain, scoreDeploy, simulateEffect, SPELL_GAIN_MIN } from '../src/screens/battle/cpuLookahead';
 import { listCpuRemoves, maxDeployCount, removeSigniSim } from '../src/screens/battle/cpuMoves';
 import { listCpuGrows, listCpuRises, cpuChargeDeployInfo, applyCpuMoveSim, cpuLrigActivatedInput, cpuPlanMoveStep, cpuSigniActivatedInput, listCpuAssistGrows, listCpuMoves, CPU_SIM_APPLICABLE_KINDS, CPU_SIM_PAYABLE_COST_KEYS, describeCpuMove, cpuDeployBudget, cpuDeployPlaceable, cpuHandSignis, type CpuMove, type CpuMoveCtx } from '../src/screens/battle/cpuMoves';
@@ -115769,6 +115772,126 @@ test('使用中のアーツ・ピースは処理が終わるまでチェック�
     ok(!st.lrig_trash.includes(A) && !(st.field.check_rest ?? []).includes(A), `二重に存在しない（${zone}）`);
   }
 });
+
+// ── 2026-12-27＝CPU観戦の報告5件（v1.076）─────────────────────────────
+// 公式FAQ `WXK07-034`・`WXK07-056`（デッキにある間はレベル4・≡コウドウ≡ はその上で1〜4）。
+const V1076_SPACE_L1 = () => ['WXK07-056#d1', 'WXK07-056#d2'];
+function v1076RevealSum(override: PlayerState['deck_signi_level_override']) {
+  const im = new InstanceMap<CardData>(cardMap);
+  const eff = effectsMap.get('WDK13-017')!.find(e => e.effectId === 'WDK13-017-E1')!;
+  const steps = (eff.action as SequenceAction).steps.slice(1);
+  const ctx: ExecCtx = { ...mkCtx({ signi: ['WDK13-017#a', null, null] }, { signi: [null, SIGNI_L3, null] }, 'WDK13-017#a'), cardMap: im };
+  ctx.ownerState = { ...ctx.ownerState, deck: [...V1076_SPACE_L1(), SIGNI_L2], trash: [], deck_signi_level_override: override };
+  const r = executeAction({ type: 'SEQUENCE', steps } as EffectAction, ctx);
+  return finish(r, ctx);
+}
+test('v1.076 報告7b493cf7 WDK13-017-E1: デッキのレベルを4にしたターンは、公開したシグニをレベル4で合計する', () => withSavedCursor(() => {
+  eq(cardMap.get('WXK07-056')!.Level, '1', '前提崩れ＝《羅星　サンレツ》がレベル1でない');
+  const mods = (r: ReturnType<typeof v1076RevealSum>) => (r.otherState.temp_power_mods ?? []).filter(m => m.delta === -1000).length;
+  eq(mods(v1076RevealSum({ class: '*', level: 4 })), 1, '🔴合計8なのに－1000されない');
+  eq(mods(v1076RevealSum({ class: '宇宙', level: 4 })), 1, '🔴《サンレツ》（＜宇宙＞だけ4）の上書きを見ていない');
+  eq(mods(v1076RevealSum({ class: '武勇', level: 4 })), 0, '🔴対象外のクラスまでレベル4にした');
+  eq(mods(v1076RevealSum(undefined)), 0, '🔴上書きが無いのに合計6以上になった');
+}));
+test('v1.076 deckLevels: デッキを離れた札は元のレベルに戻る・公開したときのレベルだけを残す', () => withSavedCursor(() => {
+  const im = new InstanceMap<CardData>(cardMap);
+  const base = mkState({});
+  const st = { ...base, deck: V1076_SPACE_L1(), trash: [], deck_signi_level_override: { class: '*', level: 4 } } as PlayerState;
+  const on = refreshDeckLevels({ ownerState: st, otherState: mkState({}), cardMap: im as Map<string, CardData> });
+  eq(on.cardMap.get('WXK07-056#d1')?.Level, '4', '🔴デッキにあるシグニがレベル4にならない');
+  eq(im.get('WXK07-056#d1')?.Level, '1', '🔴元のカード表を書き換えた');
+  eq(on.cardMap.get('WXK07-056#zz')?.Level, '1', '🔴デッキに無い同名の札まで変わった');
+  const moved = { ...st, deck: ['WXK07-056#d2'], trash: ['WXK07-056#d1'] };
+  const off = refreshDeckLevels({ ...on, ownerState: moved });
+  eq(off.cardMap.get('WXK07-056#d1')?.Level, '1', '🔴トラッシュに置いた札がレベル4のまま（ミルしたレベルの合計などが狂う）');
+  eq(off.cardMap.get('WXK07-056#d2')?.Level, '4', 'デッキに残った札はレベル4のまま');
+  const rec = recordRevealedLevels(st, moved, ['WXK07-056#d1'], im);
+  eq(processedLevelOf('WXK07-056#d1', rec, undefined, im), 4, '🔴「この方法で公開したシグニ」のレベルが印刷のまま');
+  eq(processedLevelOf('WXK07-056#d1', clearRevealedLevels(rec), undefined, im), 1, '🔴次の効果へ公開したときのレベルを持ち込む');
+}));
+test('v1.076 報告aaac80d8: 「めくれるまで公開」は公開した札の名前を全部ログに出す', () => withSavedCursor(() => {
+  const SPELL_V = findCard(c => c.Type === 'スペル');
+  const name = (n: string) => cardMap.get(n)!.CardName;
+  const run = (action: EffectAction) => {
+    const ctx = mkCtx({}, {}, 'WXK07-034');
+    ctx.ownerState = { ...ctx.ownerState, deck: [SPELL_V, SIGNI_L1, SIGNI_L2] };
+    return executeAction(action, ctx).logs.join('\n');
+  };
+  const stop = { kind: 'signiCount', count: 1, filter: { cardType: 'シグニ' } };
+  for (const [label, action] of [
+    ['REVEAL_UNTIL', { type: 'REVEAL_UNTIL', owner: 'self', stopCondition: stop, restDestination: 'deck_bottom' }],
+    ['REVEAL_UNTIL_TO_HAND', { type: 'REVEAL_UNTIL_TO_HAND', owner: 'self', restDest: 'deck_bottom' }],
+    ['REVEAL_UNTIL_TO_FIELD', { type: 'REVEAL_UNTIL_TO_FIELD', owner: 'self', repeat: 1 }],
+    ['DECK_REVEAL_UNTIL', { type: 'STUB', id: 'DECK_REVEAL_UNTIL', deckRevealUntil: { until: 'signi', allTo: 'deckBottomShuffled' } }],
+    ['REVEAL_PICK_HAND_SHUFFLE_BOTTOM', { type: 'STUB', id: 'REVEAL_PICK_HAND_SHUFFLE_BOTTOM', revealPickParams: { revealCount: 2, pickCount: 1, restDest: 'deck_bottom', then: 'hand' } }],
+  ] as [string, unknown][]) {
+    const log = run(action as EffectAction);
+    ok(log.includes(name(SPELL_V)) && log.includes(name(SIGNI_L1)), `🔴${label}＝公開した札の名前がログに無い（${log}）`);
+    ok(!log.includes(name(SIGNI_L2)), `🔴${label}＝公開していない札の名前が出た（${log}）`);
+  }
+}));
+test('v1.076 beatProgress: 【ビート】の条件の達成度', () => {
+  const [l1, l2, l3, l4] = [SIGNI_L1, SIGNI_L2, SIGNI_L3, SIGNI_L4];
+  const p = (t: string, z: string[]) => beatProgress(t, z, cardMap as Map<string, CardData>);
+  eq(p('５枚以上', [l1]), 0.2, '枚数'); eq(p('５枚以上', [l1, l1, l1, l1, l1]), 1, '満たした'); eq(p('４枚以下', [l1]), null, '集める条件ではない'); eq(p('４枚', [l1]), null, 'ちょうどN枚');
+  eq(p('レベル１～４が各１枚以上', [l1, l1, l3]), 0.5, '🔴同じレベルを2枚数えた'); eq(p('レベル１、２が各１枚以上', [l2]), 0.5, '列挙');
+  eq(p('レベル３以上が４枚以上', [l1, l3, l4]), 0.5, 'レベル帯'); eq(p('同じレベルが４枚以上', [l2, l2, l1]), 0.5, '同じレベル');
+});
+/** 任意の【出】を「支払いますか？」まで進め、CPU が断るか（true＝断る）を返す。 */
+function v1076Declines(cardNum: string, effectId: string, set: (ctx: ExecCtx) => void, policy: CpuPolicy): boolean {
+  const eff = effectsMap.get(cardNum)!.find(e => e.effectId === effectId)!;
+  const wrapped = wrapOptionalOnPlay(eff)!;
+  ok(!!wrapped, `前提崩れ＝${effectId} を「払いますか？」に包めない`);
+  const im = new InstanceMap<CardData>(cardMap);
+  const ctx: ExecCtx = { ...mkCtx({}, {}, `${cardNum}#s`), cardMap: im };
+  set(ctx);
+  const res = executeEffect(wrapped, ctx);
+  if (res.done || res.pending.type !== 'CHOOSE') { ok(false, `前提崩れ＝${effectId} が払うか聞かない`); return true; }
+  const effectsOf = (id: string) => effectsMap.get(getCardNumG(id)) ?? [];
+  const after = { ...ctx, ownerState: res.ownerState, otherState: res.otherState };
+  const picked = pickCpuChoice(res.pending, { cpuState: res.ownerState, oppState: res.otherState, cardMap: im, effectsOf });
+  return pickCpuOptionalCostByLookahead(res.pending, picked, after, { cardMap: im, effectsOf, effectsMap, turnPhase: 'MAIN', isCpuTurn: true, policy }) !== null;
+}
+test('v1.076 報告c208935d: CPU は5枚でバニッシュする《ムーンカル》のために《赤》を払って【ビート】を集める', () => withSavedCursor(() => {
+  const set = (oppSigni: string | null) => (ctx: ExecCtx) => {
+    const RED = 'WDK14-015';
+    ctx.ownerState = { ...ctx.ownerState, hand: [], energy: [`${RED}#e1`, `${RED}#e2`, `${RED}#e3`], trash: ['WDK14-013#t1', 'WDK14-012#t2', 'WDK14-017#t3'],
+      field: { ...ctx.ownerState.field, signi: [null, ['WDK14-011#s'], null], lrig: ['WDK14-001#l'], beat_zone: ['WDK14-013#b'] } };
+    ctx.otherState = { ...ctx.otherState, field: { ...ctx.otherState.field, signi: [null, oppSigni ? [oppSigni] : null, null] } };
+  };
+  eq(v1076Declines('WDK14-011', 'WDK14-011-E1', set(SIGNI_L4), DEFAULT_CPU_POLICY), false, '🔴【ビート】を集めずに断る');
+  eq(v1076Declines('WDK14-011', 'WDK14-011-E1', set(SIGNI_L4), CPU_POLICIES['legacy-beatcoin']), true, '前提崩れ＝従来の挙動で断らない（テストが効いていない）');
+}));
+test('v1.076 報告2399a90a: CPU は使い道が足りないとき、手札1枚を捨てて《コイン》を得る', () => withSavedCursor(() => {
+  const set = (lrigDeck: string[]) => (ctx: ExecCtx) => {
+    ctx.ownerState = { ...ctx.ownerState, coins: 0, hand: ['WDK13-017#h1', 'WXK07-056#h2', 'WXK07-053#h3'], energy: [], lrig_deck: lrigDeck,
+      field: { ...ctx.ownerState.field, signi: [null, null, null], lrig: ['WDK13-004#s'] } };
+  };
+  const full = ['WXK07-022', 'WX18-022', 'WDK13-001', 'WDK13-007', 'WDK01-010', 'WXK10-020'];
+  eq(v1076Declines('WDK13-004', 'WDK13-004-E1', set(full), DEFAULT_CPU_POLICY), false, '🔴コインが1枚足りないのに断る');
+  eq(v1076Declines('WDK13-004', 'WDK13-004-E1', set(full), CPU_POLICIES['legacy-beatcoin']), true, '前提崩れ＝従来の挙動で断らない');
+  eq(v1076Declines('WDK13-004', 'WDK13-004-E1', set(['WXK07-022', 'WX18-022']), DEFAULT_CPU_POLICY), true, '🔴使い道の無いコインのために手札を捨てた');
+}));
+test('v1.076 報告bf6fe6ff: CPU は《メガビュウ》で自分のレベル3を下げ、リミットを空けて次のシグニを出す', () => withSavedCursor(() => {
+  const CPU = 'CPU_OPPONENT';
+  const im = new InstanceMap<CardData>(cardMap);
+  const eff = effectsMap.get('WXK07-053')!.find(e => e.effectId === 'WXK07-053-E2')!;
+  const me = mkState({ signi: ['WXK07-053#m', null, 'WDK13-013#h'] }), opp = mkState({ signi: [null, SIGNI_L2, null] });
+  // リミット7のうち 2＋3＝5＝残り2。手札はレベル3だけ。
+  me.field.lrig = ['WX18-022#l']; me.hand = ['WXK07-051#n']; me.energy = [];
+  const ctx: ExecCtx = { ...mkCtx({}, {}, 'WXK07-053#m'), ownerState: me, otherState: opp, cardMap: im };
+  const res = executeEffect(eff, ctx);
+  if (res.done || res.pending.type !== 'SELECT_TARGET') { ok(false, '前提崩れ＝対象を選ばない'); return; }
+  const pick = (policy: CpuPolicy, hand: string[]) => {
+    const r = decideCpuInteractionResponse({ sourcePlayerId: CPU, sourceCardNum: 'WXK07-053#m', effectId: 'WXK07-053-E2', interaction: res.pending } as never, {
+      hostId: 'HUMAN', cpuPlayerId: CPU, hostState: res.otherState, guestState: { ...res.ownerState, hand }, cards: [...cardMap.values()], cardMap: im, effectsMap,
+      cpuPlan: normalizeCpuDeckPlan(null), policy, activePlayerId: CPU, turnPhase: 'MAIN', turnCount: 6,
+    } as never);
+    return r?.kind === 'effect' ? r.selected.join(',') : `${r?.kind}`;
+  };
+  eq(pick(DEFAULT_CPU_POLICY, me.hand), 'WDK13-013#h', '🔴自分のレベル3を下げない');
+  eq(pick(CPU_POLICIES['legacy-beatcoin'], me.hand), SIGNI_L2, '前提崩れ＝従来の挙動で相手を選ばない');
+}));
 
 void (async () => {
 for (const t of asyncTestQueue) {

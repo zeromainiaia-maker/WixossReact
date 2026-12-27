@@ -2,6 +2,7 @@ import { applyEffectUseDeclare, askEffectUsePayment, canUseByEffect, payQueuedAd
 import { basicLrigLimit } from '../screens/battle/lrigLimit';
 import { cannotLeaveFieldByEffect, isEffectImmuneTarget, isImmovableByEffect, oppZoneMoveBlocked } from './execUtils';
 import { askRevealPlusOneStub } from './revealPlusOne';
+import { recordRevealedLevels } from './deckLevels';
 import { isSigniCard } from '../utils/cardType';
 import { fieldSigniStacks, placeUnderZone } from './cheerZoneView';
 import { signiClassNamesOf, signiClassesOf } from './cardClasses';
@@ -3717,11 +3718,12 @@ export function execStubPart1(
         newStateRU = { ...newStateRU, deck: [...newStateRU.deck, ...shuffle([...revealedRU])] };
       }
     }
+    newStateRU = recordRevealedLevels(stateRU, newStateRU, revealedRU, ctx.cardMap);
     const newCtxRU = isOpp
       ? { ...ctx, otherState: newStateRU, lastProcessedCards: revealedRU }
       : { ...ctx, ownerState: newStateRU, lastProcessedCards: revealedRU };
     const hitNameRU = hitCardRU ? ctx.cardMap.get(hitCardRU)?.CardName ?? hitCardRU : 'ヒットなし';
-    return done(addLog(newCtxRU, `デッキ公開 ${revealedRU.length}枚 → ヒット: ${hitNameRU}`));
+    return done(addLog(newCtxRU, `デッキ公開 ${revealedRU.length}枚：${revealedRU.map(n => cardOf(ctx.cardMap, n)?.CardName ?? n).join('、') || 'なし'} → ヒット: ${hitNameRU}`));
   }
   // OPP_REVEAL_SPELL_USE_FREE: 対戦相手のデッキを上からスペルがめくれるまで公開し、
   // めくれたスペルをあなたが手札にあるかのようにコストなし・限定条件無視で使用してもよい。
@@ -3743,7 +3745,7 @@ export function execStubPart1(
     const newDeckORS = shuffle([...notRevealedORS, ...nonHitRevealedORS]);
     const ctxORS = { ...ctx, otherState: { ...ctx.otherState, deck: newDeckORS } };
     if (!hitSpellORS) {
-      return done(addLog(ctxORS, `相手デッキ公開 ${revealedORS.length}枚：スペルなし（デッキに戻してシャッフル）`));
+      return done(addLog(ctxORS, `相手デッキ公開 ${revealedORS.length}枚：${revealedORS.map(n => cardOf(ctx.cardMap, n)?.CardName ?? n).join('、')}（スペルなし・デッキに戻してシャッフル）`));
     }
     const spellNameORS = ctx.cardMap.get(hitSpellORS)?.CardName ?? hitSpellORS;
     const useORS: StubAction = { type: 'STUB', id: 'INTERNAL_USE_OPP_SPELL_FREE', value: hitSpellORS };
@@ -3756,7 +3758,7 @@ export function execStubPart1(
       ],
       count: 1,
     };
-    return needsInteraction(addLog(ctxORS, `相手デッキ公開 ${revealedORS.length}枚 → スペル: ${spellNameORS}（使用してもよい）`), pendingORS);
+    return needsInteraction(addLog(ctxORS, `相手デッキ公開 ${revealedORS.length}枚：${revealedORS.map(n => cardOf(ctx.cardMap, n)?.CardName ?? n).join('、')} → スペル: ${spellNameORS}（使用してもよい）`), pendingORS);
   }
   // INTERNAL_USE_OPP_SPELL_FREE: 公開した相手スペルをコストなし・限定条件無視で使用し、使用後は相手トラッシュへ（WX04-015）
   if (stub.id === 'INTERNAL_USE_OPP_SPELL_FREE') {
@@ -4351,6 +4353,7 @@ export function execStubPart1(
     const revealCount = params.revealCount + (stub.value === 'plus' ? 1 : 0);
     const deckCards = ctx.ownerState.deck.slice(0, Math.min(revealCount, ctx.ownerState.deck.length));
     if (deckCards.length === 0) return done(addLog(ctx, 'デッキなし'));
+    const shownRP = `デッキ上${deckCards.length}枚を公開：${deckCards.map(n => cardOf(ctx.cardMap, n)?.CardName ?? n).join('、')}`;
     const maxPick = params.pickCount === 'ALL' ? deckCards.length : (params.pickCount as number);
     // then:'energy' なら選んだカードをエナゾーンへ（既定は手札）
     const pickDestAction: EffectAction = params.then === 'energy'
@@ -4366,7 +4369,7 @@ export function execStubPart1(
         thenAction: pickDestAction,
         continuation: { type: 'STUB', id: 'REVEAL_SECOND_PICK_ENERGY', revealed: deckCards, secondPick: params.secondPick } as EffectAction,
       };
-      return needsInteraction(addLog(ctx, `デッキ上${deckCards.length}枚公開（${maxPick}枚まで手札に）`), pending2);
+      return needsInteraction(addLog(ctx, `${shownRP}（${maxPick}枚まで手札に）`), pending2);
     }
     // filter は融合前（＝REVEAL_AND_PICK に解決されない経路）でも効かせる。従来は絞り込みが一切なく
     // 「どのカードでも拾える」過剰実行だった（タスク12(xlvi)(h)）。
@@ -4383,7 +4386,7 @@ export function execStubPart1(
           deck: restLoc === 'deck' ? [...deckRest, ...deckCards] : deckRest,
           ...(restLoc === 'trash' ? { trash: [...ctx.ownerState.trash, ...deckCards] } : {}),
           ...(restLoc === 'energy' ? { energy: [...ctx.ownerState.energy, ...deckCards] } : {}) };
-        return done(addLog({ ...ctx, ownerState: s }, `デッキ上${deckCards.length}枚公開（対象なし）`));
+        return done(addLog({ ...ctx, ownerState: s }, `${shownRP}（対象なし）`));
       }
       const pendingF: PendingInteractionDef = {
         type: 'SEARCH',
@@ -4393,7 +4396,7 @@ export function execStubPart1(
         revealRemainder: { cards: deckCards, location: restLoc, position: restPos },
         ...(params.handOrEnergy ? { handOrEnergy: true } : {}),
       };
-      return needsInteraction(addLog(ctx, `デッキ上${deckCards.length}枚公開（${maxPick}枚まで${params.handOrEnergy ? '手札かエナへ' : params.then === 'energy' ? 'エナへ' : '手札に'}）`), pendingF);
+      return needsInteraction(addLog(ctx, `${shownRP}（${maxPick}枚まで${params.handOrEnergy ? '手札かエナへ' : params.then === 'energy' ? 'エナへ' : '手札に'}）`), pendingF);
     }
     const pending: PendingInteractionDef = {
       type: 'SEARCH',
@@ -4403,7 +4406,7 @@ export function execStubPart1(
       restDest: params.restDest,
       ...(params.handOrEnergy ? { handOrEnergy: true } : {}),
     };
-    return needsInteraction(addLog(ctx, `デッキ上${deckCards.length}枚公開（${maxPick}枚まで${params.handOrEnergy ? '手札かエナへ' : params.then === 'energy' ? 'エナへ' : '手札に'}）`), pending);
+    return needsInteraction(addLog(ctx, `${shownRP}（${maxPick}枚まで${params.handOrEnergy ? '手札かエナへ' : params.then === 'energy' ? 'エナへ' : '手札に'}）`), pending);
   }
   // REVEAL_SECOND_PICK_ENERGY: 2段階ピックの2段目。1段目で公開した残りのうち、
   // 指定クラスを toMax 枚までエナゾーンへ、それ以外の残りはデッキ下/トラッシュへ。
