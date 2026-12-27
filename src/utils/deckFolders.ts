@@ -206,6 +206,15 @@ export function copyDeckName(baseName: string, existingNames: Iterable<string>):
   return uniqueDeckName(`${baseName}コピー`, existingNames);
 }
 
+/**
+ * 🆕2026-12-27（ユーザー指定）＝名前の重複を見る相手＝**同じ種類（自分のデッキ同士・CPUデッキ同士）の全部のデッキ**。
+ * フォルダ（ルリグタイプ）が違っても同じ名前は使えない。自分のデッキと CPU デッキの間では同じ名前でよい。
+ * `exceptId`＝名前を変えるデッキ自身。
+ */
+export function deckNamesOfKind(decks: readonly Pick<Deck, 'id' | 'name' | 'kind'>[], kind: DeckKind, exceptId?: string): string[] {
+  return decks.filter(d => deckKindOf(d) === kind && d.id !== exceptId).map(d => d.name);
+}
+
 /** 同じ名前が無ければそのまま、あれば `<名前>(1)`・`(2)`… の空いている番号を付ける（CPUデッキDL でも使う）。 */
 export function uniqueDeckName(name: string, existingNames: Iterable<string>): string {
   const taken = new Set(existingNames);
