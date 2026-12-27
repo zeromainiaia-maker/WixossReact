@@ -69,7 +69,7 @@ export async function handleCutinPass(c: PerformCtx, ui: CutinPassUi): Promise<v
         : { ...st, trash: [...st.trash, card_num] };
       if (effect_use.owner === 'other') nonCasterState = put(nonCasterState);
       else casterState = put(casterState);
-      [casterState, nonCasterState] = holdUsingCard(closeSpellCheckZone(casterState), nonCasterState, card_num);
+      [casterState, nonCasterState] = holdUsingCard(closeSpellCheckZone(casterState), nonCasterState, card_num, { marked: true });
     }
     // 使用後の置き場所: フェゾーネマジック等（ルリグデッキ由来）はゲームから除外、通常スペルはトラッシュへ
     const spellPlacement: UsedCardPlacement | undefined = effect_use ? undefined : from_lrig_deck ? 'lrig_trash' : 'trash';

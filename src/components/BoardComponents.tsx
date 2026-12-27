@@ -20,6 +20,7 @@ import { peekViewProps, usePeekViewOnly } from '../screens/battle/peekViewOnly';
 import { innateKeywordsOf, type AbilityMark, type FieldMarks } from '../screens/battle/fieldMarks';
 import type { ZoneBlockMark } from '../screens/battle/zoneBlockMarks';
 import { freeZoneTokenNums } from '../screens/battle/freeZoneTokens';
+import { useLingeringCheck } from './useLingeringCheck';
 import { useIconLabels, useIconSize } from './iconLabels';
 import { DEFAULT_ICON_SIZE, fitIconColumns, fitIconSize, iconRowHeight, scaleIcon, type IconLabelKey } from '../utils/battleSettings';
 
@@ -1211,6 +1212,7 @@ export function PlayerField({ state, cards, isMe, getSigniZoneActions, getLrigDe
     // eslint-disable-next-line react-hooks/set-state-in-effect
     if (closeZoneSignal) setZoneModal(null);
   }, [closeZoneSignal]);
+  const lingering = useLingeringCheck(state);
   const cardOf = useBoardCard(cards);
   const iconPx = useIconSize();
   const signiW = 82, signiH = 82;
@@ -1432,10 +1434,12 @@ export function PlayerField({ state, cards, isMe, getSigniZoneActions, getLrigDe
     ? { key: 'assist-l', cardNum: LIMIT_UPPER_CARD, label: 'Lアッパー', w: lowerW, h: lowerH }
     : { key: 'assist-l', stack: assist_l, label: 'アシスト左', w: lowerW, h: lowerH };
 
+  // 処理が終わったばかりの使用カード（少しの間だけ見せる。枚数には数えない）。
+  const justUsed = lingering.filter(n => n !== check && !checkRest.includes(n));
   // 留まっているカードがあるときだけスタック表示（枚数が見える）。無ければ従来の1枚スロット。
   const checkSlot: Slot = checkRest.length > 0
-    ? { key: 'check', stack: [...checkRest, ...(check ? [check] : [])], label: `CHECK(${checkRest.length + (check ? 1 : 0)})`, w: lowerW, h: lowerH }
-    : { key: 'check', cardNum: check, label: 'チェック', w: lowerW, h: lowerH };
+    ? { key: 'check', stack: [...justUsed, ...checkRest, ...(check ? [check] : [])], label: `CHECK(${checkRest.length + (check ? 1 : 0)})`, w: lowerW, h: lowerH }
+    : { key: 'check', cardNum: check ?? justUsed.at(-1) ?? null, label: 'チェック', w: lowerW, h: lowerH };
 
   const lowerSlots: Slot[] = isMe
     ? [

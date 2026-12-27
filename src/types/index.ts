@@ -1593,6 +1593,8 @@ export interface PlayerState {
   spell_in_check_zone?: string;
   /** 使用中のアーツ・ピース（札は `field.check_rest`）と、処理が終わったあとの行き先（`engine/usingCards.ts`）。 */
   using_cards?: UsingCard[];
+  /** 最後に使ったスペル・アーツ・ピースと通し番号。画面がチェックゾーンに少しの間見せるためだけの印（`useLingeringCheck`）。 */
+  last_used_in_check?: { id: string; n: number };
   /**
    * 🆕**このプレイヤーが直前に（アタックによる）ダメージを受けた**（§5.3 `O-160`・2026-09-02）。
    * `TriggerTiming.ON_PLAYER_DAMAGED` の唯一の発生地点。

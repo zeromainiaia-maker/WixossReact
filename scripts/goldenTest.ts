@@ -32858,7 +32858,7 @@ test('バッチ①第1波 見送り固定: 前ターン履歴は当ターン条�
     // 🆕§5.3 `O-138`（2026-09-02）＝**解決待ちのスペルは使用者のチェックゾーンに置く**ので、
     //   caster 状態は「渡した state ＋ `spell_in_check_zone`」になる（同一参照ではなくなった）。
     //   🔴これが無いと「対戦相手のチェックゾーンにスペルがある場合」が永久に偽＝レゾナ3枚が無言 no-op。
-    eq(JSON.stringify(patch.host_state), JSON.stringify({ ...state, spell_in_check_zone: 'SP1' }), 'caster状態＋チェックゾーン在席');
+    eq(JSON.stringify(patch.host_state), JSON.stringify({ ...state, last_used_in_check: { id: 'SP1', n: 1 }, spell_in_check_zone: 'SP1' }), 'caster状態＋チェックゾーン在席');
     eq(patch.pending_spell, spell, 'pending spell');
   });
   // タスク12(lxxxix): 使用時の支払いで自分のシグニが場を離れた場合の離場/トラッシュのトリガーを
@@ -115606,6 +115606,7 @@ test('使用中のアーツ・ピースは処理が終わるまでチェック�
     turn_count: 2, host_state: host, guest_state: mkState({}), pending_effect: null, pending_spell: null, effect_stack: null, ...extra }) as unknown as BattleStateRow;
   const [held] = holdUsingCard({ ...mkState({}), lrig_trash: ['WD02-007#x', A] } as PlayerState, mkState({}), A);
   eq((held.field.check_rest ?? []).join(), A, 'チェックゾーンに在る');
+  eq(JSON.stringify(held.last_used_in_check), JSON.stringify({ id: A, n: 1 }), '使った印が進む（一瞬で終わる効果も画面に見せるため）');
   eq(held.lrig_trash.join(), 'WD02-007#x', 'ルリグトラッシュには無い');
   const pend = { sourcePlayerId: 'H', sourceCardNum: A, effectId: 'x', interaction: {} } as never;
   const mid = reduceBattle(row(held, { pending_effect: pend }), { type: 'WRITE_STATE', myKey: 'host_state', myState: held });

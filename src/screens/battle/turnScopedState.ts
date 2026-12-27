@@ -1,4 +1,4 @@
-import { idleCheckRest } from '../../engine/usingCards';
+import { idleCheckRest, markUsedInCheck } from '../../engine/usingCards';
 import { keepSourceTurnBlocks, keepSourceTurnFieldGrants } from '../../engine/sourceTurnSpan';
 import { pruneAbilityStamps } from '../../engine/abilityStamps';
 import type { PlayerState } from '../../types';
@@ -957,7 +957,7 @@ export function closeTeamPieceCutinWindow(state: PlayerState): PlayerState {
  *   置くと確認モーダルが開いて盤面が固まる（§5.3 `O-143` で踏んだ罠）。
  */
 export function openSpellCheckZone(state: PlayerState, instanceId: string): PlayerState {
-  return { ...state, spell_in_check_zone: instanceId };
+  return { ...markUsedInCheck(state, instanceId), spell_in_check_zone: instanceId };
 }
 
 /**

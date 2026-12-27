@@ -14,8 +14,12 @@ type Pair = [user: PlayerState, other: PlayerState];
 const without = (xs: readonly string[] | undefined, id: string) => (xs ?? []).filter(x => x !== id);
 const PLACES = ['lrig_trash', 'lrig_deck', 'trash', 'excluded'] as const;
 
+/** 「いま使った」印を進める（画面の表示用）。 */
+export const markUsedInCheck = (s: PlayerState, id: string): PlayerState =>
+  ({ ...s, last_used_in_check: { id, n: (s.last_used_in_check?.n ?? 0) + 1 } });
+
 /** もう行き先に置いてある使用カードを、使った側のチェックゾーンへ移す（どこにも見つからなければ何もしない）。 */
-export function holdUsingCard(user: PlayerState, other: PlayerState, id: string, opts: { by?: string; craft?: boolean } = {}): Pair {
+export function holdUsingCard(user: PlayerState, other: PlayerState, id: string, opts: { by?: string; craft?: boolean; /** 使った印は付け済み（窓を開いたとき） */ marked?: boolean } = {}): Pair {
   for (const mine of [true, false]) {
     const st = mine ? user : other;
     const at = PLACES.find(z => (st[z] ?? []).includes(id));
@@ -25,7 +29,7 @@ export function holdUsingCard(user: PlayerState, other: PlayerState, id: string,
     const mark: UsingCard = { id, place: opts.craft && at !== 'lrig_deck' ? 'excluded' : at,
       ...(mine ? {} : { ownerIsOpponent: true }), ...(opts.by && opts.by !== id ? { by: opts.by } : {}) };
     return [
-      { ...u, using_cards: [...(u.using_cards ?? []).filter(c => c.id !== id), mark],
+      { ...(opts.marked ? u : markUsedInCheck(u, id)), using_cards: [...(u.using_cards ?? []).filter(c => c.id !== id), mark],
         field: { ...u.field, check_rest: [...without(u.field.check_rest, id), id] } },
       mine ? other : taken,
     ];
