@@ -32770,6 +32770,7 @@ test('バッチ①第1波 見送り固定: 前ターン履歴は当ターン条�
   test('Stage3 reduceBattle SUBMIT_JANKEN: host/guest で提出先が分岐', () => {
     eq(reduceBattle(stub, { type: 'SUBMIT_JANKEN', isHost: true, pick: 'GU' }).host_janken, 'GU', 'host');
     eq(reduceBattle(stub, { type: 'SUBMIT_JANKEN', isHost: false, pick: 'PA' }).guest_janken, 'PA', 'guest');
+    eq(JSON.stringify(reduceBattle(stub, { type: 'SUBMIT_JANKEN', isHost: true, pick: 'GU', cpuPick: 'PA' })), '{"host_janken":"GU","guest_janken":"PA"}', 'CPU 戦で両者の手を1回で書かない（CPU の手が遅れて出る）');
   });
   test('Stage3 reduceBattle WRITE_STATE: 単一プレイヤー状態のみ', () => {
     const st = { hp: 1 } as unknown as PlayerState;

@@ -7,13 +7,14 @@ import { supabase } from '../../supabaseClient';
 import type { BattleStateRow, CardData, PlayerState } from '../../types';
 import { C } from '../../components/BoardComponents';
 import { JANKEN_LABEL, setupWrap, primaryBtn } from './uiConstants';
-import { jankenWinner } from './battleUtils';
+import { CPU_PLAYER_ID, jankenWinner } from './battleUtils';
 import { reduceBattle } from './controller/battleController';
 import type { BattlePersist } from './controller/persist';
 import type { useBattleSession } from './hooks/useBattleSession';
 import { MulliganCard } from './MulliganCard';
 import { PickZoomHost } from './modals/CardThumb';
 import { applyMulligan } from './mulligan';
+import { cpuJankenPick } from './cpuDriver';
 import { deckLrigSetupProblem, lrigRolesOfRow, DECK_LRIG_SETUP_PROBLEM_JA } from '../../utils/deckLrigSetup';
 
 export interface SetupPhaseViewProps {
@@ -105,7 +106,11 @@ const setupLeaveConfirmModal = showSetupLeaveConfirm && (
       if (loading || myJanken) return;
       setLoading(true);
       try {
-        await persist.commit(reduceBattle(bs, { type: 'SUBMIT_JANKEN', isHost, pick: choice }));
+        await persist.commit(reduceBattle(bs, {
+          type: 'SUBMIT_JANKEN', isHost, pick: choice,
+          // CPU 戦＝CPU の手も同じ書き込みで出す（あとから出すと、待ち時間と通信の往復ぶん遅れる）。
+          cpuPick: bs.guest_id === CPU_PLAYER_ID ? cpuJankenPick(choice) : undefined,
+        }));
 
         const { data: fresh } = await supabase
           .from('battle_states').select('host_janken, guest_janken')

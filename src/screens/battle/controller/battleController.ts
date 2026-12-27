@@ -61,7 +61,7 @@ export type BattleAction =
    */
   | { type: 'ACK_END'; isHost: boolean; cpuBattle?: boolean }
   /** じゃんけんの手を提出する。 */
-  | { type: 'SUBMIT_JANKEN'; isHost: boolean; pick: string }
+  | { type: 'SUBMIT_JANKEN'; isHost: boolean; pick: string; /** CPU 戦＝人間の手と一緒に書く CPU の手（待たせない）。 */ cpuPick?: string }
   /**
    * じゃんけんを判定する。勝者が決まれば先攻を確定してルリグ選択へ進み、**あいこ（winnerId=null）は
    * 両者の手だけリセットして再戦**する（`setup_phase` を進めない）。
@@ -484,6 +484,7 @@ function reduceBattleRaw(bs: BattleStateRow, action: BattleAction): Partial<Batt
       if (action.cpuBattle) return { host_end_ack: true, guest_end_ack: true };
       return action.isHost ? { host_end_ack: true } : { guest_end_ack: true };
     case 'SUBMIT_JANKEN':
+      if (action.cpuPick) return { host_janken: action.pick, guest_janken: action.cpuPick };
       return action.isHost ? { host_janken: action.pick } : { guest_janken: action.pick };
     case 'RESOLVE_JANKEN':
       return action.winnerId
