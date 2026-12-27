@@ -95305,6 +95305,12 @@ test('CPU 戦のじゃんけんは1回で決まる・CPU のランダムは複�
   eq(decksInFolders(folders, ['いない']).length, 0, '候補が無いのに何か返した');
 }));
 
+test('デッキ編集から戻ると、そのデッキが一覧の上に来る（2026-12-27・画面の配線）', () => {
+  const app = fs.readFileSync(join(root, 'src/App.tsx'), 'utf-8'), list = fs.readFileSync(join(root, 'src/screens/DeckListScreen.tsx'), 'utf-8');
+  ok(app.includes('focusDeckId: currentDeck.id') && app.includes('focusDeckId={deckListView.focusDeckId}'), '編集していたデッキを一覧へ渡していない');
+  ok(list.includes("scrollIntoView({ block: 'start' })") && list.includes('scrollMarginTop'), '一覧が編集していたデッキへスクロールしない（または見出しに隠れる）');
+});
+
 test('デッキフォルダの左端の線＝ルリグの色（2026-12-27）', () => withSavedCursor(() => {
   ok(['白', '赤', '青', '緑', '黒'].every((x, i, a) => lrigColorBar(x).startsWith('#') && a.findIndex(y => lrigColorBar(y) === lrigColorBar(x)) === i), '色ごとに違う線にならない');
   eq(lrigColorBar('赤青').includes('0% 50%') && lrigColorBar('赤青').includes('50% 100%'), true, '多色が色ごとに分かれない');

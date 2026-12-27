@@ -74,7 +74,8 @@ export default function App() {
   }, [savedDecks, cards, variantCards]);
   const [selectedDeckId, setSelectedDeckId] = useState<string | null>(null);
   // 🆕2026-09-17＝デッキ一覧のタブ（自分のデッキ／CPUデッキ）と開いているフォルダ。編集画面から戻っても保つ。
-  const [deckListView, setDeckListView] = useState<{ kind: DeckKind; openFolder: string | null }>({ kind: 'player', openFolder: null });
+  //   `focusDeckId`＝編集画面から戻った直後だけ入る＝一覧でそのデッキを画面の上へ出す。
+  const [deckListView, setDeckListView] = useState<{ kind: DeckKind; openFolder: string | null; focusDeckId?: string }>({ kind: 'player', openFolder: null });
   const [folderThumbnails, setFolderThumbnails] = useState<Record<string, string>>({});
   const [battleRoomId, setBattleRoomId] = useState<string | null>(null);
   const [battleDeckId, setBattleDeckId] = useState<string | null>(null);
@@ -356,13 +357,14 @@ export default function App() {
           variantCards={variantCards}
           kind={deckListView.kind}
           openFolder={deckListView.openFolder}
+          focusDeckId={deckListView.focusDeckId}
           onChangeView={(kind, openFolder) => setDeckListView({ kind, openFolder })}
           onCreateDeck={handleCreateDeck}
           onEditDeck={id => { setSelectedDeckId(id); setViewMode('DECK_EDITOR'); }}
           onReorderDecks={handleReorderDecks}
           folderThumbnails={folderThumbnails}
           onSetFolderThumbnail={handleSetFolderThumbnail}
-          onBack={() => setViewMode('START')}
+          onBack={() => { setDeckListView(({ kind, openFolder }) => ({ kind, openFolder })); setViewMode('START'); }}
         />
       )}
       {/* ⚠カードデータが揃ってから開く＝絞り込みの初期値（フォーマット・センタールリグ）を開いた時点で決めるため。 */}
@@ -379,7 +381,7 @@ export default function App() {
           onToggleFavorite={toggleFavorite}
           onBack={() => {
             const cardMap = new Map(cards.map(c => [c.CardNum, c] as const));
-            setDeckListView({ kind: deckKindOf(currentDeck), openFolder: deckFolderOf(currentDeck, cardMap) });
+            setDeckListView({ kind: deckKindOf(currentDeck), openFolder: deckFolderOf(currentDeck, cardMap), focusDeckId: currentDeck.id });
             setViewMode('DECK_LIST');
           }}
         />
