@@ -33,7 +33,7 @@ import { DeckFormatModal } from './deck/DeckFormatModal';
 import { CpuDeckPlanModal } from './deck/CpuDeckPlanModal';
 import { buildDoubleFacedIndex, withTokenBackFaces } from '../utils/doubleFaced';
 import { fetchListOrder, sortByListOrder } from '../data/listOrder';
-import { artChoicesOf, artImageUrl, buildArtVariantIndex, defaultArtNum, withArt } from '../utils/cardArtVariants';
+import { artChoicesOf, artImageUrl, buildArtVariantIndex, defaultArtNum, selectableArts, withArt } from '../utils/cardArtVariants';
 import { ArtVariantStrip } from './deck/ArtVariantStrip';
 import { TokenStrip } from './deck/TokenStrip';
 import { tokensUsedBy } from '../utils/cardTokens';
@@ -246,7 +246,7 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
     const bg = getCardBg(card?.Color ?? '');
     const hasLB = card?.LifeBurst === '1';
     const canAdd = card != null && addBlockReason(card) === null;
-    const variants = card ? (variantMap.get(card.CardName) ?? []) : [];
+    const variants = card ? selectableArts(card.CardNum, variantMap.get(card.CardName) ?? []) : [];
     const hasVariants = variants.length > 1;
     // 表示用カード（artOverridesで絵柄が差し替えられている場合はそちらを使用）
     const displayCard = card ? withArt(card, current.artOverrides?.[cardNum]) : undefined;
@@ -722,7 +722,7 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
                   {tkCards.map(tk => {
                     const displayCard = withArt(tk, current.artOverrides?.[tk.CardNum]);
                     // CardNum でdedup（TKCSVとVariantsCSVに同じCardNumが重複する場合がある）
-                    const group = [...new Map((variantMap.get(tk.CardName) ?? []).map(c => [c.CardNum, c])).values()];
+                    const group = selectableArts(tk.CardNum, variantMap.get(tk.CardName) ?? []);
                     const hasVariants = group.length > 1;
                     return (
                       <div key={tk.CardNum} style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '8px', backgroundColor: 'rgba(255,255,255,0.05)', borderRadius: '8px' }}>
@@ -811,7 +811,7 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
         const { cardNum, from } = variantPickerFor;
         const card = cardMap.get(cardNum);
         if (!card) return null;
-        const variants = [...new Map((variantMap.get(card.CardName) ?? []).map(c => [c.CardNum, c])).values()];
+        const variants = selectableArts(card.CardNum, variantMap.get(card.CardName) ?? []);
         const currentDisplayNum = current.artOverrides?.[cardNum] ?? defaultArtNum(cardNum);
         const pickerZIndex = from === 'token' ? 400 : 300;
         return (

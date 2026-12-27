@@ -352,7 +352,7 @@ import { deckThumbnailCards, deckThumbnailChoices, THUMB_SUB_NONE } from '../src
 import { buildScreenBugReport, SCREEN_REPORT_TAGS, BUG_TAGS as BUG_TAGS_ALL } from '../src/screens/battle/bugReport';
 import { deckFromRow, normalizeDeckFormat } from '../src/utils/deckRow';
 import { MERGED_CARD_NUMS, MERGED_CARD_NUMS_SQL_2026_10_23, migrateMergedCardNums } from '../src/utils/mergedCardNums';
-import { artChoicesOf, buildArtVariantIndex, defaultArtNum, withArt } from '../src/utils/cardArtVariants';
+import { artChoicesOf, buildArtVariantIndex, defaultArtNum, isStudentTokenNum, selectableArts, withArt } from '../src/utils/cardArtVariants';
 import artRepresentatives from '../src/data/artRepresentatives.json';
 import { cardImageFileName } from '../src/utils/cardImageUrl';
 import { buildTokenIndex } from '../src/utils/cardTokens';
@@ -96537,6 +96537,21 @@ test('2026-12-02 拡大表示の絵柄の切り替え（utils/cardArtVariants.ts
   eq(live[0].CardNum, 'WD01-005', '本体が先頭でない');
   ok(live.some(c => c.CardNum === 'WD13-007'), '🔴統合した絵柄違いが選べない');
   ok(live.every(c => c.CardNum === 'WD01-005' || !cardMap.has(c.CardNum)), '🔴別の本体が絵柄に混ざった');
+});
+
+test('2026-12-27 生徒トークンの画像（WX25-CP1-TKR／WXDi-CP02-TKR／WX25-CD1-TKR）は通常のカードの絵柄に選べない', () => {
+  const tokens = [...cardMap.values()].filter(c => /-TKR\d/.test(c.CardNum));
+  eq(tokens.length, 134, '生徒トークンの枚数');
+  for (const t of tokens) {
+    ok(isStudentTokenNum(t.CardNum), `🔴${t.CardNum} を生徒トークンと見ていない`);
+    const same = [...cardMap.values()].filter(c => c.CardName === t.CardName);
+    for (const body of same.filter(c => c.Type !== 'トークン')) {
+      const nums = selectableArts(body.CardNum, same).map(c => c.CardNum);
+      ok(nums.includes(body.CardNum) && !nums.includes(t.CardNum), `🔴${body.CardNum} の絵柄に ${t.CardNum} が選べる`);
+    }
+  }
+  const row = { id: 'z', name: 'z', main_deck: ['WX25-CP1-038'], lrig_deck: [], art_overrides: { 'WX25-CP1-038': 'WX25-CP1-TKR05', 'WD01-005': 'WD13-007' } };
+  eq(JSON.stringify(deckFromRow(row).artOverrides), '{"WD01-005":"WD13-007"}', '🔴保存済みのトークンの絵柄だけが外れていない');
 });
 
 test('2026-12-02 代表絵柄（src/data/artRepresentatives.json）＝本体の番号はそのまま・何も選んでいないときの絵柄だけ変わる', () => {

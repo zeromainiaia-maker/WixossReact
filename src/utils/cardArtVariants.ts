@@ -47,6 +47,25 @@ export function withArt(card: CardData, artNum: string | undefined): CardData {
   return { ...card, ImgURL: artImageUrl(card.ImgURL, artNum) };
 }
 
+/**
+ * 🆕2026-12-27（ユーザー指示）＝**生徒トークンの画像**（`WX25-CP1-TKR*`・`WXDi-CP02-TKR*`・`WX25-CD1-TKR*`）。
+ * 生徒のカードと同じ名前だが別のカード＝**通常のカードの絵柄違いとしては選べない**。
+ */
+export function isStudentTokenNum(cardNum: string): boolean {
+  return /^(?:WX25-CP1|WXDi-CP02|WX25-CD\d*)-TKR\d/.test(cardNum);
+}
+
+/** 同じ名前のカードの並びから、`cardNum` の絵柄に選べるものだけを返す（番号の重複なし）。 */
+export function selectableArts(cardNum: string, sameName: CardData[]): CardData[] {
+  const unique = [...new Map(sameName.map(c => [c.CardNum, c])).values()];
+  return isStudentTokenNum(cardNum) ? unique : unique.filter(c => !isStudentTokenNum(c.CardNum));
+}
+
+/** 保存済みの絵柄の指定から、通常のカードに生徒トークンの画像を選んでいるものを外す（＝元の絵柄に戻る）。 */
+export function dropStudentTokenArts(overrides: Record<string, string>): Record<string, string> {
+  return Object.fromEntries(Object.entries(overrides).filter(([num, art]) => isStudentTokenNum(num) || !isStudentTokenNum(art)));
+}
+
 export function buildArtVariantIndex(variantCards: CardData[]): Map<string, CardData[]> {
   const index = new Map<string, CardData[]>();
   for (const v of variantCards) {
