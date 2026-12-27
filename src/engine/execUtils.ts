@@ -5,7 +5,7 @@ import { isSelfTrashBanned, movedRefCardMap } from './zoneColors';
 import { clearSigniMarks } from './signiZoneMove';
 import { hasFrameIcon, hasRiseIcon } from '../utils/riseIcon';
 import { noPairSharesColor } from '../utils/pairwiseColors';
-import { cardTypeMatches, isSigniCard, sameCardName } from '../utils/cardType';
+import { cardTypeMatches, isSigniCard, isSigniType, sameCardName } from '../utils/cardType';
 import { centerLrigAbilitiesLost, grantSurvives, keywordGrantAt, NON_ABILITY_STAMP, perCardLossOf } from './abilityStamps';
 import { selfRestrictBlocksPlacement } from './deployLimit';
 import { hasPrintedMultiEna } from './enaMulti';
@@ -19,7 +19,7 @@ import { privateLine, isInPublicZone } from './hiddenInfo';
 import { hasShadowLrig, getShadowScopes, getFieldGrantedShadowScopes, evaluateShadowScope, decodeShadowKeyword, textHasKeyword, isKeywordAbilityRemoved, normalizeKeywordName } from '../utils/keywords';
 import { settleTrapUnder } from './trapUnder';
 import { enforceResonaZoneRule, lrigDeckCardsOf, resonaLeaveDestination } from './resonaZone';
-import { collectContinuousGrantedKeywords, activeFieldGrantKeywordsForSigni, nonAbilityFieldKeywords, checkBeatCondition, checkActiveCondition, lrigTeamMatches, fieldEffectBanishRedirectToTrash, computeBanishedAttrs, matchesStateFilter, matchesLrigStateFilter, calcSigniLevels, collectForcePlaceFrontZones, leaveToTrashWindowApplies, gainsKeywordAbilityContinuously, type BanishedCardAttrs } from './effectEngine';
+import { collectContinuousGrantedKeywords, activeFieldGrantKeywordsForSigni, nonAbilityFieldKeywords, checkBeatCondition, checkActiveCondition, withPlacingCardLevelOverride, lrigTeamMatches, fieldEffectBanishRedirectToTrash, computeBanishedAttrs, matchesStateFilter, matchesLrigStateFilter, calcSigniLevels, collectForcePlaceFrontZones, leaveToTrashWindowApplies, gainsKeywordAbilityContinuously, type BanishedCardAttrs } from './effectEngine';
 import type {
   CardEffect,
   EffectAction,
@@ -208,8 +208,6 @@ export interface ExecCtx {
   oppTrashColorLoss?: boolean;
   // TREAT_AS_CLASS_ALL_ZONES: カードNum→クラス名のマップ（全ゾーンでクラスとして扱う）
   treatAsClassAllZones?: Record<string, string>;
-  // TREAT_AS_LEVEL1_IN_DECK_TRASH: デッキ/トラッシュでレベル1シグニとして扱うカードのSet
-  deckTrashLevel1Nums?: Set<string>;
   // COST_COLOR_SELECT（WX04-063）: スペル使用コストとして実際に支払われたエナ1枚ごとの色配列。
   // マルチエナは全5色、無色エナは空配列。これを基に「支払った色の種類」分のシグニを探す。
   paidEnergyColorSets?: string[][];
@@ -635,8 +633,7 @@ export function countFromZone(
     ? matchedCards.reduce((sum, cardNum) =>
         sum + ((cardOf(cardMap, cardNum)?.EffectText ?? '').match(/《レイヤーアイコン》\s*【/g) ?? []).length, 0)
     : fromZone.distinctBy === 'level'
-    ? new Set(matchedCards.map(cardNum => cardOf(cardMap, cardNum)?.Level ?? '')
-      .filter(level => level !== '')).size
+    ? maxDistinctLevels(matchedCards.map(cardNum => cardOf(cardMap, cardNum)))
     // 🆕`'name'`＝**カード名の種類数**（「＜X＞のシグニが合計N種類ある場合」`WXDi-CP01-031-E1`）。
     : fromZone.distinctBy === 'name'
     ? new Set(matchedCards.map(cardNum => cardOf(cardMap, cardNum)?.CardName ?? '')
@@ -810,7 +807,7 @@ export function resolveOptionalCostSpec(a: StubAction, ctx: ExecCtx): OptionalCo
   const revealedLevel1Count = a.costColorsMinusRevealedLevel1
     ? (ctx.lastProcessedCards ?? []).filter(cardNum => {
         const card = cardOf(ctx.cardMap, cardNum);
-        return card?.Type?.includes('シグニ') === true && Number.parseInt(card.Level ?? '', 10) === 1;
+        return matchesFilter(card, { cardType: 'シグニ', level: 1 });
       }).length
     : 0;
   const costColors = a.costColorsMinusRevealedLevel1
@@ -1809,6 +1806,23 @@ export function addPrivateLog(ctx: ExecCtx, msg: string): ExecCtx {
   return { ...ctx, logs: [...ctx.logs, privateLine(msg)] };
 }
 
+const namesOf = (ctx: ExecCtx, cards: string[]): string => cards.map(n => cardOf(ctx.cardMap, n)?.CardName ?? n).join('・');
+
+/**
+ * 🆕2026-12-28＝原文「**見る**」のログ＝共有ログは枚数だけ・札名は**見た本人だけ**の行へ（「公開する」は `logRevealed`）。
+ * @param where 「デッキの上からN枚」など。`viewer:'opponent'`＝見るのが対戦相手（「対戦相手は自分のデッキを見て」）＝
+ *   自分だけの行は効果を解決している側の画面に出るので、名前は書かない（相手には選択画面が出る）。
+ */
+export function logLooked(ctx: ExecCtx, where: string, cards: string[], o: { note?: string; viewer?: 'self' | 'opponent' } = {}): ExecCtx {
+  const shared = addLog(ctx, `${where}を見る${o.note ?? ''}`);
+  return cards.length === 0 || o.viewer === 'opponent' ? shared : addPrivateLog(shared, `${where}を見た：${namesOf(ctx, cards)}`);
+}
+
+/** 🆕2026-12-28＝原文「**公開する**」のログ＝両者に札名が見える。以降のログでも名前を出してよい（`logCardLabel`）。 */
+export function logRevealed(ctx: ExecCtx, where: string, cards: string[]): ExecCtx {
+  return { ...addLog(ctx, `${where}を公開：${namesOf(ctx, cards)}`), publiclyRevealedCards: [...(ctx.publiclyRevealedCards ?? []), ...cards] };
+}
+
 // 任意コストが支払えるかチェック（色の一致を検証）
 // コストスロットは「青」「無」のほか、選択肢を表す「青|黒」（青か黒のいずれか1エナ）形式を許容する。
 export const costSlotIsAny = (slot: string): boolean => slot.split('|').some(c => c === '無');
@@ -1902,7 +1916,7 @@ export function reservedSource(ctx: ExecCtx, r: { sourceCardNum?: string; source
 export function showOppHand(ctx: ExecCtx): ExecResult {
   const cards = ctx.otherState.hand;
   const next = { ...ctx, lastProcessedCards: [] };
-  return cards.length === 0 ? done(next) : needsInteraction(next, { type: 'REVEAL_CARDS', cards, title: '対戦相手の手札' });
+  return cards.length === 0 ? done(next) : needsInteraction(logLooked(next, `対戦相手の手札${cards.length}枚`, cards), { type: 'REVEAL_CARDS', cards, title: '対戦相手の手札' });
 }
 
 /** 🆕2026-12-22＝別のカードの能力を発動するときの ctx（`AbilitySource` の説明を参照）。 */
@@ -1955,9 +1969,9 @@ export function unplaceableCardsFor(pending: PendingInteractionDef, ctx: ExecCtx
   const placingLimit = owner === 'opponent' ? ctx.lrigLimitOpponent : ctx.lrigLimitSelf;
   // 🆕§5.3 `O-543`＝「自分の効果によってシグニを場に出せない」（`blocked_actions:'PLACE_SIGNI'`）＝全候補が出せない。
   if ((placing.blocked_actions ?? []).includes('PLACE_SIGNI')) return [...cands];
-  return cands.filter(n => !signiPlaceableByLevel(n, placing, ctx.cardMap)
+  return cands.filter(n => !signiPlaceableByLevel(n, placing, withPlacingCardLevelOverride(ctx.cardMap, placing, n))
     || selfRestrictBlocksPlacement({ cardNum: n, placingState: placing, opponentState: opponent, cardMap: ctx.cardMap, effectsMap: ctx.effectsMap })
-    || !signiPlaceableByLimit({ cardId: n, placing, opponent, cardMap: ctx.cardMap, effectsMap: ctx.effectsMap, isPlacingOwnerTurn: placingTurn, limit: placingLimit,
+    || !signiPlaceableByLimit({ cardId: n, placing, opponent, cardMap: withPlacingCardLevelOverride(ctx.cardMap, placing, n), effectsMap: ctx.effectsMap, isPlacingOwnerTurn: placingTurn, limit: placingLimit,
       ignoreRise: (pending.thenAction as { ignoreRise?: boolean }).ignoreRise }));
 }
 
@@ -1975,6 +1989,11 @@ export function needsInteraction(ctx: ExecCtx, pendingIn: PendingInteractionDef)
   let pending: PendingInteractionDef = unplaceable.length > 0
     ? { ...pendingIn, unplaceableCards: unplaceable } as PendingInteractionDef
     : pendingIn;
+  if ('selectionConstraint' in pending && pending.selectionConstraint && !pending.selectionConstraint.levelsOf) {
+    const shown = pending.type === 'SEARCH' ? pending.visibleCards : pending.type === 'SELECT_TARGET' ? pending.candidates : [];
+    const levelsOf = Object.fromEntries(shown.flatMap(n => { const c = cardOf(ctx.cardMap, n); return c?.levelAliases?.length || c?.treatAs ? [[n, levelOptionsOf(c)]] : []; }));
+    if (Object.keys(levelsOf).length > 0) pending = { ...pending, selectionConstraint: { ...pending.selectionConstraint, levelsOf } } as PendingInteractionDef;
+  }
   // 🆕2026-12-21（公式FAQ `WXDi-P03-043`）＝効果で場に出すゾーンの選択も、相手の《ギロッポン》の正面が空いていればそこだけ。
   if ((pending.type === 'SELECT_ZONE' || (pending.type === 'SELECT_SIGNI_ZONE' && !pending.riseOnto)) && !pending.allowedZones && ctx.effectsMap) {
     const placing = pending.owner === 'opponent' ? ctx.otherState : ctx.ownerState;
@@ -2009,6 +2028,18 @@ export function matchesFilter(
 ): boolean {
   if (!card) return false;
   if (!filter) return true;
+  // 🆕2026-12-28＝「レベル１のシグニとして扱ってもよい」スペル＝元の姿かシグニの姿のどちらかで全部の条件に当てる（同時に両方にはならない・公式FAQ）。
+  if (card.treatAs) {
+    const { treatAs, ...self } = card;
+    return [self, treatAs].some(c => matchesFilter(c, filter, effectivePower, classOverride, allZoneClassOverrides, effectiveLevel));
+  }
+  // レベルを読む条件は、読んでよいレベルのどれかで満たせばよい（全部の条件を同じレベルで見る＝効果1つで読めるレベルは1つ）。
+  if (card.levelAliases?.length && (effectiveLevel === undefined || card.levelAliasesOnField)
+    && (filter.level !== undefined || filter.levelRange || filter.levelParity !== undefined)) {
+    const { levelAliases, levelAliasesOnField: _f, ...self } = card;
+    return [effectiveLevel ?? parseInt(card.Level ?? '', 10), ...levelAliases]
+      .some(lv => matchesFilter(self, filter, effectivePower, classOverride, allZoneClassOverrides, lv));
+  }
   // anyOf: 下位フィルタのいずれかに一致（OR）。他キーとは AND。空配列は「候補なし」＝false。
   if (filter.anyOf) {
     if (!filter.anyOf.some(sub => matchesFilter(card, sub, effectivePower, classOverride, allZoneClassOverrides, effectiveLevel))) return false;
@@ -2031,8 +2062,7 @@ export function matchesFilter(
     const fl = filter.level;
     const okLv = (v: number) => typeof fl === 'number' ? v === fl
       : !((fl.min !== undefined && v < fl.min) || (fl.max !== undefined && v > fl.max));
-    // 🆕2026-12-06（§5.8 `WX19-024`）＝「レベル４として扱ってもよい」の別名（解決する側の cardMap にだけ載る）。
-    if (!okLv(lv) && !(effectiveLevel === undefined && (card.levelAliases ?? []).some(okLv))) return false;
+    if (!okLv(lv)) return false;
   }
   if (filter.levelParity !== undefined) {
     const lv = effectiveLevel ?? parseInt(card.Level ?? '', 10);
@@ -2111,7 +2141,7 @@ export function matchesFilter(
   }
   if (filter.isDisona && (card.Story ?? '') !== 'Dissona') return false;
   if (filter.levelParity) {
-    const lvP = parseInt(card.Level ?? '', 10);
+    const lvP = effectiveLevel ?? parseInt(card.Level ?? '', 10);
     if (isNaN(lvP)) return false;
     if (filter.levelParity === 'odd' && lvP % 2 !== 1) return false;
     if (filter.levelParity === 'even' && lvP % 2 !== 0) return false;
@@ -3191,12 +3221,12 @@ export function buildGatedKeywordGrant(
 }
 
 /** 指定した札を「レベルN」として読む cardMap に差し替えた ctx（《羅星　≡チドウ≡》のレベルの読み替え）。 */
-function withLevelAs(cards: (string | undefined)[], level: number, ctx: ExecCtx): ExecCtx {
+export function withLevelAs(cards: (string | undefined)[], level: number, ctx: ExecCtx): ExecCtx {
   const MapCtor = ctx.cardMap.constructor as new (src: Map<string, CardData>) => Map<string, CardData>;
   const cardMap = new MapCtor(ctx.cardMap);
   for (const n of cards) {
     const c = n ? ctx.cardMap.get(n) : undefined;
-    if (n && c) cardMap.set(n, { ...c, Level: String(level), levelAliases: undefined });
+    if (n && c) cardMap.set(n, { ...c, Level: String(level), levelAliases: undefined, levelPinned: true } as CardData);
   }
   return { ...ctx, cardMap };
 }
@@ -3359,7 +3389,7 @@ function evalConditionBase(cond: Condition, ctxIn: ExecCtx): boolean {
     case 'ENERGY_EACH_LEVEL_FILTER_GTE': {
       const matched = energyCandidates(st(cond.owner), cond.filter, ctx.cardMap, ctx.treatAsClassAllZones);
       return cond.levels.every(level =>
-        matched.filter(cn => Number(cardOf(ctx.cardMap, cn)?.Level) === level).length >= cond.minEach);
+        matched.filter(cn => levelOptionsOf(cardOf(ctx.cardMap, cn)).includes(level)).length >= cond.minEach);
     }
     case 'LAST_PROCESSED_HAS_NO_ABILITIES': {
       const last = ctx.lastProcessedCards?.[0];
@@ -3591,7 +3621,7 @@ function evalConditionBase(cond: Condition, ctxIn: ExecCtx): boolean {
         ? new Set(matchedNums.flatMap(n => splitClasses(ctx.cardMap.get(n)?.CardClass)).filter(c => !(cond.excludeClasses ?? []).includes(c))).size
         : cond.distinctColors
         ? new Set(matchedNums.flatMap(n => splitColors(ctx.cardMap.get(n)?.Color))).size
-        : cond.distinctLevels ? new Set(matchedNums.map(n => ctx.cardMap.get(n)?.Level ?? '')).size
+        : cond.distinctLevels ? maxDistinctLevels(matchedNums.map(n => ctx.cardMap.get(n)))
         : cond.distinctNames ? new Set(matchedNums.map(n => ctx.cardMap.get(n)?.CardName ?? n)).size
         // 🆕2026-12-04（`WX13-013`）＝「同じパワーを持つシグニN体」＝**実効パワーが同じ**ものの一番大きい組の数。
         : cond.samePower ? Math.max(0, ...[...matchedNums.reduce((m, n) => {
@@ -3662,25 +3692,6 @@ function evalConditionBase(cond: Condition, ctxIn: ExecCtx): boolean {
       if (pairDTM?.[0] === topNum && pairDTM[1] === st(cond.owner).deck[1] && matchesFilter(ctx.cardMap.get(pairDTM[1]), cond.filter)) return true;
       const topCard = ctx.cardMap.get(topNum);
       if (matchesFilter(topCard, cond.filter)) return true;
-      // LEVEL_REFERENCE_OVERRIDE: カードテキストで許容レベルが指定されている場合も考慮
-      if (cond.filter && cond.filter.level !== undefined) {
-        const targetLvDTM = typeof cond.filter.level === 'number' ? cond.filter.level : null;
-        if (targetLvDTM !== null) {
-          const toHW = (s: string) => s.replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0));
-          const txt = topCard?.EffectText ?? '';
-          const single = txt.match(/レベルを参照する場合、レベル([０-９\d]+)として扱ってもよい/);
-          if (single && parseInt(toHW(single[1])) === targetLvDTM) {
-            return matchesFilter(topCard, { ...cond.filter, level: undefined });
-          }
-          const range = txt.match(/レベルを参照する場合、([０-９\d]+)～([０-９\d]+)いずれかのレベル/);
-          if (range) {
-            const minLv = parseInt(toHW(range[1])); const maxLv = parseInt(toHW(range[2]));
-            if (targetLvDTM >= minLv && targetLvDTM <= maxLv) {
-              return matchesFilter(topCard, { ...cond.filter, level: undefined });
-            }
-          }
-        }
-      }
       return false;
     }
     case 'LRIG_LEVEL': {
@@ -4057,15 +4068,16 @@ function evalConditionBase(cond: Condition, ctxIn: ExecCtx): boolean {
       if (cond.distinctAcrossZones) {
         const key = cond.distinctAcrossZones;
         const keys = new Set<string>();
+        const levelCards: CardData[] = [];
         for (const z of cond.zones) {
           for (const cardNum of zoneCardsOf(z, s, o, ctx.sourceCardNum)) {
             const card = cardOf(ctx.cardMap, cardNum);
             if (!card || (z.filter && !matchesFilter(card, z.filter))) continue;
-            const value = key === 'name' ? (card.CardName ?? '') : (card.Level ?? '');
-            if (value !== '') keys.add(value);
+            if (key !== 'name') { levelCards.push(card); continue; }
+            if (card.CardName) keys.add(card.CardName);
           }
         }
-        return cmp(keys.size, cond.operator, cond.value);
+        return cmp(key === 'name' ? keys.size : maxDistinctLevels(levelCards), cond.operator, cond.value);
       }
       const total = cond.zones.reduce(
         (n, z) => n + countFromZone(z, s, o, ctx.cardMap, ctx.sourceCardNum), 0);
@@ -4422,8 +4434,7 @@ function evalConditionBase(cond: Condition, ctxIn: ExecCtx): boolean {
         .find(card => isSigniCard(card));
       const declared = ctx.ownerState.declared_number;
       if (!signi || (declared !== 0 && declared !== 1)) return false;
-      const level = parseInt(signi.Level ?? '', 10);
-      return Number.isFinite(level) && Math.abs(level % 2) !== declared;
+      return levelOptionsOf(signi).some(level => Math.abs(level % 2) !== declared);
     }
     case 'LAST_PROCESSED_LEVEL_SUM': {
       // 多段分岐は前枝の処理で lastProcessedCards が上書きされるため、明示退避した対象も参照できる。
@@ -4435,9 +4446,10 @@ function evalConditionBase(cond: Condition, ctxIn: ExecCtx): boolean {
       //   （「それらのレベルが１，１，２であったとしても３，３，４として扱い」）＝作れる合計のどれかが条件に合えばよい。旧＝印刷のレベルだけ。
       let sums = new Set<number>([0]);
       for (const cn of processed) {
-        const c = cardOf(ctx.cardMap, cn);
-        if (!isSigniCard(c)) continue;
-        const lvs = [parseInt(c?.Level ?? '0', 10) || 0, ...(c?.levelAliases ?? [])];
+        const c: CardData | undefined = cardOf(ctx.cardMap, cn);
+        // スペルを「レベル１のシグニとして扱ってもよい」札＝数えない（0）か1。
+        const lvs = isSigniType(c?.Type) ? levelOptionsOf(c) : c?.treatAs ? [0, ...levelOptionsOf(c.treatAs)] : [];
+        if (lvs.length === 0) continue;
         sums = new Set([...sums].flatMap(x => lvs.map(l => x + l)));
       }
       return [...sums].some(sum => cmp(sum, cond.operator, cond.value));
@@ -4445,21 +4457,11 @@ function evalConditionBase(cond: Condition, ctxIn: ExecCtx): boolean {
     case 'TRASHED_DISTINCT_LEVELS_GTE': {
       // この方法でトラッシュしたシグニ(lastProcessedCards)のうち、相異なるレベルが cond.count 種以上か（WX03-015）
       const processedTDL = ctx.lastProcessedCards ?? [];
-      const levels = new Set<number>();
-      for (const cn of processedTDL) {
-        const c = ctx.cardMap.get(cn);
-        if (!isSigniCard(c)) continue;
-        levels.add(parseInt(c.Level ?? '0', 10) || 0);
-      }
-      if (cond.allSameLevel) {
-        const signiCount = processedTDL.filter(cn => isSigniCard(ctx.cardMap.get(cn))).length;
-        return signiCount > 0 && levels.size === 1;
-      }
-      if (cond.allSigniDistinct) {
-        const signiCount = processedTDL.filter(cn => isSigniCard(ctx.cardMap.get(cn))).length;
-        return levels.size === signiCount;
-      }
-      return levels.size >= cond.count;
+      const signiTDL = processedTDL.map(cn => ctx.cardMap.get(cn)).filter(c => isSigniCard(c));
+      // 読み替えできる札は、1枚ずつ別のレベルに割り当てられる（公式FAQ `WD21-012`）。
+      if (cond.allSameLevel) return signiTDL.length > 0 && hasCommonLevel(signiTDL);
+      if (cond.allSigniDistinct) return maxDistinctLevels(signiTDL) === signiTDL.length;
+      return maxDistinctLevels(processedTDL.map(cn => { const c: CardData | undefined = ctx.cardMap.get(cn); return isSigniType(c?.Type) ? c : c?.treatAs; })) >= cond.count;
     }
     case 'TRASHED_STORY_COUNT_GTE': {
       // この方法でトラッシュしたシグニ(lastProcessedCards)のうち、＜story＞クラスが cond.count 体以上か（WX03-021）
@@ -4505,9 +4507,8 @@ function evalConditionBase(cond: Condition, ctxIn: ExecCtx): boolean {
       if (sourceZi < 0) return false;
       const front = ctx.otherState.field.signi[2 - sourceZi]?.at(-1);
       if (!front) return false;
-      const processedLevel = parseInt(cardOf(ctx.cardMap, processed)?.Level ?? '', 10);
-      const frontLevel = parseInt(cardOf(ctx.cardMap, front)?.Level ?? '', 10);
-      return Number.isFinite(processedLevel) && processedLevel === frontLevel;
+      const frontLevel = fieldLevelOf(front, ctx.ownerState, ctx.otherState, ctx.cardMap);
+      return levelOptionsOf(cardOf(ctx.cardMap, processed)).includes(frontLevel);
     }
     case 'LAST_PROCESSED_MATCHES': {
       if (cond.levelAs !== undefined) { const { levelAs, ...c } = cond; return evalCondition(c as import('../types/effects').Condition, withLevelAs(ctx.lastProcessedCards ?? [], levelAs, ctx)); }
@@ -4541,8 +4542,7 @@ function evalConditionBase(cond: Condition, ctxIn: ExecCtx): boolean {
         if (cond.filter?.nameEqDeclaredName
             && (!declaredNameLPM || card?.CardName !== declaredNameLPM)) return false;
         if (cond.filter?.levelEqDeclaredNumber) {
-          const cardLevel = parseInt(card?.Level ?? '', 10);
-          if (declaredLevelLPM === undefined || !Number.isFinite(cardLevel) || cardLevel !== declaredLevelLPM) return false;
+          if (declaredLevelLPM === undefined || !levelOptionsOf(card).includes(declaredLevelLPM)) return false;
         }
         // noAbilities は CardData 単体ではなく場の `abilities_removed` も見るため、静的判定から外す。
         // ZONE_STATE_KEYS が findFieldZoneState を起動し、唯一の判定 hasNoAbility へ渡す。
@@ -4553,8 +4553,7 @@ function evalConditionBase(cond: Condition, ctxIn: ExecCtx): boolean {
         if (cond.filter?.levelEqTrigger) {
           const trig = ctx.triggeringCardNum ? cardOf(ctx.cardMap, ctx.triggeringCardNum) : undefined;
           const trigLevel = parseInt(trig?.Level ?? '', 10);
-          const cardLevelT = parseInt(card?.Level ?? '', 10);
-          if (!Number.isFinite(trigLevel) || !Number.isFinite(cardLevelT) || trigLevel !== cardLevelT) return false;
+          if (!Number.isFinite(trigLevel) || !levelOptionsOf(card).includes(trigLevel)) return false;
         }
         // 🆕2026-12-26（`WX24-P4-105-E1`）＝「あなたの場にそのカードと共通する色を持つルリグがいる場合」も `matchesFilter` が読まない動的キー。
         if (cond.filter?.colorMatchesAnyLrig) {
@@ -4569,8 +4568,7 @@ function evalConditionBase(cond: Condition, ctxIn: ExecCtx): boolean {
         if (!matchesFilter(card, cardFilter)) return false;
         if (cond.levelLteCenterLrig) {
           if (centerLevel === undefined || !isSigniCard(card)) return false;
-          const level = parseInt(card.Level ?? '', 10);
-          if (!Number.isFinite(level) || level > centerLevel) return false;
+          if (!levelOptionsOf(card).some(level => level <= centerLevel)) return false;
         }
         if (needsZoneState) {
           const loc = findFieldZoneState(cn, ctx);
@@ -4625,8 +4623,7 @@ function evalConditionBase(cond: Condition, ctxIn: ExecCtx): boolean {
       if (cond.shareLevel) {
         const counts = new Map<number, number>();
         for (const cn of matchedCards) {
-          const level = parseInt(cardOf(ctx.cardMap, cn)?.Level ?? '', 10);
-          if (Number.isFinite(level)) counts.set(level, (counts.get(level) ?? 0) + 1);
+          for (const level of levelOptionsOf(cardOf(ctx.cardMap, cn))) counts.set(level, (counts.get(level) ?? 0) + 1);
         }
         sharedCount = Math.max(0, ...counts.values());
       }
@@ -5210,7 +5207,7 @@ export function selectOrInteract(
   if (rawConstraint?.levelMultisetFromLastProcessed) {
     const { levelMultisetFromLastProcessed: _lm, ...staticLM } = rawConstraint;
     const levels = (ctx.lastProcessedCards ?? [])
-      .map(cn => parseInt(cardOf(ctx.cardMap, cn)?.Level ?? '', 10))
+      .map(cn => processedLevelOf(cn, ctx.ownerState, ctx.otherState, ctx.cardMap))
       .filter(n => Number.isFinite(n));
     resolvedExtra = { ...extra, selectionConstraint: { ...staticLM, levelMultiset: levels } };
   }
@@ -5395,11 +5392,53 @@ export function canAssignSelectionGroups(
 function constraintCards(nums: string[], c: SelectionConstraint, cardMap: Map<string, CardData>): (CardData | undefined)[] {
   return nums.map(n => {
     const card = cardOf(cardMap, n);
-    const power = c.powerOf?.[n], level = c.levelOf?.[n];
+    const power = c.powerOf?.[n], level = c.levelOf?.[n], levels = c.levelsOf?.[n];
+    if (card && levels) return { ...card, ...(power !== undefined ? { Power: `${power}` } : {}), Level: `${levels[0]}`, levelAliases: levels.slice(1) };
     if (!card || (power === undefined && level === undefined)) return card;
     return { ...card, ...(power !== undefined ? { Power: `${power}` } : {}), ...(level !== undefined ? { Level: `${level}`, levelAliases: undefined } : {}) };
   });
 }
+
+/** そのレベルのシグニとして読めるか（読み替え・「シグニとして扱う」スペルも含む）。 */
+export const isSigniOfLevel = (card: CardData | undefined, level: number | undefined): boolean =>
+  level !== undefined && matchesFilter(card, { cardType: 'シグニ', level });
+
+/** 読んでよいレベル（元のレベルと読み替え・`engine/deckLevels.ts`）。レベルが無い札は空。 */
+export function levelOptionsOf(card: CardData | undefined): number[] {
+  if (card?.treatAs) return levelOptionsOf(card.treatAs);
+  return [...new Set([parseInt(card?.Level ?? '', 10), ...(card?.levelAliases ?? [])])].filter(Number.isFinite);
+}
+/** その札をシグニとして読むときのレベルの候補（1つなら選ぶまでもない）。 */
+export const levelChoicesOf = (card: CardData | undefined): number[] =>
+  levelOptionsOf(isSigniType(card?.Type) ? card : card?.treatAs).sort((x, y) => x - y);
+/** 「この札をどのレベルとして扱うか」を選ぶ窓。 */
+export function askLevelAs(num: string, ctx: ExecCtx, rebuild: (level: number) => EffectAction): ExecResult {
+  const card = cardOf(ctx.cardMap, num);
+  return needsInteraction(addLog(ctx, `${card?.CardName ?? num}をどのレベルとして扱うか選ぶ`), {
+    type: 'CHOOSE', count: 1,
+    options: levelChoicesOf(card).map(lv => ({ id: `level_as_${lv}`, label: `レベル${lv}として扱う`, available: true, action: rebuild(lv) })),
+  });
+}
+/** 1枚に1つずつ、重ならないように割り当てられる最大の枚数（二部マッチング）。 */
+function matchLevels(options: number[][]): number {
+  const owner = new Map<number, number>();
+  const assign = (i: number, seen: Set<number>): boolean => options[i].some(v => {
+    if (seen.has(v)) return false;
+    seen.add(v);
+    const cur = owner.get(v);
+    if (cur !== undefined && !assign(cur, seen)) return false;
+    owner.set(v, i);
+    return true;
+  });
+  return options.filter((_, i) => assign(i, new Set())).length;
+}
+const maxDistinctLevels = (cards: (CardData | undefined)[]): number => matchLevels(cards.map(levelOptionsOf));
+const hasCommonLevel = (cards: (CardData | undefined)[]): boolean => levelOptionsOf(cards[0]).some(v => cards.every(c => levelOptionsOf(c).includes(v)));
+/** 作れるレベルの合計（読み替えできる札は1枚ずつ好きなレベルで数える）。 */
+const levelSumsOf = (cards: (CardData | undefined)[]): Set<number> => cards.reduce((sums, c) => {
+  const opts = levelOptionsOf(c);
+  return opts.length === 0 ? sums : new Set([...sums].flatMap(x => opts.map(l => x + l)));
+}, new Set([0]));
 
 export function satisfiesSelectionConstraint(
   nums: string[],
@@ -5412,10 +5451,6 @@ export function satisfiesSelectionConstraint(
   // 🆕2026-12-04＝0枚か N枚以上（`WX17-003` ほか「レベルの異なる…２枚を探して」）。
   if (constraint.minCountUnlessNone !== undefined && nums.length > 0 && nums.length < constraint.minCountUnlessNone) return false;
   const cards = constraintCards(nums, constraint, cardMap);
-  const levelSum = (): number => cards.reduce((sum, card) => {
-    const level = parseInt(card?.Level ?? '', 10);
-    return sum + (Number.isFinite(level) ? level : 0);
-  }, 0);
   // 🆕§5.3 `O-244`＝コスト合計の上限（印刷コストの `《色》×N` を足す）。
   //   ⚠**コストが読めないカードは不成立**（fail-closed）＝読めない札を混ぜて上限を素通りさせない。
   if (constraint.totalCostMax !== undefined) {
@@ -5431,8 +5466,8 @@ export function satisfiesSelectionConstraint(
     }
     if (costSum > constraint.totalCostMax) return false;
   }
-  if (constraint.totalLevelExact !== undefined && levelSum() !== constraint.totalLevelExact) return false;
-  if (constraint.totalLevelMax !== undefined && levelSum() > constraint.totalLevelMax) return false;
+  if (constraint.totalLevelExact !== undefined && !levelSumsOf(cards).has(constraint.totalLevelExact)) return false;
+  if (constraint.totalLevelMax !== undefined && Math.min(...levelSumsOf(cards)) > constraint.totalLevelMax) return false;
   // 🆕§5.3 `O-212`＝パワー合計の上限／一致。⚠場のシグニは実効パワー（`constraintCards`）、**パワー不明は不成立**（fail-closed）。
   if (constraint.totalPowerMax !== undefined || constraint.totalPowerExact !== undefined) {
     let powerSum = 0;
@@ -5449,14 +5484,8 @@ export function satisfiesSelectionConstraint(
   //   ⚠「どれかに一致」ではない＝同じレベルを重複して取れないので、まとめてN体の過剰実行にならない。
   //   ⚠レベル不明は不成立（fail-closed）。空選択は常に成立（0体は原文どおり許す形がある）。
   if (constraint.levelMultiset !== undefined) {
-    const pool = [...constraint.levelMultiset];
-    for (const card of cards) {
-      const lv = parseInt(card?.Level ?? '', 10);
-      if (!Number.isFinite(lv)) return false;
-      const at = pool.indexOf(lv);
-      if (at < 0) return false;
-      pool.splice(at, 1);
-    }
+    const pool = constraint.levelMultiset;
+    if (matchLevels(cards.map(c => pool.flatMap((lv, i) => (levelOptionsOf(c).includes(lv) ? [i] : [])))) !== cards.length) return false;
   }
   if (nums.length < 2) return true;
   if (constraint.same === 'name') {
@@ -5467,9 +5496,7 @@ export function satisfiesSelectionConstraint(
   // ⚠**レベル不明（`Level` が数値でない）は不成立**にする＝fail-closed（曖昧なまま通すと
   //   「同じレベル」条件が実質消えて過剰実行に倒れる）。
   if (constraint.same === 'level') {
-    const values = cards.map(c => `${c?.Level ?? ''}`);
-    if (values.some(v => !/^\d+$/.test(v))) return false;
-    if (new Set(values).size !== 1) return false;
+    if (!hasCommonLevel(cards)) return false;
   }
   // 🆕`same:'power'`＝「同じパワーを持つシグニN体」。⚠印刷パワーで比較する近似（型定義のコメント参照）＝
   //   パワー不明（`Power` が数値でない）は**不成立**へ倒す（fail-closed）。
@@ -5589,10 +5616,7 @@ export function canAddToSelection(
   const { totalLevelExact, totalLevelMax, totalPowerExact, totalPowerMax, minCount: _minCount, minCountUnlessNone: _minUnlessNone, ...setConstraint } = constraint;
   if (!satisfiesSelectionConstraint(next, setConstraint, cardMap)) return false;
   const nextCards = constraintCards(next, constraint, cardMap);
-  const sum = nextCards.reduce((total, card) => {
-    const level = parseInt(card?.Level ?? '', 10);
-    return total + (Number.isFinite(level) ? level : 0);
-  }, 0);
+  const sum = Math.min(...levelSumsOf(nextCards));   // 読み替えできる札は一番低いレベルで数える（まだ足せるかの判定）
   if (totalLevelExact !== undefined && sum > totalLevelExact) return false;
   if (totalLevelMax !== undefined && sum > totalLevelMax) return false;
   if (totalPowerExact !== undefined || totalPowerMax !== undefined) {

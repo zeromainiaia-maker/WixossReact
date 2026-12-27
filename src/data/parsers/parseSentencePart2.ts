@@ -2496,7 +2496,7 @@ export function parseSentencePart2(t: string): EffectAction | null {
     // 🆕§5.3 `O-60` 第53バッチ（2026-09-03）＝クラスとレベルは payload。
     return {
       type: 'STUB', id: 'DECK_SIGNI_LEVEL_OVERRIDE',
-      deckSigniLevelOverride: { story: dsloM[1], level: parseNum(dsloM[2]) },
+      deckSigniLevelOverride: { story: dsloM[1], level: parseNum(dsloM[2]), optional: true },
     } as StubAction;
   }
   if (t.match(/あなたのデッキにある.*シグニのレベルを参照する場合.*として扱ってもよい/)) {

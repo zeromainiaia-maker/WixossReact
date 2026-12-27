@@ -1,3 +1,4 @@
+import { refreshDeckLevels } from '../../../engine/deckLevels';
 import { withUsageKeys } from '../../../engine/usageKey';
 import { effectsSurvivingLoss, grantSurvives, lossOfRemoved, unionRemoved } from '../../../engine/abilityStamps';
 import { buildEffectsMap } from '../../../data/effectParser';
@@ -40,7 +41,15 @@ function withChangedFrom(card: CardData, from: CardData, kind: 'change' | 'flip'
 }
 
 /** 画面の `battleCardMap`（instance 単位の差し替え＋期間つきの基本レベル上書き）を作る。 */
-export function buildBattleCardMap(p: {
+export function buildBattleCardMap(p: Parameters<typeof buildBattleCardMapRaw>[0]): Map<string, CardData> {
+  const map = buildBattleCardMapRaw(p);
+  if (!p.bs?.host_state?.field || !p.bs.guest_state?.field) return map;
+  // 🆕2026-12-28＝「デッキ（とトラッシュ）にあるシグニのレベルは N になる」は、使用条件や【常】の数え方にも効く（`engine/deckLevels.ts`）。
+  return refreshDeckLevels({
+    ownerState: p.bs.host_state, otherState: p.bs.guest_state, cardMap: map, effectsMap: p.baseEffectsMap, isOwnerTurn: p.bs.active_user_id === p.bs.host_id,
+  }, { forcedOnly: true }).cardMap;
+}
+function buildBattleCardMapRaw(p: {
   bs: BattleStateRow | null; baseCards: CardData[]; userId: string;
   /** 静的な効果表＝宣言名の変身を受けないシグニの判定に使う（省略すると「受けない」を見ない）。 */
   baseEffectsMap?: Map<string, CardEffect[]>;

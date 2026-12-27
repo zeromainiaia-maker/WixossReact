@@ -21,4 +21,4 @@
 
 | 当たり | payload無 | 場所 | 関数 | 規則 |
 |---:|---:|---|---|---|
-| 1 | 1 | battle/controller/battleMaterials.ts:226 | buildAugmentedEffectsMapRaw | `/そのルリグの【常】能力を得る/` |
+| 1 | 1 | battle/controller/battleMaterials.ts:235 | buildAugmentedEffectsMapRaw | `/そのルリグの【常】能力を得る/` |

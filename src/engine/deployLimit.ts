@@ -20,6 +20,7 @@ import { signiPlaceableByLimit } from './placeLimitGate';
  * ライズも場に出す行為なので**適用する**（旧・通常召喚UIの分岐と同じ非対称）。
  */
 export type DeployBlockReason =
+  | 'NOT_SIGNI'    // 「レベル１のシグニとして扱ってもよい」スペル＝選んでも場に出ず、元の領域に留まる（公式FAQ `WXDi-P05-086`）
   | 'COUNT_LIMIT'  // 「シグニをN体までしか場に出すことができない」（AUTO フラグ or CONTINUOUS）
   | 'POWER_LIMIT'  // 「パワーN以上のシグニを新たに場に出せない」
   | 'NAME_BAN'     // 「それと同じ名前のシグニを新たに場に出せない」（signi_deploy_bans）
@@ -253,6 +254,7 @@ export function zoneLevelRestrictsBy(
 
 /** 配置できない理由。null なら配置可能。 */
 export function deployLimitBlockReason(p: DeployLimitInput): DeployBlockReason | null {
+  if ((p.cardMap.get(p.cardNum) ?? p.cardMap.get(p.cardNum.split('#')[0]))?.treatAs) return 'NOT_SIGNI';
   // 🆕2026-12-12＝「レベル１のシグニとして場に出す」（`WXK08-002-E1` ①）＝場に出す**前**に書いた基本レベルの上書きで数える。
   //   🔴旧＝印刷レベルで数えた＝レベル5の札はセンタールリグのレベル・リミットに弾かれて出せなかった。
   p = { ...p, cardMap: withPlacingCardLevelOverride(p.cardMap, p.placingState, p.cardNum) };
@@ -325,6 +327,7 @@ export function deployLimitBlockReason(p: DeployLimitInput): DeployBlockReason |
 
 /** ログ用の理由文（engine のログ・逆翻訳と語彙を揃える）。 */
 export function deployLimitLogMessage(reason: DeployBlockReason, cardLabel: string): string {
+  if (reason === 'NOT_SIGNI') return `シグニではないため${cardLabel}は場に出ない（元の領域に留まる）`;
   if (reason === 'COUNT_LIMIT') return `配置数制限のため${cardLabel}を場に出せない`;
   if (reason === 'NAME_BAN') return `同じ名前のシグニを新たに場に出せないため${cardLabel}を場に出せない`;
   if (reason === 'ZONE_MOVE_LOCK') return `対戦相手の効果では他の領域に移動しないため${cardLabel}を場に出せない`;

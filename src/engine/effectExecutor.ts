@@ -1,7 +1,7 @@
 import { noteEffectRun, probeCondition, probeVisit } from './routeProbe';
 import { usageIdOf, usedCount } from './usageKey';
 import { canUseByEffect } from './effectUseGate';
-import { clearRevealedLevels, recordRevealedLevels, refreshDeckLevels } from './deckLevels';
+import { clearRevealedLevels, recordMovedLevels, recordRevealedLevels, refreshDeckLevels } from './deckLevels';
 import { isSelfTrashBanned, movedRefCardMap, recordMovedCardRefs, refreshZoneColors, zoneColorsActive } from './zoneColors';
 import { cardTypeMatches, isResonaType, isSigniCard, isSigniType } from '../utils/cardType';
 import { declareNamePoolOf } from './declareNamePool';
@@ -11,7 +11,7 @@ import { isDefeatPrevented } from './defeatPrevention';
 import { signiPlaceableByLimit } from './placeLimitGate';
 import { autoRiseMaterialPick, autoRisePlan, isSimpleRise, placeRiseComplex, riseDestZonesForEffect, riseFieldSetsWith, riseMaterialCandidates, riseMaterialPickValid, riseRequirementOfCard, simultaneousRiseView, simultaneousStartOf, simultaneousZones } from './riseEffectPlace';
 import type { PlayerState, PendingInteractionDef, TargetScope, FieldGrant } from '../types';
-import { cardClassMatches, signiClassesOf } from './cardClasses';
+import { signiClassesOf } from './cardClasses';
 import { moveSigniZones } from './signiZoneMove';
 import { fieldSigniStacks, signiDownOf, withSigniDown, isZoneFrozen, placeUnderFieldSigni } from './cheerZoneView';
 import { moveToCheerZone, CHEER_GIRL } from './cheerZone';
@@ -20,7 +20,7 @@ import { currentRng, mulberry32, setRng } from './rng';
 import type {
   CardEffect, EffectAction, EffectTarget, Owner, DrawAction, BanishAction, BanishRedirectAction, BounceAction, SendToEnergyAction, PowerModifyAction, PowerSetAction, TrashAction, EnergyChargeAction, EnergyChargeFromDeckAction, LifeCrashAction, ShuffleDeckAction, TransferToHandAction, AddToFieldAction, AddToLifeAction, FreezeAction, DownAction, UpAction, BlockActionAction, StoryChangeAction, GrantKeywordAction, SearchAction, SequenceAction, RepeatAction, PreventRefreshAction, SelectColorAction, ChooseAction, ConditionalAction, LookAndReorderAction, TransferToDeckAction, GrantProtectionAction, AttachCharmAction, AttachFacedownFromHandAction, RevealAndPickAction, PlayFreeAction, PlayFreeFromTrashAction, CostIncreaseAction, PowerModifyPerFieldAction, PowerModifyPerLrigLevelAction, CharmProtectionAction, MutualDiscardAndDrawAction, VariableDiscardAndDrawAction, RemoveAbilitiesAction, ReturnAssistLrigToDeckAction, GainCoinAction, DiscardBothAction, RemoveCharmAction, ForceSigniAttackAction, PowerModifyPerTrashCountAction, PowerModifyPerLifeCountAction, PowerModifyByTargetLevelAction, PlaceVirusAction, AttachAcceAction, BloodCrystalArmorAction, GrantLrigAbilityAction, GrantEffectAction, StubAction, MILLAction, } from '../types/effects';
 import type { ExecCtx, ExecResult } from './execUtils';
-import { attachedToSigniCards, detachToHand, askLrigDown, liveEffectsOf, reservationSource, restoreAbilitySource } from './execUtils';
+import { attachedToSigniCards, detachToHand, askLrigDown, liveEffectsOf, logLooked, logRevealed, reservationSource, restoreAbilitySource, showOppHand } from './execUtils';
 import {
   done, doneFailed, processedLevelOf, fieldLevelOf, handDiscardedMark, markSelfMoved, discardByOwnReplacement, addLog, addPrivateLog, logCardLabel, needsInteraction, payZoneEntry, ownerState, setOwnerState, shuffle, resolveNum, resolveCountRef,
   matchesFilter, getCardNum, cardOf, splitCardColors, removeFromField, moveFieldSigniUnder, clearOnFieldAcquiredState, fieldCandidates, kwCtxFor, placeRiseOnto, riseFieldTotal, type RiseRequirement, handCandidates,
@@ -30,7 +30,7 @@ import {
   canAddToSelection, findValidConstrainedSelection, satisfiesSelectionConstraint, fieldCandidatesByOwner, sideOfFieldCard,
   resolveOptionalCostSpec, canAffordOptionalCostSpec, optionalCostPaySteps, optionalCostExtraLabels, selectOptionalCostEnergy, energyCandidatesForOwner,
   movableTrashCandidates, oppZoneMoveBlocked, bumpLifeMovedByOppEffect, isOwnTrashMoveLocked, isImmovableArtsFromLrigDeck, fieldSigniHasNoAbility, leaveWindowEnv, lrigZoneTops, designatedZones, lrigLikeFilterOk, assistInclusiveLrigCandidates, storedAssistLrigOf,
-  deckSigniOverrideLevel, countFromZone, checkZoneCards,
+  askLevelAs, levelChoicesOf, countFromZone, checkZoneCards,
   resolveHandCardPick, handCardPickLabel, unplaceableCardsFor,
   trapIconEffectOf, resolveFrontOfSelfCardNum, createTokenInstanceId, freshTokenInstanceId, finitePowerDelta,
  addVirusJust, formatCostSlot} from './execUtils';
@@ -3165,7 +3165,9 @@ function execReveal(a: import('../types/effects').RevealAction, ctx: ExecCtx): E
       false, { selectionConstraint: src.selectionConstraint });
     return src.count === 'ALL' && !src.upToCount && !src.selectionConstraint ? takeAllCandidates(asked, ctx) : asked;
   }
-  return done(addLog(ctx, 'カードを公開'));
+  // 🆕2026-12-28＝直前に選んだ札があれば名前を出す（旧＝「カードを公開」だけで、何を公開したか残らなかった）。
+  const shown = ctx.lastProcessedCards ?? [];
+  return done(shown.length > 0 ? addLog(ctx, `${revealedNamesLog(shown, ctx)}を公開`) : addLog(ctx, 'カードを公開'));
 }
 
 // 公開したカードの名前をログ用に並べる（公開情報なので伏せない）。
@@ -4348,6 +4350,8 @@ function execTrash(a: TrashAction, ctx: ExecCtx): ExecResult {
     //   要求するので**候補不足でソフトロック**した（PLAN §5.2 の `WXEX1-14-E2` 据置理由と同じクラス）。
     //   ⚠上限を下げるだけ＝候補が足りている盤面の挙動は1バイトも変わらない。
     const payableCount = Math.min(count, cands.length);
+    // 🆕2026-12-28（`WXK09-039`）＝「対戦相手の手札を見て〜を選び、捨てさせる」は、当てはまる札が無くても手札は見せる（旧＝何も見せずに終わった）。
+    if (payableCount === 0 && tgt.owner === 'opponent' && tgt.actingPlayerSelects) return showOppHand(ctx);
     // actingPlayerSelects=true: 「手札を見てN枚選び捨てさせる」＝自分が選ぶ
     // それ以外の opponent 手札: 「対戦相手は手札をN枚捨てる」＝相手自身が選ぶ
     const opponentResponds = tgt.owner === 'opponent' && !tgt.blind && !tgt.actingPlayerSelects;
@@ -5203,9 +5207,8 @@ function resolveDynamicFilter(
   if (result.levelLteLastProcessedSigniLevelDiff) {
     const { levelLteLastProcessedSigniLevelDiff: _diff, ...rest } = result;
     const signiLevels = (lastProcessedCards ?? [])
-      .map(n => cardOf(cardMap, n))
-      .filter(c => matchesFilter(c, { cardType: 'シグニ' }))
-      .map(c => parseInt(c?.Level ?? '', 10));
+      .filter(n => matchesFilter(cardOf(cardMap, n), { cardType: 'シグニ' }))
+      .map(n => processedLevelOf(n, ownerSt, otherSt, cardMap));
     // 🔴2026-12-26（公式FAQ）＝片方がスペルなら、公開されたシグニのレベル以下（両方スペルなら何も起こらない）。
     result = signiLevels.length > 0 && signiLevels.every(Number.isFinite)
       ? { ...rest, level: { ...(typeof rest.level === 'object' ? rest.level : {}), max: Math.abs(signiLevels[0] - (signiLevels[1] ?? 0)) } }
@@ -5224,7 +5227,7 @@ function resolveDynamicFilter(
       const ref = processed[0] ? cardOf(cardMap, processed[0]) : undefined;
       // 🆕2026-12-12＝場を離れたシグニは「離れる直前の」レベル（`left_field_attrs`・`WXK03-006`）。場にいれば実効レベル。
       const level = !processed[0] ? NaN
-        : (leftFieldAttr(processed[0], ownerSt, otherSt)?.level ?? fieldLevelOf(processed[0], ownerSt, otherSt, cardMap));
+        : processedLevelOf(processed[0], ownerSt, otherSt, cardMap);
       // `cardName` は既存語彙上「名前を含む」（matchesFilter が includes）なので、
       // 「同じカード名」をそこへ落とすと短い名前を含む別カードまで通る。完全一致の cardNames を使う。
       result = nameEq
@@ -7926,37 +7929,7 @@ function execSearch(a: SearchAction, ctx: ExecCtx): ExecResult {
       }
     : a.selectionConstraint;
 
-  // TREAT_AS_LEVEL1_IN_DECK_TRASH: デッキ/トラッシュ内でレベル1シグニとして扱うカードのオーバーライド
-  let searchCardMap = ctx.cardMap;
-  if (ctx.deckTrashLevel1Nums && ctx.deckTrashLevel1Nums.size > 0) {
-    const overrides = new (ctx.cardMap.constructor as MapConstructor)<string, import('../types').CardData>(ctx.cardMap);
-    for (const cn of ctx.deckTrashLevel1Nums) {
-      if (!pool.includes(cn)) continue;
-      // 🔑キーは**個体**（読み手の `matchesIn` も `cardOf`＝個体で先に引く）。番号で書くと、個体ごとに色や中身が
-      //   変わっているカード（`WX05-005`・《サーバント　ＺＥＲＯ》）で読まれない。
-      const card = cardOf(ctx.cardMap, cn);
-      if (card) overrides.set(cn, { ...card, Type: 'シグニ', Level: '1' });
-    }
-    searchCardMap = overrides;
-  }
-  // deck_signi_level_override:「このターン、あなたのデッキにある〈クラス〉のシグニのレベルは N になる」（§6.4 O-34(c)）。
-  // ⚠**デッキ探索は `searchCardMap` 差し替えで読む**＝上の `deckTrashLevel1Nums` と同じ規約に揃える
-  //   （`matchesFilter` の `effectiveLevel` 引数はここでは1枚ずつ渡せないため）。
-  // ⚠トラッシュ探索には効かない（原文が「デッキにある」と限定している）。
-  const applyDeckLevelOverride = (base: Map<string, import('../types').CardData>): Map<string, import('../types').CardData> => {
-    if (!(fromDeck && state.deck_signi_level_override)) return base;
-    const lvOverrides = new (base.constructor as MapConstructor)<string, import('../types').CardData>(base);
-    for (const n of pool) {
-      const card = cardOf(base, n);
-      const lv = deckSigniOverrideLevel(state, card);
-      if (card && lv !== undefined) lvOverrides.set(n, { ...card, Level: String(lv) });
-    }
-    return lvOverrides;
-  };
-  // 🆕`O-555`(s)＝「レベル１のシグニとして扱って**もよい**」＝元の姿でも当たる（`WX26-P2-084-E2` のスペルをスペルとして探せる）。
-  //   旧＝上書きした姿だけで照合していた＝強制で、スペルを探す効果から消えていた。
-  const unforcedSearchMap = searchCardMap !== ctx.cardMap ? applyDeckLevelOverride(ctx.cardMap) : null;
-  searchCardMap = applyDeckLevelOverride(searchCardMap);
+  // デッキ・トラッシュのレベルの読み替え（「になる」「扱ってもよい」）は `ctx.cardMap` に反映済み（`deckLevels.ts`・`executeAction` の入口）。
 
   // maxCount の解決（{$ref:'last_processed_count'} = 直前にバニッシュ/トラッシュした枚数。「同じ枚数」）
   const maxPick = resolveCountRef(a.maxCount, ctx);
@@ -8013,7 +7986,7 @@ function execSearch(a: SearchAction, ctx: ExecCtx): ExecResult {
     ? groupFilters.some(filter => matchesFilter(cardOf(m, n), filter))
     : matchesFilter(cardOf(m, n), resolvedFilter);
   const matchesSearchPool = (n: string): boolean =>
-    matchesIn(searchCardMap, n) || (unforcedSearchMap !== null && matchesIn(unforcedSearchMap, n));
+    matchesIn(ctx.cardMap, n);
   const hasVisible = pool.some(matchesSearchPool);
   // 🆕2026-12-22（報告 ba65b667）＝**デッキ（非公開）を探して候補が無くても、探す画面は出す**。
   //   🔴旧＝画面を出さずに次へ進み、ログにも「該当するカードが無かった」と書いた＝相手に「デッキに無い」ことが伝わった
@@ -8037,14 +8010,14 @@ function execSearch(a: SearchAction, ctx: ExecCtx): ExecResult {
   const togetherMin = a.then?.type === 'ADD_TO_FIELD' ? resolvedSelectionConstraint?.minCountUnlessNone : undefined;
   const matched = pool.filter(matchesSearchPool);
   const visibleCards = togetherMin === undefined ? matched : matched.filter(n => matched.some(m => m !== n
-    && satisfiesSelectionConstraint([n, m], { ...resolvedSelectionConstraint, minCountUnlessNone: undefined }, searchCardMap)
+    && satisfiesSelectionConstraint([n, m], { ...resolvedSelectionConstraint, minCountUnlessNone: undefined }, ctx.cardMap)
     && placeableTogether([n, m], ctx)));
   if (togetherMin !== undefined && visibleCards.length === 0 && fromDeck) return askEmptyDeckSearch();
 
   // exact 合計を作れないときは選択不能UIを出さず、0枚探索としてシャッフルまで進める。
   if (resolvedSelectionConstraint?.totalLevelExact !== undefined
       && findValidConstrainedSelection(visibleCards, a.upToTarget === false ? maxPick : 0, maxPick,
-        resolvedSelectionConstraint, searchCardMap) === null) {
+        resolvedSelectionConstraint, ctx.cardMap) === null) {
     if (fromDeck) return askEmptyDeckSearch();
     const emptyCtx = { ...ctx, lastProcessedCards: [] };
     if (a.afterSearch) return executeAction(a.afterSearch, emptyCtx);
@@ -8285,16 +8258,9 @@ function askLevelReference(steps: EffectAction[], ctx: ExecCtx, rebuild: (steps:
   });
   const card = subject ? cardOf(ctx.cardMap, subject) : undefined;
   if (conds.length < 2 || !card?.levelAliases?.length) return null;
-  const levels = [...new Set([parseInt(card.Level ?? '', 10), ...card.levelAliases])].filter(Number.isFinite).sort((x, y) => x - y);
-  const subj = subject;
-  return needsInteraction(addLog(ctx, `${card.CardName}をどのレベルとして扱うか選ぶ`), {
-    type: 'CHOOSE', count: 1,
-    options: levels.map(lv => ({
-      id: `level_as_${lv}`, label: `レベル${lv}として扱う`, available: true,
-      action: rebuild([{ type: 'STUB', id: 'INTERNAL_FOCUS_REVEALED', value: 'keep', revealed: ctx.lastProcessedCards ?? [] } as unknown as EffectAction,
-        ...steps.map(s => mapCond(s, c => (levelSubjectOf(c, ctx) === subj ? { ...c, levelAs: lv } as import('../types/effects').Condition : c)))]),
-    })),
-  });
+  const subj = subject as string;
+  return askLevelAs(subj, ctx, lv => rebuild([{ type: 'STUB', id: 'INTERNAL_FOCUS_REVEALED', value: 'keep', revealed: ctx.lastProcessedCards ?? [] } as unknown as EffectAction,
+    ...steps.map(s => mapCond(s, c => (levelSubjectOf(c, ctx) === subj ? { ...c, levelAs: lv } as import('../types/effects').Condition : c)))]));
 }
 
 /** 「対象になったとき」に誘発する能力を持つカードが場にいるか。 */
@@ -10298,8 +10264,7 @@ function execLookAndReorder(a: LookAndReorderAction, ctx: ExecCtx): ExecResult {
     const cards = state.hand.slice(0, count);
     const viewed = { ...ctx, lastProcessedCards: cards };
     if (cards.length === 0) return done(addLog(viewed, '見る手札がない'));
-    return needsInteraction(addLog(viewed,
-      `${a.source.owner === 'opponent' ? '対戦相手の' : ''}手札${cards.length}枚を見る`), {
+    return needsInteraction(logLooked(viewed, `${a.source.owner === 'opponent' ? '対戦相手の' : ''}手札${cards.length}枚`, cards), {
       type: 'REVEAL_CARDS',
       cards,
       title: a.source.owner === 'opponent' ? '対戦相手の手札' : '手札',
@@ -10358,7 +10323,11 @@ function execLookAndReorder(a: LookAndReorderAction, ctx: ExecCtx): ExecResult {
   const newS: PlayerState = a.source.location === 'life_cloth'
     ? { ...state, life_cloth: state.life_cloth.slice(0, Math.max(0, state.life_cloth.length - cards.length)) }
     : { ...state, deck: state.deck.slice(cards.length) };
-  const newCtx = setOwnerState(a.source.owner as Owner, newS, ctx);
+  // 🔴2026-12-28＝旧はここで何も書かず、並べ終えたあとに「デッキを並べ替え」とだけ出ていた＝
+  //   「公開する」（49効果）で何が公開されたか相手にも自分にも残らず、「見る」（79効果）は見た本人の記録にも残らなかった。
+  const zoneJa = `${a.source.owner === 'opponent' ? '対戦相手の' : ''}${a.source.location === 'life_cloth' ? 'ライフクロス' : 'デッキ'}の${cards.length === 1 ? '一番上' : `上から${cards.length}枚`}`;
+  const placed = setOwnerState(a.source.owner as Owner, newS, ctx);
+  const newCtx = a.onlyRevealed ? placed : a.private ? logLooked(placed, zoneJa, cards) : logRevealed(placed, zoneJa, cards);
   return needsInteraction(newCtx, {
     type: 'LOOK_AND_REORDER',
     cards,
@@ -11444,31 +11413,6 @@ function execAttachFacedownFromHand(a: AttachFacedownFromHandAction, ctx: ExecCt
     pickHostAct as EffectAction, undefined, ctx);
 }
 
-/** LEVEL_REFERENCE_OVERRIDE: カードテキストから許容レベル範囲を解析して返す。
- * 「レベルを参照する場合、レベル４として扱ってもよい」→ { min:4, max:4 }
- * 「レベルを参照する場合、１～４いずれかのレベル１つとして扱ってもよい」→ { min:1, max:4 }
- */
-function getLevelReferenceOverride(
-  cardNum: string | undefined,
-  effectsMap: Map<string, import('../types/effects').CardEffect[]> | undefined,
-): { min: number; max: number } | null {
-  // 🆕🏁**§5.3 `O-344`（2026-09-14・第317バッチ）＝宣言も範囲も live JSON から読む。**
-  // 🔴**旧実装は `card.EffectText` の regex だけで判定していた**＝
-  //   ①宣言（`STUB{LEVEL_REFERENCE_OVERRIDE}`）を1バイトも見ていない
-  //   ②範囲が原文にしか無いので**逆翻訳にレベルが出ない**（原文照合が効かない）
-  //   ③regex が外れると `null`＝**上書きが丸ごと消える**（過少実行）。
-  // ⚠**payload が無ければ上書きしない（fail-closed）**＝原文へのフォールバックは置かない。
-  if (!cardNum || !effectsMap) return null;
-  for (const eff of effectsMap.get(cardNum) ?? []) {
-    if (eff.effectType !== 'CONTINUOUS') continue;
-    const act = eff.action as import('../types/effects').StubAction;
-    if (act.type !== 'STUB' || act.id !== 'LEVEL_REFERENCE_OVERRIDE') continue;
-    const spec = act.levelReferenceOverride;
-    if (spec) return { min: spec.min, max: spec.max };
-  }
-  return null;
-}
-
 /**
  * 🆕**§5.3 `O-246`（2026-09-04）＝「デッキの上から公開する枚数を1枚増やしてもよい」の任意置換。**
  *
@@ -11522,20 +11466,7 @@ function execRevealAndPick(a: RevealAndPickAction, ctx: ExecCtx): ExecResult {
     // 宣言は効果所有者が行う。公開元が opponent でも宣言値は ctx.ownerState に保存される。
     ctx.ownerState, undefined, ctx.allColorSigniNums,
   );
-  let pickable = rapFilter ? visible.filter(n => matchesFilter(ctx.cardMap.get(n), rapFilter)) : visible;
-  // LEVEL_REFERENCE_OVERRIDE: レベルフィルターがある場合、デッキ/手札/トラッシュ中の
-  // 「レベル参照上書き」カードも対象に含める
-  if (a.filter?.level !== undefined) {
-    const targetLevel = typeof a.filter.level === 'number' ? a.filter.level : null;
-    if (targetLevel !== null) {
-      const overridable = visible.filter(n => {
-        if (pickable.includes(n)) return false;
-        const override = getLevelReferenceOverride(n, ctx.effectsMap);
-        return override !== null && targetLevel >= override.min && targetLevel <= override.max;
-      });
-      if (overridable.length > 0) pickable = [...pickable, ...overridable];
-    }
-  }
+  const pickable = rapFilter ? visible.filter(n => matchesFilter(ctx.cardMap.get(n), rapFilter)) : visible;
   let maxPick = a.pickCount === 'ALL' ? pickable.length : a.pickCount;
   // 🔴2026-12-23（公式FAQ `WX06-033`）＝「デッキの一番上を公開する。**それが**〜の場合、それを…」を1枚多く公開したとき
   //   ＝札を動かす効果は条件に合う札すべて（《ミカガミ》＝両方手札）・動かさない効果は1回（《火紅柳緑》＝片方だけで引ける）・
@@ -11565,7 +11496,7 @@ function execRevealAndPick(a: RevealAndPickAction, ctx: ExecCtx): ExecResult {
       if (a.remainder.reorder && a.remainder.location === 'deck'
         && a.remainder.position !== 'split_top_bottom' && visible.length >= 2) {
         const pulled = setOwnerState(a.owner, { ...state, deck: deckRest }, ctx);
-        const askCtx = { ...addLog(pulled, `デッキ${fromBottom ? '下' : '上'}${count}枚を確認`),
+        const askCtx = { ...revealPickLog(a, pulled, visible, fromBottom),
           lastProcessedCards: a.recordRevealed ? visible : [] };
         const reorderStub: EffectAction = { type: 'STUB', id: 'INTERNAL_REORDER_REMAINDER',
           revealed: [...visible], owner: a.owner,
@@ -11649,7 +11580,7 @@ function execRevealAndPick(a: RevealAndPickAction, ctx: ExecCtx): ExecResult {
 function revealPickLog(a: RevealAndPickAction, c: ExecCtx, visible: string[], fromBottom: boolean, suffix = ''): ExecCtx {
   const where = `デッキの${fromBottom ? '一番下' : '上'}から${visible.length}枚`;
   const names = visible.map(n => cardOf(c.cardMap, n)?.CardName ?? n).join('・');
-  if (a.lookOnly) return addPrivateLog(addLog(c, `${where}を見る${suffix}`), `${where}を見た：${names}${suffix}`);
+  if (a.lookOnly) return logLooked(c, where, visible, { note: suffix });
   return addLog(c, `${where}を公開：${names}${suffix}`);
 }
 
@@ -11699,8 +11630,9 @@ function execLookPickChain(a: import('../types/effects').LookPickChainAction, ct
   const baseLPC = resolveCountRef(a.revealCount, ctx) + ((a as { _revealPlus?: boolean })._revealPlus ? 1 : 0);
   const revealed: string[] = a._revealed ?? deck0.slice(0, Math.min(baseLPC, deck0.length));
   if (revealed.length === 0) return done(ctx);
-  let cur = isCont ? ctx : addLog(ctx, a.publicReveal ? `デッキの上から${revealed.length}枚を公開：${revealedNamesLog(revealed, ctx)}` : `デッキ上${revealed.length}枚を見る`);
-  if (a.publicReveal) cur = { ...cur, publiclyRevealedCards: [...(cur.publiclyRevealedCards ?? []), ...revealed] };
+  const lookedAt = `${owner === 'opponent' ? '対戦相手の' : ''}デッキの上から${revealed.length}枚`;
+  let cur = isCont ? ctx : a.publicReveal ? logRevealed(ctx, lookedAt, revealed)
+    : logLooked(ctx, lookedAt, revealed, a.opponentResponds ? { viewer: 'opponent' } : {});
   let prevPicks: string[] = isCont ? (cur.lastProcessedCards ?? []) : [];
   const completedPicks: string[] = [...(a._picked ?? []), ...prevPicks];
   // then:'deck_top' のピックは盤面を動かさずここで予約し、remainder 処理でまとめて一番上へ置く。
@@ -11777,6 +11709,7 @@ function execLookPickChain(a: import('../types/effects').LookPickChainAction, ct
       ...(topReserved.length > 0 ? { _topReserved: topReserved } : {}),
       ...(a.opponentResponds ? { opponentResponds: true } : {}),
       ...(a.publicReveal ? { publicReveal: true } : {}),
+      ...(a.revealPicked ? { revealPicked: true } : {}),
       // §5.3 `O-153`: 行き先の絞り込みは**継続へ持ち回す**（落とすと最終段だけ旗が消えて元の合計に戻る）。
       ...(a.lastProcessedFrom ? { lastProcessedFrom: a.lastProcessedFrom } : {}),
       ...(stage.then === 'deck_top' ? { _pendingTop: true } : {}) } as import('../types/effects').LookPickChainAction;
@@ -11786,7 +11719,8 @@ function execLookPickChain(a: import('../types/effects').LookPickChainAction, ct
       lookedCards,
       maxPick: stageMax,
       ...(stage.pickUpTo ? { optional: true } : {}),
-      ...(a.publicReveal ? { revealPicked: true } : {}),
+      // 🔴2026-12-28＝「見る…〜を**公開し**手札に加え」の公開がこの型に無く、相手には「カード１枚を手札に加える」としか出なかった（48効果）。
+      ...(a.publicReveal || (a.revealPicked && stage.then === 'hand') ? { revealPicked: true } : {}),
       thenAction: lookPickThenAction(stage.then, owner, stage.gateZoneOnly, stage.acceHostFilter, stage.acceHostTargetsStored),
       continuation: cont as EffectAction,
       ...(stage.handOrEnergy ? { handOrEnergy: true } : {}),
@@ -11879,7 +11813,11 @@ function execRevealUntilBanishSameLevel(
   }
   const revealed = state.deck.slice(0, foundIdx + 1);
   const foundCard = ctx.cardMap.get(state.deck[foundIdx]);
-  const level = parseInt(foundCard?.Level ?? '0', 10) || 0;
+  const chosenLv = (a as { _level?: number })._level;
+  if (chosenLv === undefined && levelChoicesOf(foundCard).length > 1) {
+    return askLevelAs(state.deck[foundIdx], addLog(ctx, `デッキの上から公開：${revealedNamesLog(revealed, ctx)}`), lv => ({ ...a, _level: lv } as unknown as EffectAction));
+  }
+  const level = chosenLv ?? (parseInt(foundCard?.Level ?? '0', 10) || 0);
   // 公開したカードをシャッフルしてデッキの一番下へ
   const remaining = state.deck.slice(foundIdx + 1);
   const newDeck = [...remaining, ...shuffle(revealed)];
@@ -11898,7 +11836,9 @@ function revealUntilStopIndex(
   stop: import('../types/effects').RevealUntilStopCondition,
   owner: Owner,
   ctx: ExecCtx,
-): { endIndex: number; matched: boolean } {
+  /** 「どのレベルとして扱うか」を選んだ札（合計で止まる公開だけ）。 */
+  levels: Record<string, number> = {},
+): { endIndex: number; matched: boolean; askLevel?: string } {
   const state = ownerState(owner, ctx);
   const ownerSt = owner === 'self' ? ctx.ownerState : ctx.otherState;
   const otherSt = owner === 'self' ? ctx.otherState : ctx.ownerState;
@@ -11909,24 +11849,27 @@ function revealUntilStopIndex(
   let matchingCount = 0;
   let levelSum = 0;
   for (let i = 0; i < state.deck.length; i++) {
-    const card = cardOf(ctx.cardMap, state.deck[i]);
+    const card: import('../types').CardData | undefined = cardOf(ctx.cardMap, state.deck[i]);
+    const isSigni = isSigniType(card?.Type);
     // 🔑デッキ内シグニのレベル上書き（§6.4 O-34(c)）＝`WXK07-034-E1`① で全シグニを Lv4 にしてから
     //   ② の「レベル4のシグニが2枚めくれるまで」を判定する。**停止条件と当たり札判定の両方**に通す
     //   （片方だけだと「止まるのに当たらない／当たるのに止まらない」でズレる）。
     const filterOk = !resolvedFilter
-      || matchesFilter(card, resolvedFilter, undefined, undefined, undefined, deckSigniOverrideLevel(state, card));
+      || matchesFilter(isSigni ? card : card?.treatAs ?? card, resolvedFilter);
     if (stop.kind === 'declaredName') {
       if (ownerSt.declared_card_name && card?.CardName === ownerSt.declared_card_name && filterOk) {
         return { endIndex: i, matched: true };
       }
       continue;
     }
-    if (!isSigniCard(card) || !filterOk) continue;
+    if (!(isSigni || card?.treatAs) || !filterOk) continue;
     if (stop.kind === 'signiCount') {
       matchingCount++;
       if (matchingCount >= stop.count) return { endIndex: i, matched: true };
     } else {
-      levelSum += Number.parseInt(card.Level ?? '0', 10) || 0;
+      const chosen = levels[state.deck[i]];
+      if (chosen === undefined && levelChoicesOf(card).length > 1) return { endIndex: i, matched: false, askLevel: state.deck[i] };
+      levelSum += chosen ?? (Number.parseInt(card?.Level ?? '0', 10) || 0);
       if (levelSum >= stop.threshold) return { endIndex: i, matched: true };
     }
   }
@@ -11992,7 +11935,14 @@ function execRevealUntil(a: import('../types/effects').RevealUntilAction, ctx: E
     return done(addLog(ctx, '基準のシグニがいないため公開しない'));
   }
   if (state.deck.length === 0) return done({ ...addLog(ctx, 'デッキが空のため公開しない'), lastProcessedCards: [] });
-  const stopResult = revealUntilStopIndex(a.stopCondition, a.owner, ctx);
+  const levelsRU = (a as { _levels?: Record<string, number> })._levels ?? {};
+  const stopResult = revealUntilStopIndex(a.stopCondition, a.owner, ctx, levelsRU);
+  // 「レベルの合計がN以上になるまで」＝読み替えできる札がめくれるたびに、どのレベルとして数えるかを選ぶ。
+  if (stopResult.askLevel) {
+    const askRU = stopResult.askLevel;
+    return askLevelAs(askRU, addLog(ctx, `デッキの上から公開中：${revealedNamesLog(state.deck.slice(0, stopResult.endIndex + 1), ctx)}`),
+      lv => ({ ...a, _levels: { ...levelsRU, [askRU]: lv } } as unknown as EffectAction));
+  }
   const revealed = state.deck.slice(0, Math.max(0, stopResult.endIndex + 1));
   // 🔴2026-12-27（報告 aaac80d8）＝公開した札の名前を全部書く（旧＝枚数だけ＝何がめくれたか分からなかった）。
   //   公開したときのレベルも残す（続きの「この方法で公開したシグニのレベル」が読む・`deckLevels.ts`）。
@@ -12012,7 +11962,7 @@ function execRevealUntil(a: import('../types/effects').RevealUntilAction, ctx: E
     ? revealed.filter(n => {
         const c = cardOf(ctx.cardMap, n);
         // ⚠公開した束はまだデッキ由来なので、停止条件と同じレベル上書きを適用する（§6.4 O-34(c)）。
-        return matchesFilter(c, resolvedHitFilter, undefined, undefined, undefined, deckSigniOverrideLevel(state, c));
+        return matchesFilter(c, resolvedHitFilter);
       })
     : [...revealed];
   const maxPick = a.hit.count === 'ALL' ? candidates.length : Math.min(a.hit.count, candidates.length);
@@ -12164,8 +12114,7 @@ function execPlayFree(a: PlayFreeAction, ctxIn: ExecCtx): ExecResult {
   //   スペルが無くても手札は全部見る。🔴旧＝見られるのは候補（スペル）だけで、スペルが無ければ何も見られなかった。
   //   ⚠見た中身は本人だけのログ（`LOOK_OPP_LIFE_TOP` の opp_hand と同じ規約＝共有ログには枚数だけ）。
   const ctx = a.source === 'opp_hand' && ctxIn.otherState.hand.length > 0
-    ? addPrivateLog(addLog(ctxIn, `対戦相手の手札${ctxIn.otherState.hand.length}枚を確認`),
-        `対戦相手の手札＝${ctxIn.otherState.hand.map(n => cardOf(ctxIn.cardMap, n)?.CardName ?? n).join('、')}`)
+    ? logLooked(ctxIn, `対戦相手の手札${ctxIn.otherState.hand.length}枚`, ctxIn.otherState.hand)
     : ctxIn;
 
   if (a.source === 'hand') {
@@ -12872,7 +12821,10 @@ function removeAbilitiesLog(nums: string[], a: RemoveAbilitiesAction, ctx: ExecC
       return `${rest.length > 0 ? `${nm(rest)}は能力を失う・` : ''}${nm(immune)}は能力を失わないが、新たに得られない`;
     }
   }
-  const names = nums.map(n => cardOf(ctx.cardMap, n)?.CardName ?? n).join('・');
+  // 🔴2026-12-28＝「対戦相手の**すべての領域にある**シグニ」（`WX24-P4-013-E3`）で、相手の手札・デッキ・ライフクロスの札名まで書いていた。
+  const shown = nums.map(n => logCardLabel(ctx, n, '')).filter(Boolean);
+  const hidden = nums.length - shown.length;
+  const names = [shown.join('・'), hidden > 0 ? '公開されていない領域にあるシグニ' : ''].filter(Boolean).join('・');
   return `${names}は${a.grantedOnly ? '効果によって得ている能力' : '能力'}を失う`;
 }
 
@@ -14106,9 +14058,30 @@ export function leftFieldAttr(cardNum: string, a: PlayerState | undefined, b: Pl
 export function executeAction(action: EffectAction, ctxIn: ExecCtx): ExecResult {
   probeVisit(action);
   const ctx = refreshDeckLevels(refreshZoneColors(ctxIn));
-  const res = executeActionStamped(action, ctx);
+  const askLv = askProcessedLevel(action, ctx);
+  if (askLv) return askLv;
+  const raw = executeActionStamped(action, ctx);
+  const res = { ...raw, ownerState: recordMovedLevels(ctx.ownerState, raw.ownerState, ctx.cardMap) };
   if (!zoneColorsActive(ctx.cardMap, ctx.ownerState, ctx.otherState)) return res;
   return { ...res, ownerState: recordMovedCardRefs(ctx.ownerState, res.ownerState, ctx.cardMap), otherState: recordMovedCardRefs(ctx.otherState, res.otherState, ctx.cardMap) };
+}
+
+/** 直前に処理した札のレベルを「値」として使う語彙（絞り込みの上限・枚数・倍率）。 */
+const PROCESSED_LEVEL_REF = /"(level(Eq|Lte|Lt|Gt)LastProcessed(Plus|SigniLevelDiff|LevelSum)?|sourceLevelLtLastProcessed|levelFromLastProcessed|levelMultisetFromLastProcessed|countIsLastProcessedLevelSum|powerLteRevealedSigniLevelSum)"|"last_processed_level(_sum)?"/;
+const LEVEL_NESTED_KEYS = new Set(['then', 'else', 'thenAction', 'elseAction', 'continuation', 'afterAction', 'steps', 'choices', 'options', 'abilities']);
+/**
+ * 🆕2026-12-28＝読み替えできる札のレベルを**値として**使う前に、どのレベルとして扱うかを選ぶ（「あなたの効果１つではどれか１つのレベル」・公式FAQ `WX18-065`）。
+ *   答えは `moved_card_refs` に残すので、同じ効果の続きも同じレベルで読む。
+ */
+function askProcessedLevel(action: EffectAction, ctx: ExecCtx): ExecResult | null {
+  const cards = [...new Set([...(ctx.lastProcessedCards ?? []), ...(ctx.ownerState?.last_revealed_deck_cards ?? [])])];
+  if (cards.length === 0) return null;
+  const map = movedRefCardMap(ctx.cardMap, cards, ctx.ownerState, ctx.otherState);
+  const pick = cards.find(n => levelChoicesOf(cardOf(map, n)).length > 1);
+  if (!pick || !PROCESSED_LEVEL_REF.test(JSON.stringify(action, (k, v) => (LEVEL_NESTED_KEYS.has(k) ? undefined : v)))) return null;
+  const rest = freezeStoredTargets(action, ctx);
+  return askLevelAs(pick, { ...ctx, cardMap: map }, lv => ({ type: 'SEQUENCE', steps: [
+    { type: 'STUB', id: 'INTERNAL_PIN_LEVEL', pinLevel: { card: pick, level: lv }, revealed: ctx.lastProcessedCards ?? [] } as StubAction as EffectAction, rest] } as SequenceAction));
 }
 function executeActionStamped(action: EffectAction, ctx: ExecCtx): ExecResult {
   // 🆕2026-12-06（§5.8 `WX05-019`）＝この呼び出しで増えた能力の喪失・付与に時点を刻む（`abilityStamps.ts`）。
@@ -14709,7 +14682,7 @@ function executeActionInner(actionIn: EffectAction, ctx: ExecCtx): ExecResult {
       // ⚠取れないときは ban を張らない（全シグニ禁止へ広げない＝過少側に倒す）。
       if (sab.levelFromLastProcessed) {
         const refLv = (ctx.lastProcessedCards ?? [])
-          .map(n => parseInt(cardOf(ctx.cardMap, n)?.Level ?? '', 10))
+          .map(n => processedLevelOf(n, ctx.ownerState, ctx.otherState, ctx.cardMap))
           .find(lv => Number.isFinite(lv));
         if (refLv === undefined) return done(addLog(ctx, 'アタック制限: 参照するカードのレベルが取れない'));
         ban.level = refLv;
@@ -14934,8 +14907,9 @@ function executeActionInner(actionIn: EffectAction, ctx: ExecCtx): ExecResult {
         const n = Math.max(1, pfl.count);
         const took = ctx.ownerState.deck.slice(0, n);
         if (took.length === 0) return done(addLog(ctx, 'デッキが空で裏向きに置けない'));
+        // 原文は「デッキの一番上を**見て**、そのカードを裏向きで」＝何を置いたかは見た本人だけ。
         return done(addLog({
-          ...ctx,
+          ...logLooked(ctx, 'デッキの一番上', took),
           ownerState: {
             ...ctx.ownerState,
             deck: ctx.ownerState.deck.slice(took.length),
@@ -15222,7 +15196,7 @@ function executeActionInner(actionIn: EffectAction, ctx: ExecCtx): ExecResult {
       const pnd = action as import('../types/effects').PreventNextDamageAction;
       const restricted = !!(pnd.damageSource || pnd.sourceLevelLtLastProcessed || pnd.millAtTurnEndPerPrevented);
       const refNum = ctx.lastProcessedCards?.[0];
-      const refLevel = refNum ? fieldLevelOf(refNum, ctx.ownerState, ctx.otherState, ctx.cardMap) : NaN;
+      const refLevel = refNum ? processedLevelOf(refNum, ctx.ownerState, ctx.otherState, ctx.cardMap) : NaN;
       const reservation = restricted ? {
         count: pnd.count ?? 1,
         ...(pnd.damageSource ? { damageSource: pnd.damageSource } : {}),
@@ -15413,7 +15387,7 @@ function executeActionInner(actionIn: EffectAction, ctx: ExecCtx): ExecResult {
         const attachedOFE = picksOFE.filter(n => !isTopOFE(n) && attachedToSigniCards(ctx.otherState).includes(n));
         if (attachedOFE.length > 0) {
           curOFE = addLog({ ...curOFE, otherState: detachToHand(curOFE.otherState, attachedOFE, ctx.cardMap) },
-            `${attachedOFE.map(n => cardOf(ctx.cardMap, n)?.CardName ?? n).join('・')}を手札に戻した`);
+            `${attachedOFE.map(n => logCardLabel(ctx, n, '裏向きのカード１枚')).join('・')}を手札に戻した`);
         }
         const restOFE = [...picksOFE.filter(n => ctx.otherState.energy.includes(n)), ...picksOFE.filter(isTopOFE)];
         for (const n of restOFE) {
@@ -15449,44 +15423,6 @@ function executeActionInner(actionIn: EffectAction, ctx: ExecCtx): ExecResult {
   }
 }
 
-/**
- * 🆕2026-11-28（§5.3 `O-548`・`WX26-P2-019-E1`）＝`CLASS_EFFECT_LEVEL_AS` の適用。
- * 効果元が〈story〉のシグニで、効果の持ち主のセンタールリグがこの【常】を（条件込みで）持つなら、
- * 効果の中の絞り込み `level: N` を「レベル N か〈story〉のシグニ」へ広げる（＝〈story〉のシグニをレベル N として扱う）。
- * ⚠「てもよい」＝レベルN を**求める**参照にだけ効かせる（扱えば得になる側だけ・他のレベルの参照は書き換えない）。
- * ⚠近似＝相手の〈story〉のシグニにも広がる（原文は「あなたのいずれかの領域」）。
- */
-function applyClassEffectLevelAs(effect: CardEffect, ctx: ExecCtx): CardEffect {
-  const src = ctx.sourceCardNum ? cardOf(ctx.cardMap, ctx.sourceCardNum) : undefined;
-  if (!src || !(src.Type ?? '').startsWith('シグニ')) return effect;
-  const lrigTop = ctx.ownerState.field.lrig.at(-1);
-  if (!lrigTop) return effect;
-  const spec = (cardOf(ctx.cardMap, lrigTop)?.effects ?? []).map(e => {
-    if (e.effectType !== 'CONTINUOUS' || e.action.type !== 'STUB') return null;
-    const st = e.action as import('../types/effects').StubAction;
-    if (st.id !== 'CLASS_EFFECT_LEVEL_AS' || !st.classEffectLevelAs) return null;
-    if (e.activeCondition?.type === 'TURN_OWNER' && e.activeCondition.owner === 'self' && ctx.isOwnerTurn === false) return null;
-    return st.classEffectLevelAs;
-  }).find(Boolean);
-  if (!spec || !cardClassMatches(src.CardClass, spec.story)) return effect;
-  const widen = (node: unknown): unknown => {
-    if (Array.isArray(node)) return node.map(widen);
-    if (!node || typeof node !== 'object') return node;
-    const out: Record<string, unknown> = {};
-    for (const [k, v] of Object.entries(node as Record<string, unknown>)) {
-      const f = v as Record<string, unknown> | undefined;
-      if (k === 'filter' && f && typeof f === 'object' && !Array.isArray(f) && f.level === spec.level && !f.anyOf) {
-        const { level: _lv, ...rest } = f;
-        out[k] = { ...(widen(rest) as Record<string, unknown>), anyOf: [{ level: spec.level }, { story: spec.story }] };
-      } else out[k] = widen(v);
-    }
-    return out;
-  };
-  return { ...effect, action: widen(effect.action) as EffectAction, ...(effect.cost ? { cost: widen(effect.cost) as CardEffect['cost'] } : {}),
-    ...(effect.condition ? { condition: widen(effect.condition) as CardEffect['condition'] } : {}),
-    ...(effect.resolveCondition ? { resolveCondition: widen(effect.resolveCondition) as CardEffect['condition'] } : {}) };
-}
-
 /** 効果の処理が最後まで終わったら、場を離れた【チャーム】を「場にある」と数えるのをやめる（ルール処理でトラッシュに置かれた）。 */
 const withCharmsSettled = (r: ExecResult): ExecResult => r.done && (r.ownerState?.charms_leaving_in_effect || r.otherState?.charms_leaving_in_effect)
   ? { ...r, ownerState: clearLeavingCharms(r.ownerState), otherState: clearLeavingCharms(r.otherState) } : r;
@@ -15503,7 +15439,7 @@ function executeEffectImpl(effectIn: CardEffect, ctxIn: ExecCtx): ExecResult {
   const [ownLv, oppLv] = [clearRevealedLevels(cleaned.ownerState), clearRevealedLevels(cleaned.otherState)];
   const ctx: ExecCtx = ownLv === cleaned.ownerState && oppLv === cleaned.otherState ? cleaned : { ...cleaned, ownerState: ownLv, otherState: oppLv };
   noteEffectRun(effectIn.effectId, ctx.sourceCardNum);
-  const effect = applyClassEffectLevelAs(effectIn, ctx);
+  const effect = effectIn;
   // Cards in an energy zone with this turn-wide marker have no abilities.
   // The source is still in energy for 【出】/energy-zone triggered effects.
   if (ctx.ownerState.energy_colorless_ability_loss_this_turn
@@ -16256,7 +16192,7 @@ function resumeSearchImpl(
     if (pending.continuation) contPartsHE.push(pending.continuation);
     const contHE: EffectAction | undefined = contPartsHE.length === 0 ? undefined
       : contPartsHE.length === 1 ? contPartsHE[0] : { type: 'SEQUENCE', steps: contPartsHE } as SequenceAction;
-    return needsInteraction(addLog(cur, `${cardOf(cur.cardMap, card)?.CardName ?? card}を手札に加えるかエナゾーンに置くか選択`), {
+    return needsInteraction(addLog(cur, `${logCardLabel(cur, card)}を手札に加えるかエナゾーンに置くか選択`), {
       type: 'CHOOSE',
       count: 1,
       options: [
@@ -16644,6 +16580,22 @@ function resumeOpponentPayOptionalImpl(
 }
 
 // LOOK_AND_REORDER: reordered[] =export
+/** 見た／公開した札をどこへ置いたかの1行。 */
+function lookPlacedLog(ctx: ExecCtx, p: PendingInteractionDef & { type: 'LOOK_AND_REORDER' }, kept: number, bottom: number, trashed: number): ExecCtx {
+  const zone = `${p.destOwner === 'opponent' ? '対戦相手の' : ''}${p.destLocation === 'life' ? 'ライフクロス' : 'デッキ'}`;
+  const toTrash = trashed > 0 ? `${trashed}枚をトラッシュへ` : '';
+  const allBottom = p.destLocation !== 'life' && (p.destPosition === 'bottom' || (p.destPosition === 'split_top_bottom' && bottom === kept));
+  const rest = kept === 0 ? ''
+    : p.destLocation !== 'life' && p.destPosition === 'first_top_rest_bottom' && kept > 1 ? `1枚を${zone}の一番上へ、${kept - 1}枚を一番下へ`
+    : p.destLocation !== 'life' && p.destPosition === 'split_top_bottom' && bottom > 0 && bottom < kept ? `${kept - bottom}枚を${zone}の一番上へ、${bottom}枚を一番下へ`
+    : allBottom ? `${kept}枚を${p.shuffle ? 'シャッフルして' : ''}${zone}の一番下へ`
+    // 並べ替えない公開で、置き場が変わらない＝何も動いていないので書かない。
+    : p.reorder === false && trashed === 0 && !p.shuffle ? ''
+    : `${kept}枚を${p.shuffle ? 'シャッフルして' : ''}${zone}の一番上へ`;
+  const msg = [toTrash, rest].filter(Boolean).join('、');
+  return msg ? addLog(ctx, msg) : ctx;
+}
+
 function resumeLookAndReorderImpl(
   reordered: string[],
   trashed: string[],
@@ -16701,9 +16653,8 @@ function resumeLookAndReorderImpl(
   const cur = {
     // 🆕2026-12-05（`WX05-010-E1`）＝ライフクロスを見る効果でも「デッキを並べ替え」と出ていた。
     // 🆕2026-12-06（`WX13-032-E2`）＝並べ替えない公開（`reorder:false`・公開）は「〜を公開」と出す（🔴旧＝「デッキを並べ替え」）。
-    ...addLog(setOwnerState(destOwner, newS, ctx), pending.reorder === false && !pending.private && trashed.length === 0 && pending.destPosition === 'top'
-      ? `${pending.destLocation === 'life' ? 'ライフクロス' : 'デッキ'}の一番上を公開：${reordered.map(n => cardOf(ctx.cardMap, n)?.CardName ?? n).join('・')}`
-      : `${pending.destLocation === 'life' ? 'ライフクロス' : 'デッキ'}を並べ替え${trashed.length > 0 ? `（${trashed.length}枚をトラッシュへ）` : ''}`),
+    // 🆕2026-12-28＝見た／公開したことは始めるときに書く（`execLookAndReorder`）。ここは**どこへ置いたか**だけ。
+    ...lookPlacedLog(setOwnerState(destOwner, newS, ctx), pending, keep.length, keep.filter(n => bottomCards.includes(n)).length, trashed.length),
     lastProcessedCards: pending.keepLastProcessed
       ? ctx.lastProcessedCards
       : (pending.destLocation === 'life' ? trashed : reordered),
@@ -16759,7 +16710,7 @@ function resumeSelectZoneImpl(
     // そのまま終了するとカードが消失する → デッキトップに戻す
     const restored: PlayerState = { ...state, deck: [pending.cardNum, ...state.deck] };
     return done(addLog(setOwnerState(pending.owner, restored, ctx),
-      `ゾーンが埋まっているため${ctx.cardMap.get(pending.cardNum)?.CardName ?? pending.cardNum}をデッキに戻す`));
+      `ゾーンが埋まっているため${logCardLabel(ctx, pending.cardNum)}をデッキに戻す`));
   }
   signi[zoneIndex] = [pending.cardNum];
   const newS: PlayerState = markPlacedAbilitiesRemoved(
@@ -17307,6 +17258,8 @@ function applyDirectActionImpl(action: EffectAction, cardNum: string, ctx: ExecC
     return executeAction(action, { ...ctx, lastProcessedCards: [cardNum] });
   }
   switch (action.type) {
+    // 🆕2026-12-28＝選んだ札の公開＝その札の名前を出す（旧＝「カードを公開」）。
+    case 'REVEAL': return done(addLog(ctx, `${cardOf(ctx.cardMap, cardNum)?.CardName ?? cardNum}を公開`));
     case 'HAND_TO_CHECK_ZONE': {
       // 選ばれた手札1枚をチェックゾーン（`check_rest`）へ（§5.3 `O-71`・型コメント参照）。
       const htcA = action as import('../types/effects').HandToCheckZoneAction;
@@ -18145,7 +18098,13 @@ function applyDirectActionImpl(action: EffectAction, cardNum: string, ctx: ExecC
       // cardNum を各ステップに引き継いで実行する
       const steps = (action as import('../types/effects').SequenceAction).steps;
       let cur = ctx;
+      // 手札からの公開は次の `INTERNAL_MARK_REVEALED_FROM_HAND` が「手札から〜を公開」と書く＝二重に書かない。
+      const markLogsReveal = steps.some(s => s.type === 'STUB' && (s as StubAction).id === 'INTERNAL_MARK_REVEALED_FROM_HAND');
       for (const step of steps) {
+        if (step.type === 'REVEAL' && markLogsReveal) {
+          cur = { ...cur, publiclyRevealedCards: [...(cur.publiclyRevealedCards ?? []), cardNum] };
+          continue;
+        }
         const r = applyDirectAction(step, cardNum, cur);
         if (!r.done) return r;
         cur = { ...cur, ownerState: r.ownerState, otherState: r.otherState, logs: r.logs };

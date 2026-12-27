@@ -3,7 +3,7 @@ import { isCraftNum } from './resonaZone';
 import { usageIdOf, usedCount } from './usageKey';
 import { resetUsageForNewLrig } from './grantedStore';
 import { askEffectUsePayment, canUseByEffect, cannotUseByEffect } from './effectUseGate';
-import { oppZoneMoveBlocked } from './execUtils';
+import { logLooked, oppZoneMoveBlocked } from './execUtils';
 import { askRevealPlusOneStub, revealTwoByDeclaredLevel } from './revealPlusOne';
 import { isResonaType, isSigniCard, isSigniType } from '../utils/cardType';
 import type { PlayerState, TargetScope, SigniZoneBlock, CardData } from '../types';
@@ -19,7 +19,7 @@ import { randomInt, shuffle as rngShuffle } from './rng';
 import { textHasKeyword } from '../utils/keywords';
 import { effectiveCardOf, nameRuleScopeCards } from './nameIdentityRules';
 import {
-  done, doneFailed, addLog, finitePowerDelta, logCardLabel, needsInteraction, ownerState, setOwnerState,
+  done, doneFailed, addLog, addPrivateLog, finitePowerDelta, logCardLabel, needsInteraction, ownerState, setOwnerState,
   removeFromField, stripSigniZoneNonSigniCards, moveFieldSigniUnder, fieldCandidates, kwCtxFor, selectOrInteract, splitColors, banishDestination, banishRedirectOpts,
   getCardNum, cardOf,
   createTokenInstanceId,
@@ -32,7 +32,7 @@ import {
   trapIconEffectOf,
   lrigZoneTops,
   liveEffectsOf, recordEffectSpellUse, queueEffectSpellUse, declareQueuedSpellModes, dropShadowedTargets, fieldLevelOf,
- addVirusJust, isEffectImmuneTarget, isImmovableByEffect, showOppHand, withAbilitySource, zoneAt, clearForIdentityChange } from './execUtils';
+ askLevelAs, isSigniOfLevel, levelChoicesOf, addVirusJust, isEffectImmuneTarget, isImmovableByEffect, showOppHand, withAbilitySource, zoneAt, clearForIdentityChange } from './execUtils';
 import { allAcceCards, charmsOnField } from '../utils/acce';
 import { lrigDeckCardsOf } from './resonaZone';
 import { applyCoinGain, COIN_CAP_LOG } from './coinGain';
@@ -217,14 +217,13 @@ export function execStubPart2(
     }
     const topCard = ctx.ownerState.deck[0];
     const topData = ctx.cardMap.get(topCard);
-    const topLv = parseInt(topData?.Level ?? '-1');
-    if (declaredLv !== undefined && isSigniCard(topData) && topLv === declaredLv) {
+    if (isSigniOfLevel(topData, declaredLv)) {
       const newDeck = ctx.ownerState.deck.slice(1);
       // 宣言数字はこのデッキトップ判定で消費する。⚠**§6.4 O-41 で宣言値の保存先は `declared_number` へ分離済み**
       //   ＝この consume は旧保存先（`declared_guard_restrict_level`）に残った値を掃除する後方互換の1本。
       const newOwner = consumeDeclaredGuardRestrictLevel({ ...ctx.ownerState, deck: newDeck, hand: [...ctx.ownerState.hand, topCard] });
       return done(addLog({ ...ctx, ownerState: newOwner },
-        `デッキトップ公開：${topData?.CardName ?? topCard}（Lv${topLv}）→手札`));
+        `デッキトップ公開：${topData?.CardName ?? topCard}（Lv${declaredLv}）→手札`));
     }
     const name = topData?.CardName ?? topCard;
     const lv = topData?.Level ?? '?';
@@ -259,13 +258,12 @@ export function execStubPart2(
     if (stub.value === 'plus') return done(revealTwoByDeclaredLevel(declaredLvDTE, 'energy', ctx));
     const topCardDTE = ctx.ownerState.deck[0];
     const topDataDTE = ctx.cardMap.get(topCardDTE);
-    const topLvDTE = parseInt(topDataDTE?.Level ?? '-1');
     const topNameDTE = topDataDTE?.CardName ?? topCardDTE;
-    if (isSigniCard(topDataDTE) && declaredLvDTE !== undefined && topLvDTE === declaredLvDTE) {
+    if (isSigniOfLevel(topDataDTE, declaredLvDTE)) {
       const newDeckDTE = ctx.ownerState.deck.slice(1);
       const newOwnerDTE = { ...ctx.ownerState, deck: newDeckDTE, energy: [...ctx.ownerState.energy, topCardDTE] };
       return done(addLog({ ...ctx, ownerState: newOwnerDTE },
-        `デッキトップ公開：${topNameDTE}（Lv${topLvDTE}）→エナゾーンへ`));
+        `デッキトップ公開：${topNameDTE}（Lv${declaredLvDTE}）→エナゾーンへ`));
     }
     return done(addLog(ctx, `デッキトップ公開：${topNameDTE}（Lv${topDataDTE?.Level ?? '?'}）→条件不一致`));
   }
@@ -381,19 +379,21 @@ export function execStubPart2(
   // トラッシュしたシグニのレベル×-2000 → 1体相手シグニパワー修正（SELECT→INTERNAL）
   if (stub.id === 'POWER_MOD_BY_TRASHED_SIGNI_LEVEL') {
     const lastTrashedPMTSL = ctx.ownerState.trash.at(-1) ?? '';
-    const lvPMTSL = parseInt(ctx.cardMap.get(lastTrashedPMTSL)?.Level ?? '0') || 0;
+    const cardPMTSL = ctx.cardMap.get(lastTrashedPMTSL);
+    if (stub.value === undefined && levelChoicesOf(cardPMTSL).length > 1) return askLevelAs(lastTrashedPMTSL, ctx, lv => ({ ...stub, value: lv } as EffectAction));
+    const lvPMTSL = typeof stub.value === 'number' ? stub.value : levelChoicesOf(cardPMTSL)[0] ?? 0;
     if (lvPMTSL === 0) return done(addLog(ctx, 'パワー修正（トラッシュシグニLv0）'));
     const oppCandsPMTSL = fieldCandidates(ctx.otherState, { cardType: 'シグニ' }, ctx.cardMap, ctx.effectivePowers, undefined, undefined, kwCtxFor(ctx.otherState, ctx));
     if (oppCandsPMTSL.length === 0) return done(addLog(ctx, '相手シグニなし'));
     const noopPMTSL: StubAction = { type: 'STUB', id: 'RULE_REMINDER_TEXT' };
-    const contPMTSL: StubAction = { type: 'STUB', id: 'INTERNAL_PMBTSL_APPLY' };
+    const contPMTSL: StubAction = { type: 'STUB', id: 'INTERNAL_PMBTSL_APPLY', value: lvPMTSL };
     return selectOrInteract(oppCandsPMTSL, 1, false, 'opp_field', noopPMTSL as EffectAction, contPMTSL as EffectAction, ctx);
   }
   if (stub.id === 'INTERNAL_PMBTSL_APPLY') {
     const selected = ctx.lastProcessedCards ?? [];
     if (selected.length === 0) return done(addLog(ctx, '対象なし'));
     const lastTrIPMTSL = ctx.ownerState.trash.at(-1) ?? '';
-    const lvIPMTSL = parseInt(ctx.cardMap.get(lastTrIPMTSL)?.Level ?? '0') || 0;
+    const lvIPMTSL = typeof stub.value === 'number' ? stub.value : 0;
     const deltaIPMTSL = -(lvIPMTSL * 2000);
     const modsIPMTSL = [...(ctx.otherState.temp_power_mods ?? [])];
     for (const cn of selected) modsIPMTSL.push({ cardNum: cn, delta: deltaIPMTSL });
@@ -1011,7 +1011,7 @@ export function execStubPart2(
     const signiLTSTF = seenLTSTF.filter(cn => isSigniCard(cardOf(ctx.cardMap, cn)));
     const zoneLTSTF = openSigniZones(ctx.ownerState).length > 0;
     if (signiLTSTF.length === 0 || !zoneLTSTF) return exec(restLTSTF, ctx);
-    return needsInteraction(addLog(ctx, 'デッキの一番上と一番下を見る（シグニを1枚まで場に出し、残りを手札に加える）'), {
+    return needsInteraction(logLooked(ctx, 'デッキの一番上と一番下', seenLTSTF, { note: '（シグニを1枚まで場に出し、残りを手札に加える）' }), {
       type: 'SEARCH', visibleCards: signiLTSTF, lookedCards: seenLTSTF, maxPick: 1, optional: true,
       thenAction: { type: 'ADD_TO_FIELD', owner: 'self' } as EffectAction, continuation: restLTSTF,
     });
@@ -1398,7 +1398,7 @@ export function execStubPart2(
     if (visLTORB.length === 0) return done(addLog(ctx, 'デッキなし'));
     const newSLTORB: PlayerState = { ...ctx.ownerState, deck: ctx.ownerState.deck.slice(visLTORB.length) };
     return needsInteraction(
-      addLog({ ...ctx, ownerState: newSLTORB }, `デッキ上${visLTORB.length}枚を確認（1枚をトップへ・残りはデッキ下へ）`),
+      logLooked({ ...ctx, ownerState: newSLTORB }, `デッキの上から${visLTORB.length}枚`, visLTORB, { note: '（1枚をトップへ・残りはデッキ下へ）' }),
       { type: 'LOOK_AND_REORDER', cards: visLTORB, canTrash: false, destLocation: 'deck', destOwner: 'self', destPosition: 'first_top_rest_bottom', private: true },
     );
   }
@@ -1548,9 +1548,9 @@ export function execStubPart2(
       if (opts.length === 0) return done(addLog(ctx, `対象なし`));
       if (opts.length === 1) {
         const inst = (opts[0].action as StubAction).value as string;
-        return done(addLog({ ...ctx, ownerState: moveToLrigDeck(ctx.ownerState, inst) }, `裏向きルリグデッキへ: ${opts[0].label}`));
+        return done(addPrivateLog(addLog({ ...ctx, ownerState: moveToLrigDeck(ctx.ownerState, inst) }, '1枚を裏向きでルリグデッキに加えた'), `ルリグデッキに加えた札：${opts[0].label}`));
       }
-      return needsInteraction(addLog(ctx, `どちらを裏向きでルリグデッキに加えますか？`), {
+      return needsInteraction(addLog(ctx, `${opts.map(o => o.label).join('・')}を公開`), {
         type: 'CHOOSE', count: 1, options: opts,
       });
     }
@@ -1581,7 +1581,8 @@ export function execStubPart2(
       lrig_deck: s.lrig_deck.includes(id) ? s.lrig_deck : [...s.lrig_deck, id],
     });
     const name = cardOf(ctx.cardMap, inst)?.CardName ?? inst;
-    return done(addLog({ ...ctx, ownerState: moveToLD(ctx.ownerState, inst) }, `裏向きルリグデッキへ: ${name}`));
+    // 🔴2026-12-28＝原文は「どちらか１枚を**対戦相手に見せずに裏向きで**」＝どちらを加えたかは自分だけの行へ（旧＝共有ログに名前を書いていた）。
+    return done(addPrivateLog(addLog({ ...ctx, ownerState: moveToLD(ctx.ownerState, inst) }, 'どちらか1枚を裏向きでルリグデッキに加えた'), `ルリグデッキに加えた札：${name}`));
   }
   // INTERNAL_GEN_TOKEN_TO_LRIG_DECK: 指定 base CardNum のトークンをゲーム外生成しルリグデッキへ（フェゾーネ等）
   if (stub.id === 'INTERNAL_GEN_TOKEN_TO_LRIG_DECK') {
@@ -3128,7 +3129,8 @@ export function execStubPart2(
       //     能力の引き方は `trapIconEffectOf`（付与された《トラップアイコン》も同じ funnel から取る）。
       //   ⚠**効果元は発動するカード自身へ差し替える**（`trapOp:'activate'` の場のシグニ版と同じ規約）。
       if (stub.trapSource === 'check') {
-        const checkedAC = ctx.ownerState.field.check ?? ctx.lastProcessedCards?.[0];
+        // 🔴2026-12-28＝チェックゾーンに置いた札だけ（旧＝1枚も置いていないと、**見ただけの札**の名前を共有ログに出していた）。
+        const checkedAC = ctx.ownerState.field.check ?? ctx.lastProcessedCards?.find(n => (ctx.ownerState.field.check_rest ?? []).includes(n));
         if (!checkedAC) return done(addLog(ctx, 'トラップアイコン：チェックゾーンにカードなし'));
         const trapIconAC = trapIconEffectOf(checkedAC, ctx);
         const nameAC = cardOf(ctx.cardMap, checkedAC)?.CardName ?? checkedAC;
@@ -3698,7 +3700,7 @@ export function execStubPart2(
     const bonusLPF = typeof stub.value === 'number' ? stub.value : (parseInt(String(stub.value ?? '5000'), 10) || 5000);
     const visibleLPF = ctx.ownerState.deck.slice(0, countLPF);
     if (visibleLPF.length === 0) return done(addLog(ctx, 'デッキが空（裏向き設置スキップ）'));
-    const lookedLPF = addLog(ctx, `デッキの上から${visibleLPF.length}枚を見る`);
+    const lookedLPF = logLooked(ctx, `デッキの上から${visibleLPF.length}枚`, visibleLPF);
     if (facedownPlaceZones(ctx.ownerState).length === 0) {
       return exec({ type: 'STUB', id: 'INTERNAL_REORDER_REMAINDER', revealed: visibleLPF, owner: 'self', value: 'bottom' } as StubAction as EffectAction,
         { ...lookedLPF, ownerState: { ...ctx.ownerState, deck: ctx.ownerState.deck.slice(visibleLPF.length) } });

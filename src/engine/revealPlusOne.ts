@@ -1,6 +1,5 @@
 import type { ExecCtx, ExecResult } from './execUtils';
-import { addLog, cardOf, needsInteraction } from './execUtils';
-import { isSigniCard } from '../utils/cardType';
+import { addLog, cardOf, isSigniOfLevel, needsInteraction } from './execUtils';
 import type { EffectAction, StubAction } from '../types/effects';
 
 /** 《反復する独自性　グリッド》＝STUB で書いた「デッキの上から公開する」に1枚多く公開するかを問う（答えは `value` に焼き込む）。 */
@@ -18,7 +17,7 @@ export function revealTwoByDeclaredLevel(declared: number | undefined, to: 'hand
   const seen = ctx.ownerState.deck.slice(0, 2);
   const hits = seen.filter(n => {
     const c = cardOf(ctx.cardMap, n);
-    return declared !== undefined && isSigniCard(c) && parseInt(c?.Level ?? '', 10) === declared;
+    return isSigniOfLevel(c, declared);
   });
   const name = (n: string) => cardOf(ctx.cardMap, n)?.CardName ?? n;
   return addLog({

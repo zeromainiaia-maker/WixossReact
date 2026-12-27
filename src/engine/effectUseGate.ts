@@ -8,7 +8,7 @@
 import type { EffectAction, StubAction } from '../types/effects';
 import type { PlayerState, TurnPhase } from '../types';
 import type { ExecCtx, ExecResult } from './execUtils';
-import { addLog, canPayOptionalCost, cardOf, done, evalUseCondition, getCardNum, handDiscardedMark, needsInteraction } from './execUtils';
+import { addLog, canPayOptionalCost, cardOf, done, evalUseCondition, getCardNum, handDiscardedMark, logCardLabel, needsInteraction } from './execUtils';
 import { keySlotCardNums, calcContinuousBlockedActions, collectBlockLowCostSpellCount } from './effectEngine';
 import { condAll } from './effectConditions';
 import { isSpellUseBlockedFor } from '../screens/battle/spellUseGate';
@@ -158,7 +158,7 @@ export function askEffectUsePayment(
     });
   }
   if (options.length === 1 && !options[0].costColors) return null;
-  return needsInteraction(addLog(ctx, `${card.CardName}の使用コストを支払いますか？`), {
+  return needsInteraction(addLog(ctx, `${logCardLabel(ctx, cardNum, '選んだカード')}の使用コストを支払いますか？`), {
     type: 'CHOOSE', count: 1, options: [...options, { id: 'skip', label: '使用しない', action: skip, available: true }],
   });
 }

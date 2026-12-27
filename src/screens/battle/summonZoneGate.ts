@@ -40,6 +40,7 @@ export function summonZoneBlock(p: {
 export function summonZoneBlockLabel(block: SummonZoneBlock, my: PlayerState, zoneIndex: number): string {
   switch (block) {
     case 'ZONE_BLOCKED': { const n = findSigniZoneBlock(my, zoneIndex)?.colorless ?? 0; return n > 0 ? `《無》×${n}不足` : '配置禁止'; }
+    case 'NOT_SIGNI': return 'シグニではない';
     case 'FORCE_FRONT': return '正面のみ';
     case 'COUNT_LIMIT': return '配置数制限';
     case 'POWER_LIMIT': return 'パワー制限';

@@ -1,5 +1,5 @@
 import { collectAbilityRemovedNums } from '../../../engine/triggerCollect';
-import { AbilityAwareEffects, applyContinuousBaseLevelOverride, applyDeclaredZoneClassOverride, calcContinuousBlockedActions, calcFieldPowers, collectAbilityGainProtectedSigni, collectAbilityProtectedSigni, collectAttackNegationProtectedSigni, collectAttackPhaseLevelOverrides, collectAllColorSigniForField, collectBanishBySourceProtectedSigni, collectBanishEffectProtectedSigni, collectBounceProtectedSigni, collectDeckTrashLevel1Nums, collectDownProtectedSigni, collectEffectImmuneSigni, collectFieldSigniExtraColors, collectOppTrashLoseColorClass, collectProtectedZoneRules, collectProtectedZones, collectSelfTrashPreventNums, collectTrashFieldProtectedSigni, collectTreatAsClassAllZones } from '../../../engine/effectEngine';
+import { AbilityAwareEffects, applyContinuousBaseLevelOverride, applyDeclaredZoneClassOverride, calcContinuousBlockedActions, calcFieldPowers, collectAbilityGainProtectedSigni, collectAbilityProtectedSigni, collectAttackNegationProtectedSigni, collectAttackPhaseLevelOverrides, collectAllColorSigniForField, collectBanishBySourceProtectedSigni, collectBanishEffectProtectedSigni, collectBounceProtectedSigni, collectDownProtectedSigni, collectEffectImmuneSigni, collectFieldSigniExtraColors, collectOppTrashLoseColorClass, collectProtectedZoneRules, collectProtectedZones, collectSelfTrashPreventNums, collectTrashFieldProtectedSigni, collectTreatAsClassAllZones } from '../../../engine/effectEngine';
 import { type ExecCtx } from '../../../engine/effectExecutor';
 import { type BattleStateRow, type CardData, type PendingEffect, type PlayerState } from '../../../types';
 import { type CardEffect } from '../../../types/effects';
@@ -104,9 +104,8 @@ export function effectProtectionMaterials({ ownerState, otherState, isOwnerTurn,
   // OPP_TRASH_LOSE_COLOR_AND_CLASS: otherState が自ターン中にこの効果を持つとき ownerState のトラッシュが色/クラスを失う
   const oppTrashColorLoss = collectOppTrashLoseColorClass(otherState, ownerStateForCtx, effectsMap, cardMap, !isOwnerTurn);
   const treatAsClassAllZones = collectTreatAsClassAllZones(ownerStateForCtx, otherState, effectsMap, cardMap);
-  const deckTrashLevel1Nums = collectDeckTrashLevel1Nums(ownerStateForCtx, otherState, effectsMap, cardMap);
   const declaredCardMap1 = applyContinuousBaseLevelOverride(applyDeclaredZoneClassOverride(cardMap, ownerStateForCtx, otherState), ownerStateForCtx, otherState, effectsMap, isOwnerTurn, lookingCards);
-  return { otherEnergyMoveProtectedNums, ownerStateForCtx, ctxPowers, declaredCardMap1, otherProtectedZones, otherProtectedZoneRules, otherProtectedSigniNumsM, otherAttackNegationProtectedNums, otherDownProtectedNumsM, otherBounceProtectedNumsM, otherBanishProtectedNumsM, ownBanishProtectedNumsM, otherTrashFieldProtectedNumsM, ownSelfTrashPreventNums, otherAbilityGainProtectedNums, otherEffectImmuneNums, otherImmuneWhenDownNums, ownEffectImmuneNums, contBlockedCtx, allColorSigniNums, fieldSigniExtraColors, oppTrashColorLoss, treatAsClassAllZones, deckTrashLevel1Nums };
+  return { otherEnergyMoveProtectedNums, ownerStateForCtx, ctxPowers, declaredCardMap1, otherProtectedZones, otherProtectedZoneRules, otherProtectedSigniNumsM, otherAttackNegationProtectedNums, otherDownProtectedNumsM, otherBounceProtectedNumsM, otherBanishProtectedNumsM, ownBanishProtectedNumsM, otherTrashFieldProtectedNumsM, ownSelfTrashPreventNums, otherAbilityGainProtectedNums, otherEffectImmuneNums, otherImmuneWhenDownNums, ownEffectImmuneNums, contBlockedCtx, allColorSigniNums, fieldSigniExtraColors, oppTrashColorLoss, treatAsClassAllZones };
 }
 
 /** 🆕2026-10-26＝上の材料を `ExecCtx` の欄へ詰めたもの（`resolveStackStep` と同じ詰め方）。`ownerState`／`cardMap` も差し替える。 */
@@ -121,6 +120,5 @@ export function effectProtectionCtxFields(m: ReturnType<typeof effectProtectionM
     deckToEnergyBlocked: m.contBlockedCtx.forSelf.has('DECK_TO_ENERGY'),
     signiFieldPlaceByEffectBlocked: m.contBlockedCtx.forSelf.has('SIGNI_FIELD_PLACE_BY_EFFECT'), allColorSigniNums: m.allColorSigniNums,
     fieldSigniExtraColors: m.fieldSigniExtraColors, oppTrashColorLoss: m.oppTrashColorLoss, treatAsClassAllZones: m.treatAsClassAllZones,
-    deckTrashLevel1Nums: m.deckTrashLevel1Nums,
   };
 }

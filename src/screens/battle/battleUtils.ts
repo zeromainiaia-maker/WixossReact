@@ -86,9 +86,12 @@ export class InstanceMap<V> extends Map<string, V> {
   zoneColors?: ZoneColorFn;
   coloredFor?: ZoneColoredMap['coloredFor'];
   selfTrashBanned?: ZoneColoredMap['selfTrashBanned'];
+  /** レベルが変わる・読み替えられる札の番号（`engine/deckLevels.ts`）。 */
+  offFieldLevels?: ReadonlySet<string>;
   constructor(src?: Iterable<readonly [string, V]> | null) {
     super(src);
     if (src instanceof InstanceMap && src.selfTrashBanned) this.selfTrashBanned = src.selfTrashBanned;
+    if (src instanceof InstanceMap && src.offFieldLevels) this.offFieldLevels = src.offFieldLevels;
     if (src instanceof InstanceMap && src.zoneColors) { this.zoneColors = src.zoneColors; this.coloredFor = src.coloredFor; }
   }
   // instanceId キーが存在すれば優先（付与能力用）、なければ CardNum にフォールバック

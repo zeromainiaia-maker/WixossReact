@@ -1,3 +1,4 @@
+import { refreshDeckLevels, withOwnLevelSpecs } from './deckLevels';
 import { watchCondition } from './routeProbe';
 import type { ZoneColoredMap } from './zoneColors';
 import { hasAcceIcon } from '../utils/acceIcon';
@@ -9535,89 +9536,8 @@ export function collectOppTrashLoseColorClass(
   return false;
 }
 
-/**
- * LEVEL_REFERENCE_OVERRIDE_BY_OWN_EFFECT: デッキ/手札/トラッシュにあるカードがLv4として扱われるかチェック。
- * @returns Set of CardNum values that are treated as level 4
- */
-export function collectLevelRefOverridesFromNonField(
-  ownerState: PlayerState,
-  _cardMap: Map<string, CardData>,
-  effectsMap: Map<string, import('../types/effects').CardEffect[]>,
-): Set<string> {
-  const result = new Set<string>();
-  const allNonField = [...ownerState.hand, ...ownerState.deck, ...ownerState.trash];
-  for (const cn of allNonField) {
-    for (const eff of (effectsMap.get(cn) ?? [])) {
-      if (eff.effectType !== 'CONTINUOUS') continue;
-      const act = eff.action as import('../types/effects').StubAction;
-      if (act.type === 'STUB' && act.id === 'LEVEL_REFERENCE_OVERRIDE_BY_OWN_EFFECT') {
-        result.add(cn);
-      }
-    }
-  }
-  return result;
-}
-
-// TREAT_AS_LEVEL1_IN_DECK_TRASH: デッキ/トラッシュでレベル1シグニとして扱うカードのSetを収集
 /** instanceId（`WX01-001#3`）から素のカード番号を取る。⚠`execUtils` を import すると循環参照になるのでローカルに置く。 */
 const baseNumOf = (id: string): string => { const h = id.indexOf('#'); return h > 0 ? id.slice(0, h) : id; };
-
-export function collectDeckTrashLevel1Nums(
-  ownerState: PlayerState,
-  otherState: PlayerState,
-  effectsMap: Map<string, import('../types/effects').CardEffect[]>,
-  cardMap?: Map<string, CardData>,
-): Set<string> {
-  const result = new Set<string>();
-  for (const state of [ownerState, otherState]) {
-    // ① 旧来＝**デッキ/トラッシュのカード自身**が「自分はレベル1として扱う」と宣言する形。
-    //    ⚠生成側は現在0（live に1件も無い）が、受け皿として温存する。
-    for (const cn of [...state.deck, ...state.trash]) {
-      if (result.has(cn)) continue;
-      for (const eff of (effectsMap.get(cn) ?? [])) {
-        if (eff.effectType !== 'CONTINUOUS') continue;
-        const act = eff.action as import('../types/effects').StubAction;
-        if (act.type === 'STUB' && act.id === 'TREAT_AS_LEVEL1_IN_DECK_TRASH' && !act.deckTrashLevel1Filter) {
-          result.add(cn);
-          break;
-        }
-      }
-    }
-    // ② 🆕**場のシグニが宣言する**形（§5.3 `O-270`・2026-09-07・`WXDi-P01-039-E1`）＝
-    //    「【常】：あなたのデッキとトラッシュにあるレベル３とレベル２のシグニの基本レベルは１になる」。
-    //    🔴**主語が①と逆**＝宣言するのは場にいるカードで、効くのは**同じプレイヤーの**デッキ/トラッシュ。
-    //    ⚠`deckTrashLevel1Filter` が無い宣言はここでは何も集めない（fail-closed＝範囲が落ちても
-    //      デッキ全部がレベル1に化けない）。①が `!act.deckTrashLevel1Filter` で受け持つ。
-    if (!cardMap) continue;
-    for (const stack of fieldSigniStacks(state)) {
-      const top = stack?.at(-1);
-      if (!top) continue;
-      // 🆕2026-12-06＝個体番号を先に引く（能力を失った個体は空＝`AbilityAwareEffects`）。旧＝基本番号で引いて能力の喪失を素通りしていた。
-      for (const eff of (effectsMap.get(top) ?? effectsMap.get(baseNumOf(top)) ?? [])) {
-        if (eff.effectType !== 'CONTINUOUS') continue;
-        const act = eff.action as import('../types/effects').StubAction;
-        if (act.type !== 'STUB' || act.id !== 'TREAT_AS_LEVEL1_IN_DECK_TRASH') continue;
-        if (!act.deckTrashLevel1Filter) continue;
-        for (const cn of [...state.deck, ...state.trash]) {
-          if (result.has(cn)) continue;
-          if (matchesFilter(cardMap.get(baseNumOf(cn)), act.deckTrashLevel1Filter)) result.add(cn);
-        }
-      }
-    }
-    // ③ §5.3 `O-369`＝**プレイヤーがゲーム中に得た**宣言（`GRANT_PLAYER_ABILITY`→`game_granted_effects`・`WXDi-P05-004-E1`）。
-    //    ⚠②と同じく `deckTrashLevel1Filter` が無ければ何も集めない（fail-closed）。
-    for (const eff of (state.game_granted_effects ?? [])) {
-      if (eff.effectType !== 'CONTINUOUS') continue;
-      const act = eff.action as import('../types/effects').StubAction;
-      if (act.type !== 'STUB' || act.id !== 'TREAT_AS_LEVEL1_IN_DECK_TRASH' || !act.deckTrashLevel1Filter) continue;
-      for (const cn of [...state.deck, ...state.trash]) {
-        if (result.has(cn)) continue;
-        if (matchesFilter(cardMap.get(baseNumOf(cn)), act.deckTrashLevel1Filter)) result.add(cn);
-      }
-    }
-  }
-  return result;
-}
 
 // TREAT_AS_CLASS_ALL_ZONES: 全ゾーンで特定クラスとして扱うカードのマップを収集
 export function collectTreatAsClassAllZones(
@@ -9766,48 +9686,10 @@ export function applyLevelReferenceAliases(
   isOwnerTurn: boolean,
   lookingCards: string[] = [],
 ): Map<string, CardData> {
-  const zones = [...lookingCards, ...ownerState.deck, ...ownerState.hand, ...ownerState.trash];
-  if (zones.length === 0) return cardMap;
-  const specOf = (eff: import('../types/effects').CardEffect): { min: number; max: number; filter?: TargetFilter } | null => {
-    if (eff.effectType !== 'CONTINUOUS') return null;
-    const act = eff.action as import('../types/effects').StubAction;
-    if (act.type !== 'STUB') return null;
-    if (act.id === 'LEVEL_REFERENCE_OVERRIDE' && act.levelReferenceOverride) return { ...act.levelReferenceOverride, filter: act.levelReferenceFilter };
-    if (act.id === 'LEVEL_REFERENCE_OVERRIDE_BY_OWN_EFFECT') return { min: 4, max: 4 };
-    return null;
-  };
-  const base = (n: string) => (n.includes('#') ? n.slice(0, n.indexOf('#')) : n);
-  const effsOf = (n: string) => effectsMap.get(n) ?? effectsMap.get(base(n)) ?? [];
-  // ② 場の宣言（範囲つき）
-  const fieldSpecs: { min: number; max: number; filter: TargetFilter }[] = [];
-  const lost = new Set(ownerState.abilities_removed ?? []);
-  for (const st of fieldSigniStacks(ownerState)) {
-    const top = st?.at(-1);
-    if (!top || lost.has(top)) continue;
-    for (const eff of effsOf(top)) {
-      const sp = specOf(eff);
-      if (!sp?.filter) continue;
-      if (!checkActiveCondition(eff.activeCondition, ownerState, otherState, isOwnerTurn, cardMap, top)) continue;
-      fieldSpecs.push({ min: sp.min, max: sp.max, filter: sp.filter });
-    }
-  }
-  const aliasOf = new Map<string, number[]>();
-  for (const n of zones) {
-    const card = cardMap.get(n);
-    if (!card || !isSigniCard(card)) continue;
-    const lv: number[] = [];
-    const add = (min: number, max: number) => { for (let v = min; v <= max; v++) lv.push(v); };
-    for (const eff of effsOf(n)) { const sp = specOf(eff); if (sp && !sp.filter) add(sp.min, sp.max); }
-    for (const fs of fieldSpecs) if (matchesFilter(card, fs.filter)) add(fs.min, fs.max);
-    const printed = parseInt(card.Level ?? '', 10);
-    const uniq = [...new Set(lv)].filter(v => v !== printed);
-    if (uniq.length > 0) aliasOf.set(n, uniq);
-  }
-  if (aliasOf.size === 0) return cardMap;
-  const MapCtor = cardMap.constructor as new (src: Map<string, CardData>) => Map<string, CardData>;
-  const out = new MapCtor(cardMap);
-  for (const [n, lv] of aliasOf) { const card = cardMap.get(n)!; out.set(n, { ...card, levelAliases: lv }); }
-  return out;
+  // 🆕2026-12-28＝自分で宣言する札に印を付け、あとは領域と場の宣言から作る（`deckLevels.ts` の1本）。
+  const ids = [...lookingCards, ...ownerState.deck, ...ownerState.hand, ...ownerState.trash];
+  const own = withOwnLevelSpecs(cardMap, ids, n => effectsMap.get(n) ?? effectsMap.get(baseNumOf(n)) ?? []);
+  return refreshDeckLevels({ ownerState, otherState, cardMap: own, effectsMap, isOwnerTurn }, { looking: lookingCards }).cardMap;
 }
 
 /** 🔴§5.3 `O-296`＝**写し先の型を保つ**（`InstanceMap` のフォールバックを消さない）。上書きが無ければ元の map を返す。 */
@@ -9887,13 +9769,18 @@ export function withPlacingCardLevelOverride(cardMap: Map<string, CardData>, pla
   //   （旧＝印刷レベルで数えた＝レベル3のルリグでもデッキから出せていた）。
   if (own.length === 0 && placingState.deck_signi_level_override && placingState.deck.includes(cardNum)) {
     const card = cardOf(cardMap, cardNum), level = deckSigniOverrideLevel(placingState, card);
-    if (card && level !== undefined) {
+    // 「扱って**もよい**」（`WX18-065`）は、レベルが上がって出せなくなる側へは読み替えない。
+    const printed = parseInt((card as { levelOutsideDeck?: string } | undefined)?.levelOutsideDeck ?? card?.Level ?? '', 10);
+    if (card && level !== undefined && !(placingState.deck_signi_level_override.optional && level > printed)) {
       const next = new (cardMap.constructor as MapConstructor)<string, CardData>(cardMap);
       next.set(cardNum, { ...card, Level: String(level) });
       return next;
     }
   }
-  return own.length > 0 ? writeLevelOverrides(cardMap, own) : cardMap;
+  if (own.length > 0) return writeLevelOverrides(cardMap, own);
+  // 🔴2026-12-28（公式FAQ `WXDi-P01-039`）＝「デッキとトラッシュにあるシグニの基本レベルは１になる」は場では効かない＝場に出すときは元のレベルで数える。
+  const placed = cardOf(cardMap, cardNum) as (CardData & { levelOutsideDeck?: string }) | undefined;
+  return placed?.levelOutsideDeck !== undefined ? writeLevelOverrides(cardMap, [{ cn: cardNum, level: parseInt(placed.levelOutsideDeck, 10) }]) : cardMap;
 }
 
 /**

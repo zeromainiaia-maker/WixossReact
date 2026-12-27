@@ -2,7 +2,7 @@ import { withCostDiscardTriggers } from '../costDiscardTriggers';
 import { withCostBoardTriggers } from '../costBoardTriggers';
 import { abilitySourcePatch, lingeringSourceOf } from '../abilitySourceOf';
 import type { BattleStateRow, EffectStack, PendingEffect, PlayerState, StackEntry } from '../../../types';
-import { applyContinuousBaseLevelOverride, applyDeclaredZoneClassOverride, calcFieldPowers, collectAllColorSigniForField, collectDeckTrashLevel1Nums, collectFieldSigniExtraColors, collectOppTurnArtsCostReductions } from '../../../engine/effectEngine';
+import { applyContinuousBaseLevelOverride, applyDeclaredZoneClassOverride, calcFieldPowers, collectAllColorSigniForField, collectFieldSigniExtraColors, collectOppTurnArtsCostReductions } from '../../../engine/effectEngine';
 import { applyRefreshOnDone, executeEffect, getCardNum, cardOf, type ExecCtx } from '../../../engine/effectExecutor';
 import { initStack, pushToStack } from '../../../engine/effectStack';
 import { applyExceedCostUsed, collectExceedCostTriggers, exceedPaidCardsOf } from '../exceedCostTriggers';
@@ -417,7 +417,6 @@ export const performCutinUse = async (
       const cutinIsOwnerTurn = ctx.bs.active_user_id === p.actorId;
       const cutinAllColorSigniNums = new Set([...collectAllColorSigniForField(cutinPaid, ctx.cardMap, ctx.effectsMap, newCasterState, cutinIsOwnerTurn), ...collectAllColorSigniForField(newCasterState, ctx.cardMap, ctx.effectsMap, cutinPaid, !cutinIsOwnerTurn)]);
       const cutinExtraColors = new Map([...collectFieldSigniExtraColors(cutinPaid, ctx.cardMap, ctx.effectsMap, newCasterState, cutinIsOwnerTurn), ...collectFieldSigniExtraColors(newCasterState, ctx.cardMap, ctx.effectsMap, cutinPaid, !cutinIsOwnerTurn)]);
-      const cutinDeckTrashLevel1Nums = collectDeckTrashLevel1Nums(cutinPaid, newCasterState, ctx.effectsMap, ctx.cardMap);
       const cutinDeclaredCardMap = applyContinuousBaseLevelOverride(applyDeclaredZoneClassOverride(ctx.cardMap, cutinPaid, newCasterState), cutinPaid, newCasterState, ctx.effectsMap, cutinIsOwnerTurn);
       // 🆕§5.0 実装キュー「系統」（`WX07-014-E1`）＝「それ（打ち消したスペル）をトラッシュから…使用してもよい」
       //   （`SEQUENCE[COUNTER_SPELL, STUB{PLAY_FREE}]`）が `card_num` を一度も渡していなかった＝
@@ -425,7 +424,7 @@ export const performCutinUse = async (
       //   `sourceCardNum` はカットインしたこのカード自身＝**打ち消したはずのスペルではなくカットイン札を
       //   もう一度使おうとする恒久 no-p.opponent**だった。⚠**打ち消しを行ったときだけ**渡す（`countersSpell:false` の
       //   ピース等では「それ」が指すものが無い）。
-      const execCtx: ExecCtx = { ownerState: cutinPaid, otherState: newCasterState, cardMap: cutinDeclaredCardMap, logs: [], currentPhase: ctx.bs.turn_phase ?? undefined, effectivePowers: cutinPowers, sourceCardNum: cutinInstanceId, allColorSigniNums: cutinAllColorSigniNums, fieldSigniExtraColors: cutinExtraColors, deckTrashLevel1Nums: cutinDeckTrashLevel1Nums, ...(shouldCounterSpell ? { lastProcessedCards: [card_num] } : {}) };
+      const execCtx: ExecCtx = { ownerState: cutinPaid, otherState: newCasterState, cardMap: cutinDeclaredCardMap, logs: [], currentPhase: ctx.bs.turn_phase ?? undefined, effectivePowers: cutinPowers, sourceCardNum: cutinInstanceId, allColorSigniNums: cutinAllColorSigniNums, fieldSigniExtraColors: cutinExtraColors, ...(shouldCounterSpell ? { lastProcessedCards: [card_num] } : {}) };
       // 🔴2026-12-04＝スタック解決（`stackResolve`）と同じ保護・常時効果の材料を入れる。
       //   旧＝カットインのその場解決だけ入れておらず、「アーツの効果を受けない」（公式FAQ `WX06-002`〜`006`）・
       //   バニッシュ耐性・ダウン耐性などがカットインで使ったアーツにだけ効かなかった。
@@ -434,7 +433,7 @@ export const performCutinUse = async (
         effectsMap: ctx.effectsMap, turnPhase: ctx.bs.turn_phase, sourceCardNum: cutinInstanceId, effectType: cutinEff.effectType,
       })), { effectsMap: ctx.effectsMap },
         // この経路が自前で計算した盤面の値（色・パワー・カード表）はそのまま使う＝足すのは保護の材料だけ。
-        { ownerState: cutinPaid, cardMap: cutinDeclaredCardMap, effectivePowers: cutinPowers, allColorSigniNums: cutinAllColorSigniNums, fieldSigniExtraColors: cutinExtraColors, deckTrashLevel1Nums: cutinDeckTrashLevel1Nums });
+        { ownerState: cutinPaid, cardMap: cutinDeclaredCardMap, effectivePowers: cutinPowers, allColorSigniNums: cutinAllColorSigniNums, fieldSigniExtraColors: cutinExtraColors });
       fillDeployCaps(execCtx); // 配置数制限（CONT版）をctxへ
       execCtx.isOwnerTurn = cutinIsOwnerTurn;
       let result = executeEffect(cutinEff, execCtx);

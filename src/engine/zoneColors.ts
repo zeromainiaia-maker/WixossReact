@@ -99,7 +99,7 @@ export function movedRefCardMap(cardMap: Map<string, CardData>, nums: readonly s
     // コストの記録は番号だけのことがある＝同じ番号の、いちばん新しい記録を使う。
     const ref = refs[n] ?? (n.includes('#') ? undefined : Object.entries(refs).filter(([k]) => baseNum(k) === n).at(-1)?.[1]);
     const card = cardMap.get(n) ?? cardMap.get(baseNum(n));
-    if (!ref || !card || (card.Color === ref.Color && card.CardClass === ref.CardClass && (ref.Level === undefined || card.Level === ref.Level))) continue;
+    if (!ref || !card || (card.Color === ref.Color && card.CardClass === ref.CardClass && (ref.Level === undefined || (card.Level === ref.Level && !card.levelAliases?.length && !ref.levelAliases?.length)))) continue;
     if (out === cardMap) out = new (cardMap.constructor as new (src: Map<string, CardData>) => Map<string, CardData>)(cardMap);
     out.set(n, { ...card, ...ref });
   }

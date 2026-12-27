@@ -47,7 +47,7 @@ import { mergeManualEffects, MANUAL_EFFECTS } from '../src/data/manualEffects';
 import { fillSourceTextPayloads, stampSpellTargetDeclare, stampConditionAtResolution } from '../src/data/sourceTextPayloads';
 import { printedKeywordCosts, PRINTED_KEYWORD_COST_KEYS } from '../src/data/keywordCosts';
 import { detectLeftFieldSigni, detectLeftFieldSigniToTrash } from '../src/engine/boardDiff';
-import { powerMinusMultiplier, collectDownProtectedSigni, collectAbilityProtectedSigni, collectAttackNegationProtectedSigni, collectAbilityGainProtectedSigni, collectMultiAcceLimits, collectMultiAcceSigni, collectHandLimits, collectDeckTrashLevel1Nums, collectGuardAlternativeCost, collectGuardTrashSelfSigni } from '../src/engine/effectEngine';
+import { powerMinusMultiplier, collectDownProtectedSigni, collectAbilityProtectedSigni, collectAttackNegationProtectedSigni, collectAbilityGainProtectedSigni, collectMultiAcceLimits, collectMultiAcceSigni, collectHandLimits, collectGuardAlternativeCost, collectGuardTrashSelfSigni } from '../src/engine/effectEngine';
 import { abilityBlockTextsInParts } from './abilityBlockParts';
 import { buildEffectsMap, parseCardEffects, primeAbilityBlockTexts, abilityBlockTextOf, DISTINCT_BATCH5C, inferDistinctKind, distinctConstraintOf } from '../src/data/effectParser';
 import { parseRevealPickDescriptor, parseStoryFilter } from '../src/data/parserUtils';
@@ -85,7 +85,7 @@ import { coinLedger, collectCoinNegationRemovals, isCoinAbility, negateCoinAbili
 import { clearTurnEndScopedState } from '../src/screens/battle/turnScopedState';
 import { matchesTrashArtsFromLrigDeckCost } from '../src/screens/battle/artsTrashCost';
 import { countEnergyPlacedThisTurn } from '../src/engine/energyPlacement';
-import { countFromZone, fieldCandidates, evalCondition, evalUseCondition, banishDestination, banishRedirectOpts, matchesFilter, removeFromField, sweepPuppets, sweepFacedownAttached, resolvePendingExiles, satisfiesSelectionConstraint, canAddToSelection, maxConstrainedSelectionSize, canSatisfyDiscardGroups, analyzeBeatSigniCost, beatSigniCostCount, payBeatSigniCost, payBeatSigniFromTrashCost, canPayOptionalCost, selectOptionalCostEnergy, resolveOptionalCostSpec, canAffordOptionalCostSpec, optionalCostPaySteps, pendingRespondsOpponent, designatedZones, buildGatedKeywordGrant, splitClasses } from '../src/engine/execUtils';
+import { cardOf, countFromZone, fieldCandidates, evalCondition, evalUseCondition, banishDestination, banishRedirectOpts, matchesFilter, removeFromField, sweepPuppets, sweepFacedownAttached, resolvePendingExiles, satisfiesSelectionConstraint, canAddToSelection, maxConstrainedSelectionSize, canSatisfyDiscardGroups, analyzeBeatSigniCost, beatSigniCostCount, payBeatSigniCost, payBeatSigniFromTrashCost, canPayOptionalCost, selectOptionalCostEnergy, resolveOptionalCostSpec, canAffordOptionalCostSpec, optionalCostPaySteps, pendingRespondsOpponent, designatedZones, buildGatedKeywordGrant, splitClasses } from '../src/engine/execUtils';
 import {
   executeEffect, executeAction, getCardNum as getCardNumG, isHandGainBlockedForCost,
   applyRefreshOnDone, sweepOnDone, refreshPlayersIfDeckEmpty,
@@ -477,7 +477,7 @@ import { cardCsvRelPaths, cardCsvPaths, variantsCsvPath, tokenCsvPath, packCsvPa
 import { shouldGoToStartOnSignIn } from '../src/utils/authNav';
 import { collectAbilityMarks, collectFieldMarks } from '../src/screens/battle/fieldMarks';
 import { dropShadowedTargets as dropShadowedTargets1219 } from '../src/engine/execUtils';
-import { isBattleBanishImmune as isBattleBanishImmune603, applyLevelReferenceAliases } from '../src/engine/effectEngine';
+import { isBattleBanishImmune as isBattleBanishImmune603, applyLevelReferenceAliases, withPlacingCardLevelOverride } from '../src/engine/effectEngine';
 import { cardMatchesEffectSearch, isRuleNoteOnly, searchPage } from '../src/utils/cardSearch';
 import { isResumeEvent } from '../src/utils/resumeSync';
 import { signiPlaceableByLimit } from '../src/engine/placeLimitGate';
@@ -11430,7 +11430,7 @@ test('(lix) WXDi-P16-086-E1: 手札orエナの選択を挟んでも分割UIま�
     ok(r.done, '完走（continuation が落ちていない）');
     eq(r.ownerState.hand.length + r.ownerState.energy.length, beforeHand + beforeEnergy + 1,
       '1枚だけが手札かエナへ（従来は pick が丸ごと no-op）');
-    ok(r.logs.some(l => l.includes('デッキを並べ替え')), '分割UIまで到達している');
+    ok(r.logs.some(l => /^3枚をデッキの一番(上|下)へ$|枚をデッキの一番上へ、\d枚を一番下へ$/.test(l)), '分割UIまで到達している');
   } finally { cursor = savedCursor; }
 });
 
@@ -17381,6 +17381,11 @@ test('SPELL_USED_THIS_TURN 条件: actions_done の USE_SPELL で発火ゲート
   eq(has(liveEntries(cttEntries(trigCtx(HOST, HOST), 'ON_ATTACK_PHASE_START', hostUsed, guest), { [HOST]: hostUsed, [GUEST]: guest }, HOST), 'WX24-P2-053-E1'), true, 'スペル使用済みで発火');
 });
 // ═══ §5.3 `O-270`＝デッキ/トラッシュの基本レベル変更を「場からの宣言」で集める（2026-09-07） ═══
+/** デッキ・トラッシュで「レベル１のシグニ」として読める、元はそうでない札（`engine/deckLevels.ts` の1本を通す）。 */
+const readsAsLevel1 = (owner: PlayerState, other: PlayerState, fx: Map<string, CardEffect[]>, cards: Map<string, CardData>): Set<string> => {
+  const m = applyLevelReferenceAliases(new InstanceMap(cards), owner, other, fx, true);
+  return new Set([...owner.deck, ...owner.trash].filter(n => matchesFilter(cardOf(m, n), { cardType: 'シグニ', level: 1 }) && !matchesFilter(cardOf(cards, n), { cardType: 'シグニ', level: 1 })));
+};
 test('§5.3 O-270: 場のシグニが宣言する TREAT_AS_LEVEL1_IN_DECK_TRASH はフィルタに合う札だけ集める', () => {
   const HOLDER = 'WXDi-P01-039';                       // 【常】デッキとトラッシュのレベル2・3シグニを基本レベル1に
   // pool は「レベルで選び分けられる」ことが要る＝レベル別に実カードを引く。
@@ -17391,7 +17396,7 @@ test('§5.3 O-270: 場のシグニが宣言する TREAT_AS_LEVEL1_IN_DECK_TRASH 
   const owner = { ...mkState({ signi: [HOLDER + '#1', null, null] }),
     deck: [lv2 + '#9', lv1 + '#9'], trash: [lv3 + '#9', lv4 + '#9'] } as PlayerState;
   const other = mkState({});
-  const got = collectDeckTrashLevel1Nums(owner, other, effectsMap, cardMap);
+  const got = readsAsLevel1(owner, other, effectsMap, cardMap);
   ok(got.has(lv2 + '#9'), `🔴デッキのレベル2を集めていない（${[...got].join(',')}）`);
   ok(got.has(lv3 + '#9'), `🔴トラッシュのレベル3を集めていない（${[...got].join(',')}）`);
   // 反転確認①＝**範囲外のレベルは集めない**（原文は「レベル３とレベル２の」）。
@@ -17399,19 +17404,12 @@ test('§5.3 O-270: 場のシグニが宣言する TREAT_AS_LEVEL1_IN_DECK_TRASH 
   ok(!got.has(lv4 + '#9'), '🔴レベル4まで集めている＝フィルタが効いていない');
   // 反転確認②＝**宣言元が場にいなければ何も集めない**（【常】は場にあるかぎり）。
   const noHolder = { ...owner, field: { ...owner.field, signi: [null, null, null] } } as PlayerState;
-  eq(collectDeckTrashLevel1Nums(noHolder, other, effectsMap, cardMap).size, 0,
+  eq(readsAsLevel1(noHolder, other, effectsMap, cardMap).size, 0,
     '🔴宣言元が場にいないのに集めている');
-  // 反転確認③＝**cardMap を渡さない呼び出しでは「場からの宣言」は集めない**（fail-closed）。
-  //   🔑呼び出し元（BattleScreen 7箇所）が引数を落としたら静かな no-op になるので、ここで契約を固定する。
-  eq(collectDeckTrashLevel1Nums(owner, other, effectsMap).size, 0,
-    'cardMap 無しで場からの宣言を集めている（フィルタ判定できないのに集めてはいけない）');
 });
 test('§5.3 O-270: 収集した札は SEARCH の候補としてレベル1扱いになる（デッキ・トラッシュ両方）', () => {
   const cursorBefore = cursor;
-  // 🔑**engine の消費地点まで通す**＝`collectDeckTrashLevel1Nums` の戻り値を `ExecCtx.deckTrashLevel1Nums`
-  //   へ載せると `execSearch` が `searchCardMap` を差し替える（`effectExecutor.ts:5111`）。
-  //   ⚠**収集関数だけを assert すると「集めたのに探索へ届かない」型の穴が残る**（LESSONS §4.2
-  //   「collector のゲートを直しても collector まで到達するかは別問題」の逆向き）。
+  // 宣言元（`WXDi-P01-039`）を場に置き、「探す」が実際に候補にするかまで通す。
   const ctx = mkCtx({}, {});
   ctx.ownerState.deck = [SIGNI_L3];
   ctx.ownerState.trash = [SIGNI_L2];
@@ -17422,7 +17420,7 @@ test('§5.3 O-270: 収集した札は SEARCH の候補としてレベル1扱い�
   ok(plainDeck.done && !plainDeck.ownerState.hand.includes(SIGNI_L3),
     '🔴宣言が無いのにレベル3をレベル1として引けている');
   // ② 差し替え有り＝デッキのレベル3が「レベル1のシグニ」として引ける。
-  const withOverride = { ...ctx, deckTrashLevel1Nums: new Set([SIGNI_L3, SIGNI_L2]) } as ExecCtx;
+  const withOverride = { ...ctx, ownerState: { ...ctx.ownerState, field: { ...ctx.ownerState.field, signi: [['WXDi-P01-039'], null, null] } }, effectsMap } as ExecCtx;
   const deckHit = run({ type: 'SEARCH', from: { location: 'deck', owner: 'self' }, filter: lv1Filter,
     maxCount: 1, then: { type: 'ADD_TO_HAND', owner: 'self' } } as EffectAction, withOverride);
   ok(deckHit.done && deckHit.ownerState.hand.includes(SIGNI_L3),
@@ -17440,7 +17438,7 @@ test('§5.3 O-270: 収集した札は SEARCH の候補としてレベル1扱い�
   //   ⚠**この形は素の CardNum で state を組む golden では踏めない**＝だから実機が要る（§2.2）。
   const instCtx = mkCtx({}, {});
   instCtx.ownerState.deck = [`${SIGNI_L3}#7611`];
-  const instOverride = { ...instCtx, deckTrashLevel1Nums: new Set([`${SIGNI_L3}#7611`]) } as ExecCtx;
+  const instOverride = { ...instCtx, ownerState: { ...instCtx.ownerState, field: { ...instCtx.ownerState.field, signi: [['WXDi-P01-039'], null, null] } }, effectsMap, cardMap: new InstanceMap(cardMap as Map<string, CardData>) } as ExecCtx;
   const instHit = run({ type: 'SEARCH', from: { location: 'deck', owner: 'self' }, filter: lv1Filter,
     maxCount: 1, then: { type: 'ADD_TO_HAND', owner: 'self' } } as EffectAction, instOverride);
   ok(instHit.done && instHit.ownerState.hand.some(n => String(n).startsWith(SIGNI_L3)),
@@ -31356,7 +31354,7 @@ test('§5.3 O-320: WXDi-P05-086 はデッキ／トラッシュでレベル1シ�
   const owner = mkState({}); const opp = mkState({});
   owner.deck = ['WXDi-P05-086', other];
   owner.trash = ['WXDi-P05-086'];
-  const got = collectDeckTrashLevel1Nums(owner, opp, effectsMap, cardMap as Map<string, CardData>);
+  const got = readsAsLevel1(owner, opp, effectsMap, cardMap as Map<string, CardData>);
   ok(got.has('WXDi-P05-086'), 'デッキ／トラッシュの自身を拾う');
   ok(!got.has(other), '宣言を持たない札は拾わない（一律レベル1に化けない）');
 }));
@@ -91944,9 +91942,9 @@ test('O-369 WXDi-P05-004: プレイヤー付与の宣言でデッキ／トラッ
     ['OTHER-L2', { CardNum: 'OTHER-L2', Type: 'シグニ', CardClass: '精像：天使', Level: '2' } as CardData],
   ]);
   const withZones: PlayerState = { ...granted, deck: ['SPACE-L3#1', 'SPACE-L4#2'], trash: ['OTHER-L2#3', 'SPACE-L3#4'] };
-  const got = collectDeckTrashLevel1Nums(withZones, mkState({}), new Map(), localCards);
+  const got = readsAsLevel1(withZones, mkState({}), new Map(), localCards);
   eq(JSON.stringify([...got].sort()), JSON.stringify(['SPACE-L3#1', 'SPACE-L3#4']), '＜宇宙＞レベル3以下だけを集めていない');
-  eq(collectDeckTrashLevel1Nums({ ...withZones, game_granted_effects: [] }, mkState({}), new Map(), localCards).size, 0,
+  eq(readsAsLevel1({ ...withZones, game_granted_effects: [] }, mkState({}), new Map(), localCards).size, 0,
     '反転：宣言が無いのに集めた');
 });
 
@@ -97764,7 +97762,7 @@ test('2026-12-05 WX04-003「対戦相手の手札を見て」は相手の手札�
   const eff = effectsMap.get('WX04-003')!.find(e => e.effectId === 'WX04-003-E1')!;
   const r = executeAction(eff.action, base);
   const logs = r.logs;
-  ok(logs.some(l => !isPrivateLogLine(l) && l.includes('対戦相手の手札2枚を確認')), `🔴相手の手札を見た記録が無い: ${JSON.stringify(logs)}`);
+  ok(logs.some(l => !isPrivateLogLine(l) && l.includes('対戦相手の手札2枚を見る')), `🔴相手の手札を見た記録が無い: ${JSON.stringify(logs)}`);
   const names = oppHand.map(n => cardMap.get(n)!.CardName);
   const withNames = logs.filter(l => names.every(nm => l.includes(nm)));
   ok(withNames.length === 1, `相手の手札の名前の行が1行でない: ${JSON.stringify(logs)}`);
@@ -106509,9 +106507,10 @@ test('O-555 後半: 相手の効果で他の領域に移動したライフクロ
   }
   ok(rOther, '🔴(r) 12回とも手札の先頭2枚を選んだ（見ないで選ぶが固定）');
   // (s) 「レベル１のシグニとして扱ってもよい」＝元の姿（スペル）でも探せる
-  const sSpell = [...cardMap.values()].find(c => c.Type === 'スペル' && c.CardNum)!.CardNum;
-  const sc = { ...mkCtx({}, {}), deckTrashLevel1Nums: new Set([sSpell]) } as ExecCtx;
+  const sSpell = 'WX26-P2-084';
+  const sc = { ...mkCtx({}, {}), effectsMap } as ExecCtx;
   sc.ownerState.deck = [sSpell];
+  sc.cardMap = applyLevelReferenceAliases(cardMap as Map<string, CardData>, sc.ownerState, sc.otherState, effectsMap, true);
   const sr = exec({ type: 'SEARCH', from: { location: 'deck', owner: 'self' }, filter: { cardType: 'スペル' }, maxCount: 1, then: { type: 'ADD_TO_HAND', owner: 'self' } } as unknown as EffectAction, sc);
   ok(!sr.done || sr.ownerState.hand.includes(sSpell), '🔴(s) レベル1シグニ扱いが強制でスペルとして探せない');
   ok(!sr.done, '🔴(s) スペルとして探す候補に出ない');
@@ -115891,6 +115890,169 @@ test('v1.076 報告bf6fe6ff: CPU は《メガビュウ》で自分のレベル3�
   };
   eq(pick(DEFAULT_CPU_POLICY, me.hand), 'WDK13-013#h', '🔴自分のレベル3を下げない');
   eq(pick(CPU_POLICIES['legacy-beatcoin'], me.hand), SIGNI_L2, '前提崩れ＝従来の挙動で相手を選ばない');
+}));
+
+// ═══ v1.077 場以外のレベルの読み替え（《羅星　モンキーネ》と同じ形・`engine/deckLevels.ts`） ═══
+const space077 = (lv: string) => findCard(c => c.Type === 'シグニ' && (c.CardClass ?? '').includes('宇宙') && c.Level === lv && !/レベルを参照/.test(c.EffectText ?? ''));
+const ctx077 = (own: Partial<PlayerState>, src?: string): ExecCtx => {
+  const c = { ...mkCtx({ energy: 0, hand: 0, trash: 0 }, {}, src), effectsMap } as ExecCtx;
+  const ownerState = { ...c.ownerState, ...own } as PlayerState;
+  return { ...c, ownerState, cardMap: applyLevelReferenceAliases(new InstanceMap(cardMap as Map<string, CardData>), ownerState, c.otherState, effectsMap, true) };
+};
+const cands077 = (r: ReturnType<typeof executeAction>): string[] => r.done ? [] : (r.pending as { candidates?: string[]; visibleCards?: string[] }).candidates ?? (r.pending as { visibleCards?: string[] }).visibleCards ?? [];
+const fromTrash077 = { type: 'TRANSFER_TO_HAND', source: { type: 'TRASH_CARD', owner: 'self', count: 1, filter: { cardType: 'シグニ', level: 1 } } } as unknown as EffectAction;
+test('v1.077 WXDi-P01-039: トラッシュのレベル３・２もレベル１のシグニとして手札に加えられる（公式FAQ）', () => withSavedCursor(() => {
+  const field = { ...mkState({}).field, signi: [['WXDi-P01-039'], null, null] } as PlayerState['field'];
+  const got = (own: Partial<PlayerState>) => { const c = ctx077(own); const r = executeAction(fromTrash077, c); return r.done ? r.ownerState.hand : cands077(r); };
+  ok(got({ field, trash: [SIGNI_L3, SIGNI_L2] }).length > 0, '🔴トラッシュのレベル３を「レベル１」として選べない');
+  eq(got({ trash: [SIGNI_L3, SIGNI_L2] }).length, 0, '宣言元が場にいなければ選べない');
+}));
+test('v1.077 WXDi-P01-039: 場に出すときは元のレベルで数える（公式FAQ）', () => withSavedCursor(() => {
+  const field = { ...mkState({}).field, signi: [['WXDi-P01-039'], null, null] } as PlayerState['field'];
+  const c = ctx077({ field, trash: [SIGNI_L3] });
+  eq(cardOf(c.cardMap, SIGNI_L3)?.Level, '1', 'トラッシュでは１');
+  eq(cardOf(withPlacingCardLevelOverride(c.cardMap, c.ownerState, SIGNI_L3), SIGNI_L3)?.Level, '3', '🔴場に出すレベルまで１で数えた');
+  const moved = refreshDeckLevels({ ...c, ownerState: { ...c.ownerState, trash: [], hand: [SIGNI_L3] } });
+  eq(cardOf(moved.cardMap, SIGNI_L3)?.Level, '3', '手札に移ったら元のレベル');
+}));
+test('v1.077 WXDi-P05-004: 公開した枚数を数える条件でも＜宇宙＞をレベル１として扱える・元のレベルでも読める', () => withSavedCursor(() => {
+  const s3 = space077('3');
+  const grant = (effectsMap.get('WXDi-P05-004') ?? [])[0].action;
+  const granted = run(grant, mkCtx({}, {})).ownerState.game_granted_effects;
+  const c = ctx077({ deck: [s3], game_granted_effects: granted });
+  ok(matchesFilter(cardOf(c.cardMap, s3), { cardType: 'シグニ', level: 1 }), '🔴レベル１として読めない');
+  ok(matchesFilter(cardOf(c.cardMap, s3), { cardType: 'シグニ', level: 3 }), '🔴「扱ってもよい」なのに元のレベルで読めない');
+  ok(!matchesFilter(cardOf(c.cardMap, s3), { cardType: 'シグニ', level: 2 }), 'レベル２としては読めない');
+  ok(!matchesFilter(cardOf(ctx077({ deck: [s3] }).cardMap, s3), { cardType: 'シグニ', level: 1 }), '宣言が無ければ読めない');
+}));
+test('v1.077 WX18-065: 「レベル４として扱ってもよい」＝元のレベルでも読める（公式FAQ）', () => withSavedCursor(() => {
+  const s2 = space077('2');
+  const r = run((effectsMap.get('WX18-065') ?? [])[0].action, ctx077({ deck: [s2] }));
+  eq(r.ownerState.deck_signi_level_override?.optional, true, '任意の印');
+  const m = refreshDeckLevels({ ...ctx077({ deck: [s2] }), ownerState: { ...r.ownerState, deck: [s2] } }).cardMap;
+  for (const [lv, want] of [[4, true], [2, true], [3, false]] as const) eq(matchesFilter(cardOf(m, s2), { cardType: 'シグニ', level: lv }), want, `レベル${lv}`);
+}));
+test('v1.077 WXK07-056: 「レベル４になる」間も《羅星　≡コウドウ≡》の読み替えは使える（公式FAQ）', () => withSavedCursor(() => {
+  const alias = [...effectsMap].find(([n, es]) => cardMap.get(n)?.Type === 'シグニ' && (cardMap.get(n)?.CardClass ?? '').includes('宇宙')
+    && es.some(e => JSON.stringify(e.action).includes('"LEVEL_REFERENCE_OVERRIDE"') && ((e.action as StubAction).levelReferenceOverride?.min === 1)))![0];
+  const c = ctx077({ deck: [alias], deck_signi_level_override: { class: '宇宙', level: 4 } });
+  ok(matchesFilter(cardOf(c.cardMap, alias), { level: 4 }) && matchesFilter(cardOf(c.cardMap, alias), { level: 1 }), '🔴読み替えが消えた');
+  const r = executeAction({ type: 'REVEAL_UNTIL', owner: 'self', stopCondition: { kind: 'signiCount', count: 1, filter: { cardType: 'シグニ', level: 1 } },
+    hit: { filter: { cardType: 'シグニ', level: 1 }, count: 1, destination: 'hand' }, restDestination: 'trash' } as unknown as EffectAction, c);
+  ok((r.done && r.ownerState.hand.includes(alias)) || cands077(r).includes(alias), '🔴「めくれるまで」がレベル１として止まらない');
+}));
+test('v1.077 WXDi-P05-086: スペルをレベル１のシグニとして選べる・クラスは持たない・場には出ず元の領域に留まる（公式FAQ）', () => withSavedCursor(() => {
+  const S = 'WXDi-P05-086';
+  const c = ctx077({ trash: [S] });
+  const card = cardOf(c.cardMap, S);
+  ok(matchesFilter(card, { cardType: 'シグニ', level: 1 }) && matchesFilter(card, { cardType: 'スペル' }), '🔴どちらかとして読めない');
+  ok(!matchesFilter(card, { cardType: 'シグニ', story: '宇宙' }), 'クラスを持っている');
+  const r = executeAction(fromTrash077, c);
+  ok(r.done ? r.ownerState.hand.includes(S) : cands077(r).includes(S), '🔴トラッシュから手札に加えられない');
+  const placed = executeAction({ type: 'PLACE_SIGNI_ON_FIELD', owner: 'self', cardNums: [S] } as unknown as EffectAction, c);
+  ok(placed.done && placed.ownerState.trash.includes(S) && !placed.ownerState.field.signi.some(z => z?.includes(S)), '🔴スペルが場に出た／消えた');
+}));
+test('v1.077 レベルを数える条件は読み替えも見る（種類・同じ・差・合計・範囲）', () => withSavedCursor(() => {
+  const A = SIGNI_L1, B = SIGNI_L2;
+  const m = new Map(cardMap as Map<string, CardData>);
+  m.set(A, { ...m.get(A)!, Level: '2', levelAliases: [1, 3, 4] });
+  const base = { ...mkCtx({}, {}), cardMap: m, lastProcessedCards: [A, B] } as ExecCtx;
+  const cond = (c: unknown, map = m) => evalCondition(c as Condition, { ...base, cardMap: map } as ExecCtx);
+  const plain = new Map(m); plain.set(A, { ...m.get(A)!, levelAliases: undefined });
+  ok(cond({ type: 'TRASHED_DISTINCT_LEVELS_GTE', count: 2 }) && !cond({ type: 'TRASHED_DISTINCT_LEVELS_GTE', count: 2 }, plain), '🔴レベル２が２枚でも、読み替えれば２種類');
+  ok(cond({ type: 'TRASHED_DISTINCT_LEVELS_GTE', count: 1, allSameLevel: true }), '同じレベルとしても読める');
+  const pickOk = (sc: unknown, map = m) => satisfiesSelectionConstraint([A, B], sc as never, map);
+  ok(pickOk({ totalLevelExact: 6 }) && !pickOk({ totalLevelExact: 6 }, plain), '🔴合計ちょうど６（４＋２）');
+  ok(pickOk({ totalLevelMax: 3 }) && !pickOk({ totalLevelMax: 3 }, plain), '🔴合計３以下（１＋２）');
+  ok(pickOk({ levelMultiset: [2, 3] }) && !pickOk({ levelMultiset: [2, 3] }, plain), '🔴レベルの並び');
+  ok(matchesFilter(m.get(A), { levelParity: 'odd' }) && matchesFilter(m.get(A), { level: { min: 4 } }), '🔴奇数・４以上として読めない');
+  ok(!matchesFilter(m.get(A), { levelParity: 'odd', level: { min: 4 } }), '１つの条件の中では１つのレベルで読む');
+}));
+const num077 = (n: string) => n.replace(/#.*$/, '');
+/** 名前が他と紛れない別々のシグニ（番号順）。 */
+const names077 = [...(cardMap as Map<string, CardData>).values()].filter(c => c.Type === 'シグニ' && c.CardName.length >= 8 && !c.CardNum.includes('#'));
+let cur077 = 0;
+const card077 = () => names077[cur077++].CardNum;
+/** 効果を最後まで解決してログを共有／自分だけに分ける（選択は先頭から取れるだけ）。 */
+const logs077 = (id: string, over: Partial<PlayerState>, opp: Partial<PlayerState> = {}) => {
+  const eff = (effectsMap.get(id.replace(/-(E\d+|BURST)$/, '')) ?? []).find(e => e.effectId === id)!;
+  const b = mkCtx({}, {});
+  const c = run(eff.action, { ...b, ownerState: { ...b.ownerState, ...over }, otherState: { ...b.otherState, ...opp }, effectsMap, sourceCardNum: num077(id.replace(/-(E\d+|BURST)$/, '')) } as ExecCtx);
+  return splitLogsByVisibility(c.logs);
+};
+test('v1.077 「公開する」は札名を両者に、「見る」は見た本人だけに出す（デッキの上）', () => withSavedCursor(() => {
+  const [a, b, d, e, f] = Array.from({ length: 5 }, () => card077());
+  const nm = (n: string) => (cardMap as Map<string, CardData>).get(num077(n))!.CardName;
+  const deck = [a, b, d, e, f];
+  const open = logs077('SPK01-09-E1', { deck });
+  ok(open.shared.some(l => l.includes('公開') && deck.every(n => l.includes(nm(n)))), `🔴「5枚公開する」に札名が無い: ${open.shared.join(' / ')}`);
+  const look = logs077('WX19-038-E1', {}, { deck });
+  ok(look.shared.some(l => l.includes('見る')) && !look.shared.some(l => l.includes(nm(a))), `🔴「見る」札の名前が共有ログに出ている: ${look.shared.join(' / ')}`);
+  ok(look.own.some(l => l.includes(nm(a))), '見た本人には名前が出る');
+}));
+test('v1.077 「見る…〜を公開し手札に加え」は選んだ札だけ公開する（段ごとに選ぶ形）', () => withSavedCursor(() => {
+  const eff = (effectsMap.get('WXDi-P00-034') ?? []).find(e => e.effectId === 'WXDi-P00-034-E2')!;
+  eq((eff.action as { revealPicked?: boolean }).revealPicked, true, '公開の印');
+  const [a, b, d] = Array.from({ length: 3 }, () => card077());
+  const nm = (n: string) => (cardMap as Map<string, CardData>).get(num077(n))!.CardName;
+  const l = logs077('WXDi-P00-034-E2', { deck: [a, b, d] });
+  ok(l.shared.some(x => x === `${nm(a)}を公開`), `🔴手札に加えた札が公開されていない: ${l.shared.join(' / ')}`);
+  ok(!l.shared.some(x => x.includes(nm(d))), '選ばなかった札は出さない');
+}));
+test('v1.077 「どちらか１枚を対戦相手に見せずに裏向きで」は、どちらを加えたかを共有ログに出さない', () => withSavedCursor(() => {
+  const l = logs077('WX25-P2-017-E1', {});
+  ok(l.shared.some(x => x.includes('ビークル') && x.includes('ロボ') && x.includes('公開')), '2枚とも公開する');
+  ok(!l.shared.some(x => /加えた.*ウィクロンジャー|ウィクロンジャー.*加えた/.test(x)), `🔴加えた札の名前が漏れている: ${l.shared.join(' / ')}`);
+  ok(l.own.some(x => x.includes('ウィクロンジャー')), '自分には出る');
+}));
+test('v1.077 「すべての領域にあるシグニは能力を失う」で、相手の手札・デッキの札名を出さない', () => withSavedCursor(() => {
+  const top = card077(), hid = card077(), lv = (cardMap as Map<string, CardData>).get(num077(top))!.Level;
+  const same = [...(cardMap as Map<string, CardData>).values()].filter(c => c.Type === 'シグニ' && c.Level === lv && c.CardName.length > 5).slice(0, 2);
+  const c = run({ type: 'REMOVE_ABILITIES', target: { type: 'SIGNI', owner: 'opponent', count: 'ALL', allZones: true, filter: { cardType: 'シグニ', level: parseInt(lv!, 10) } }, until: 'UNTIL_END_OF_TURN' } as unknown as EffectAction,
+    (b => ({ ...b, otherState: { ...b.otherState, hand: [same[0].CardNum], deck: [same[1].CardNum, hid] } }))(mkCtx({}, {})));
+  ok(!c.logs.some(l => same.some(x => l.includes(x.CardName))), `🔴相手の非公開の札名: ${c.logs.join(' / ')}`);
+}));
+test('v1.077 「レベルを扱ってもよい」は、デッキから場に出すときにレベルが上がる側へは読み替えない（WX18-065）', () => {
+  const m = cardMap as Map<string, CardData>;
+  const low = names077.find(c => c.Level === '2')!.CardNum, high = names077.find(c => c.Level === '5')!.CardNum;
+  const levelOf = (n: string, optional: boolean) => {
+    const st = { ...mkCtx({}, {}).ownerState, deck: [n], deck_signi_level_override: { class: '*', level: 4, ...(optional ? { optional: true } : {}) } } as PlayerState;
+    return withPlacingCardLevelOverride(m, st, n).get(n)!.Level;
+  };
+  eq(levelOf(low, true), '2', '🔴レベル2のシグニがレベル4として数えられる');
+  eq(levelOf(high, true), '4', '下げる側は使える');
+  eq(levelOf(low, false), '4', '「〜になる」は必ず読み替える');
+});
+test('v1.077 選択の合計レベルは、読み替えの載らない画面のカード表でも同じに判定する', () => withSavedCursor(() => {
+  const s3 = space077('3');
+  const granted = run((effectsMap.get('WXDi-P05-004') ?? [])[0].action, mkCtx({}, {})).ownerState.game_granted_effects;
+  const c = ctx077({ deck: [s3 + '#1', s3 + '#2'], game_granted_effects: granted });
+  const r = executeAction({ type: 'SEARCH', from: { location: 'deck', owner: 'self' }, filter: { cardType: 'シグニ' }, maxCount: 2, selectionConstraint: { totalLevelMax: 4 },
+    then: { type: 'ADD_TO_HAND', owner: 'self' } } as unknown as EffectAction, c);
+  const p = (r as { pending?: { selectionConstraint?: never } }).pending;
+  ok(satisfiesSelectionConstraint([s3 + '#1', s3 + '#2'], p?.selectionConstraint, new InstanceMap(cardMap as Map<string, CardData>)), '🔴画面では３＋３のままで選べない');
+}));
+test('v1.077 レベルを値として使う前に、どのレベルとして扱うかを選ぶ', () => withSavedCursor(() => {
+  const A = SIGNI_L1;
+  const m = new Map(cardMap as Map<string, CardData>);
+  m.set(A, { ...m.get(A)!, levelAliases: [2, 3, 4] });
+  const c = { ...mkCtx({ energy: 0 }, {}), cardMap: m, lastProcessedCards: [A] } as ExecCtx;
+  c.ownerState.deck = [SIGNI_L2, SIGNI_L3, SIGNI_L2, SIGNI_L3, SIGNI_L2];
+  const act = { type: 'DRAW', owner: 'self', count: { $ref: 'last_processed_level' } } as unknown as EffectAction;
+  const r = executeAction(act, c);
+  eq(!r.done && r.pending.type === 'CHOOSE' ? r.pending.options.map(o => o.id).join() : '', 'level_as_1,level_as_2,level_as_3,level_as_4', '🔴選ばせない');
+  if (r.done || r.pending.type !== 'CHOOSE') return;
+  const before = c.ownerState.hand.length;
+  const after = executeAction(r.pending.options[2].action, execCtxFrom(r, c));
+  ok(after.done && after.ownerState.hand.length === before + 3, `🔴選んだレベル３で数えない（${after.ownerState.hand.length - before}枚）`);
+  eq(executeAction(act, { ...c, cardMap: cardMap as Map<string, CardData> } as ExecCtx).done, true, '読み替えが無ければ問わない');
+}));
+test('v1.077 WX26-P2-019: 相手の＜宇宙＞はレベル１として扱わない（「あなたのいずれかの領域」）', () => withSavedCursor(() => {
+  const s3 = space077('3');
+  const c0 = mkCtx({ signi: ['WX26-P2-110', s3 + '#8', null], lrig: ['WX26-P2-019'], energy: 0 }, { signi: [s3 + '#9', null, null] }, 'WX26-P2-110');
+  const m = refreshDeckLevels({ ...c0, cardMap: new InstanceMap(cardMap as Map<string, CardData>), effectsMap, isOwnerTurn: true } as ExecCtx).cardMap;
+  ok(matchesFilter(cardOf(m, s3 + '#8'), { level: 1 }, undefined, undefined, undefined, 3), '🔴自分の場の＜宇宙＞をレベル１として扱えない');
+  ok(!matchesFilter(cardOf(m, s3 + '#9'), { level: 1 }, undefined, undefined, undefined, 3), '🔴相手の＜宇宙＞まで広がった');
 }));
 
 void (async () => {

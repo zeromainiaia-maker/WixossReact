@@ -66,7 +66,7 @@ WX18-013-E1	base/both	選択肢なし・差分: 自S甲: 付与[なし]→[ダ�
 WX18-016-E1	base/both	選択肢なし・差分: 自デッキ上1: 自デッキ[0] → 自手札 ; 自デッキ上2: 自デッキ[1] → 自手札 ; 自デッキ上3: 自デッキ[2] → 自手札
 WX18-019-E1	base/both	選択肢なし・差分: 自デッキの並びが変わった（残り10枚） ; 自デッキ上1: 自デッキ[0] → 自エナ ; 自デッキ上2: 自デッキ[1] → 自エナ
 WX18-027-E1	base/both	選択肢なし・差分: 相S対象0: 相シグニ0(上) → 相エナ ; 相状態 left_field_attrs: なし → {"相S対象0":{"power":12000,"level":4,"zone":0,"up":true}} ; 相状態 signi_banished_log_this_turn: なし → ["相S対象0"]
-WX18-065-E1	base/both	選択肢なし・差分: 自状態 deck_signi_level_override: なし → {"class":"宇宙","level":4}
+WX18-065-E1	base/both	選択肢なし・差分: 自状態 deck_signi_level_override: なし → {"class":"宇宙","level":4,"optional":true}
 WX19-003-E2	base/both	選択肢なし・差分: 自手札対象: 自手札 → 自シグニ0(上) ; 自状態 signi_placed_origin_this_turn: なし → ["WX01-080:hand"]
 WX20-004-E1	base/both	選択肢なし・差分: 相S乙: 相シグニ1(上) → 相エナ ; 相S対象0: 相シグニ0(上) → 相エナ ; 相状態 left_field_attrs: なし → {"相S対象0":{"power":12000,"level":4,"zone":0,"up":true},"相S乙":{"power":2000,"level":1,"zone":1,"up":true}}
 WX20-022-E2	base/both	選択肢なし・差分: 自トラッシュ対象: 自トラッシュ → 自シグニ0(上) ; 自状態 signi_placed_origin_this_turn: なし → ["WX02-022:trash"] ; 自状態 signi_played_from_non_hand_this_turn: なし → ["自トラッシュ対象"]
@@ -112,7 +112,7 @@ WXDi-P03-089-E1	base/both	選択肢なし・差分: 相S対象0: パワー-5000
 WXDi-P04-002-E1	base/both	選択肢なし・差分: 自状態 game_granted_effects: なし → [{"effectId":"WXDi-P04-002-E1-GRANT","effectType":"AUTO","timing":["ON_PLAY"],"triggerScope":"any_ally","triggerCondition":{"turnOwner":"self"},"usageLimit":"once_per_turn","action":{"type":"CHOOSE","choose_count":1,"from_count":3,"choices"…
 WXDi-P04-045-E1	base/both	選択肢なし・差分: 自デッキ上1: 自デッキ[0] → 自手札 ; 自状態 hand_revealed_just_source_card_num: なし → "自S源"
 WXDi-P04-059-E1	base/both	選択肢なし・差分: 相S対象0: 相シグニ0(上) → 相エナ ; 自S源: 状態[なし]→[ダウン] ; 相状態 energy_placed_this_turn: なし → ["WX01-078:effect"]
-WXDi-P05-004-E1	base/both	選択肢なし・差分: 自状態 game_granted_effects: なし → [{"effectId":"WXDi-P05-004-GRANTED-CONT","effectType":"CONTINUOUS","action":{"type":"STUB","id":"TREAT_AS_LEVEL1_IN_DECK_TRASH","deckTrashLevel1Filter":{"cardType":"シグニ","level":{"max":3},"story":"宇宙"}},"duration":"PERMANENT","mandatory":tr…
+WXDi-P05-004-E1	base/both	選択肢なし・差分: 自状態 game_granted_effects: なし → [{"effectId":"WXDi-P05-004-GRANTED-CONT","effectType":"CONTINUOUS","action":{"type":"STUB","id":"TREAT_AS_LEVEL1_IN_DECK_TRASH","deckTrashLevel1Filter":{"cardType":"シグニ","level":{"max":3},"story":"宇宙"},"deckTrashLevelOptional":true},"durati…
 WXDi-P05-016-E1	base/both	選択肢なし・差分: 自S甲: 自シグニ0(上) → 自シグニ1(上) ; 自S対象1: 自シグニ1(上) → 自シグニ0(上)
 WXDi-P05-032-E2	base/both	選択肢なし・差分: 自デッキ上1: 自デッキ[0] → 自手札 ; 自S源: 状態[なし]→[ダウン]
 WXDi-P05-034-E2	base/both	選択肢なし・差分: 自S乙: 自シグニ1(上) → 自シグニ0(下)

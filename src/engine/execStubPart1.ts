@@ -1,8 +1,8 @@
 import { applyEffectUseDeclare, askEffectUsePayment, canUseByEffect, payQueuedAdditionalCost, skipEffectUse } from './effectUseGate';
 import { basicLrigLimit } from '../screens/battle/lrigLimit';
-import { cannotLeaveFieldByEffect, isEffectImmuneTarget, isImmovableByEffect, oppZoneMoveBlocked } from './execUtils';
+import { cannotLeaveFieldByEffect, isEffectImmuneTarget, isImmovableByEffect, logLooked, oppZoneMoveBlocked } from './execUtils';
 import { askRevealPlusOneStub } from './revealPlusOne';
-import { recordRevealedLevels } from './deckLevels';
+import { pinProcessedLevel, recordRevealedLevels } from './deckLevels';
 import { isSigniCard } from '../utils/cardType';
 import { fieldSigniStacks, placeUnderZone } from './cheerZoneView';
 import { signiClassNamesOf, signiClassesOf } from './cardClasses';
@@ -27,7 +27,7 @@ import {
   resolveHandCardPick, resolveFrontOfSelfCardNum,
   isImmovableArtsFromLrigDeck,
   liveEffectsOf, recordEffectSpellUse, queueEffectSpellUse, declareQueuedSpellModes,
- addVirusJust, doneFailed, formatCostSlot, dropShadowedTargets, fieldLevelOf, showOppHand, withAbilitySource, zoneAt} from './execUtils';
+ isSigniOfLevel, addVirusJust, doneFailed, formatCostSlot, dropShadowedTargets, fieldLevelOf, showOppHand, withAbilitySource, zoneAt} from './execUtils';
 import { withGrantedEffect } from './grantedStore';
 import { gainedStub, keySlotCardNums, bumpStack, collectForcePlaceFrontZones, cardHasAbilityIcon } from './effectEngine';
 import { swapSigniZones } from './signiZoneMove';
@@ -1429,7 +1429,7 @@ export function execStubPart1(
     }
     const lvlTK3 = typeof stub.value === 'number' ? stub.value : parseInt(String(stub.value));
     // 「対戦相手の手札を見て」: 手札全体を閲覧専用モーダルで公開し、確認後に捨てさせる（TK3_DISCARD_BY_LEVEL）。
-    return needsInteraction(addLog(ctx, `数字「${lvlTK3}」を宣言：対戦相手の手札を見る`), {
+    return needsInteraction(logLooked(addLog(ctx, `数字「${lvlTK3}」を宣言`), '対戦相手の手札', ctx.otherState.hand), {
       type: 'REVEAL_CARDS',
       cards: [...ctx.otherState.hand],
       title: `対戦相手の手札（宣言レベル${lvlTK3}のシグニを捨てさせる）`,
@@ -2236,7 +2236,7 @@ export function execStubPart1(
     if (di >= 0) { const dk = [...s.deck]; dk.splice(di, 1); s = { ...s, deck: dk }; }
     else { const ti = s.trash.indexOf(card); if (ti >= 0) { const t = [...s.trash]; t.splice(ti, 1); s = { ...s, trash: t }; } }
     s = { ...s, hand: [...s.hand, card] };
-    return done(addLog({ ...ctx, ownerState: s, lastProcessedCards: [card] }, `${ctx.cardMap.get(card)?.CardName ?? card}を手札に加える`));
+    return done(addLog({ ...ctx, ownerState: s, lastProcessedCards: [card] }, `${logCardLabel(ctx, card)}を手札に加える`));
   }
   // INTERNAL_PICK_TO_ENERGY: 公開中のカード（stub.value）をデッキ/トラッシュからエナゾーンへ（handOrEnergy のエナ分岐）。
   if (stub.id === 'INTERNAL_PICK_TO_ENERGY') {
@@ -2278,6 +2278,16 @@ export function execStubPart1(
     return done({ ...ctx, lastProcessedCards: cardsFR,
       ownerState: { ...ctx.ownerState, deck: [...inDeckFR, ...ctx.ownerState.deck.filter(n => !inDeckFR.includes(n))] } });
   }
+  // INTERNAL_PIN_LEVEL: その札を選んだレベルとして扱う（この効果の終わりまで）
+  if (stub.id === 'INTERNAL_PIN_LEVEL' && stub.pinLevel) {
+    const { card: numPIN, level: lvPIN } = stub.pinLevel;
+    const cardPIN = cardOf(ctx.cardMap, numPIN);
+    if (!cardPIN) return done({ ...ctx, lastProcessedCards: stub.revealed ?? [] });
+    const stPIN = pinProcessedLevel(ctx.ownerState, numPIN, lvPIN, cardPIN);
+    const basePIN = isSigniCard(cardPIN) ? parseInt(cardPIN.Level ?? '', 10) || 0 : 0;
+    const sumPIN = stPIN.last_revealed_deck_cards?.includes(numPIN) ? { last_revealed_signi_level_sum: (stPIN.last_revealed_signi_level_sum ?? 0) + lvPIN - basePIN } : {};
+    return done({ ...ctx, ownerState: { ...stPIN, ...sumPIN }, lastProcessedCards: stub.revealed ?? [] });
+  }
   // EACH_PLAYER_LOOK_PICK_PLACE: 各プレイヤーは自分のデッキの上からN枚見て、その中から好きな枚数のシグニを場に出し、残りをトラッシュに置く
   if (stub.id === 'EACH_PLAYER_LOOK_PICK_PLACE' && stub.eachLookPick) {
     // 公式FAQ `WXDi-P01-026`＝出す札はターンプレイヤー→もう一方の順に**枚数だけ示して**選び、そのあと同じ順に置くゾーンを決める。
@@ -2302,7 +2312,7 @@ export function execStubPart1(
       const empty = openSigniZones(st).length;
       const visible = empty > 0 ? cards.filter(n => isSigniCard(cardOf(ctx.cardMap, n))) : [];
       if (cards.length === 0) return exec(next({}), { ...cur, lastProcessedCards: [] });
-      return needsInteraction(addLog({ ...cur, lastProcessedCards: [] }, `${who === 'self' ? 'あなた' : '対戦相手'}のデッキ上${cards.length}枚を見る`), {
+      return needsInteraction(logLooked({ ...cur, lastProcessedCards: [] }, `${who === 'self' ? 'あなた' : '対戦相手'}のデッキの上から${cards.length}枚`, cards, { viewer: who }), {
         type: 'SEARCH', visibleCards: visible, lookedCards: cards, maxPick: Math.max(1, Math.min(empty, visible.length)), optional: true,
         thenAction: { type: 'STUB', id: 'INTERNAL_KEEP_ON_DECK_TOP' } as StubAction as EffectAction,
         continuation: next({}),
@@ -2749,7 +2759,7 @@ export function execStubPart1(
     };
     // 🔴共有ログに名前を書かない（原文は「デッキの一番上を**見て**」＝見た本人だけの情報・`V-286`）。
     //   🔑中身は上の選択肢ラベル（`${topNameTTB}をデッキ下へ`）が配る＝`EffectInteractionModal` は応答者にしか描かない。
-    return needsInteraction(addLog(ctx, 'デッキの一番上を見た（デッキ下に置いてもよい）'), pendingTTB);
+    return needsInteraction(logLooked(ctx, 'デッキの一番上', [topTTB], { note: '（デッキ下に置いてもよい）' }), pendingTTB);
   }
   if (stub.id === 'INTERNAL_TOP_TO_BOTTOM') {
     if (ctx.ownerState.deck.length === 0) return done(addLog(ctx, 'デッキなし'));
@@ -3318,9 +3328,9 @@ export function execStubPart1(
   if (stub.id === 'INTERNAL_LRIG_PILE_PICK_ARTS') {
     const deckLPP = ctx.otherState.lrig_deck ?? [];
     const pileLPP = (stub.pileCards ?? []).filter(n => deckLPP.includes(n));
-    const nameOf = (n: string) => cardOf(ctx.cardMap, n)?.CardName ?? n;
-    const seen = addLog({ ...ctx, lastProcessedCards: [] },
-      pileLPP.length ? `束を見る：${pileLPP.map(nameOf).join('・')}` : '選んだ束は0枚');
+    // 🔴2026-12-28＝「見る」のに束の中身を共有ログへ書いていた。
+    const seen = pileLPP.length ? logLooked({ ...ctx, lastProcessedCards: [] }, `束（${pileLPP.length}枚）`, pileLPP)
+      : addLog({ ...ctx, lastProcessedCards: [] }, '選んだ束は0枚');
     const artsLPP = pileLPP.filter(n => (cardOf(ctx.cardMap, n)?.Type ?? '').includes('アーツ'));
     if (artsLPP.length === 0) return done(pileLPP.length ? addLog(seen, '束の中にアーツがない') : seen);
     return selectOrInteract(artsLPP, 1, false, 'opp_lrig_deck',
@@ -3689,9 +3699,9 @@ export function execStubPart1(
       revealedRU.push(cn);
       const card = ctx.cardMap.get(cn);
       let stop = false;
-      if (specRU.until === 'signi' && isSigniCard(card)) {
+      if (specRU.until === 'signi' && (isSigniCard(card) || specRU.signiLevel !== undefined)) {
         if (!specRU.signiClass || card?.CardClass?.includes(specRU.signiClass)) {
-          if (specRU.signiLevel === undefined || parseInt(card?.Level ?? '0') === specRU.signiLevel) {
+          if (specRU.signiLevel === undefined || isSigniOfLevel(card, specRU.signiLevel)) {
             hitCountRU++;
             if (hitCountRU >= needCountRU) stop = true;
           }

@@ -7,7 +7,7 @@ import type { AttackNegationWindow, PlayerState, TargetScope, Owner } from '../t
 import type {
   EffectAction, StubAction, BanishAction, TrashAction, AddToFieldAction, SequenceAction, AddToHandAction, TransferToDeckAction, AttachAcceAction, } from '../types/effects';
 import type { ExecCtx, ExecResult } from './execUtils';
-import { cannotLeaveFieldByEffect, clearForIdentityChange, isImmovableByEffect, signiZoneCardLabel, formatCostSlot, reservedSource, showOppHand, withAbilitySource, zoneAt } from './execUtils';
+import { askLevelAs, levelChoicesOf, logCardLabel, logLooked, cannotLeaveFieldByEffect, clearForIdentityChange, isImmovableByEffect, signiZoneCardLabel, formatCostSlot, reservedSource, showOppHand, withAbilitySource, zoneAt } from './execUtils';
 import { randomInt } from './rng';
 import {
   done, handDiscardedMark, markSelfMoved, addLog, addPrivateLog, needsInteraction, ownerState, setOwnerState,
@@ -459,8 +459,8 @@ export function execStubPart3(
     if (!specDSLO) return done(addLog(ctx, 'クラス／レベルなし（未指定）'));
     const targetClassDSLO = specDSLO.story;
     const levelDSLO = specDSLO.level;
-    const newOwnerDSLO: PlayerState = { ...ctx.ownerState, deck_signi_level_override: { class: targetClassDSLO, level: levelDSLO } };
-    return done(addLog({ ...ctx, ownerState: newOwnerDSLO }, `デッキ内＜${targetClassDSLO}＞シグニのレベルをLv${levelDSLO}として扱う`));
+    const newOwnerDSLO: PlayerState = { ...ctx.ownerState, deck_signi_level_override: { class: targetClassDSLO, level: levelDSLO, ...(specDSLO.optional ? { optional: true } : {}) } };
+    return done(addLog({ ...ctx, ownerState: newOwnerDSLO }, `このターン、デッキにある＜${targetClassDSLO}＞のシグニはレベル${levelDSLO}${specDSLO.optional ? 'として扱ってもよい' : 'になる'}`));
   }
   // LEVEL_REFERENCE_OVERRIDE_BY_OWN_EFFECT: このカード自身のレベル参照をLv4として扱う（デッキ/手札/トラッシュ在中）
   if (stub.id === 'LEVEL_REFERENCE_OVERRIDE_BY_OWN_EFFECT') {
@@ -2704,8 +2704,10 @@ export function execStubPart3(
     if (!topRR) return done(addLog(ctx, 'デッキにカードがない'));
     const cardRR = cardOf(ctx.cardMap, topRR);
     const ctxRR = addLog(ctx, `デッキの一番上を公開：${cardRR?.CardName ?? topRR}`);
-    if (!isSigniCard(cardRR)) return done(ctxRR);
-    const lvRR = Number.parseInt(cardRR.Level ?? '', 10);
+    const lvsRR = levelChoicesOf(cardRR);
+    if (lvsRR.length === 0) return done(ctxRR);
+    if (lvsRR.length > 1 && stub.value === undefined) return askLevelAs(topRR, ctxRR, lv => ({ ...stub, value: lv } as EffectAction));
+    const lvRR = typeof stub.value === 'number' ? stub.value : lvsRR[0];
     const hitRR = tableRR.find(t => t.level === lvRR);
     if (!hitRR) return done(ctxRR);
     return exec({ type: 'STUB', id: 'REDUCE_LRIG_ATTACK_LIMIT', value: hitRR.reduce } as StubAction as EffectAction, ctxRR);
@@ -2738,7 +2740,7 @@ export function execStubPart3(
       // 🔴スペルが無くても選ぶ画面を出す＝旧は「（スペルなし）」と共有ログに書き、見た中身が相手に伝わった（報告 ba65b667 と同じ）。
       // ⚠**デッキ上を見て選ぶのは `SEARCH`**（`TargetScope` に `self_deck` は無い＝
       //   既存の「N枚見てその中から選ぶ」は全部 `SEARCH{visibleCards}` を通る）。
-      return needsInteraction(addLog(ctx, `デッキの上${lookedCF.length}枚を見る`), {
+      return needsInteraction(logLooked(ctx, `デッキの上から${lookedCF.length}枚`, lookedCF), {
         type: 'SEARCH', visibleCards: candsCF,
         maxPick: candsCF.length ? Math.min(specCF.maxPick, candsCF.length) : specCF.maxPick, optional: true,
         selectionConstraint: { totalCostMax: specCF.totalCostMax },
@@ -4074,11 +4076,10 @@ export function execStubPart3(
     return done(addLog({ ...ctx, ownerState: { ...ctx.ownerState, field: { ...fMATS, signi_acce: acceMATS }, acce_just_done: hostChosen } },
       `${ctx.cardMap.get(picked)?.CardName ?? picked}を${ctx.cardMap.get(hostChosen)?.CardName ?? hostChosen}に付け替えた`));
   }
-  // PEEP_HAND: 相手の手札を覗き見（ログに枚数と名前を表示）
+  // PEEP_HAND: 相手の手札を見る（名前は見た本人だけの行）
   if (stub.id === 'PEEP_HAND') {
     const oppHandPH = ctx.otherState.hand;
-    const namesPH = oppHandPH.map(cn => ctx.cardMap.get(cn)?.CardName ?? cn).join('、');
-    return done(addLog(ctx, `相手の手札を確認（${oppHandPH.length}枚）：${namesPH || 'なし'}`));
+    return done(logLooked(ctx, `対戦相手の手札${oppHandPH.length}枚`, oppHandPH));
   }
   // REVEAL_OPP_HAND_CARD: 相手の手札のカードを1枚公開
   if (stub.id === 'REVEAL_OPP_HAND_CARD') {
@@ -4616,7 +4617,7 @@ export function execStubPart3(
     const bottomLDB = sLDB.deck.at(-1)!;
     // resumeLookAndReorder がカードをデッキに戻すため、先にデッキから取り除く（戻さないと複製される）
     const newSLDB: PlayerState = { ...sLDB, deck: sLDB.deck.slice(0, -1) };
-    return needsInteraction({ ...ctx, ownerState: newSLDB }, {
+    return needsInteraction(logLooked({ ...ctx, ownerState: newSLDB }, 'デッキの一番下', [bottomLDB]), {
       type: 'LOOK_AND_REORDER',
       cards: [bottomLDB],
       canTrash: false,
@@ -6793,7 +6794,7 @@ export function execStubPart3(
     const iszNext: PlayerState = { ...iszRes.state, hand: [...iszRes.state.hand, iszCard] };
     return done({
       ...addLog(setOwnerState(iszOwner, iszNext, ctx),
-        `${cardOf(ctx.cardMap, iszCard)?.CardName ?? iszCard}を手札に戻した`),
+        `${logCardLabel(ctx, iszCard, '裏向きのカード１枚')}を手札に戻した`),
       lastProcessedCards: [iszCard],
     });
   }
@@ -7072,7 +7073,7 @@ export function execStubPart3(
     }));
     // 🆕🔴**§5.1 `V-286`＝原文は「デッキの上からカードを２枚**見る**」**＝共有ログに中身を書かない。
     //   🔑中身は上の選択肢ラベル（`${名}を下に置く`）が配る＝`EffectInteractionModal` は応答者にしか描かない。
-    return needsInteraction(addLog(ctx, `デッキの上から${lookPLC.length}枚を見た`),
+    return needsInteraction(logLooked(ctx, `デッキの上から${lookPLC.length}枚`, lookPLC),
       { type: 'CHOOSE', options: optsPLC, count: 1 });
   }
   if (stub.id === 'INTERNAL_LOOKED_CARD_UNDER_APPLY') {

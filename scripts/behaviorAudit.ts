@@ -18,6 +18,7 @@
  *   npx tsx scripts/behaviorAudit.ts --set WXDi-P02 --limit 20
  *   npx tsx scripts/behaviorAudit.ts --queue > docs/_behavior_queue.txt   # 要レビュー・キュー抽出
  */
+import { isPrivateLogLine } from '../src/engine/hiddenInfo';
 import * as effectEngineAll from '../src/engine/effectEngine';
 import fs from 'fs';
 import { join } from 'path';
@@ -1044,7 +1045,24 @@ function autopilot(first: ExecResult, baseCtx: ExecCtx, choices: string[] = []):
 }
 
 // ── トレース実行 ──
-type Trace = { card: string; name: string; effectId: string; type: string; status: string; detail?: string; diff: string[]; logs: string[]; choices: string[]; board: string[]; prompts?: PromptRec[] };
+type Trace = { card: string; name: string; effectId: string; type: string; status: string; detail?: string; diff: string[]; logs: string[]; choices: string[]; board: string[]; prompts?: PromptRec[]; seen?: SeenHidden[] };
+/** 非公開の領域から始まった札が、ログに名前で出たか（`censusRevealLog.mjs` が原文の「公開する／見る」と突き合わせる）。 */
+type SeenHidden = { l: string; n: string; from: string; to: string; pub: boolean; own: boolean; /** 同名の別の札が公開の置き場に居る＝その札の名前かもしれない */ twin?: boolean };
+function seenHidden(before: Snapshot, after: Snapshot, logs: string[], labels: Map<string, string>): SeenHidden[] {
+  const names = [...before.loc.keys()].map(id => cardMap.get(id)?.CardName ?? '').filter(Boolean);
+  return [...before.loc].flatMap(([id, from]) => {
+    if (!/手札|デッキ|ライフ|チャーム|裏|トラップ|シード|ボックス/.test(from)) return [];
+    const n = cardMap.get(id)?.CardName ?? '';
+    if (!n) return [];
+    const longer = names.filter(x => x !== n && x.includes(n));
+    const hit = (l: string) => longer.reduce((s, x) => s.split(x).join(''), l).includes(n);
+    const pub = logs.some(l => !isPrivateLogLine(l) && hit(l)), own = logs.some(l => isPrivateLogLine(l) && hit(l));
+    const to = after.loc.get(id) ?? '';
+    const base = (w: string) => w.replace(/\[\d+\]/, '');
+    const twin = pub && [before.loc, after.loc].some(m => [...m].some(([o, w]) => o !== id && cardMap.get(o)?.CardName === n && !/手札|デッキ|ライフ|チャーム|裏|トラップ|シード|ボックス/.test(w)));
+    return pub || own || base(to) !== base(from) ? [{ l: labels.get(id) ?? id, n, from, to, pub, own, ...(twin ? { twin } : {}) }] : [];
+  });
+}
 
 // autopilot の選択ログでカード番号をラベルに読み替えるための現在シナリオのラベル表
 let choiceLabels = new Map<string, string>();
@@ -1340,6 +1358,7 @@ function traceEffect(num: string, effIn: CardEffect, variant: Variant = 'base'):
   promptLog = [];
   uiEffect = { id: (eff.effectId as string) ?? '?', card: num };
   const out: { status: string; detail?: string; diff: string[]; logs: string[] } = { status: 'OK', diff: [], logs: [] };
+  let seen: SeenHidden[] | undefined;
   try {
     const first = executeEffect(eff, ctx);
     const ap = autopilot(first, ctx, choices);
@@ -1358,6 +1377,7 @@ function traceEffect(num: string, effIn: CardEffect, variant: Variant = 'base'):
       for (const k of ['granted_effects', 'granted_effects_until_opp_turn', 'keyword_grants_until_opp_turn'] as const) for (const n of Object.keys((b as never as Record<string, object>)[k] ?? {}))
         if (JSON.stringify((a as never as Record<string, Record<string, unknown>>)[k]?.[n]) !== JSON.stringify((b as never as Record<string, Record<string, unknown>>)[k][n])) out.diff.push(`  ${labels.get(n) ?? n}: ${side}側の付与（${k}）`);
     out.logs = ap.result.logs.slice();
+    if (ROUTES) seen = seenHidden(before, after, out.logs, labels);
     // 敗北は engine が「ライフクロスを0にする」で表す（`STUB{DEFEAT}`）＝消えたライフを1行に畳む。
     //   畳まないと不変条件「カードが消えない」（R6-1 I1）が敗北のたびに鳴る。
     // ⚠2026-12-01（`O-552`）から engine はライフを消さず `defeated` を立てる＝この畳み込みは旧ログ向け（残しても害は無い）。
@@ -1368,7 +1388,7 @@ function traceEffect(num: string, effIn: CardEffect, variant: Variant = 'base'):
   } catch (e) {
     out.status = 'CRASH'; out.logs = [(e as Error).message];
   }
-  return { card: num, name, effectId: (eff.effectId as string) ?? '?', type, status: out.status, detail: out.detail, diff: out.diff, logs: out.logs, choices, board, ...(PROMPTS ? { prompts: promptLog } : {}) };
+  return { card: num, name, effectId: (eff.effectId as string) ?? '?', type, status: out.status, detail: out.detail, diff: out.diff, logs: out.logs, choices, board, ...(PROMPTS ? { prompts: promptLog } : {}), ...(seen ? { seen } : {}) };
 }
 
 // 逆翻訳シート（既存 docs/decompile_sheet*.txt）から該当行を引く
@@ -1503,7 +1523,7 @@ if (FAQ_FILE) {
     if (raw.effectType === 'CONTINUOUS') continue;
     const { eff, branches, conds } = tag(raw);
     const visited = new Set<number>(), real = new Map<number, Set<boolean>>();
-    const runs: { v: Variant; path: string[]; status: string; detail?: string; diff: string[]; logs: string[]; choices: string[]; forced: boolean }[] = [];
+    const runs: { v: Variant; path: string[]; status: string; detail?: string; diff: string[]; logs: string[]; choices: string[]; forced: boolean; seen?: SeenHidden[] }[] = [];
     let capped = false;
     for (const v of VARIANTS) {
       const queue: number[][] = [[]];
@@ -1532,7 +1552,7 @@ if (FAQ_FILE) {
         const t = traceEffect(num, eff, v);
         setRouteProbe(null);
         const ds = decisions; routeScript = null;
-        runs.push({ v, path: ds.map(d => `${d.key}=${d.label}`), status: t.status, detail: t.detail, diff: t.diff.map(l => l.trim()), logs: t.logs, choices: t.choices, forced });
+        runs.push({ v, path: ds.map(d => `${d.key}=${d.label}`), status: t.status, detail: t.detail, diff: t.diff.map(l => l.trim()), logs: t.logs, choices: t.choices, forced, ...(t.seen ? { seen: t.seen } : {}) });
         for (let i = script.length; i < ds.length && i < 30; i++) for (let a = 1; a < ds[i].n; a++) {
           const next = [...ds.slice(0, i).map(d => d.pick), a];
           const k = `${ds[i].key}:${a}`;

@@ -14946,7 +14946,7 @@ function applyRevealPickLookOnly(text: string, parsed: EffectAction): EffectActi
   if (/デッキの(?:(?!その中から)[^。]){0,40}公開/.test(text) || !/デッキの[^。]{0,40}見(?:る|て)/.test(text)) return parsed;
   // 「見て…その中から〜を**公開し**手札に加え」＝見た N 枚は非公開・選んだ札だけ公開（`revealPicked`）。
   //   ⚠`then` が既に `SEQUENCE[REVEAL, …]` なら REVEAL が公開を担う＝二重に立てない。
-  const pickRevealed = /その中から[^。]*公開し/.test(text);
+  const pickRevealed = /その中から[^。]*公開(?:し|する)/.test(text);
   // 🔴**その場で書き換えない**（新しい木を返す）＝ビルダーが共有する定数ノードを書き換えると、
   //   **後で parse する別のカード（原文が「公開する」）にまで印が伝わる**（初版で実際に踏んだ＝13効果）。
   let hit = false;
@@ -14958,6 +14958,12 @@ function applyRevealPickLookOnly(text: string, parsed: EffectAction): EffectActi
     for (const [k, v] of Object.entries(obj)) {
       const nv = visit(v);
       if (nv !== v) (out ??= { ...obj })[k] = nv;
+    }
+    // 🆕2026-12-28＝段ごとに選ぶ形（`LOOK_PICK_CHAIN`）も同じ（旧＝この型だけ公開の印が無く、相手に札名が伝わらなかった＝48効果）。
+    if (obj.type === 'LOOK_PICK_CHAIN' && pickRevealed && !obj.publicReveal) {
+      hit = true;
+      out ??= { ...obj };
+      out.revealPicked = true;
     }
     if (obj.type === 'REVEAL_AND_PICK') {
       hit = true;

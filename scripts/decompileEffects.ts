@@ -3136,9 +3136,10 @@ function actionJa(a?: Action, effectType?: string): string {
       //     （`filterJa` は名詞の前に付く修飾語を返す関数で、自己言及の軸は修飾語ではない）。
       const stageDestJa = (s: any) => s.handOrEnergy
         // 🆕2026-11-27＝「手札に加えるかエナゾーンに置き」（WX26-P2-113）＝`handOrEnergy` は行き先を選ばせる。
-        ? '手札に加えるかエナゾーンに置き'
+        ? `${a.revealPicked ? '公開し' : ''}手札に加えるかエナゾーンに置き`
         : s.then !== 'acce'
-        ? destVerb(s.then, s.gateZoneOnly)
+        // 🆕2026-12-28＝`revealPicked`＝「〜を公開し手札に加え」（見た札のうち選んだ札だけ公開）。
+        ? `${a.revealPicked && s.then === 'hand' ? '公開し' : ''}${destVerb(s.then, s.gateZoneOnly)}`
         : s.acceHostTargetsStored
           ? 'それの【アクセ】にし'
         : s.acceHostFilter?.thisCardOnly
@@ -4793,7 +4794,7 @@ function actionJa(a?: Action, effectType?: string): string {
       }
       if (a.id === 'DECK_SIGNI_LEVEL_OVERRIDE') {
         if (!a.deckSigniLevelOverride) return '[DECK_SIGNI_LEVEL_OVERRIDE: クラス／レベルなし（未指定・engine も何もしない）]';
-        return `このターン、あなたのデッキにある＜${a.deckSigniLevelOverride.story}＞のシグニのレベルは${a.deckSigniLevelOverride.level}になる`;
+        return `このターン、あなたのデッキにある＜${a.deckSigniLevelOverride.story}＞のシグニのレベル${a.deckSigniLevelOverride.optional ? `を参照する場合、レベル${a.deckSigniLevelOverride.level}として扱ってもよい` : `は${a.deckSigniLevelOverride.level}になる`}`;
       }
       if (a.id === 'ALL_CENTER_LRIG_GAIN_TYPE_GAME_WIDE') {
         if (!a.gainedLrigType) return '[ALL_CENTER_LRIG_GAIN_TYPE_GAME_WIDE: タイプ名なし（未指定・engine も何もしない）]';
@@ -5623,7 +5624,7 @@ function actionJa(a?: Action, effectType?: string): string {
         // ⚠**`filterJa` も level を出す**ので、ここでは level を抜いた filter を渡す
         //   （渡さないと「レベル2からレベル3のレベル3以下のシグニ」と二重になる）。
         const { level: _lv, ...restF } = f;
-        return `あなたのデッキとトラッシュにある${lvJa}${filterJa(restF)}${f.cardType ?? 'カード'}の基本レベルは1になる`;
+        return `あなたのデッキとトラッシュにある${lvJa}${filterJa(restF)}${f.cardType ?? 'カード'}${a.deckTrashLevelOptional ? 'のレベルを参照する場合、レベル1として扱ってもよい' : 'の基本レベルは1になる'}`;
       }
       // 相手が公開する系（OPP_REVEAL_HAND_AND_LRIG_DECK / OPP_REVEAL_LRIG_DECK / OPP_REVEAL_TOP_AND_HAND・engine実装済み）
       // ＝3枚で公開元（手札＋ルリグデッキ／ルリグデッキ／デッキトップ＋手札）が異なるため currentCardText から原文抽出。

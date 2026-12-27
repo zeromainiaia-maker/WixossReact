@@ -114,6 +114,10 @@ export interface CardData {
    *   `matchesFilter` のレベルと「それぞれレベルの異なる」がこれも見る。
    */
   levelAliases?: number[];
+  /** 場のシグニに載せた別名（`WX26-P2-019-E1`＝「あなたのいずれかの領域」）＝場の実効レベルと並べて読む。 */
+  levelAliasesOnField?: boolean;
+  /** 🆕2026-12-28＝「レベル１のシグニとして扱ってもよい」スペルの、シグニとしての姿（`engine/deckLevels.ts`）。`matchesFilter` がどちらの姿でも当てる。 */
+  treatAs?: CardData;
   /**
    * 🆕2026-12-23＝**別のカードになっている個体**だけに載る、変わる前のカード（表示用・`buildBattleCardMap`）。
    *   `change`＝効果で別のカードになった（「変化」の印を出す）／`flip`＝裏返した（画像だけ差し替える）。
@@ -603,7 +607,7 @@ export interface PlayerState {
    */
   left_field_attrs?: Record<string, { power?: number; level?: number; /** 離れる直前のシグニゾーン（0〜2） */ zone?: number; /** 離れる直前にアップ状態だったか */ up?: boolean }>;
   /** 公開領域から動いたカードの、動く前の色とクラス（色を変えるカードがいるときだけ・`engine/zoneColors.ts`）。処理が全部終わったら消す。 */
-  moved_card_refs?: Record<string, { Color: string; CardClass: string; /** デッキから公開したときのレベル（`engine/deckLevels.ts`） */ Level?: string }>;
+  moved_card_refs?: Record<string, { Color: string; CardClass: string; /** デッキから公開したとき・トラッシュから動く前のレベルと読み替え（`engine/deckLevels.ts`） */ Level?: string; levelAliases?: number[] }>;
   // 次の対戦相手のターン終了時までの一時パワー修正（temp_power_modsの長期版。UNTIL_OPP_TURN_END）
   // ⚠`srcCardNum` は `execPowerModify` が既に書いている（型宣言だけ欠けていた）＝§5.3 `O-247` の
   //   「対戦相手の効果によって減少しない」保護は発生元の支配者で判定するので、ここに無いと長期版だけ素通しになる。
@@ -1887,7 +1891,7 @@ export interface PlayerState {
   // 🏁§5.3 `O-246`（2026-09-04）＝**撤去**（読み手が1人もいない真 no-op だった）。
   //   受け皿は「すべての公開地点に『+1しますか』を挿す」置換効果＝PLAN §5.3 `O-246`。
   // DECK_SIGNI_LEVEL_OVERRIDE: このターン、指定クラスのデッキシグニのレベルをN扱い
-  deck_signi_level_override?: { class: string; level: number };
+  deck_signi_level_override?: { class: string; level: number; /** 「扱ってもよい」＝元のレベルでも読める（`WX18-065`） */ optional?: boolean };
   // REDUCE_PLAY_ABILITY_COST: 次の【出】能力コスト軽減（color×count）
   reduce_next_on_play_cost?: { color: string; count: number };
   // OPTIONAL_DISCARD_GUARD: 手札から任意カードを捨ててガード可能フラグ

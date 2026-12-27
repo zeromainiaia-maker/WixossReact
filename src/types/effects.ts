@@ -2184,6 +2184,8 @@ export interface SelectionConstraint {
   powerOf?: Record<string, number>;
   /** 🆕2026-12-25＝同じく、ターン中に変わっているレベル（候補の番号 → レベル）。JSON には書かない。 */
   levelOf?: Record<string, number>;
+  /** 🆕2026-12-28＝同じく、レベルの読み替え（`engine/deckLevels.ts`）で読めるレベル全部。画面のカード表には読み替えが載らないため。JSON には書かない。 */
+  levelsOf?: Record<string, number[]>;
   sharedColor?: 'all' | 'none';
   /**
    * 🆕**選択集合の全カードが1つ以上のクラスを共有すること**（2026-09-10・§5.3 `O-287`）＝
@@ -3940,6 +3942,8 @@ export interface LookPickChainAction {
   remainder: { location: CardLocation; position: 'top' | 'bottom' | 'any'; shuffle?: boolean; reorder?: boolean };
   /** 🆕2026-12-26＝true＝原文が「見る」ではなく「**公開する**」＝両者に札の名前が見える（ログに名前を出す）。 */
   publicReveal?: boolean;
+  /** 🆕2026-12-28＝「見る…その中から〜を**公開し**手札に加え」＝手札に加える段で選んだ札だけ公開する。 */
+  revealPicked?: boolean;
   _revealed?: string[]; // 内部用: 段間 continuation で公開済みカードを引き継ぐ（JSONには書かない）
   _picked?: string[];   // 内部用: 完了済み stages の全選択（最終 lastProcessedCards／後続条件用）
   _topReserved?: string[]; // 内部用: then:'deck_top' で確定済みの「一番上へ戻す」カード（JSONには書かない）
@@ -5742,6 +5746,10 @@ export interface StubAction {
    * ⚠**旧来の「デッキ/トラッシュのカード自身が宣言する」形も残してある**（生成側は現在0だが受け皿として温存）。
    */
   deckTrashLevel1Filter?: TargetFilter;
+  /** 「レベル１として扱って**もよい**」＝元のレベルでも読める（`WXDi-P05-004`）。無ければ「レベル１になる」（`WXDi-P01-039`）。 */
+  deckTrashLevelOptional?: boolean;
+  /** `INTERNAL_PIN_LEVEL`＝「どのレベルとして扱うか」の答え（`engine/deckLevels.ts`）。 */
+  pinLevel?: { card: string; level: number };
   /** 宣言後の処理が別の型付き action にある場合、逆翻訳では宣言文だけを描く。engine は読まない。 */
   decompileDeclarationOnly?: boolean;
   /**
@@ -6209,7 +6217,7 @@ export interface StubAction {
   /** `GRANT_SIGNI_CLASS`＝このシグニが得る＜クラス＞（原文「このシグニは＜X＞を持つ」）。 */
   grantSigniClass?: { cardClass: string };
   /** `DECK_SIGNI_LEVEL_OVERRIDE`＝デッキ内の＜クラス＞と、参照時に扱うレベル。 */
-  deckSigniLevelOverride?: { story: string; level: number };
+  deckSigniLevelOverride?: { story: string; level: number; optional?: boolean };
   /**
    * `ALL_CENTER_LRIG_GAIN_TYPE_GAME_WIDE`＝すべての場にあるセンタールリグが追加で得る＜ルリグタイプ＞。
    * ⚠**engine は自分側の `lrig_gained_types` にしか積まない**（原文「**すべての**場にある」＝両者）＝
