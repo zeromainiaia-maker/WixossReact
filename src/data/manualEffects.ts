@@ -7777,7 +7777,7 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
           owner: 'self',
           count: 1,
           upToCount: true,
-          filter: { cardType: 'シグニ', cardName: '聖火の祭壇　ヘスチア' },
+          filter: { cardType: 'シグニ', thisCardOnly: true },
         },
       },
       duration: 'INSTANT',
@@ -11890,7 +11890,7 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
   //   自己限定は `cardNum` で書く（`execAddToField` の HAND_CARD 分岐に thisCardOnly の枝が無い）。
   //   ⚠「公開し」は資源の移動を伴わない宣言なのでコストには載せない。
   "WX18-036": [
-    {"effectId":"WX18-036-E3","effectType":"ACTIVATED","timing":["ATTACK_ARTS"],"cost":{"fieldTrash":{"count":2,"filter":{"cardType":"シグニ","story":"悪魔"}}},"action":{"type":"ADD_TO_FIELD","owner":"self","source":{"type":"HAND_CARD","owner":"self","count":1,"upToCount":false,"filter":{"cardType":"シグニ","cardNum":"WX18-036"}}},"duration":"INSTANT","mandatory":false,"handActivated":true,"parseStatus":"MANUAL"},
+    {"effectId":"WX18-036-E3","effectType":"ACTIVATED","timing":["ATTACK_ARTS"],"cost":{"fieldTrash":{"count":2,"filter":{"cardType":"シグニ","story":"悪魔"}}},"action":{"type":"ADD_TO_FIELD","owner":"self","source":{"type":"HAND_CARD","owner":"self","count":1,"upToCount":false,"filter":{"cardType":"シグニ","thisCardOnly":true}}},"duration":"INSTANT","mandatory":false,"handActivated":true,"parseStatus":"MANUAL"},
   ],
 
   "WX25-P1-TK2": [

@@ -6300,6 +6300,8 @@ function execAddToField(a: AddToFieldAction, ctx: ExecCtx): ExecResult {
     const resolvedHandFilter = resolveDynamicFilter(src.filter, addToFieldOwnerSt, ctx.cardMap, addToFieldOtherSt,
       ctx.lastProcessedCards, ctx.effectivePowers, ctx.sourceCardNum, ctx.triggeringCardNum, undefined, undefined, ctx.allColorSigniNums);
     cands = handCandidates(state, resolvedHandFilter, ctx.cardMap, ctx.treatAsClassAllZones);
+    // 🔴2026-12-27＝「このシグニを手札から場に出す」（`WX18-036-E3`）は効果元の1枚だけ（旧＝手札の同名のどれか）。
+    if (src.filter?.thisCardOnly) cands = cands.filter(n => n === ctx.sourceCardNum);
     scope = tgtOwner === 'self' ? 'self_hand' : 'opp_hand';
   } else if (src.type === 'DECK_CARD') {
     // 「デッキの一番上を見る。それが〈filter〉の場合、場に出してもよい」（G141）。
@@ -13608,11 +13610,37 @@ export function canAttachAcceToHost(
   return acceCardsAt(state.field, zoneIdx).length < limit;
 }
 
-function execAttachAcce(a: AttachAcceAction, ctx: ExecCtx): ExecResult {
+/**
+ * 【アクセ】の付け先の候補（宣言の2段選択と直接の経路で共通の1本）。
+ * 🔴2026-12-27＝「**このシグニ**の【アクセ】にする」（`targetFilter.thisCardOnly`・`WX22-Re02-E2`／`WXK11-037-E3`）は効果元だけ、
+ *   「この方法で場に出したシグニの」（`targetsLastProcessed`・`SP24-010-E1`）は覚えたシグニだけ。旧＝どちらも自分のどのシグニでも選べた。
+ */
+function acceHostCandidates(a: AttachAcceAction, ctx: ExecCtx): string[] {
+  const opp = a.targetSigniOwner === 'opponent';
+  const tgtState = opp ? ctx.otherState : ctx.ownerState;
+  const tgtOther = opp ? ctx.ownerState : ctx.otherState;
+  const isTgtTurn = opp ? !(ctx.isOwnerTurn ?? true) : (ctx.isOwnerTurn ?? true);
+  const fixed = a._hostNums ?? (a.targetFilter?.thisCardOnly ? (ctx.sourceCardNum ? [ctx.sourceCardNum] : [])
+    : a.targetsLastProcessed ? (ctx.storedTargetCards?.length ? ctx.storedTargetCards : ctx.lastProcessedCards ?? []) : null);
+  // 🆕§5.3 `O-540`＝チアゾーンのシグニにも【アクセ】できる（添字3＝`signi_acce[3]`）。
+  return fieldSigniStacks(tgtState).flatMap((stack, i) => {
+    const top = stack?.at(-1);
+    if (!top || !canAttachAcceToHost(tgtState, tgtOther, top, i, ctx, isTgtTurn)) return [];
+    if (fixed && !fixed.includes(top)) return [];
+    if (a.targetFilter && !matchesFilter(cardOf(ctx.cardMap, top), a.targetFilter)) return [];
+    return [top];
+  });
+}
+
+function execAttachAcce(aIn: AttachAcceAction, ctx: ExecCtx): ExecResult {
+  let a = aIn;
+  // 付け先が決まっている形は、付ける札を選ぶ前に控える（選んだ札が「直前に処理したカード」を上書きするため）。
+  if ((a.targetsLastProcessed || a.targetFilter?.thisCardOnly) && !a._hostNums) {
+    const hosts = acceHostCandidates(a, ctx);
+    if (hosts.length === 0) return done(addLog(ctx, 'アクセ対象なし'));
+    a = { ...a, _hostNums: hosts };
+  }
   const srcState = a.sourceOwner === 'opponent' ? ctx.otherState : ctx.ownerState;
-  const tgtState = a.targetSigniOwner === 'opponent' ? ctx.otherState : ctx.ownerState;
-  const tgtOther = a.targetSigniOwner === 'opponent' ? ctx.ownerState : ctx.otherState;
-  const isTgtTurn = a.targetSigniOwner === 'opponent' ? !(ctx.isOwnerTurn ?? true) : (ctx.isOwnerTurn ?? true);
 
   // 🆕§5.3 `O-543`＝ゲーム外のクラフトから選んでアクセにする（`WX26-P1-030-E1`）。
   //   段1＝クラフト名の CHOOSE（候補が1つなら省く）→ 個体番号を振る → 段2＝ホスト選択（`_selectingAcceFromHand` の分岐を再利用）。
@@ -13706,18 +13734,7 @@ function execAttachAcce(a: AttachAcceAction, ctx: ExecCtx): ExecResult {
 
   // エナゾーン/手札からのアクセ: ホストシグニ選択
   // targetFilter でホスト側フィルター、signiFilter でアクセカード側フィルター
-  // 🆕§5.3 `O-540`＝チアゾーンのシグニにも【アクセ】できる（添字3＝`signi_acce[3]`）。
-  const hostCands = fieldSigniStacks(tgtState).flatMap((stack, i) => {
-    if (!stack || stack.length === 0) return [];
-    const top = stack[stack.length - 1];
-    if (!canAttachAcceToHost(tgtState, tgtOther, top, i, ctx, isTgtTurn)) return [];
-    if (a.targetFilter && !matchesFilter(ctx.cardMap.get(top), a.targetFilter)) return [];
-    // 🆕`targetsLastProcessed`＝「それを**この方法で場に出したシグニ**の【アクセ】にする」
-    //   （2026-08-31・`SP24-010-E1`）。🔴無いと場の任意のシグニを選べて原文の照応が消える。
-    //   ⚠**直前に処理したカードが場に居ない**（既に離れた等）ときは候補0＝空振り（fail-closed）。
-    if (a.targetsLastProcessed && !(ctx.lastProcessedCards ?? []).includes(top)) return [];
-    return [top];
-  });
+  const hostCands = acceHostCandidates(a, ctx);
   if (hostCands.length === 0) return done(addLog(ctx, 'アクセ対象なし'));
 
   const scope: TargetScope = a.targetSigniOwner === 'opponent' ? 'opp_field' : 'self_field';
@@ -17994,14 +18011,12 @@ function applyDirectActionImpl(action: EffectAction, cardNum: string, ctx: ExecC
       const isTgtTurn = acceAction.targetSigniOwner === 'opponent' ? !(ctx.isOwnerTurn ?? true) : (ctx.isOwnerTurn ?? true);
       // fromHand step1完了: cardNum = 手札から選んだアクセカード。続けてホストシグニ選択(step2)を発行する。
       if (acceAction._selectingAcceFromHand) {
-        const hostCands = fieldSigniStacks(tgtState).flatMap((stack, i) => {   // 🆕`O-540`＝チアゾーンも
-          if (!stack || stack.length === 0) return [];
-          const top = stack[stack.length - 1];
-          if (!canAttachAcceToHost(tgtState, tgtOther, top, i, ctx, isTgtTurn)) return [];
-          if (acceAction.targetFilter && !matchesFilter(cardOf(ctx.cardMap, top), acceAction.targetFilter)) return [];
-          return [top];
-        });
+        const hostCands = acceHostCandidates(acceAction, ctx);
         if (hostCands.length === 0) return done(addLog(ctx, 'アクセ対象なし'));
+        // 付け先が1体に決まっている（「このシグニの」「この方法で場に出したシグニの」）なら選ばせない。
+        if (acceAction._hostNums && hostCands.length === 1) {
+          return applyDirectAction({ ...acceAction, _selectingAcceFromHand: false, _pickedAcceCard: cardNum } as import('../types/effects').EffectAction, hostCands[0], ctx);
+        }
         const scope: TargetScope = acceAction.targetSigniOwner === 'opponent' ? 'opp_field' : 'self_field';
         // 選んだアクセカード(cardNum)を _pickedAcceCard に載せ、step2 の thenAction へ確実に引き渡す
         return needsInteraction(addLog(ctx, 'どのシグニにアクセしますか？'), {

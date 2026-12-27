@@ -1,7 +1,7 @@
 {
   "name": "wixossreact",
   "private": true,
-  "version": "1.051",
+  "version": "1.052",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -44,6 +44,7 @@
     "census:usecost": "node scripts/censusUseCost.mjs",
     "census:useplay": "node scripts/censusUsePlay.mjs",
     "census:prompts": "node scripts/censusPrompts.mjs",
+    "census:this": "node scripts/censusThis.mjs",
     "play:ui": "node scripts/playUi.mjs",
     "census:promptui": "node scripts/censusPromptUi.mjs",
     "census:overlap": "tsx scripts/censusOverlap.ts --jobs 16",

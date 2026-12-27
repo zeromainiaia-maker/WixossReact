@@ -5369,6 +5369,7 @@ export interface AttachAcceAction {
   signiFilter?: TargetFilter;   // アクセカードのフィルター（手札から選ぶ場合に使用）
   targetFilter?: TargetFilter;  // 対象シグニのフィルター（ホスト側のフィルター）
   _selectingAcceFromHand?: boolean; // 内部: fromHand step1（手札からアクセカード選択中）のthenActionマーカー
+  _hostNums?: string[];             // 内部: 付け先が決まっている形（「このシグニの」等）で控えた付け先
   _pickedAcceCard?: string;         // 内部: fromHand step1で選んだアクセカード（step2ホスト選択のthenActionへ引き渡す）
   /**
    * 🆕§5.3 `O-543`（`WX26-P1-030-E1`「クラフトの《A》か《B》か《C》１枚をそれの【アクセ】にする」）＝

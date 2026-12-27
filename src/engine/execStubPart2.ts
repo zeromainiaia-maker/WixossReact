@@ -3470,10 +3470,9 @@ export function execStubPart2(
     //   **別のシードを開花できてしまった**）。
     if (stub.seedTargetSelf) {
       const selfNumSB = ctx.sourceCardNum ? getCardNum(ctx.sourceCardNum) : '';
-      const selfZoneSB = [0, 1, 2].find(zi => {
-        const sd = seedsSB[zi];
-        return !!sd && (sd === ctx.sourceCardNum || getCardNum(sd) === selfNumSB);
-      });
+      // 🔴2026-12-27＝効果元そのものを先に探す（同名の【シード】が2枚あるときに左の1枚を開花していた）。
+      const selfZoneSB = [0, 1, 2].find(zi => !!seedsSB[zi] && seedsSB[zi] === ctx.sourceCardNum)
+        ?? [0, 1, 2].find(zi => !!seedsSB[zi] && getCardNum(seedsSB[zi]!) === selfNumSB);
       if (selfZoneSB === undefined) return done(addLog(ctx, '開花：この【シード】が見つからない'));
       return exec(({ ...stub, id: 'INTERNAL_BLOOM_SEED', value: selfZoneSB } as StubAction) as EffectAction, ctx);
     }

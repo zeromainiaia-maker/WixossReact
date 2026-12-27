@@ -209,6 +209,7 @@ import { declareModeChoice, declaredModesValid } from '../src/screens/battle/dec
 import { declareQueuedSpellModes, virusJustCount } from '../src/engine/execUtils';
 import { signiZoneNonSigniCards, stripSigniZoneNonSigniCards, pluckSigniZoneNonSigniCard } from '../src/engine/execUtils';
 import { collectEffectSpellUseTriggers } from '../src/engine/triggerCollect';
+import { zoneCardsOf } from '../src/engine/execUtils';
 import { freshTokenInstanceId, addBarrierTokens as addBarrierTokensT } from '../src/engine/execUtils';
 import { hasActivePreventDamageWindow } from '../src/screens/battle/battleUtils';
 import { signiAbilityCosts } from '../src/utils/signiAbilityCost';
@@ -68626,12 +68627,11 @@ test('段2 Sheet2⑥ WX16-024-LAYER-E1: パワー15000以上は**発生源側**�
 test('段2 Sheet2⑥ WX18-036-E3: 手札から起動し、**このカード自身**だけを場に出す', () => {
   const eff = effectsMap.get('WX18-036')!.find(e => e.effectId === 'WX18-036-E3')!;
   eq((eff as unknown as { handActivated?: boolean }).handActivated, true, '手札からの起動として提示される');
-  const src = (eff.action as unknown as { source: { type: string; filter: { cardNum?: string } } }).source;
+  const src = (eff.action as unknown as { source: { type: string; filter: { cardNum?: string; thisCardOnly?: boolean } } }).source;
   eq(src.type, 'HAND_CARD', '出す先は手札');
-  eq(src.filter.cardNum, 'WX18-036', 'このカード番号だけ＝手札の任意のシグニを出せない');
-  // ⚠`HAND_CARD` 分岐は `thisCardOnly` を読まない（`matchesFilter` が黙って無視する）ので
-  //   自己限定は cardNum で書く。thisCardOnly に書き換えたらこの assert が落ちる＝設計メモの固定。
-  ok(!JSON.stringify(src.filter).includes('thisCardOnly'), 'thisCardOnly では効かないので使わない');
+  eq(src.filter.thisCardOnly, true, 'このカードだけ＝手札の任意のシグニを出せない');
+  // 2026-12-27＝`HAND_CARD` も `thisCardOnly` を読む（旧＝読まないので cardNum で書いていた）。
+  eq(src.filter.cardNum, undefined, '番号では探さない（同名2枚のどちらでも出せてしまう）');
 });
 
 test('段2 Sheet2⑥ ON_TRASH「コストとして場から」＝3枚とも any_ally + fromFieldByCostOnly', () => {
@@ -115530,6 +115530,64 @@ test('2026-12-27 CPU観戦の盤面のカード表は計算と同じ集め方（
   eq((src.match(/cardsForMatch\(cards, /g) ?? []).length, 2, '🔴観戦の表示側が裏面を落とす集め方に戻った');
   ok(cardsForMatch([...cardMap.values()] as CardData[], ['WXK03-003A#1']).some(x => x.CardNum === 'WXK03-003B'), '裏面が入る');
 });
+
+// ── 2026-12-27「この〜」の全数検査（`npm run census:this`）で直したもの ──
+test('2026-12-27 「このシグニのパワーは、このシグニの下にあるカード1枚につき＋N」は効果元だけ（6枚）', () => withSavedCursor(() => {
+  for (const num of ['WX05-023', 'WX17-026', 'WX24-P2-056', 'WX25-P1-090', 'WXDi-P12-052', 'WDK15-011']) {
+    const eff = effectsMap.get(num)!.find(e => JSON.stringify(e.action).includes('POWER_MODIFY_PER_STACK'))!;
+    const only = new Map([[num, [{ ...eff, activeCondition: undefined, condition: undefined } as CardEffect]]]);
+    const st = mkState({ signi: ['WX04-068', 'WX04-072', num] });
+    const calc = (s: PlayerState) => calcFieldPowers(s, mkState({}), true, only, cardMap as Map<string, CardData>);
+    const base = calc(st);
+    const up = calc({ ...st, field: { ...st.field, signi: [st.field.signi[0], st.field.signi[1], ['UNDER1', 'UNDER2', num]] } } as PlayerState);
+    ok(up.get(num)! > base.get(num)!, `${num}: 自身が上がらない`);
+    eq(`${up.get('WX04-068')},${up.get('WX04-072')}`, `${base.get('WX04-068')},${base.get('WX04-072')}`, `🔴${num}: 味方のシグニまで上がった`);
+  }
+}));
+test('2026-12-27 「このシグニと《X》のパワーを＋4000」は効果元と名前の一致したシグニだけ（WXDi-P11-051）', () => withSavedCursor(() => {
+  const num = 'WXDi-P11-051';
+  const eff = effectsMap.get(num)!.find(e => e.effectId === `${num}-E1`)!;
+  const want = (eff.action as { target: { filter: { anyOf: { cardName?: string }[] } } }).target.filter.anyOf.find(f => f.cardName)!.cardName!;
+  const partner = [...cardMap.values()].find(x => x.CardName === want)!.CardNum;
+  const st = mkState({ signi: ['WX04-068', partner, num] });
+  const on = calcFieldPowers(st, mkState({}), true, new Map([[num, [{ ...eff, activeCondition: undefined, condition: undefined } as CardEffect]]]), cardMap as Map<string, CardData>);
+  const off = calcFieldPowers(st, mkState({}), true, new Map(), cardMap as Map<string, CardData>);
+  eq(['WX04-068', partner, num].map(n => on.get(n)! - off.get(n)!).join(), '0,4000,4000', '🔴関係ないシグニまで上がる・二重に足す');
+}));
+test('2026-12-27 「このシグニの【アクセ】にする」「この方法で場に出したシグニの【アクセ】にする」は付け先を選ばせない', () => withSavedCursor(() => {
+  const acce = findCard(c => matchesFilter(c, { cardType: 'シグニ', cardClass: '調理', story: '調理', hasIcon: 'アクセ' } as never));
+  for (const [num, id, zone] of [['WX22-Re02', 'WX22-Re02-E2', 'energy'], ['WXK11-037', 'WXK11-037-E3', 'hand']] as const) {
+    const me = `${num}#2`, twin = `${num}#1`;
+    const c = mkCtx({ signi: [twin, 'WX04-068#1', me] }, {}, me);
+    const cx = { ...c, cardMap: new InstanceMap<CardData>(cardMap), ownerState: { ...c.ownerState, [zone]: [`${acce}#5`] } } as ExecCtx;
+    const r = finish(executeAction(effectsMap.get(num)!.find(e => e.effectId === id)!.action, cx), cx);
+    eq(JSON.stringify((r.ownerState.field.signi_acce ?? []).map(x => x?.join() ?? null).slice(0, 3)), JSON.stringify([null, null, `${acce}#5`]), `🔴${id}: 別のシグニに付いた`);
+    eq(r.ownerState[zone].length, 0, `${id}: 元の置き場に残った`);
+  }
+  const placed = 'WX22-Re02#3';
+  const c = mkCtx({ signi: ['WX04-068#1', placed, null] as never }, {}, 'SP24-010#1');
+  const cx = { ...c, cardMap: new InstanceMap<CardData>(cardMap), storedTargetCards: [placed], ownerState: { ...c.ownerState, energy: [`${acce}#5`] } } as ExecCtx;
+  const act = (effectsMap.get('SP24-010')![0].action as { steps: EffectAction[] }).steps.find(s => s.type === 'ATTACH_ACCE')!;
+  const r = finish(executeAction(act, cx), cx);
+  eq(r.ownerState.field.signi_acce?.[1]?.join(), `${acce}#5`, '🔴場に出したシグニ以外に付いた');
+}));
+test('2026-12-27 「このシグニを手札／トラッシュから場に出す」は同名が2枚あっても効果元の1枚', () => withSavedCursor(() => {
+  for (const [num, id, zone] of [['WX18-036', 'WX18-036-E3', 'hand'], ['WX11-026', 'WX11-026-E1', 'trash']] as const) {
+    const me = `${num}#2`, twin = `${num}#1`;
+    const c = mkCtx({}, {}, me);
+    const cx = { ...c, cardMap: new InstanceMap<CardData>(cardMap), ownerState: { ...c.ownerState, [zone]: [twin, me], field: { ...c.ownerState.field, signi: [null, null, null] } } } as ExecCtx;
+    const r = finish(executeAction(effectsMap.get(num)!.find(e => e.effectId === id)!.action, cx), cx);
+    ok(r.ownerState.field.signi.some(z => z?.at(-1) === me) && r.ownerState[zone].join() === twin, `🔴${id}: 同名の別の1枚が出た`);
+  }
+}));
+test('2026-12-27 「このシグニの下にあるカード」「このシグニを【ビート】にする」は同名が左にいても効果元', () => withSavedCursor(() => {
+  const me = 'WXK09-060#2', twin = 'WXK09-060#1';
+  const c = mkCtx({}, {}, me);
+  const st = { ...c.ownerState, field: { ...c.ownerState.field, signi: [['WX04-068#1', twin], null, ['WX04-068#2', 'WX04-068#3', 'WX04-068#4', me]] } } as PlayerState;
+  eq(zoneCardsOf({ zone: 'under', owner: 'self' } as never, st, c.otherState, me).length, 3, '🔴同名の別の1体の下を数えた');
+  const paid = payBeatSigniCost(st, me, cardMap as Map<string, CardData>, { includeSelf: true, otherCount: 0 } as never);
+  eq(paid.moved.join(), me, '🔴同名の別の1体を【ビート】にした');
+}));
 
 void (async () => {
 for (const t of asyncTestQueue) {

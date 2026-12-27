@@ -3059,8 +3059,13 @@ function calcFieldPowersInner(
             if (targetIsOwner) {
               // POWER_FLIP: ownerState の自己バフを反転（正デルタ → 負デルタ）
               const ownerDelta = flipOwnerPosDelta && effectiveDelta > 0 ? -effectiveDelta : effectiveDelta;
-              applyDeltaToState(ownerState, ownerDelta, contFilter, cardMap, powers,
-                ownerPowerProtection, undefined, (mod.excludeSelf || target.filter?.excludeSelf) ? topNum : undefined,
+              // 🔴2026-12-27＝「**このシグニと**《X》のパワーを＋N」（`anyOf` の中の `thisCardOnly`・`WXDi-P11-051-E1`）。
+              //   `matchesFilter` は `thisCardOnly` を無視する＝旧は自分のシグニ全部が当たっていた。効果元は別に1回だけ足す。
+              const withSelf = contFilter?.anyOf?.some(f => f.thisCardOnly) === true;
+              const ownerFilter = withSelf ? { ...contFilter, anyOf: contFilter!.anyOf!.filter(f => !f.thisCardOnly) } : contFilter;
+              if (withSelf && powers.has(topNum)) applyDeltaToCard(topNum, ownerDelta, powers, ownerPowerProtection);
+              applyDeltaToState(ownerState, ownerDelta, ownerFilter, cardMap, powers,
+                ownerPowerProtection, undefined, (withSelf || mod.excludeSelf || target.filter?.excludeSelf) ? topNum : undefined,
                 adjacentZones, perLvlMod);
             }
             if (targetIsOther && !adjacentZones) {
@@ -3101,7 +3106,10 @@ function calcFieldPowersInner(
           const stackBelow = stack ? stack.length - 1 : 0;
           if (stackBelow <= 0) continue;
           const stackDelta = mod.deltaPerCard * stackBelow;
-          applyDeltaToState(ownerState, stackDelta, mod.target.filter, cardMap, powers, ownerPowerProtection);
+          // 🔴2026-12-27＝1体指定は「このシグニのパワー」＝効果元だけ（旧＝自分のシグニ全部に掛かっていた・`WX17-026-E1` ほか6枚）。
+          if (mod.target.count !== 'ALL') {
+            if (powers.has(topNum)) applyDeltaToCard(topNum, stackDelta, powers, ownerPowerProtection);
+          } else applyDeltaToState(ownerState, stackDelta, mod.target.filter, cardMap, powers, ownerPowerProtection);
         }
 
         // POWER_MODIFY_PER_LEVEL_SUM: 場の他シグニのレベル合計に比例したパワー増減

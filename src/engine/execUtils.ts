@@ -680,12 +680,13 @@ export function checkZoneCards(state: PlayerState): string[] {
 function underCardsOfSource(ownerSt: PlayerState, sourceCardNum?: string): string[] {
   if (!sourceCardNum) return [];
   const bare = getCardNum(sourceCardNum);
-  for (const stack of fieldSigniStacks(ownerSt)) {
-    if (!stack || stack.length === 0) continue;
-    const exact = stack.indexOf(sourceCardNum);
-    const idx = exact >= 0 ? exact : stack.findIndex(cardNum => getCardNum(cardNum) === bare);
-    if (idx < 0) continue;
-    return stack.slice(0, idx);
+  const stacks = fieldSigniStacks(ownerSt).filter((s): s is string[] => !!s?.length);
+  // 🔴2026-12-27＝**完全一致を全ゾーンで先に探す**（旧＝ゾーンごとに番号一致へ落ちて、左にいる同名の別の1体の下を数えた）。
+  const exact = stacks.find(s => s.includes(sourceCardNum));
+  if (exact) return exact.slice(0, exact.indexOf(sourceCardNum));
+  for (const stack of stacks) {
+    const idx = stack.findIndex(cardNum => getCardNum(cardNum) === bare);
+    if (idx >= 0) return stack.slice(0, idx);
   }
   return [];
 }
@@ -2372,7 +2373,9 @@ export function analyzeBeatSigniCost(
   // 原文が効果元自身のカード名を《〜》以外と印字する文型なので、同名の別コピーも支払えない。
   const excludedName = spec?.excludeSelf ? sourceCard?.CardName : undefined;
   const signi = state.field.signi;
-  const selfZone = signi.findIndex(s => getCardNum(s?.at(-1) ?? '') === srcNum && (s?.length ?? 0) > 0);
+  // 🔴2026-12-27＝効果元そのものを先に探す（旧＝左にいる同名の別の1体を「このシグニ」として【ビート】にした）。
+  const exactZone = signi.findIndex(s => s?.at(-1) === sourceCardNum);
+  const selfZone = exactZone >= 0 ? exactZone : signi.findIndex(s => getCardNum(s?.at(-1) ?? '') === srcNum && (s?.length ?? 0) > 0);
   const eligibleOtherZones = signi
     .map((s, zi) => ({ zi, cn: s?.at(-1) }))
     .filter(z => z.cn && (selfEligible || z.zi !== selfZone)

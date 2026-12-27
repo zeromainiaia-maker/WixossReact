@@ -1347,7 +1347,8 @@ export function applyCpuMoveSim(ctx: CpuMoveCtx, move: CpuMove): CpuSimBoard | n
     fire({ entries: r.entries, used: r.usedLimitIds });
   }
   if (source && (move.kind === 'deploy' || move.kind === 'activate')) {
-    const inst = cpu.field.signi.map(z => z?.at(-1)).find(id => id === source || (!!id && getCardNum(id) === getCardNum(source)));
+    const topsS = cpu.field.signi.map(z => z?.at(-1));
+    const inst = topsS.find(id => id === source) ?? topsS.find(id => !!id && getCardNum(id) === getCardNum(source));
     const banished = ctx.opponent.field.signi.flatMap(z => z?.at(-1) ?? [])
       .filter(id => !opp.field.signi.some(z => z?.includes(id)) && opp.energy.includes(id));
     if (inst && banished.length > 0) {

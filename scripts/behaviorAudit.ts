@@ -18,6 +18,7 @@
  *   npx tsx scripts/behaviorAudit.ts --set WXDi-P02 --limit 20
  *   npx tsx scripts/behaviorAudit.ts --queue > docs/_behavior_queue.txt   # 要レビュー・キュー抽出
  */
+import * as effectEngineAll from '../src/engine/effectEngine';
 import fs from 'fs';
 import { join } from 'path';
 import { pathToFileURL } from 'url';
@@ -89,6 +90,8 @@ function applyFaqBoard(ctx: ExecCtx, self: string, board: Record<string, number>
     }
   }
 }
+/** 「この〜」の検査（`npm run census:this`）の出力先。 */
+const THIS_OUT = argVal('--this-out');
 const COMBO_ONLY = argVal('--combo-only')?.split(',');
 /**
  * 🆕2026-12-26＝選択をまたいで持ち越す情報を変えて実行し、普段の結果と比べる（違う効果＝持ち越しに頼っている効果）。
@@ -1112,7 +1115,10 @@ function forceConditions<T>(node: T): T {
  */
 const COMBOS = ['prod', 'immune', 'noBanish', 'noBounce', 'noDown', 'big', 'small', 'lvUp', 'lost', 'ids', 'clone', 'twin',
   'noPower', 'noMinus', 'noLoss', 'noMove', 'onlyBanish', 'zoneLock', 'lifeLock', 'noDraw', 'noDeckEna', 'noPlace', 'shadow', 'redirect'] as const;
-type Combo = typeof COMBOS[number];
+/** `this`＝ids ＋ 効果元より**前**（左のゾーン・先頭）に同じカードの身代わりを置く（場・キー・アシスト・手札・エナ・トラッシュ・ルリグトラッシュ）。
+ *  `thisClone`＝その身代わりを、中身が同じで番号だけ違うカードにしたもの（`this` と結果が違えば、同名のどちらかを取り違えている）。 */
+type Combo = typeof COMBOS[number] | 'this' | 'thisClone';
+const THIS_TWIN = '身代わり';
 let COMBO: Combo | null = null;
 class Overlay<V> extends Map<string, V> {
   private readonly src: Map<string, V>;
@@ -1148,15 +1154,44 @@ const PROTECT = (from: string[]): CardEffect => ({ effectId: 'COMBO-E1', effectT
 function applyCombo(ctx: ExecCtx, labels: Map<string, string>, eff: CardEffect, num: string, combo: Combo): { ctx: ExecCtx; labels: Map<string, string>; self: string } {
   let own = ctx.ownerState as PlayerState, opp = ctx.otherState as PlayerState, self = num;
   let trig = ctx.triggeringCardNum;
-  if (combo === 'clone') { comboCards.set(CLONE, { ...cardMap.get(num)!, CardNum: CLONE }); comboFx.set(CLONE, effectsMap.get(num) ?? []); }
-  if (combo === 'ids' || combo === 'twin' || combo === 'clone') {
+  if (combo === 'clone' || combo === 'thisClone') { comboCards.set(CLONE, { ...cardMap.get(num)!, CardNum: CLONE }); comboFx.set(CLONE, effectsMap.get(num) ?? []); }
+  if (combo === 'ids' || combo === 'twin' || combo === 'clone' || combo === 'this' || combo === 'thisClone') {
     let n = 0;
     const id = new Map([...labels.keys()].map(k => [k, `${k}#${++n}`]));
     const conv = <T,>(v: T): T => (typeof v === 'string' ? (id.get(v) ?? v) : Array.isArray(v) ? v.map(conv)
       : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [id.get(k) ?? k, conv(x)])) : v) as T;
     own = conv(own); opp = conv(opp); trig = conv(trig); self = id.get(num) ?? num;
     labels = new Map([...labels].map(([k, l]) => [id.get(k)!, l]));
-    if (combo !== 'ids' && cardMap.get(num)?.Type?.includes('シグニ')) {
+    if (combo === 'this' || combo === 'thisClone') {
+      const twin = (k: number) => { const t = `${combo === 'this' ? num : CLONE}#8${k}`; labels.set(t, `${THIS_TWIN}${k}`); return t; };
+      const f = own.field = { ...own.field }, z0 = f.signi.findIndex(x => x?.at(-1) === self);
+      if (z0 >= 0) {
+        // 効果元を右端へ移し、左端に同じカード（下のカード・チャーム・アクセも持つ）を置く
+        const swap = (a: unknown): unknown => { if (!Array.isArray(a) || a.length < 3) return a; const b = [...a]; [b[z0], b[2]] = [b[2], b[z0]]; return b; };
+        for (const k of ['signi', 'signi_down', 'signi_frozen', 'signi_charms', 'signi_acce', 'signi_virus', 'signi_armor', 'cross_state', 'signi_soul', 'signi_seeds'] as const) (f as Record<string, unknown>)[k] = swap(f[k]);
+        const spare = (k: number) => { const u = own.life_cloth[k]; labels.set(u, `${THIS_TWIN}の下${k}`); return u; };
+        f.signi = f.signi.map((x, i) => (i === 0 ? [spare(0), spare(1), twin(1)] : x));
+        own.life_cloth = own.life_cloth.slice(2);
+      }
+      // 「このシグニをエナゾーンから場に出す」など＝場から離れたあとで動く効果は、書いてある置き場に効果元を置く（`open` の盤面だけ＝相手の使用中のスペルで見分ける）
+      const text = abilityBlockTextOf(cardMap.get(num)!, String(eff.effectId ?? '').replace(/\+\d+$/, ''));
+      const from = /この(?:シグニ|カード)を(?:あなたの)?エナゾーンから|エナゾーンからこの/.test(text) ? 'energy' : /この(?:シグニ|カード)を(?:あなたの)?トラッシュから|トラッシュにあるこの|このカードが捨てられた/.test(text) ? 'trash'
+        : /この(?:シグニ|カード)を(?:あなたの)?手札から/.test(text) ? 'hand' : null;
+      const at = f.signi.findIndex(x => x?.at(-1) === self);
+      if (from && at >= 0 && opp.counterable_spell_this_turn) { f.signi = f.signi.map((x, i) => (i === at ? null : x)); own[from] = [...own[from], self]; }
+      for (const k of ['hand', 'energy', 'trash', 'lrig_trash'] as const) if (own[k].includes(self)) own[k] = [twin(2), ...own[k].filter(x => x !== self), self];
+      if (cardMap.get(num)?.Type === 'キー') { f.key_piece = twin(3); f.key_piece_extra = [self]; }
+      if (f.assist_lrig_l?.at(-1) === self) { f.assist_lrig_r = f.assist_lrig_l; f.assist_lrig_l = [twin(4)]; }
+      // 「この〜をアップする」＝アップ済みだと何も起きず、当たったかどうかが分からない
+      if (/この(シグニ|ルリグ)をアップ/.test(abilityBlockTextOf(cardMap.get(num)!, String(eff.effectId ?? '').replace(/\+\d+$/, '')))) {
+        const z = f.signi.findIndex(x => x?.at(-1) === self);
+        if (z >= 0) f.signi_down = (f.signi_down ?? [false, false, false]).map((d, i) => d || i === z);
+        if (f.lrig.at(-1) === self) f.lrig_down = true;
+        if (f.assist_lrig_l?.at(-1) === self) f.assist_lrig_l_down = true;
+        if (f.assist_lrig_r?.at(-1) === self) f.assist_lrig_r_down = true;
+      }
+    }
+    if (combo !== 'ids' && combo !== 'this' && combo !== 'thisClone' && cardMap.get(num)?.Type?.includes('シグニ')) {
       for (const [side, st] of [['自', own], ['相', opp]] as const) {
         const z = st.field.signi.findLastIndex((x: string[] | null) => !!x?.length && x.at(-1) !== self);
         if (z < 0) continue;
@@ -1197,6 +1232,75 @@ function applyCombo(ctx: ExecCtx, labels: Map<string, string>, eff: CardEffect, 
   const m = effectProtectionMaterials({ ownerState: own, otherState: opp, isOwnerTurn: true, cardMap: cards2, effectsMap: fx2, turnPhase: 'MAIN', sourceCardNum: self, effectType: eff.effectType });
   return { labels, self, ctx: { ...ctx, otherState: opp, ...effectProtectionCtxFields(m), effectsMap: fx2, isOwnerTurn: true, sourceCardNum: self, triggeringCardNum: trig } as ExecCtx };
 }
+
+/** 【常】の「この〜」＝その効果があるときと無いときで、場のどの札の計算結果（パワー・キーワード・耐性・レベル）が変わるか。身代わりは効果を持たない。 */
+function continuousHits(num: string, effIn: CardEffect): string[] {
+  const { activeCondition: _a, condition: _c, crossOnly: _x, kizunaIcon: _k, ...eff } = forceConditions(effIn) as CardEffect & { condition?: unknown; activeCondition?: unknown; crossOnly?: unknown; kizunaIcon?: unknown };
+  const hits = new Set<string>();
+  for (const v of ['rich', 'base'] as const) for (const turn of [true, false]) {
+   const seen: Record<string, Map<string, string>> = {};
+   for (const mode of ['this', 'thisClone'] as const) {
+    const { ctx, labels, self } = (() => { const b = buildScenario(num, effIn, v); return applyCombo(b.ctx, b.labels, effIn, num, mode); })();
+    const own = ctx.ownerState, opp = ctx.otherState, cm = comboCards as Map<string, CardData>;
+    const calc = (list: CardEffect[]) => {
+      const twins = [...labels].filter(([, l]) => l.startsWith(THIS_TWIN)).map(([n]) => [n, [] as CardEffect[]] as const);
+      const fx = new Overlay<CardEffect[]>(comboFx, new Map([...twins, [num, []], [self, list]]));
+      const out = new Map<string, string>();
+      const put = (what: string, f: () => unknown) => {
+        let got: unknown; try { got = f(); } catch (e) { out.set(`${what}/例外`, (e as Error).message); return; }
+        const pairs: [string, unknown][] = got instanceof Map ? [...got] : got instanceof Set ? [...got].map(n => [n as string, 1]) : Array.isArray(got) ? got.map(n => (typeof n === 'string' ? [n, 1] : [JSON.stringify(n), 1])) : got && typeof got === 'object' ? Object.entries(got) : [];
+        for (const [n, x] of pairs) out.set(`${what}/${labels.get(n) ?? n}`, JSON.stringify(x, (_k, y) => (y instanceof Set ? [...y] : y instanceof Map ? [...y] : y)));
+      };
+      const E = effectEngineAll;
+      for (const [side, a, b, t] of [['自', own, opp, turn], ['相', opp, own, !turn]] as const) {
+        put(`${side}パワー`, () => E.calcFieldPowers(a, b, t, fx, cm, 'MAIN'));
+        put(`${side}キーワード`, () => E.collectContinuousGrantedKeywords(a, b, t, fx, cm));
+        put(`${side}ダウンしない`, () => E.collectDownProtectedSigni(a, cm, fx, b, t));
+        put(`${side}バニッシュされない`, () => E.collectBanishEffectProtectedSigni(a, b, t, fx, cm));
+        put(`${side}バトルでバニッシュされない`, () => E.collectBanishEffectProtectedSigni(a, b, t, fx, cm, undefined, 'battle' as never));
+        for (const st of ['シグニ', 'ルリグ', 'アーツ', 'スペル']) put(`${side}効果を受けない${st}`, () => E.collectEffectImmuneSigni(a, b, cm, fx, t, st));
+        put(`${side}手札に戻らない`, () => E.collectBounceProtectedSigni(a, cm, fx, b, t));
+        put(`${side}パワー保護`, () => E.collectPowerProtectedSigni(a, cm, fx, b, t));
+        put(`${side}トラッシュ保護`, () => E.collectTrashFieldProtectedSigni(a, cm, fx, b, t));
+        put(`${side}能力保護`, () => E.collectAbilityProtectedSigni(a, b, cm, fx, t));
+        put(`${side}複数アクセ`, () => E.collectMultiAcceSigni(a, fx, cm, b, t));
+        put(`${side}全色`, () => E.collectAllColorSigni(a, fx, cm, b, t));
+        put(`${side}色追加`, () => E.collectFieldSigniExtraColors(a, cm, fx, b, t));
+        put(`${side}能力を失う`, () => E.collectContinuousAbilitiesRemovedSigni(a, b, t, fx, cm));
+        put(`${side}能力を得ない`, () => E.collectAbilityGainProtectedSigni(a, b, cm, fx, t));
+        put(`${side}レベル`, () => E.calcSigniLevels(a, b, fx, cm));
+        put(`${side}身代わりチャーム`, () => E.collectCharmShieldSigni(a, b, t, fx, cm));
+        put(`${side}アタック無効にならない`, () => E.collectAttackNegationProtectedSigni(a, b, cm, fx, t));
+        put(`${side}封じ`, () => E.calcContinuousBlockedActions(a, b, t, fx, cm));
+      }
+      put('状態変化', () => E.calcContinuousSigniMutations(own, opp, turn, fx, cm));
+      put('付与能力', () => E.collectGrantedFromLayer(own, opp, fx, cm, turn as never));
+      return out;
+    };
+    const on = calc([eff as CardEffect]);
+    seen[mode] = on;
+    if (mode === 'thisClone') { for (const k of new Set([...on.keys(), ...seen.this.keys()])) if (on.get(k)?.replaceAll(CLONE, num) !== seen.this.get(k)) hits.add(`取り違え ${k}: 同名 ${seen.this.get(k)?.slice(0, 60)} ‖ 別番号 ${on.get(k)?.slice(0, 60)}`); continue; }
+    const off = calc([]);
+    for (const k of new Set([...on.keys(), ...off.keys()])) if (on.get(k) !== off.get(k)) hits.add(`${k}: ${String(off.get(k) ?? 'なし').slice(0, 40)}→${String(on.get(k) ?? 'なし').slice(0, 90)}`);
+   }
+  }
+  return [...hits];
+}
+
+/** 付与される能力・仕掛けておく誘発の中身も、1つの効果として道を通す（`<元の効果>+1`）。 */
+const withNested = (e: CardEffect): CardEffect[] => {
+  const found: CardEffect[] = [];
+  (function dig(v: unknown): void {
+    if (Array.isArray(v)) { v.forEach(dig); return; }
+    if (!v || typeof v !== 'object') return;
+    if (v !== e && 'effectType' in v && 'action' in v) found.push({ ...(v as CardEffect), effectId: `${e.effectId}+${found.length + 1}` });
+    const d = v as { type?: string; effect?: unknown; burstAction?: unknown };
+    const later = d.type === 'INSTALL_DELAYED_TRIGGER' ? d.effect : d.burstAction;
+    if (later) found.push({ effectType: 'AUTO', action: later, effectId: `${e.effectId}+${found.length + 1}` } as unknown as CardEffect);
+    Object.values(v).forEach(dig);
+  })(e);
+  return [e, ...found];
+};
 
 function traceEffect(num: string, effIn: CardEffect, variant: Variant = 'base'): Trace {
   const eff = FORCE_COND
@@ -1250,6 +1354,9 @@ function traceEffect(num: string, effIn: CardEffect, variant: Variant = 'base'):
       const b0 = pw(ctx), a0 = pw(afterCtx);
       for (const [n, v] of a0) if (b0.has(n) && b0.get(n) !== v) out.diff.push(`  実効パワー ${labels.get(n) ?? n}: ${b0.get(n)}→${v}`);
     }
+    if (COMBO === 'this' || COMBO === 'thisClone') for (const [side, a, b] of [['自', ctx.ownerState, afterCtx.ownerState], ['相', ctx.otherState, afterCtx.otherState]] as const)
+      for (const k of ['granted_effects', 'granted_effects_until_opp_turn', 'keyword_grants_until_opp_turn'] as const) for (const n of Object.keys((b as never as Record<string, object>)[k] ?? {}))
+        if (JSON.stringify((a as never as Record<string, Record<string, unknown>>)[k]?.[n]) !== JSON.stringify((b as never as Record<string, Record<string, unknown>>)[k][n])) out.diff.push(`  ${labels.get(n) ?? n}: ${side}側の付与（${k}）`);
     out.logs = ap.result.logs.slice();
     // 敗北は engine が「ライフクロスを0にする」で表す（`STUB{DEFEAT}`）＝消えたライフを1行に畳む。
     //   畳まないと不変条件「カードが消えない」（R6-1 I1）が敗北のたびに鳴る。
@@ -1340,6 +1447,28 @@ if (FAQ_FILE) {
   }
   fs.mkdirSync(join(COMBO_OUT, '..'), { recursive: true });
   fs.writeFileSync(COMBO_OUT, lines.join('\n'), 'utf8');
+} else if (THIS_OUT) {
+  const lines: string[] = [];
+  for (const num of ONLY_IDS ?? (ONLY_ID ? [ONLY_ID] : [])) for (const eff of (effectsMap.get(num) ?? []).flatMap(withNested)) {
+    const raw = abilityBlockTextOf(cardMap.get(num)!, (eff.effectId as string).replace(/\+\d+$/, '')).trim();
+    if (eff.effectType === 'CONTINUOUS' && !(eff.effectId as string).includes('+') && /この(シグニ|カード|ルリグ|キー|レゾナ)/.test(raw)) lines.push(JSON.stringify({ id: eff.effectId, type: 'CONT', card: num, raw, json: JSON.stringify(eff), hits: continuousHits(num, eff) }));
+    if (eff.effectType === 'CONTINUOUS' || !/この(シグニ|カード|ルリグ|キー|アーツ|スペル|レゾナ|ピース)/.test(raw)) continue;
+    const runs: { v: Variant; how: string; status: string; diff: string[]; logs: string[]; choices: string[] }[] = [];
+    const mixed: string[] = [];
+    for (const v of VARIANTS) for (const how of ['accept', 'decline'] as const) {
+      CHOICE_MODE = how; COMBO = 'this'; setRngSeed(20260920);
+      const t = traceEffect(num, eff, v);
+      COMBO = 'thisClone'; setRngSeed(20260920);
+      const c = traceEffect(num, eff, v);
+      COMBO = null;
+      const plain = (x: Trace) => JSON.stringify([x.status, x.diff, x.logs, x.choices]).replaceAll(CLONE, num);
+      if (plain(t) !== plain(c)) mixed.push(`${v}/${how} 同名: ${t.diff.map(l => l.trim()).join(' / ').slice(0, 600)} ‖ 別番号: ${c.diff.map(l => l.trim()).join(' / ').slice(0, 600)} ‖ ログ ${t.logs.join(' / ').slice(0, 300)} ‖ ${c.logs.join(' / ').slice(0, 300)}`);
+      runs.push({ v, how, status: t.status, diff: t.diff.map(l => l.trim()), logs: t.logs, choices: t.choices });
+    }
+    lines.push(JSON.stringify({ id: eff.effectId, type: eff.effectType, card: num, raw, json: JSON.stringify(eff), runs, mixed }));
+  }
+  fs.mkdirSync(join(THIS_OUT, '..'), { recursive: true });
+  fs.writeFileSync(THIS_OUT, lines.join('\n'), 'utf8');
 } else if (ROUTES) {
   /** 部品と条件へ番号を付けたコピーを作り、分かれ道の一覧（どの部品が属するか）を返す。付与する能力の中身は別の効果なので見ない。 */
   type Branch = { id: string; label: string; nodes: number[]; brief: string };
@@ -1370,20 +1499,6 @@ if (FAQ_FILE) {
     return { eff: walk(eff, []) as CardEffect, branches, conds };
   };
   const lines: string[] = [];
-  /** 付与される能力・仕掛けておく誘発の中身も、1つの効果として道を通す（`<元の効果>+1`）。 */
-  const withNested = (e: CardEffect): CardEffect[] => {
-    const found: CardEffect[] = [];
-    (function dig(v: unknown): void {
-      if (Array.isArray(v)) { v.forEach(dig); return; }
-      if (!v || typeof v !== 'object') return;
-      if (v !== e && 'effectType' in v && 'action' in v) found.push({ ...(v as CardEffect), effectId: `${e.effectId}+${found.length + 1}` });
-      const d = v as { type?: string; effect?: unknown; burstAction?: unknown };
-      const later = d.type === 'INSTALL_DELAYED_TRIGGER' ? d.effect : d.burstAction;
-      if (later) found.push({ effectType: 'AUTO', action: later, effectId: `${e.effectId}+${found.length + 1}` } as unknown as CardEffect);
-      Object.values(v).forEach(dig);
-    })(e);
-    return [e, ...found];
-  };
   for (const num of ONLY_IDS ?? (ONLY_ID ? [ONLY_ID] : [])) for (const raw of (effectsMap.get(num) ?? []).flatMap(withNested)) {
     if (raw.effectType === 'CONTINUOUS') continue;
     const { eff, branches, conds } = tag(raw);
