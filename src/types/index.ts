@@ -255,6 +255,8 @@ export interface SigniZoneBlock {
   colorless?: number;
   /** シグニゾーンごと消えている（「シグニゾーン１つを消す」）＝シグニ以外のものも置けない。 */
   erased?: boolean;
+  /** アタックフェイズ終了時まで（`PR-K085-E3`）＝`clearEndOfAttackPhaseDelayedTriggers` が外す。省略＝ターン終了まで。 */
+  untilAttackPhaseEnd?: boolean;
 }
 
 /**

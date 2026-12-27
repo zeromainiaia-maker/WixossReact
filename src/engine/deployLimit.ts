@@ -221,27 +221,34 @@ export function selfRestrictBlocksPlacement(p: Pick<DeployLimitInput, 'cardNum' 
  * ⚠ライズ（上乗せ）も「新たに配置」なので対象にする。
  */
 function blockedByZoneLevelRestrict(p: DeployLimitInput): boolean {
-  if (p.zoneIndex === undefined) return false; // ゾーン未確定＝掛けない
+  const zi = p.zoneIndex;
+  if (zi === undefined) return false; // ゾーン未確定＝掛けない
   const lv = p.cardMap.get(p.cardNum)?.Level ?? p.cardMap.get(p.cardNum.split('#')[0])?.Level;
   const level = parseInt(lv ?? '', 10) || 0;
+  return zoneLevelRestrictsBy(p.opponentState, p.cardMap, p.effectsMap).some(r => r.zones.includes(zi) && level >= r.minLevel);
+}
+
+/** `holder` の【常】「対戦相手は〈ゾーン〉にレベルN以上のシグニを新たに配置できない」を全部集める（盤面の「配置不可」の印もこれを読む）。 */
+export function zoneLevelRestrictsBy(
+  holder: PlayerState, cardMap: Map<string, CardData>, effectsMap?: Map<string, CardEffect[]>,
+): { zones: number[]; minLevel: number }[] {
+  const out: { zones: number[]; minLevel: number }[] = [];
   const holders = [
-    ...fieldSigniStacks(p.opponentState).map(st => st?.at(-1)).filter((n): n is string => !!n),
-    ...(p.opponentState.field.lrig?.at(-1) ? [p.opponentState.field.lrig.at(-1)!] : []),
+    ...fieldSigniStacks(holder).map(st => st?.at(-1)).filter((n): n is string => !!n),
+    ...(holder.field.lrig?.at(-1) ? [holder.field.lrig.at(-1)!] : []),
   ];
   for (const cn of holders) {
     const base = cn.split('#')[0];
-    const effects = p.effectsMap?.get(cn) ?? p.effectsMap?.get(base)
-      ?? p.cardMap.get(cn)?.effects ?? p.cardMap.get(base)?.effects ?? [];
+    const effects = effectsMap?.get(cn) ?? effectsMap?.get(base)
+      ?? cardMap.get(cn)?.effects ?? cardMap.get(base)?.effects ?? [];
     for (const eff of effects) {
       if (eff.effectType !== 'CONTINUOUS') continue;
       const act = eff.action as { type?: string; id?: string; zonePlacementRestrict?: { zones: number[]; minLevel: number } };
       if (act?.type !== 'STUB' || act.id !== 'OPP_ZONE_PLACEMENT_RESTRICT') continue;
-      const spec = act.zonePlacementRestrict;
-      if (!spec) continue; // ペイロードが無い宣言では何もしない（fail-closed）
-      if (spec.zones.includes(p.zoneIndex) && level >= spec.minLevel) return true;
+      if (act.zonePlacementRestrict) out.push(act.zonePlacementRestrict); // ペイロードが無い宣言では何もしない（fail-closed）
     }
   }
-  return false;
+  return out;
 }
 
 /** 配置できない理由。null なら配置可能。 */

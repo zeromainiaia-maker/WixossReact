@@ -5391,7 +5391,7 @@ function actionJa(a?: Action, effectType?: string): string {
       }
       // シグニゾーンを消す（REMOVE_SIGNI_ZONE・engine実装済み）。期間は parser の payload から描く。
       if (a.id === 'REMOVE_SIGNI_ZONE') {
-        const spanRSZ = a.zoneBlockNextTurn ? '次の対戦相手のターン終了時まで' : 'ターン終了時まで';
+        const spanRSZ = a.zoneBlockUntilAttackPhaseEnd ? '次の対戦相手のアタックフェイズ終了時まで' : a.zoneBlockNextTurn ? '次の対戦相手のターン終了時まで' : 'ターン終了時まで';
         return `${spanRSZ}、対戦相手のシグニゾーン1つを消す（そこにあるカードをすべてトラッシュに置き、そこにシグニを配置できない）`;
       }
       // 🗑`EFFECT_LIMIT` の分岐は撤去（§5.3 `O-60` 第52バッチ・2026-09-03）＝上限は

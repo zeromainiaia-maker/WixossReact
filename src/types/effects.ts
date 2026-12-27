@@ -7532,6 +7532,8 @@ export interface StubAction {
   zoneBlockThisTurn?: boolean;
   /** 禁止が次のターンにも及ぶ（「次のターンの間」＝3枚とも該当）。 */
   zoneBlockNextTurn?: boolean;
+  /** 次のターンのぶんは、そのターンのアタックフェイズ終了時まで（「次の対戦相手のアタックフェイズ終了時まで」＝`PR-K085-E3`）。 */
+  zoneBlockUntilAttackPhaseEnd?: boolean;
   /** 支払えば配置できる《無》の枚数（「《無》×5 を支払わないかぎり…配置できない」）。省略＝無条件禁止。 */
   zoneBlockColorless?: number;
   /**

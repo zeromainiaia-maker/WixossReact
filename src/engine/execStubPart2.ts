@@ -3812,6 +3812,7 @@ export function execStubPart2(
       action: ({
         type: 'STUB', id: 'INTERNAL_REMOVE_SIGNI_ZONE', value: zi,
         ...(stub.zoneBlockNextTurn ? { zoneBlockNextTurn: true } : {}),
+        ...(stub.zoneBlockUntilAttackPhaseEnd ? { zoneBlockUntilAttackPhaseEnd: true } : {}),
       } as StubAction) as EffectAction,
       available: true,
     }));
@@ -3847,7 +3848,8 @@ export function execStubPart2(
       ...newOtherIRSZ,
       signi_zone_blocks: addSigniZoneBlock(newOtherIRSZ.signi_zone_blocks, { zone: zoneIdxIRSZ, erased: true }),
       ...(stub.zoneBlockNextTurn ? {
-        signi_zone_blocks_next_turn: addSigniZoneBlock(newOtherIRSZ.signi_zone_blocks_next_turn, { zone: zoneIdxIRSZ, erased: true }),
+        signi_zone_blocks_next_turn: addSigniZoneBlock(newOtherIRSZ.signi_zone_blocks_next_turn,
+          { zone: zoneIdxIRSZ, erased: true, ...(stub.zoneBlockUntilAttackPhaseEnd ? { untilAttackPhaseEnd: true } : {}) }),
       } : {}),
     };
     return done(addLog({ ...ctx, otherState: newOtherIRSZ },

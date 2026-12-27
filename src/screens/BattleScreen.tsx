@@ -2,6 +2,7 @@ import { retryLoad } from '../utils/retryLoad';
 import { usageIdOf } from '../engine/usageKey';
 import { withEnergyAddedTriggers } from './battle/controller/energyAddedCommit';
 import { collectAbilityMarks, collectFieldMarks } from './battle/fieldMarks';
+import { collectZoneBlockMarks } from './battle/zoneBlockMarks';
 import {useCallback, useEffect, useMemo, useState, useRef} from 'react';
 import { CHEER_ZONE, cheerCardOf, signiStackAt } from '../engine/cheerZone';
 import {supabase} from '../supabaseClient';
@@ -980,6 +981,18 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
       op: collectFieldMarks(opS, myS, !myTurn, battleCardMap, effectsMap, printed),
     };
   }, [bs, effectsMap, battleCardMap, user.id, cards]);
+
+  // 🆕2026-12-27（ユーザー要望）＝シグニゾーンの「配置不可」の印。
+  const zoneBlockMarks = useMemo(() => {
+    if (!bs) return undefined;
+    const localIsHost = user.id === bs.host_id;
+    const [myS, opS] = localIsHost ? [bs.host_state, bs.guest_state] : [bs.guest_state, bs.host_state];
+    const myTurn = bs.active_user_id === user.id;
+    return {
+      my: collectZoneBlockMarks(myS, opS, myTurn, battleCardMap, effectsMap),
+      op: collectZoneBlockMarks(opS, myS, !myTurn, battleCardMap, effectsMap),
+    };
+  }, [bs, effectsMap, battleCardMap, user.id]);
 
   // 🆕2026-12-22（ユーザー要望）＝「能力消去」「能力取得」の印。
   const abilityMarks = useMemo(() => {
@@ -4546,7 +4559,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
         {/* 相手盤面 */}
         <div style={{ border: C.borderPanel, borderRadius: 6, padding: '4px 6px', backgroundColor: C.bgOpponent }}>
           <HandCards cardNums={op.hand} cards={battleCards} faceDown />
-          <PlayerField state={op} cards={battleCards} isMe={false} flipped={battleSettings.flipOpponentCards} getTrashCardActions={getOpTrashCardActions} getLrigTrashCardActions={getOpLrigTrashCardActions} effectivePowers={effectivePowers} dynamicKeywords={dynamicKeywords.op} fieldMarks={fieldMarks?.op} abilityMarks={abilityMarks?.op} />
+          <PlayerField state={op} cards={battleCards} isMe={false} flipped={battleSettings.flipOpponentCards} getTrashCardActions={getOpTrashCardActions} getLrigTrashCardActions={getOpLrigTrashCardActions} effectivePowers={effectivePowers} dynamicKeywords={dynamicKeywords.op} fieldMarks={fieldMarks?.op} abilityMarks={abilityMarks?.op} zoneBlockMarks={zoneBlockMarks?.op} />
         </div>
 
         {/* 中央区切り */}
@@ -4554,7 +4567,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
 
         {/* 自分の盤面 */}
         <div style={{ border: C.borderSelf, borderRadius: 6, padding: '4px 6px', backgroundColor: C.bgSelf }}>
-          <PlayerField state={my} cards={battleCards} isMe={true} getSigniZoneActions={getMySigniZoneActions} getLrigDeckCardActions={getMyLrigDeckCardActions} getLrigFieldActions={getMyLrigFieldActions} getKeyPieceActions={getKeyPieceActions} getAssistLActions={() => getAssistActions('l')} getAssistRActions={() => getAssistActions('r')} getFreeZoneActions={getMyFreeZoneActions} getTrashCardActions={getMyTrashCardActions} getEnergyCardActions={getMyEnergyCardActions} closeZoneSignal={closeZoneSignal} effectivePowers={effectivePowers} dynamicKeywords={dynamicKeywords.my} fieldMarks={fieldMarks?.my} abilityMarks={abilityMarks?.my} />
+          <PlayerField state={my} cards={battleCards} isMe={true} getSigniZoneActions={getMySigniZoneActions} getLrigDeckCardActions={getMyLrigDeckCardActions} getLrigFieldActions={getMyLrigFieldActions} getKeyPieceActions={getKeyPieceActions} getAssistLActions={() => getAssistActions('l')} getAssistRActions={() => getAssistActions('r')} getFreeZoneActions={getMyFreeZoneActions} getTrashCardActions={getMyTrashCardActions} getEnergyCardActions={getMyEnergyCardActions} closeZoneSignal={closeZoneSignal} effectivePowers={effectivePowers} dynamicKeywords={dynamicKeywords.my} fieldMarks={fieldMarks?.my} abilityMarks={abilityMarks?.my} zoneBlockMarks={zoneBlockMarks?.my} />
           <HandCards cardNums={my.hand} cards={battleCards} getCardActions={getMyHandCardActions} />
         </div>
         </BoardCardMapContext.Provider>

@@ -28,7 +28,11 @@ export function addSigniZoneBlock(
   const rest = (blocks ?? []).filter(b => b.zone !== block.zone);
   const existing = (blocks ?? []).find(b => b.zone === block.zone);
   // ゾーンが消えている印は、ほかの配置禁止が重なっても残す。
-  if (existing?.erased || block.erased) return [...rest, { zone: block.zone, erased: true }];
+  // 期限（アタックフェイズ終了時まで）は、重なったものが全部その期限のときだけ残す＝ターン終了までのほうを短くしない。
+  if (existing?.erased || block.erased) {
+    const short = block.untilAttackPhaseEnd && (!existing || existing.untilAttackPhaseEnd);
+    return [...rest, { zone: block.zone, erased: true, ...(short ? { untilAttackPhaseEnd: true } : {}) }];
+  }
   // 既存が無条件禁止なら、支払い回避つきの新規で緩めない。
   if (existing && existing.colorless === undefined) return [...rest, existing];
   return [...rest, block];

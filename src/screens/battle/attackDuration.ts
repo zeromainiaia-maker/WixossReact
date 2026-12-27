@@ -91,6 +91,10 @@ export function clearEndOfAttackPhaseDelayedTriggers(stateIn: PlayerState): Play
     const kept = state.field_grants_active.filter(g => !g.untilAttackPhaseEnd);
     state = { ...state, field_grants_active: kept.length ? kept : undefined };
   }
+  if (state.signi_zone_blocks?.some(b => b.untilAttackPhaseEnd)) {
+    const kept = state.signi_zone_blocks.filter(b => !b.untilAttackPhaseEnd);
+    state = { ...state, signi_zone_blocks: kept.length ? kept : undefined };
+  }
   if (state.blocked_actions_this_attack_phase?.length) {
     const blocked = [...(state.blocked_actions ?? [])];
     for (const id of state.blocked_actions_this_attack_phase) { const i = blocked.indexOf(id); if (i >= 0) blocked.splice(i, 1); }

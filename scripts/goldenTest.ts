@@ -132,6 +132,8 @@ import { effectiveCoinCost, gameUseAllowance } from '../src/screens/battle/lrigA
 import { applyGrowCostReduction } from '../src/screens/battle/costs';
 import { pendingEffectCardNums } from '../src/screens/battle/pendingEffectCards';
 import { activateNextTurnDeployCountLimit } from '../src/screens/battle/deployCountLimit';
+import { collectZoneBlockMarks } from '../src/screens/battle/zoneBlockMarks';
+import { summonZoneBlock } from '../src/screens/battle/summonZoneGate';
 import { activateNextTurnSigniZoneBlocks, canPlaceInSigniZone, resolveSigniZonePlacement } from '../src/screens/battle/signiZoneBlock';
 // 2026-09-23（ユーザー要望＋バグ報告 `5658e3f6`／`1f6f080a`）＝ログの視点・手札枚数・「何手目に戻る」。
 import { flipLogPerspective, logTextFor, splitLogActor, splitLogTag, tagLogText, toWriterPerspective, withLogActor } from '../src/screens/battle/logPerspective';
@@ -96135,6 +96137,56 @@ test('2026-10-23 発動中の効果欄：解決で増えた付与・禁止を発
   const screen = fs.readFileSync(join(root, 'src/screens/BattleScreen.tsx'), 'utf8');
   const iPanel = screen.indexOf('<LingeringEffectsPanel'), iLog = screen.indexOf('{/* バトルログ */}'), iOpp = screen.indexOf('{/* 相手盤面 */}');
   ok(iLog >= 0 && iLog < iPanel && iPanel < iOpp, '🔴発動中の効果欄がログと相手の盤面の間に無い');
+}));
+
+test('2026-12-27 「配置不可」の印：対応する17枚すべてで印が出て、実際に置けるかどうかと一致する／期限が切れたら消える', () => withSavedCursor(() => {
+  type Stub = StubAction & { zoneBlockThisTurn?: boolean; zoneBlockNextTurn?: boolean; zoneBlockSource?: string; zoneBlockColorless?: number };
+  const stubsOf = (v: unknown): Stub[] => !v || typeof v !== 'object' ? []
+    : [...(['REMOVE_SIGNI_ZONE', 'BLOCK_OPP_ZONE_PLACEMENT'].includes((v as { id?: string }).id ?? '') ? [v as Stub] : []), ...Object.values(v).flatMap(stubsOf)];
+  // 母集団＝live の全カード（新しいカードが増えたら、ここで気づく）
+  const holders = [...effectsMap].filter(([n]) => !n.includes('#')).filter(([, es]) => stubsOf(es.map(e => e.action)).length
+    || es.some(e => (e.action as StubAction).id === 'OPP_ZONE_PLACEMENT_RESTRICT' || (e.action as { actionId?: string }).actionId === 'FORCE_PLACE_FRONT')).map(([n]) => n).sort();
+  eq(holders.join(' '), ['PR-K085', 'WD07-010', 'WX08-032', 'WX10-051', 'WX19-Re04', 'WX19-Re05', 'WX24-P4-024', 'WX25-P3-015', 'WX26-P1-052', 'WXDi-P00-015', 'WXDi-P03-043', 'WXDi-P09-003',
+    'WXDi-P11-009', 'WXDi-P14-068', 'WXEX1-24', 'WXK03-005', 'WXK07-031'].sort().join(' '), '対応するカードの一覧が変わった＝印が正しく出るか確かめて一覧を直す');
+  const lv3 = findCard(c => c.Type === 'シグニ' && c.Level === '3' && !(c.effects?.length));
+  const lrig4 = findCard(c => c.Type === 'ルリグ' && c.Level === '4');
+  const canPlace = (st: PlayerState, opp: PlayerState, zi: number) =>
+    summonZoneBlock({ my: st, op: opp, cardNum: `${lv3}#9`, zoneIndex: zi, cardMap, effectsMap, isActorTurn: true }) === null;
+  const marks = (st: PlayerState, opp: PlayerState) => collectZoneBlockMarks(st, opp, true, cardMap, effectsMap);
+  const text = (m: ReturnType<typeof marks>) => m.map(x => x ? `${x.later ? '次:' : ''}${x.note ?? '不可'}` : '-').join('|');
+  /** 印と実際が一致するか（エナ0＝《無》は払えない・レベル3の札で試す）。 */
+  const agree = (n: string, st: PlayerState, opp: PlayerState) => marks(st, opp).forEach((m, zi) =>
+    eq(canPlace(st, opp, zi), !m || !!m.later, `🔴${n}: ゾーン${zi + 1}の印（${m?.badge ?? 'なし'}）と実際に置けるかが違う`));
+  for (const n of holders) for (const stub of stubsOf((effectsMap.get(n) ?? []).map(e => e.action))) {
+    const c = mkCtx({ lrig: [lrig4] }, { lrig: [lrig4], energy: 0 });
+    c.otherState = { ...c.otherState, designated_zones: [2], signi_zone_vacated_just: [2], field: { ...c.otherState.field, signi_virus: [0, 0, 1] } } as PlayerState;
+    // ゾーンを消す＝自動操作は先頭（左）を選ぶ
+    const zi = stub.id === 'REMOVE_SIGNI_ZONE' ? 0 : stub.zoneBlockSource === 'center' ? 1 : 2;
+    const put = (s: string) => [0, 1, 2].map(i => i === zi ? s : '-').join('|');
+    const r = run(stub as EffectAction, c);
+    const now = stub.id === 'REMOVE_SIGNI_ZONE' || stub.zoneBlockThisTurn;
+    const cond = stub.zoneBlockColorless ? `無×${stub.zoneBlockColorless}で可` : '不可';
+    eq(text(marks(r.otherState, r.ownerState)), put(now ? cond : '次:次のターン'), `🔴${n}: 使った直後の印`);
+    agree(n, r.otherState, r.ownerState);
+    const next = activateNextTurnSigniZoneBlocks(r.otherState);
+    eq(text(marks(next, r.ownerState)), stub.zoneBlockNextTurn ? put(cond) : '-|-|-', `🔴${n}: 次のターンの印`);
+    agree(n, next, r.ownerState);
+    eq(text(marks(clearEndOfAttackPhaseDelayedTriggers(next), r.ownerState)), stub.zoneBlockNextTurn && n !== 'PR-K085' ? put(cond) : '-|-|-', `🔴${n}: 次のターンのアタックフェイズが終わったあとの印`);
+    eq(text(marks(activateNextTurnSigniZoneBlocks(next), r.ownerState)), '-|-|-', `🔴${n}: 期限が切れても印が残る`);
+  }
+  // 【常】＝持ち主が場にいる間だけ
+  const me = { ...mkState({ lrig: [lrig4], energy: 0 }) } as PlayerState;
+  const mew = mkState({ lrig: [lrig4], signi: ['WXDi-P14-068', null, null] });
+  eq(text(marks(me, mew)), '-|Lv3以上|-', '🔴中央のレベル制限の印'); agree('WXDi-P14-068', me, mew);
+  eq(text(marks(me, mkState({ lrig: [lrig4] }))), '-|-|-', '🔴持ち主がいないのに印が出る');
+  for (const n of ['WD07-010', 'WX19-Re04', 'WX19-Re05', 'WXDi-P03-043']) {
+    const opp = mkState({ lrig: [lrig4], signi: [n, null, null] });
+    eq(text(marks(me, opp)), '正面が先|正面が先|-', `🔴${n}: 正面以外の印`); agree(n, me, opp);
+    const filled = mkState({ lrig: [lrig4], energy: 0, signi: [null, null, lv3] });
+    eq(text(marks(filled, opp)), '-|-|-', `🔴${n}: 正面が埋まっても印が残る`);
+  }
+  // 対戦と観戦の両方の画面が、両者の盤面に渡している
+  for (const f of ['BattleScreen', 'SpectateScreen']) eq((fs.readFileSync(join(root, `src/screens/${f}.tsx`), 'utf8').match(/ zoneBlockMarks=\{/g) ?? []).length, 2, `🔴${f} が印を渡していない`);
 }));
 
 test('2026-12-27 発動中の効果欄：盤面にトークンが出る5種（リミットアッパー・ルリグ/シグニバリア・みこみこ親衛隊・ホログラフ）は載せない／同じカードの別の効果は載せる', () => withSavedCursor(() => {
