@@ -12,6 +12,8 @@ import { DECK_FORMATS, DECK_FORMAT_JA, effectiveDeckFormat, formatListToText, pa
 import { buildVariantNumIndex } from '../utils/cardSearch';
 import { CpuDeckPickerBody, CpuDeckPickerTabs, useCpuDeckPicker } from './deck/CpuDeckPicker';
 import { PlayerDeckPicker } from './deck/PlayerDeckPicker';
+import { readBattleSettings } from '../utils/battleSettings';
+import { readRecentDeckIds, recentDecksOf, recordRecentDeck } from '../utils/recentDecks';
 
 interface Props {
   user: User;
@@ -71,7 +73,11 @@ const formatsJa = (formats: DeckFormat[]) => formats.map(f => DECK_FORMAT_JA[f])
 const guestFormatLabel = (v: string | null) => formatsJa(parseFormatList(v)) || '制限なし';
 const formatLabel = (v: string | null) => { const f = normalizeDeckFormat(v); return f ? DECK_FORMAT_JA[f] : '不明'; };
 
-export default function MatchmakingScreen({ user, decks, cards, variantCards = [], folderThumbnails, onBattleStart, onBack }: Props) {
+export default function MatchmakingScreen({ user, decks, cards, variantCards = [], folderThumbnails, onBattleStart: startBattle, onBack }: Props) {
+  // 🆕2026-12-27（ユーザー要望）＝対戦が始まったら、自分が使ったデッキを「最近使用したデッキ」に記録する（CPU・相手のデッキは記録しない）。
+  const onBattleStart: Props['onBattleStart'] = (roomId, deckId, oppArt) => { recordRecentDeck(user.id, deckId); startBattle(roomId, deckId, oppArt); };
+  const [recentIds] = useState(() => readRecentDeckIds(user.id));
+  const [recentCount] = useState(() => readBattleSettings().recentDeckCount);
   const cardMap = useMemo(() => new Map(cards.map(c => [c.CardNum, c])), [cards]);
   const variantNumIndex = useMemo(() => buildVariantNumIndex(variantCards), [variantCards]);
   const variantMap = useMemo(() => new Map(variantCards.map(c => [c.CardNum, c] as const)), [variantCards]);
@@ -99,7 +105,9 @@ export default function MatchmakingScreen({ user, decks, cards, variantCards = [
   const joinLimit = intent.kind === 'join' ? parseFormatList(intent.room.guest_format) : [];
   const pickableDecks = joinLimit.length > 0 ? validDecks.filter(d => joinLimit.includes(formatOf(d))) : validDecks;
   const [pickedDeckId, setSelectedDeckId] = useState<string>('');
-  const selectedDeck = pickableDecks.find(d => d.id === pickedDeckId) ?? pickableDecks[0];
+  // 🆕2026-12-27（ユーザー要望）＝最初に選ばれているのは、いちばん最後に使ったデッキ（この部屋で使えるもののうち）。
+  const recentDecks = recentDecksOf(recentIds, pickableDecks);
+  const selectedDeck = pickableDecks.find(d => d.id === pickedDeckId) ?? recentDecks[0] ?? pickableDecks[0];
   const selectedDeckId = selectedDeck?.id ?? '';
   /** 部屋を作るときの、相手が使えるフォーマット（複数可・初期値＝自分の使用デッキと同じ）。 */
   const [guestFormats, setGuestFormats] = useState<DeckFormat[]>([]);
@@ -210,7 +218,7 @@ export default function MatchmakingScreen({ user, decks, cards, variantCards = [
     onBattleStart(roomData.id, selectedDeckId);
   };
 
-  const goSelectDeck = (next: Intent) => { setError(null); setIntent(next); setStep('SELECT_DECK'); };
+  const goSelectDeck = (next: Intent) => { setError(null); setIntent(next); setSelectedDeckId(''); setStep('SELECT_DECK'); };
 
   /** 使用デッキの選択の「次へ」。 */
   const handleDeckChosen = () => {
@@ -321,7 +329,7 @@ export default function MatchmakingScreen({ user, decks, cards, variantCards = [
       </div>
       {/* 🆕2026-12-15＝デバッグ対戦と共有（`deck/PlayerDeckPicker.tsx`）。 */}
       <PlayerDeckPicker decks={pickableDecks} cardMap={cardMap} variantMap={variantMap} variantNumIndex={variantNumIndex}
-        folderThumbnails={folderThumbnails} selectedId={selectedDeckId} onSelect={setSelectedDeckId} myUserId={user.id}
+        folderThumbnails={folderThumbnails} selectedId={selectedDeckId} onSelect={setSelectedDeckId} myUserId={user.id} recentDecks={recentDecks.slice(0, recentCount)}
         emptyNote={joinLimit.length > 0 && validDecks.length > 0 ? `このルームで使えるデッキ（${formatsJa(joinLimit)}）がありません。` : undefined} />
       {error && <p style={{ color: '#ff4444', margin: '0 16px 8px' }}>{error}</p>}
       <div style={{ padding: '12px 16px', borderTop: '1px solid #222', display: 'flex', gap: 10 }}>

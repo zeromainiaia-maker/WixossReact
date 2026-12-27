@@ -6,7 +6,7 @@ import { effectiveDeckFormat } from '../../utils/deckFormat';
 import { DeckFolderGrid, DeckFolderHeader, DeckFormatGroups, useLastOpenedFolder } from './DeckFolderGrid';
 import { DeckTile } from './CpuDeckPicker';
 
-export function PlayerDeckPicker({ decks, cardMap, variantMap, variantNumIndex, folderThumbnails, selectedId, onSelect, myUserId, accent = '#007bff', kind = 'player', emptyNote }: {
+export function PlayerDeckPicker({ decks, cardMap, variantMap, variantNumIndex, folderThumbnails, selectedId, onSelect, myUserId, accent = '#007bff', kind = 'player', emptyNote, recentDecks = [] }: {
   /** 対戦に出せるデッキだけ（呼び手が絞る）。 */
   decks: Deck[];
   cardMap: Map<string, CardData>;
@@ -21,6 +21,8 @@ export function PlayerDeckPicker({ decks, cardMap, variantMap, variantNumIndex, 
   kind?: DeckKind;
   /** デッキが無いときの説明（省略時は自分のデッキ向け）。 */
   emptyNote?: string;
+  /** 🆕2026-12-27（ユーザー要望）＝フォルダの上に並べる「最近使用したデッキ」（新しい順・`decks` の中のもの。無ければ欄ごと出さない）。 */
+  recentDecks?: Deck[];
 }) {
   // 🆕2026-11-29＝ルリグタイプ別フォルダ1段（フォーマットはフォルダの中で分ける＝`DeckFormatGroups`）。
   const folders = useMemo(() => groupDecksByFolder(decks, cardMap), [decks, cardMap]);
@@ -39,11 +41,19 @@ export function PlayerDeckPicker({ decks, cardMap, variantMap, variantNumIndex, 
   const open = folders.find(f => f.name === openFolder);
   return (
     <div style={{ flex: 1, overflowY: 'auto', padding: 16 }}>
-      {!open ? (
+      {!open ? (<>
+        {recentDecks.length > 0 && (
+          <section data-testid="recent-decks" style={{ marginBottom: 16, paddingBottom: 16, borderBottom: '1px solid #222' }}>
+            <h3 style={{ margin: '0 0 8px', fontSize: 14, color: '#aaa' }}>最近使用したデッキ</h3>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 12 }}>
+              {recentDecks.map(deck => <DeckTile key={deck.id} deck={deck} testId={`recent-deck-${deck.name}`} isSelected={selectedId === deck.id} color={accent} onClick={() => onSelect(deck.id)} cardMap={cardMap} myUserId={myUserId} />)}
+            </div>
+          </section>
+        )}
         <DeckFolderGrid folders={folders} cardMap={cardMap} accent={accent} onOpen={setOpenFolder} formatOf={formatOf}
           variantMap={variantMap} thumbnailOf={name => folderThumbnailOf(folderThumbnails, kind, name)}
           selectedName={folders.find(f => f.decks.some(d => d.id === selectedId))?.name ?? null} focusName={lastOpened} />
-      ) : (
+      </>) : (
         <>
           <DeckFolderHeader name={open.name} count={open.decks.length} accent={accent} onBack={() => setOpenFolder(null)} />
           <DeckFormatGroups decks={open.decks} formatOf={formatOf} accent={accent} renderGroup={(_, groupDecks) => (

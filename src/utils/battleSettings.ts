@@ -17,6 +17,8 @@ export interface BattleSettings {
   formatOrder: readonly DeckFormat[];
   /** 🆕2026-12-22（ユーザー要望）＝グロウ・場に出す・使用のログにフレーバーテキストを添える（`battle/logFlavor.ts`）。 */
   logFlavor: boolean;
+  /** 🆕2026-12-27（ユーザー要望）＝使用デッキの選択に並べる「最近使用したデッキ」の数。 */
+  recentDeckCount: number;
 }
 
 /**
@@ -87,7 +89,9 @@ export function fitIconColumns(iconSize: number, left: readonly string[], right:
 export function fitIconSize(iconSize: number, text: string, width: number): number {
   return Math.max(Math.min(iconSize, DEFAULT_ICON_SIZE), Math.min(iconSize, Math.floor((width - 4) / emOf(text))));
 }
-export const DEFAULT_BATTLE_SETTINGS: BattleSettings = { logLines: 2, flipOpponentCards: false, iconLabels: DEFAULT_ICON_LABELS, iconSize: DEFAULT_ICON_SIZE, formatOrder: DECK_FORMATS, logFlavor: false };
+export const RECENT_DECK_COUNT_MIN = 1;
+export const RECENT_DECK_COUNT_MAX = 10;
+export const DEFAULT_BATTLE_SETTINGS: BattleSettings = { logLines: 2, flipOpponentCards: false, iconLabels: DEFAULT_ICON_LABELS, iconSize: DEFAULT_ICON_SIZE, formatOrder: DECK_FORMATS, logFlavor: false, recentDeckCount: 3 };
 const STORAGE_KEY = 'battleSettings';
 
 /** 保存値の並び順＝知らない値・重複は捨て、足りないフォーマット（後から増えた分も）は既定の順で後ろに足す。 */
@@ -110,6 +114,7 @@ export function parseBattleSettings(raw: string | null): BattleSettings {
   try { v = raw ? JSON.parse(raw) : null; } catch { /* 既定を使う */ }
   const n = v?.logLines;
   const px = v?.iconSize;
+  const rd = v?.recentDeckCount;
   return {
     logLines: typeof n === 'number' && Number.isInteger(n) && n >= LOG_LINES_MIN && n <= LOG_LINES_MAX ? n : DEFAULT_BATTLE_SETTINGS.logLines,
     flipOpponentCards: typeof v?.flipOpponentCards === 'boolean' ? v.flipOpponentCards : DEFAULT_BATTLE_SETTINGS.flipOpponentCards,
@@ -117,6 +122,7 @@ export function parseBattleSettings(raw: string | null): BattleSettings {
     iconSize: typeof px === 'number' && Number.isInteger(px) && px >= ICON_SIZE_MIN && px <= ICON_SIZE_MAX ? px : DEFAULT_ICON_SIZE,
     formatOrder: parseFormatOrder(v?.formatOrder),
     logFlavor: typeof v?.logFlavor === 'boolean' ? v.logFlavor : DEFAULT_BATTLE_SETTINGS.logFlavor,
+    recentDeckCount: typeof rd === 'number' && Number.isInteger(rd) && rd >= RECENT_DECK_COUNT_MIN && rd <= RECENT_DECK_COUNT_MAX ? rd : DEFAULT_BATTLE_SETTINGS.recentDeckCount,
   };
 }
 

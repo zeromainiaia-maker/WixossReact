@@ -11,7 +11,7 @@ import { BattleLogPanel } from './battle/BattleLogPanel';
 import { buildLogCardMatcher } from './battle/logCardLinks';
 import { StackedSigniSlot, StackSlot } from '../components/BoardComponents';
 import { IconLabelsContext, IconSizeContext } from '../components/iconLabels';
-import { DEFAULT_ICON_SIZE, ICON_LABEL_KEYS, ICON_LABEL_OPTIONS, ICON_SIZE_MAX, ICON_SIZE_MIN, LOG_LINES_MAX, LOG_LINES_MIN, moveFormat, readBattleSettings, writeBattleSettings, type BattleSettings, type IconLabelKey } from '../utils/battleSettings';
+import { DEFAULT_ICON_SIZE, ICON_LABEL_KEYS, ICON_LABEL_OPTIONS, ICON_SIZE_MAX, ICON_SIZE_MIN, LOG_LINES_MAX, LOG_LINES_MIN, moveFormat, RECENT_DECK_COUNT_MAX, RECENT_DECK_COUNT_MIN, readBattleSettings, writeBattleSettings, type BattleSettings, type IconLabelKey } from '../utils/battleSettings';
 
 const note: React.CSSProperties = { margin: 0, fontSize: 11, color: '#888', lineHeight: 1.6 };
 const row: React.CSSProperties = { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, color: '#ddd', fontSize: 14 };
@@ -137,6 +137,16 @@ export function BattleSettingsModal({ user, cards, onClose }: { user: User; card
           <input id="setting-log-lines" data-testid="setting-log-lines" type="range" min={LOG_LINES_MIN} max={LOG_LINES_MAX} step={1}
             value={settings.logLines} onChange={e => update({ logLines: Number(e.target.value) })} style={{ width: '100%', accentColor: '#007bff' }} />
           <p style={note}>画面に入りきらないときは、盤面を優先してログの欄が縮みます。</p>
+        </div>
+
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <label htmlFor="setting-recent-decks" style={row}>
+            <span>最近使用したデッキの表示数</span>
+            <span data-testid="setting-recent-decks-value" style={{ fontWeight: 'bold', color: '#7ab8ff' }}>{settings.recentDeckCount}個</span>
+          </label>
+          <input id="setting-recent-decks" data-testid="setting-recent-decks" type="range" min={RECENT_DECK_COUNT_MIN} max={RECENT_DECK_COUNT_MAX} step={1}
+            value={settings.recentDeckCount} onChange={e => update({ recentDeckCount: Number(e.target.value) })} style={{ width: '100%', accentColor: '#007bff' }} />
+          <p style={note}>オンライン対戦の「使用デッキを選択」で、フォルダの上に並べる数です。</p>
         </div>
 
         {/* 🆕2026-12-22（ユーザー要望）＝ログにフレーバーテキストを添える。見本は ON/OFF で実際の見え方に変わる。 */}

@@ -179,6 +179,7 @@ import { cpuAttackValueOf } from '../src/screens/battle/cpuBoardEval';
 import { declareNameCandidates, declareNameCards, visibleCardNames } from '../src/screens/battle/declareNameCandidates';
 import { LOG_FLAVOR_FORMS, logFlavors } from '../src/screens/battle/logFlavor';
 import { flavorSpeakers, spaceFlavorSpeakers } from './flavorSpacing.mjs';
+import { RECENT_DECKS_KEEP, parseRecentDeckIds, recentDecksOf, withRecentDeck } from '../src/utils/recentDecks';
 import { moveFormat, parseBattleSettings, fitIconColumns, fitIconSize, scaleIcon, ICON_LABEL_OPTIONS as ICON_LABEL_OPTIONS1221 } from '../src/utils/battleSettings';
 import { passwordChangeProblem, loginNameOf, normalizePlayerName, playerNameOf, renameData, toFakeEmail } from '../src/utils/accountName';
 import { boardCardTransform, downsToLeft } from '../src/utils/boardCardRotation';
@@ -109914,6 +109915,19 @@ test('2026-12-27 CPU：手札が多い・除く相手がいないときに、1�
   eq(oneShotWhiffPenalty(rococo, st(1), field('WD01-012#o'), L), 0, '対象あり');
   eq(oneShotWhiffPenalty(em.get(DRAW)!, st(1), field(null), L), 0, '除去の無い札は対象外');
 }));
+
+test('2026-12-27 最近使用したデッキ：新しい順・自分のデッキだけ・いま選べるものだけ／並べる数は 1〜10（既定3）', () => {
+  eq(withRecentDeck(['a', 'b', 'c'], 'c').join(), 'c,a,b', '使い直したデッキは先頭へ1つにまとまる');
+  eq(withRecentDeck(['a'], '').join(), 'a', 'デッキ無しは記録しない');
+  eq(withRecentDeck(Array.from({ length: RECENT_DECKS_KEEP }, (_, i) => `d${i}`), 'new').length, RECENT_DECKS_KEEP, '覚えておく数の上限');
+  eq([parseRecentDeckIds(null), parseRecentDeckIds('{'), parseRecentDeckIds('{"a":1}'), parseRecentDeckIds('["a",1,"","a","b"]')].map(x => x.join('+')).join('|'), '|||a+b', '壊れた保存値');
+  eq(recentDecksOf(['gone', 'b', 'a'], [{ id: 'a' }, { id: 'b' }, { id: 'c' }]).map(d => d.id).join(), 'b,a', '消した・使えないデッキは飛ばす');
+  const n = (v: unknown) => parseBattleSettings(JSON.stringify({ recentDeckCount: v })).recentDeckCount;
+  eq([n(undefined), n(1), n(10), n(0), n(11), n(2.5), n('5')].join(), '3,1,10,3,3,3,3', '並べる数');
+  const src = fs.readFileSync(join(root, 'src/screens/MatchmakingScreen.tsx'), 'utf-8');
+  ok(/recordRecentDeck\(user\.id, deckId\); startBattle\(/.test(src) && (src.match(/startBattle\(/g) ?? []).length === 1, '🔴記録を通らずに対戦が始まる道がある');
+  ok(!/recordRecentDeck\([^)]*cpu/i.test(src), '🔴CPU のデッキを記録している');
+});
 
 test('2026-12-27 アシストグロウはコスト0でも支払い画面を通る＝アーツと同じ（報告 6a4709eb）', () => {
   const src = fs.readFileSync(join(root, 'src/screens/battle/modals/AssistGrowModal.tsx'), 'utf-8');
