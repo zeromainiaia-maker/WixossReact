@@ -230,6 +230,12 @@ export function pickCpuAttackZone(p: {
    *   🔴旧＝《黒幻獣　コザクラ》が先に殴り、アップする相手がいなかった（24000 の【ランサー】がもう一度殴れば勝ちだった）。
    */
   upsAlly?: (zone: number) => boolean;
+  /**
+   * 🆕2026-12-27（CP-31）＝シグニであと何回アタックできるか（`signiAttacksLeft`・省略＝制限なし）。
+   *   🔑**全員が殴れないなら「割るのは最後」にしない**＝残り1回をライフを割るアタックに使う。
+   *   🔴旧＝《白羅星　フルムーン》（合計一度しかアタックできない）を受けて、ライフ2の相手の空いた正面を殴らず、シグニを1体倒して終わった。
+   */
+  attacksLeft?: number;
 }): number | null {
   const attackable = [...p.attackable].sort((a, b) => a - b);
   if (attackable.length === 0) return null;
@@ -246,7 +252,7 @@ export function pickCpuAttackZone(p: {
   const fillFirst = (z: number) => !!p.fillsHand?.(z) && rows.some(o => o.z !== z && !p.fillsHand?.(o.z) && !!p.drawsOnAttack?.(o.z));
   const rank = (r: typeof rows[number]): number | null => {
     if (!v2) return r.v === 'life' ? 0 : r.v === 'winBattle' ? 1 : 2;
-    if (r.crashes > 0 && p.oppLife === 0) return 1;
+    if (r.crashes > 0 && (p.oppLife === 0 || (p.attacksLeft !== undefined && p.attacksLeft < rows.length))) return 1;
     if (p.upsAlly?.(r.z) && (r.crashes > 0 || r.v === 'winBattle' || r.benefit) && rows.some(o => o.z !== r.z && !p.upsAlly!(o.z))) return 6;
     if (fillFirst(r.z)) return 1.5;
     if (p.heavenCrossed?.[r.z] && rows.some(o => !p.heavenCrossed![o.z])) return 1.8;

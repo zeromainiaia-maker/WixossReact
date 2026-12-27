@@ -75,7 +75,7 @@ import {activateNextTurnDeployCountLimit} from '../deployCountLimit';
 import {resolveSigniZonePlacement, activateNextTurnSigniZoneBlocks} from '../signiZoneBlock';
 import {clearNextTurnPlayerState} from '../nextTurnPlayer';
 import {cpuAttackProfiles, deferSpeculativeRemove, heavenKeywordGrant, effectivePowerOf, facingSigniPower, pickCpuAttackZone, pickCpuDeployCard} from '../cpuBoardEval';
-import {crashLanesOf} from '../crashLanes';
+import { crashLanesOf, signiAttacksLeft } from '../crashLanes';
 import {listCpuSigniActivated, pickCpuSigniActivated, type CpuActivatedChoice} from '../cpuActivate';
 import {listCpuLrigActivated, pickCpuLrigActivated, type CpuLrigActivatedChoice} from '../cpuLrigActivate';
 import {type CpuArtsChoice, type CpuArtsPickInput, defensiveKindOf, pickCpuOffensiveArts, pickCpuResponseArts} from '../cpuArts';
@@ -1830,6 +1830,7 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
         drawsOnAttack: (zi: number) => attackProfiles.get(zi)?.drawsCards ?? false,
         upsAlly: (zi: number) => attackProfiles.get(zi)?.upsAlly ?? false,
         oppLife: huSt.life_cloth.length,
+        ...(cpuPolicy.attackLimitAware > 0 && signiAttacksLeft(cpuSt) !== Infinity ? { attacksLeft: signiAttacksLeft(cpuSt) } : {}),
         // 🆕2026-12-14（報告 2b45d1af）＝《ヘブン》で【ランサー】が渡るなら、クロスしているシグニを先に殴る。
         ...(cpuPolicy.lethalValue > 0 ? {
           heavenCrossed: heavenPlan?.order === 'crossFirst' ? heavenPlan.cross

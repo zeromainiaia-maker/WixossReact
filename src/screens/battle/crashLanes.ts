@@ -1,6 +1,6 @@
 import type { CardData, PlayerState, TurnPhase } from '../../types';
 import type { CardEffect } from '../../types/effects';
-import { collectBanishPreventShield, collectContinuousGrantedKeywords, isBattleBanishImmune } from '../../engine/effectEngine';
+import { calcContinuousBlockedActions, collectBanishPreventShield, collectContinuousGrantedKeywords, isBattleBanishImmune } from '../../engine/effectEngine';
 import { isZoneFrozen } from '../../engine/cheerZoneView';
 import { aliveGrantedKeywords } from '../../engine/abilityStamps';
 import { getLrigAttackCrashState } from './lrigCrash';
@@ -31,6 +31,36 @@ export interface CrashLaneCtx {
   /** 両者の場の実効パワー。 */
   powerOf: (id: string) => number;
   powers?: Map<string, number>;
+  /** 【常】で「アタックできない」シグニを0枚と数えるか（`attackBannedSignis`・省略＝数える／`CpuPolicy.attackLimitAware` が 0 のとき false）。 */
+  attackBans?: boolean;
+}
+
+const ATTACK_BAN_RE = /"actionId":"ATTACK(?:_SIGNI_SELF)?"|CANT_ATTACK|BLOCK_FRONT_SIGNI_ATTACK/;
+const banEffectMemo = new WeakMap<CardEffect, boolean>();
+const mentionsAttackBan = (e: CardEffect): boolean => {
+  let v = banEffectMemo.get(e);
+  if (v === undefined) { v = e.effectType === 'CONTINUOUS' && ATTACK_BAN_RE.test(JSON.stringify(e.action)); banEffectMemo.set(e, v); }
+  return v;
+};
+const NO_BANS: ReadonlySet<string> = new Set();
+/**
+ * 🆕2026-12-27（CP-31）＝`me` のシグニのうち、**場の【常】で「アタックできない」**もの（判定は実戦の門と同じ `calcContinuousBlockedActions`）。
+ * 🔴旧＝採点が見ておらず、《羅菌姫　ボツリネス》《羅原　Ｕ》（「このシグニはアタックできない」）を空いた正面に置く・その正面を除去で空ける手を「割れる」と数えた。
+ * ⚠採点は何百回も呼ばれる＝そういう【常】が場に1つも無ければ収集しない。
+ */
+export function attackBannedSignis(me: PlayerState, them: PlayerState, ctx: CrashLaneCtx): ReadonlySet<string> {
+  if (!ctx.effectsMap || ctx.attackBans === false) return NO_BANS;
+  const effectsOf = ctx.effectsOf ?? ((id: string) => ctx.effectsMap?.get(id) ?? []);
+  if (![me, them].some(s => s.field.signi.some(z => { const t = z?.at(-1); return !!t && effectsOf(t).some(mentionsAttackBan); }))) return NO_BANS;
+  return calcContinuousBlockedActions(me, them, true, ctx.effectsMap, ctx.cardMap, ctx.powers).cannotAttackSigni;
+}
+
+/** 🆕2026-12-27（CP-31）＝このターン、シグニであと何回アタックできるか（「シグニで合計一度しかアタックできない」・制限なしは Infinity）。判定は `signiAttackGate` と同じ。 */
+export function signiAttacksLeft(st: PlayerState): number {
+  const n = st.attacked_signi_ids?.length ?? 0;
+  if (st.signi_attack_once_limit && n > 0) return 0;
+  if (st.signi_attack_once_per_attack_step && n > (st.attacked_signi_count_at_attack_phase_start ?? 0)) return 0;
+  return st.signi_attack_once_limit || st.signi_attack_once_per_attack_step ? 1 : Infinity;
 }
 
 const ATTACK_KW_RE = /アサシン|クラッシュ|ランサー|CRASH|LANCER|ASSASSIN/;
@@ -61,12 +91,13 @@ export function crashLanesOf(me: PlayerState, them: PlayerState, ctx: CrashLaneC
     return top && ctx.powerOf(top) > 0 ? top : undefined;
   };
   const may = mayHaveAttackKeyword(me, ctx);
+  const banned = attackBannedSignis(me, them, ctx);
   const powers = ctx.powers ?? new Map<string, number>();
   const cont = may && ctx.effectsMap
     ? collectContinuousGrantedKeywords(me, them, true, ctx.effectsMap, ctx.cardMap, ctx.powers) : {};
   return [0, 1, 2].map((zi): CrashLane => {
     const mine = topOf(me, zi);
-    if (!mine) return { count: 0, via: null };
+    if (!mine || banned.has(mine)) return { count: 0, via: null };
     const front = topOf(them, 2 - zi);
     if (!may) return front ? { count: 0, via: null } : { count: 1, via: 'open' };
     const kw = getSigniAttackKeywordState(mine, me, them, ctx.cardMap, powers, cont[mine] ?? [], front ?? null,

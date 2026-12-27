@@ -22,7 +22,7 @@ import { effectValueOf } from './cpuCardStrength';
 import { conditionAdjust } from './cpuCondition';
 import { cpuAttackValueOf, heavenKeywordGrant } from './cpuBoardEval';
 import { getSigniAttackKeywordState } from './signiAttackKeywords';
-import { crashesAreLethal, crashLanesOf, lrigCrashCount, survivesBattle, zoneCanStillAttack, type CrashLane, type CrashLaneCtx } from './crashLanes';
+import { attackBannedSignis, crashesAreLethal, crashLanesOf, lrigCrashCount, signiAttacksLeft, survivesBattle, zoneCanStillAttack, type CrashLane, type CrashLaneCtx } from './crashLanes';
 import { DEFAULT_CPU_POLICY, type CpuPolicy } from './cpuPolicy';
 import { guessSpecOf } from './cpuDeclareGuess';
 import { guardableHandIndices } from './guard';
@@ -267,6 +267,7 @@ function scoringPowerOf(top: string, ctx: LookaheadCtx, powers?: Map<string, num
 export function crashCtxOf(ctx: LookaheadCtx, powers: Map<string, number> | undefined): CrashLaneCtx {
   return {
     cardMap: ctx.cardMap, effectsMap: ctx.effectsMap, effectsOf: ctx.effectsOf, powers,
+    attackBans: (ctx.policy ?? DEFAULT_CPU_POLICY).attackLimitAware > 0,
     powerOf: id => scoringPowerOf(id, ctx, powers),
   };
 }
@@ -421,8 +422,15 @@ export function evaluateBoard(cpu: PlayerState, opp: PlayerState, ctx: Lookahead
     const c = cardOf(ctx.cardMap, top) ?? ctx.cardMap.get(top);
     return parseInt(c?.Level ?? '0', 10) || 0;
   };
+  // 🆕2026-12-27（CP-31）＝場の【常】で「アタックできない」シグニは、どのレーンでも殴り手に数えない（`attackLimitAware`）。
+  const banCtx = crashCtxOf(ctx, powersNow);
+  const cpuBanned = attackBannedSignis(cpu, opp, banCtx), oppBanned = attackBannedSignis(opp, cpu, banCtx);
+  const attackerOf = (st: PlayerState, zi: number) => {
+    const top = topOf(st, zi);
+    return top !== undefined && !(st === cpu ? cpuBanned : oppBanned).has(top) ? top : undefined;
+  };
   const openLanes = (me: PlayerState, them: PlayerState) =>
-    [0, 1, 2].filter(zi => topOf(me, zi) !== undefined && topOf(them, 2 - zi) === undefined).length;
+    [0, 1, 2].filter(zi => attackerOf(me, zi) !== undefined && topOf(them, 2 - zi) === undefined).length;
   /**
    * 🆕`me` のシグニが**正面とのバトルに勝てている**レーン数（`S-10` の閾値項）。
    * 🔑判定は `cpuAttackValueOf` を再利用する＝**公式ルール（アタック側のパワー「以上」で勝ち）を2か所に書かない**。
@@ -430,7 +438,7 @@ export function evaluateBoard(cpu: PlayerState, opp: PlayerState, ctx: Lookahead
    */
   const wonLanes = (me: PlayerState, them: PlayerState) =>
     [0, 1, 2].filter(zi => {
-      const mine = topOf(me, zi), theirs = topOf(them, 2 - zi);
+      const mine = attackerOf(me, zi), theirs = topOf(them, 2 - zi);
       if (!mine || !theirs) return false;
       return cpuAttackValueOf(scoringPowerOf(mine, ctx, powers), scoringPowerOf(theirs, ctx, powers)) === 'winBattle';
     }).length;
@@ -445,7 +453,7 @@ export function evaluateBoard(cpu: PlayerState, opp: PlayerState, ctx: Lookahead
    * ⚠**アタック制限の効果までは見ていない**（「アタックできない」の付与）＝そこまで見るのは `S-17`。
    */
   const attackLanes = (me: PlayerState, them: PlayerState) =>
-    [0, 1, 2].filter(zi => topOf(me, zi) !== undefined && topOf(them, 2 - zi) === undefined
+    [0, 1, 2].filter(zi => attackerOf(me, zi) !== undefined && topOf(them, 2 - zi) === undefined
       && !me.field.signi_down?.[zi] && !isZoneFrozen(me, zi)).length;
   // 🆕2026-12-14（ユーザー指摘「【アサシン】や【ダブルクラッシュ】の有用性を理解していない」）＝**割る枚数を数える**（`crashLanesOf`）。
   //   🔴旧＝「正面が空いているレーン」を1つ1枚で数えるだけ＝【アサシン】は塞がれているのと同じ0点・【ダブルクラッシュ】は1枚ぶん。
@@ -456,11 +464,33 @@ export function evaluateBoard(cpu: PlayerState, opp: PlayerState, ctx: Lookahead
   const cctx = crashCtxOf(ctx, powersNow);
   // 🆕2026-12-25（CP-08）＝アタック禁止・支払い・「バニッシュされない」・渡した能力も見る（`grantAwareEval`）。
   const grantAware = (ctx.policy ?? DEFAULT_CPU_POLICY).grantAwareEval > 0;
-  const canAttack = (st: PlayerState, zi: number) =>
-    zoneCanStillAttack(st, zi, grantAware ? { defender: st === cpu ? opp : cpu, cardMap: ctx.cardMap, effectsMap: ctx.effectsMap } : undefined);
+  const canAttackAlone = (st: PlayerState, zi: number) =>
+    !(st.field.signi[zi]?.length && attackerOf(st, zi) === undefined && topOf(st, zi) !== undefined) && zoneCanStillAttack(st, zi, grantAware ? { defender: st === cpu ? opp : cpu, cardMap: ctx.cardMap, effectsMap: ctx.effectsMap } : undefined);
   const survives = (id: string, owner: PlayerState) => grantAware && survivesBattle(id, owner, owner === cpu ? opp : cpu, ctx, ctx.turnPhase);
   const cpuLanes = crashKw > 0 ? crashLanesOf(cpu, opp, cctx) : null;
   const oppLanes = crashKw > 0 ? crashLanesOf(opp, cpu, cctx) : null;
+  // 🆕2026-12-27（CP-31）＝「シグニで合計一度しかアタックできない」＝殴れるのは一番得な1体だけ（割る枚数 → 勝てるバトル）。
+  //   🔴旧＝3体とも殴れる前提で採点し、1回きりのアタックで割れる盤面を「決着できる」と読んだ。
+  const limitedZoneOf = (st: PlayerState): number | null | undefined => {   // undefined＝制限なし／null＝もう殴れない
+    const left = (ctx.policy ?? DEFAULT_CPU_POLICY).attackLimitAware > 0 ? signiAttacksLeft(st) : Infinity;
+    if (left === Infinity) return undefined;
+    if (left <= 0) return null;
+    const them = st === cpu ? opp : cpu, lanes = st === cpu ? cpuLanes : oppLanes;
+    const worth = (zi: number) => {
+      const mine = topOf(st, zi), front = topOf(them, 2 - zi);
+      if (!mine || !canAttackAlone(st, zi)) return -1;
+      const crash = lanes ? lanes[zi].count : front ? 0 : 1;
+      return crash > 0 ? 10 + crash
+        : front && cpuAttackValueOf(scoringPowerOf(mine, ctx, powersNow), scoringPowerOf(front, ctx, powersNow)) === 'winBattle' ? 1 : 0;
+    };
+    const best = [0, 1, 2].reduce((a, b) => (worth(b) > worth(a) ? b : a));
+    return worth(best) >= 0 ? best : null;
+  };
+  const cpuLimited = limitedZoneOf(cpu), oppLimited = limitedZoneOf(opp);
+  const canAttack = (st: PlayerState, zi: number) => {
+    const limited = st === cpu ? cpuLimited : oppLimited;
+    return (limited === undefined || limited === zi) && canAttackAlone(st, zi);
+  };
   const crashesNow = (lanes: CrashLane[], st: PlayerState) => lanes.reduce((n, l, zi) => canAttack(st, zi) ? n + l.count : n, 0);
   const keywordCrashes = (lanes: CrashLane[], me: PlayerState, them: PlayerState, active: boolean) =>
     lanes.reduce((n, l, zi) => (active ? canAttack(me, zi) : !isZoneFrozen(me, zi)) ? n + l.count - (l.via === 'open' ? 1 : 0) : n, 0)
@@ -485,7 +515,7 @@ export function evaluateBoard(cpu: PlayerState, opp: PlayerState, ctx: Lookahead
   const riding = (st: PlayerState) => (st.lrig_riding_signi?.length ?? 0) > 0;
   const lethalOn = (ctx.policy ?? DEFAULT_CPU_POLICY).lethalValue > 0 && (ctx.isCpuTurn ?? true) && !noAttack
     && (ctx.turnPhase === undefined || ctx.turnPhase === 'MAIN' || ctx.turnPhase === 'ATTACK_ARTS');
-  const crashesThisTurn = (me: PlayerState, them: PlayerState): { lancerLanes: number; total: number; crashes: number[] } => {
+  const crashesThisTurn = (me: PlayerState, them: PlayerState): { lancerLanes: number; total: number; crashes: number[]; signiCrashes: number } => {
     let lancerLanes = 0, total = 0;
     const crashes: number[] = [];
     const pw = powersNow ?? new Map<string, number>();
@@ -522,6 +552,7 @@ export function evaluateBoard(cpu: PlayerState, opp: PlayerState, ctx: Lookahead
       });
       if (gains) { lancerLanes++; total += 1; crashes.push(1); }
     }
+    const signiCrashes = crashes.length;
     // 🆕2026-12-19＝ドライブ状態のルリグはアタックできない（`performLrigAttack`）。
     if (me.field.lrig.length > 0 && !me.field.lrig_down && !me.field.lrig_frozen && !riding(me)) {
       const n = cpuLanes ? lrigCrashCount(me, them, cctx) : 1;
@@ -529,13 +560,19 @@ export function evaluateBoard(cpu: PlayerState, opp: PlayerState, ctx: Lookahead
       const times = (ctx.policy ?? DEFAULT_CPU_POLICY).lrigReattack > 0 && lrigReattacks(me, ctx.effectsOf) ? 2 : 1;
       for (let i = 0; i < times; i++) { total += 1; crashes.push(n); }
     }
-    return { lancerLanes, total, crashes };
+    return { lancerLanes, total, crashes, signiCrashes };
   };
-  const crashNow = lethalOn ? crashesThisTurn(cpu, opp) : { lancerLanes: 0, total: 0, crashes: [] };
+  const crashNow = lethalOn ? crashesThisTurn(cpu, opp) : { lancerLanes: 0, total: 0, crashes: [], signiCrashes: 0 };
   // 🔴2026-12-14＝ライフを超えるダメージはあるだけ割るだけ（RULES `R-06`）＝ライフ1枚に【ダブルクラッシュ】1回では勝てない（`crashesAreLethal`）。
   const reachesLethal = cpuLanes ? crashesAreLethal(crashNow.crashes, opp.life_cloth.length) : crashNow.total > opp.life_cloth.length;
+  // 🆕2026-12-27（CP-31）＝**シグニのアタックだけで決着できるなら【ガード】では止まらない**＝半分にしない。
+  //   🔴旧＝相手の手札が1枚でもあれば一律に半分＝ライフ0の相手の空いた正面に置く手が、ルリグのアタック頼みと同じ点になり、
+  //     《魔界の鬼神　ヤクシニー》を相手のシグニの正面に出した（ピルルク・アナスタシア軸の13ターン目）。
+  const unguardable = (ctx.policy ?? DEFAULT_CPU_POLICY).attackLimitAware > 0 && !!cpuLanes
+    && crashesAreLethal(crashNow.crashes.slice(0, crashNow.signiCrashes), opp.life_cloth.length);
+  const guardRisk = opp.hand.length > 0 && !unguardable;
   const lethal = lethalOn && reachesLethal
-    ? (ctx.policy ?? DEFAULT_CPU_POLICY).lethalValue * (opp.hand.length > 0 ? 0.5 : 1) : 0;
+    ? (ctx.policy ?? DEFAULT_CPU_POLICY).lethalValue * (guardRisk ? 0.5 : 1) : 0;
   // 🆕2026-12-24（CP-02）＝**守り側の致死**＝相手のアーツステップで、残りのアタックだけで負ける盤面を大きく引く（`defenseLethal`）。
   //   ルリグのアタックは、自分の手札で【ガード】できるなら通らないと数える（自分の手札だけ＝相手の手札は見ない）。
   const defenseLethal = (ctx.policy ?? DEFAULT_CPU_POLICY).defenseLethal;
@@ -552,7 +589,7 @@ export function evaluateBoard(cpu: PlayerState, opp: PlayerState, ctx: Lookahead
   })() : 0;
   // 🆕2026-10-23＝**次の相手ターンに殴られるレーン**（`nextThreat`）＝手番でない側のうち、凍結していない・正面が空いているシグニ。
   const threatLanes = (me: PlayerState, them: PlayerState) =>
-    [0, 1, 2].filter(zi => topOf(me, zi) !== undefined && topOf(them, 2 - zi) === undefined && !isZoneFrozen(me, zi)).length;
+    [0, 1, 2].filter(zi => attackerOf(me, zi) !== undefined && topOf(them, 2 - zi) === undefined && !isZoneFrozen(me, zi)).length;
   const nextThreatLanes = (ctx.isCpuTurn ?? true) ? -threatLanes(opp, cpu) : threatLanes(cpu, opp);
   // 🆕2026-10-25＝**次の相手ターンにバトルで落とされる見込みのシグニ**の場の価値（`nextTurnLoss`）＝手番側のシグニのうち、
   //   正面の相手シグニ（凍結していない）のほうがパワーが上のもの。
@@ -566,7 +603,7 @@ export function evaluateBoard(cpu: PlayerState, opp: PlayerState, ctx: Lookahead
   const doomedValue = (me: PlayerState, them: PlayerState) =>
     [0, 1, 2].reduce((sum, zi) => {
       const mine = topOf(me, zi), theirs = topOf(them, 2 - zi);
-      if (!mine || !theirs || isZoneFrozen(them, 2 - zi)) return sum;
+      if (!mine || !theirs || isZoneFrozen(them, 2 - zi) || attackerOf(them, 2 - zi) === undefined) return sum;
       return scoringPowerOf(theirs, ctx, nextPowers) > scoringPowerOf(mine, ctx, nextPowers) ? sum + signiValue(me, zi) : sum;
     }, 0);
   // 🆕2026-10-26＝パワー0以下のシグニ（`topOf` が居ないと数える）はルール処理でバニッシュ＝持ち主のエナ+1（`zeroPowerEnergy`）。
@@ -632,7 +669,7 @@ export function evaluateBoard(cpu: PlayerState, opp: PlayerState, ctx: Lookahead
     // 🆕2026-12-26＝**このターンに倒しきれるなら次のターンは来ない**（相手の手札があれば【ガード】を見て半分）。
     // 🆕同＝**相手のターンに使える守りのアーツと、払えるエナが残っていれば半分**（止める場面は相手のアーツステップで改めて選ぶ）。
     //   🔴旧＝どちらも数えず、勝てるターンに守りへ回る・守りのアーツを自分のターンに先に使う方へ傾いた。
-    const winning = reachesLethal ? (opp.hand.length > 0 ? 0.5 : 0) : 1;
+    const winning = reachesLethal ? (guardRisk ? 0.5 : 0) : 1;
     const canDefend = cpu.lrig_deck.some(id => {
       const c = cardOf(ctx.cardMap, id) ?? ctx.cardMap.get(id);
       return c?.Type === 'アーツ' && /アタックフェイズ/.test(c.Timing ?? '')

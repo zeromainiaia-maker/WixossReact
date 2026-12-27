@@ -123,7 +123,7 @@ export const SCAN_KNOBS: readonly ScanKnob[] = [
   { key: 'fieldDownChoice', base: 1, values: [0] },
   { key: 'keyHold', base: 1, values: [0] },
   { key: 'defenseTargetSearch', base: 1, values: [0] },
-  { key: 'crossSlotValue', base: 4000, values: [0, 8000] },
+  { key: 'crossSlotValue', base: 1500, values: [0, 4000] },
   { key: 'chargeSkipSlack', base: 1, values: [-1, 3] },
   { key: 'chargeTempoAt', base: 4, values: [0, 2, 6] },
   { key: 'choiceLookahead', base: 1, values: [0] },
@@ -131,6 +131,7 @@ export const SCAN_KNOBS: readonly ScanKnob[] = [
   { key: 'onPlayCostPay', base: 1, values: [0] },
   { key: 'discardLevelMatch', base: 1, values: [0] },
   { key: 'coinKeyCost', base: 1, values: [0] },
+  { key: 'attackLimitAware', base: 1, values: [0] },
   { key: 'knowledgeArtsUse', base: 0, values: [1] },
   { key: 'keyTrashAbility', base: 0, values: [1] },
   // ── 🆕§5.7 `S-22`＝対象選択を置き場で決めるか（0＝旧挙動＝乱数）。⚠つまみではなく**反転確認の口**。

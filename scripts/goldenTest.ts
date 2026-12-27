@@ -436,7 +436,7 @@ import { listCastableSpells, checkSpellUse, computeSpellEffectiveCost, isSpellUs
 import { allZoneBurstGrantMatches, resolveAllZoneBurstGrant } from '../src/screens/battle/allZoneBurst';
 import { clearTurnEndScopedState } from '../src/screens/battle/turnScopedState';
 import { paySpellExtras, pickCpuMainSpell } from '../src/screens/battle/cpuSpell';
-import { crashesAreLethal, crashLanesOf, zoneCanStillAttack } from '../src/screens/battle/crashLanes';
+import { crashesAreLethal, crashLanesOf, signiAttacksLeft, zoneCanStillAttack } from '../src/screens/battle/crashLanes';
 import { cpuDeclaredCountForms, cpuOptionalDeclareForms, withCpuArtsDeclare } from '../src/screens/battle/cpuArtsDeclare';
 import { cardUseEffects } from '../src/screens/battle/cardUseEffects';
 import { encorePayable } from '../src/screens/battle/encoreCost';
@@ -35562,6 +35562,24 @@ test('2026-12-20 CPU：クロスのシグニをクロスできないゾーンに
   eq(pickCpuEmptySigniZone(mkState({}), { state: mkState({ signi: [null, null, X] }), facingTurn: true }, { cardNum: DP, cardMap: cm }), 0, '🔴相手のターンに正面を塞ぐほうを優先しない');
 }));
 
+test('CP-32 CPU：クロスの相方の席を空けておくために、空いた正面を空けたままにしない', () => withSavedCursor(() => {
+  const cm = new InstanceMap<CardData>(cardMap) as Map<string, CardData>;
+  const em = new InstanceMap<CardEffect[]>(effectsMap) as Map<string, CardEffect[]>;
+  // 《爆砲　ファイバル》（左側）＋《爆砲　フウバ》（右側）がクロスしている隣に、2枚目のファイバル＝逃すクロスは無い。
+  const FB = 'WX13-068', FU = [...cardMap.values()].find(c => c.CardName === '爆砲　フウバ')!.CardNum, X = 'WD01-013#1';
+  const score = (signi: (string | null)[], hand: string[] = []) => crossSlotScore(mkState({ signi }), cm, hand);
+  eq(score([`${FB}#1`, `${FU}#1`, `${FB}#2`]), score([`${FB}#1`, `${FU}#1`, null]), '🔴相方がもう組んでいるのに、余った1体を減点した');
+  ok(score([`${FB}#1`, `${FU}#1`, `${FB}#2`], [`${FU}#2`]) < score([`${FB}#1`, `${FU}#1`, null], [`${FU}#2`]), '手札にまだ相方がいれば減点する');
+  // 採点＝相手のシグニ2体の前が空いている。右側の《Ｄ・Ｐ》を置くと左の席がふさがる（相方の《Ｆ・Ｍ》は手札）が、正面をふさぐほうが得。
+  const DP = 'WX08-065', FM = 'WX08-041#1';
+  const base = mkState({ life: 5 }), op = mkState({ signi: [X, null, 'WD01-013#2'] });
+  const lctx = (policy?: CpuPolicy) => ({ cardMap: cm, effectsOf: (id: string) => em.get(id) ?? [], policy }) as never;
+  const at = (signi: (string[] | null)[], hand: string[], p?: CpuPolicy) => evaluateBoard({ ...base, hand, field: { ...base.field, signi } } as PlayerState, op, lctx(p));
+  const gain = (p?: CpuPolicy) => at([[`${DP}#2`], [`${DP}#1`], null], [FM], p) - at([null, [`${DP}#1`], null], [FM, `${DP}#2`], p);
+  ok(gain() > 0, `🔴相方の席を空けておくために正面を空けたままにした（差 ${gain()}）`);
+  ok(gain(CPU_POLICIES['legacy-crossslot4000']) < 0, `前提崩れ＝旧の値で置く（差 ${gain(CPU_POLICIES['legacy-crossslot4000'])}）`);
+}));
+
 test('2026-12-14 S-37 クロス状態は盤面から判定する（field.cross_state は対戦の流れで書かれない）／《爆打》の【ランサー】', () => withSavedCursor(() => {
   const cm = new InstanceMap<CardData>(cardMap);
   // 《幻獣　アクティルフ》｜《幻獣　ウサ》｜《幻獣　カメ》＝ウサとカメがクロス（報告 2b45d1af の盤面）。
@@ -35737,6 +35755,54 @@ test('2026-12-14 S-37 CPU：ヘブンの【ランサー】を見込んだ順番�
   const gain = (pol: typeof DEFAULT_CPU_POLICY) => evaluateBoard(lancer, opp, { ...lctx, policy: pol }) - evaluateBoard(me, opp, { ...lctx, policy: pol });
   const off = patchCpuPolicy(DEFAULT_CPU_POLICY, 'lethalValue=0');
   ok(gain(DEFAULT_CPU_POLICY) - gain(off) >= DEFAULT_CPU_POLICY.lethalValue, `🔴【ランサー】で決着できる盤面を加点しない（${gain(DEFAULT_CPU_POLICY)} / ${gain(off)}）`);
+}));
+
+test('基本パワーを変える【常】は先に掛かった＋／－を消さない＝どちらの側から計算しても同じパワー（CPU が止まった形）', () => withSavedCursor(() => {
+  // 《中盾　スクエア》「対戦相手のターンの間、基本パワーは8000」×《黒幻蟲　オウグソク【ＦＡ】》「【チャーム】が付いている相手のシグニのパワーを－5000」。
+  const mine = mkState({ signi: [null, null, 'WX13-006A'] });
+  const opp = mkState({ signi: [null, 'WX01-056', null] });
+  opp.field.signi_charms = [null, 'WX01-001', null];
+  const a = calcFieldPowers(mine, opp, true, effectsMap, cardMap, 'MAIN').get('WX01-056');
+  const b = calcFieldPowers(opp, mine, false, effectsMap, cardMap, 'MAIN').get('WX01-056');
+  eq(`${a}/${b}`, '3000/3000', '🔴基本パワーの置き換えが相手の－5000を消した（見る側でパワーが違う）');
+  // チャームが無ければ 8000／自分のターンは印刷値 5000 から引く。
+  eq(calcFieldPowers(mine, { ...opp, field: { ...opp.field, signi_charms: [null, null, null] } }, true, effectsMap, cardMap, 'MAIN').get('WX01-056'), 8000, 'チャーム無し');
+  eq(calcFieldPowers(opp, mine, true, effectsMap, cardMap, 'MAIN').get('WX01-056'), 0, '自分のターンは 5000－5000');
+}));
+
+test('CP-31 CPU：アタックの制限と【ガード】できない決着を採点に入れる', () => withSavedCursor(() => {
+  const cm = new InstanceMap<CardData>(cardMap);
+  const effectsOf = (id: string) => effectsMap.get(id.split('#')[0]) ?? [];
+  const look = (policy: typeof DEFAULT_CPU_POLICY) => ({ cardMap: cm as Map<string, CardData>, effectsOf, effectsMap: effectsMap as never, turnPhase: 'MAIN' as const, isCpuTurn: true, policy });
+  const old = patchCpuPolicy(DEFAULT_CPU_POLICY, 'attackLimitAware=0');
+  // ① 相手のライフ0・手札あり＝空いた正面へ置けばシグニで勝てる（ガードできない）。
+  const opp = mkState({ signi: [null, 'WD01-013#1', 'WD01-013#2'], life: 0, hand: 3 });
+  const at = (zi: number) => { const z: (string | null)[] = ['WD01-013#5', null, null]; z[zi] = 'WD01-017#6'; return mkState({ signi: z, lrig: ['WD01-001#1'], life: 1 }); };
+  const open2 = at(2), blocked1 = { ...open2, field: at(1).field } as PlayerState;   // 手札などは同じ札で比べる
+  const diff = (p: typeof DEFAULT_CPU_POLICY) => evaluateBoard(open2, opp, look(p)) - evaluateBoard(blocked1, opp, look(p));
+  ok(diff(DEFAULT_CPU_POLICY) > 0, `🔴ライフ0の相手の空いた正面より、相手のシグニの正面に置く方を高く見た（${diff(DEFAULT_CPU_POLICY)}）`);
+  eq(Math.round(diff(DEFAULT_CPU_POLICY) - diff(old)), DEFAULT_CPU_POLICY.lethalValue / 2, '旧はガードできない決着も半分に数えていた');
+  // ② 合計1回しかアタックできない＝その1回はライフを割るアタックに使う。
+  const zone = (attacksLeft?: number) => pickCpuAttackZone({ attackable: [0, 1], attackerPower: () => 12000, facingPower: z => (z === 0 ? 3000 : null),
+    crashes: z => (z === 1 ? 1 : 0), benefit: () => false, oppLife: 2, ...(attacksLeft !== undefined ? { attacksLeft } : {}) });
+  eq(zone(1), 1, '🔴1回きりのアタックを、ライフを割らないバトルに使った');
+  eq(zone(), 0, '制限が無ければ割るアタックは最後のまま');
+  const capped = { ...mkState({ signi: ['WD01-013#1', 'WD01-013#2', 'WD01-013#3'] }), signi_attack_once_per_attack_step: true as const };
+  eq(signiAttacksLeft(capped), 1, '合計一度の制限は残り1回');
+  eq(signiAttacksLeft({ ...capped, attacked_signi_ids: ['WD01-013#1'] }), 0, '1回殴ったら残り0回');
+  eq(signiAttacksLeft(mkState({})), Infinity, '制限なし');
+  // 3体とも正面が空・ライフ1＝制限が無ければ決着、1回だけなら（ルリグと合わせて）ガードされうる。
+  const free = mkState({ signi: ['WD01-013#1', 'WD01-013#2', 'WD01-013#3'], lrig: ['WD01-001#1'] });
+  const o2 = mkState({ life: 1, hand: 3 });
+  const drop = (p: typeof DEFAULT_CPU_POLICY) => evaluateBoard(free, o2, look(p)) - evaluateBoard({ ...free, signi_attack_once_per_attack_step: true }, o2, look(p));
+  ok(drop(DEFAULT_CPU_POLICY) > DEFAULT_CPU_POLICY.lethalValue / 2, `🔴1回しか殴れない盤面を3回殴れると数えた（${drop(DEFAULT_CPU_POLICY)}）`);
+  eq(drop(old), 0, '旧は制限を見ていなかった');
+  // ③ 「このシグニはアタックできない」は、正面が空でも割れない。
+  const CANT = 'WX17-034#1';
+  const cctx = { cardMap: cm as Map<string, CardData>, effectsMap: new InstanceMap<CardEffect[]>(effectsMap) as never, effectsOf, powerOf: () => 12000 };
+  const cantBoard = mkState({ signi: [CANT, 'WD01-013#2', null] });
+  eq(crashLanesOf(cantBoard, mkState({}), cctx).map(l => l.count).join(), '0,1,0', '🔴アタックできないシグニがライフを割ると数えた');
+  eq(crashLanesOf(cantBoard, mkState({}), { ...cctx, attackBans: false }).map(l => l.count).join(), '1,1,0', '旧の数え方（反転確認）');
 }));
 
 test('2026-12-15 バグ報告 4d68a928 CPU：アタックで倒せる相手のシグニを、エナとダウンを払って効果で先に除かない', () => withSavedCursor(() => {
@@ -47616,13 +47682,16 @@ test('BLOCK_FRONT_SIGNI_ATTACK: 《無》を払えば正面のシグニもアタ
   const em = new Map(effectsMap);
   em.set(FRONT, blocker);
   const attacker = (energy: number): PlayerState => mkState({ signi: [SIGNI_P3000, null, null], energy });
-  const defender = { ...mkState({}), field: { ...mkState({}).field, signi: [[FRONT], null, null] } } as PlayerState;
+  // 🔴2026-12-27＝自分のゾーン0の正面は相手のゾーン2（旧はこのテストも同じ番号で組んで、逆側を止める実装を固定していた）。
+  const defender = { ...mkState({}), field: { ...mkState({}).field, signi: [null, null, [FRONT]] } } as PlayerState;
   const reason = (energy: number) => signiAttackBlockReason({
     attacker: attacker(energy), defender, attackerNum: SIGNI_P3000,
     effectsMap: em, cardMap: cardMap as Map<string, CardData>,
   });
   eq(reason(3), null, 'エナが足りるのに正面がアタックできない（払えば通る形が絶対禁止に化けている）');
   eq(reason(0), 'ATTACK_BAN_COST', 'エナ0でも正面がアタックできてしまう');
+  const sameNo = { ...defender, field: { ...defender.field, signi: [[FRONT], null, null] } } as PlayerState;
+  eq(signiAttackBlockReason({ attacker: attacker(0), defender: sameNo, attackerNum: SIGNI_P3000, effectsMap: em, cardMap: cardMap as Map<string, CardData> }), null, '🔴正面でないシグニ（同じ番号のゾーン）のアタックを止めている');
   // 引き落とし地点と同じ関数で同じ額が出る（判定と課金がズレるとタダでアタックできる）
   eq(signiAttackColorlessCost({
     attacker: attacker(3), defender, attackerNum: SIGNI_P3000,

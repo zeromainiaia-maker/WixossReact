@@ -2600,6 +2600,20 @@ function calcFieldPowersInner(
 ): Map<string, number> {
   // ベースパワーを収集（フィールドの最前面シグニ）
   const powers = new Map<string, number>();
+  /**
+   * 「基本パワーは N になる」＝**基本パワーだけ**を置き換え、既に足し込んだ＋／－は残す。
+   * 🔴2026-12-27＝旧は `powers` を N で上書きした＝先に計算した側の＋／－が消えた。計算は「自分の側 → 相手の側」の順なので、
+   *   同じ盤面のパワーが**見る側によって違った**（《中盾　スクエア》にチャームの－5000：片方は3000・もう片方は－2000＝
+   *   CPU だけが「パワー0以下がいる」と見てルール処理を待ち続け、ターンが止まった）。
+   */
+  const baseNow = new Map<string, number>();
+  const setBasePower = (num: string, value: number) => {
+    const prevBase = baseNow.get(num) ?? 0;
+    const cur = powers.get(num) ?? prevBase;
+    // ∞ からは差を取り出せない＝N から数え直す。
+    powers.set(num, Number.isFinite(prevBase) && Number.isFinite(cur) ? cur - prevBase + value : value);
+    baseNow.set(num, value);
+  };
   // 🆕2026-12-06（§5.8 `WX02-021`）＝対戦相手の効果が積んだ場レベルの修正に「効果を受けない」を当てる（効果元ごとに1回）。
   //   ⚠耐性の判定はパワー計算を呼びうる＝再入中は見ない（`removedImmuneGuard` と同じ印）。
   const grantImmuneCache = new Map<string, Set<string>>();
@@ -2634,7 +2648,7 @@ function calcFieldPowersInner(
       const card = cardMap.get(resolvedNum);
       // Power「∞」はInfinityとして集計（パワー0バニッシュ判定やpowerRangeフィルタが自然に成立する）
       const base = card?.Power === '∞' ? Infinity : parseInt(card?.Power ?? '', 10);
-      if (!isNaN(base)) powers.set(topNum, base);
+      if (!isNaN(base)) { powers.set(topNum, base); baseNow.set(topNum, base); }
     }
   };
   collectBase(myState);
@@ -2918,7 +2932,7 @@ function calcFieldPowersInner(
             if (frontNumPS && powers.has(frontNumPS) && (s.target.owner === 'opponent' || s.target.owner === 'any')) {
               const { frontOfSelf: _fps, ...restFilterPS } = s.target.filter;
               const frontBasePS = frontNumPS.includes('#') ? frontNumPS.slice(0, frontNumPS.indexOf('#')) : frontNumPS;
-              if (matchesFilter(cardMap.get(frontBasePS), restFilterPS)) powers.set(frontNumPS, value);
+              if (matchesFilter(cardMap.get(frontBasePS), restFilterPS)) setBasePower(frontNumPS, value);
             }
             continue;
           }
@@ -2928,7 +2942,7 @@ function calcFieldPowersInner(
             if ((s.target.owner === 'self' || s.target.owner === 'any') &&
                 matchesFilter(card, s.target.filter) &&
                 powers.has(topNum)) {
-              powers.set(topNum, value);
+              setBasePower(topNum, value);
             }
           } else {
             if (s.target.owner === 'self' || s.target.owner === 'any') {
@@ -2939,7 +2953,7 @@ function calcFieldPowersInner(
                 if (!powers.has(num)) continue;
                 if (!matchesFilter(cardMap.get(num), s.target.filter)) continue;
                 if (!matchesStateFilter(ownerState, zi, s.target.filter, cardMap)) continue;
-                powers.set(num, value);
+                setBasePower(num, value);
               }
             }
             if (s.target.owner === 'opponent' || s.target.owner === 'any') {
@@ -2950,7 +2964,7 @@ function calcFieldPowersInner(
                 if (!powers.has(num)) continue;
                 if (!matchesFilter(cardMap.get(num), s.target.filter)) continue;
                 if (!matchesStateFilter(otherState, zi, s.target.filter, cardMap)) continue;
-                powers.set(num, value);
+                setBasePower(num, value);
               }
             }
           }
@@ -4358,7 +4372,8 @@ export function calcContinuousBlockedActions(
       checkActiveCondition(eff.activeCondition, otherState, ownerState, !isOwnerTurn, cardMap),
     );
     if (!hasEffect) continue;
-    const myFrontTop = ownerState.field.signi[zi]?.at(-1);
+    // 🔴2026-12-27＝正面は `2 - ゾーン`（旧＝同じ番号＝左右のゾーンで反対側のシグニを止めていた・`WXDi-P16-047-E1`）。
+    const myFrontTop = ownerState.field.signi[2 - zi]?.at(-1);
     if (!myFrontTop) continue;
     // 「《無》×Nを支払わないかぎり」形は**払えば通る**＝別の集合へ（§6.4 O-31）。
     // 枚数は parser が焼き込んだ `value` から読む（カード全文 regex を実行時に読まない）。

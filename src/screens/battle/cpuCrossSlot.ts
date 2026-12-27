@@ -10,7 +10,7 @@ import { collectCrossStates, crossPartnerSlots, matchesCrossPartnerName } from '
  *
  * 場のクロスのシグニ1体ごとに（単位＝`crossSlotValue` に掛ける割合）：
  *   クロスしている＝+0.25 ／ 相方を置くゾーンが空いている＝0 ／
- *   もうクロスできない＝相方が手札か場にいるなら -1・いなければ端に置いた -0.5、相方の場所が別のシグニで埋まっている -0.2。
+ *   もうクロスできない＝相方が手札か場（まだ組んでいない）にいるなら -1・いなければ端に置いた -0.5、相方の場所が別のシグニで埋まっている -0.2。
  * ⚠相方の手札は自分の側だけ（`hand` を渡さなければ見ない＝相手の手札は非公開）。
  */
 export function crossSlotScore(st: PlayerState, cardMap: Map<string, CardData>, hand: readonly string[] = []): number {
@@ -31,7 +31,11 @@ export function crossSlotScore(st: PlayerState, cardMap: Map<string, CardData>, 
     }));
     if (reachable) continue;
     const names = options.flat().flatMap(s => s.names);
-    const partner = [...hand, ...tops].some(id => !!id && id !== top && matchesCrossPartnerName(cardOf(cardMap, id), names));
+    const isPartner = (id: string | undefined) => !!id && id !== top && matchesCrossPartnerName(cardOf(cardMap, id), names);
+    const partner = hand.some(isPartner) || tops.some((id, i) => !crossed![i] && isPartner(id));
+    // 🔴2026-12-27（CP-32）＝相方が**もう別の1体とクロスしている**＝余ったもう1体は、どこに置いてもクロスを逃さない＝減点しない。
+    //   旧＝減点して、空いた正面があるのに場に出さなかった（《爆砲　ファイバル》＋《爆砲　フウバ》の隣に2枚目のファイバル）。
+    if (!partner && tops.some((id, i) => crossed![i] && isPartner(id))) continue;
     score -= partner ? 1 : inRange.length === 0 ? 0.5 : 0.2;
   }
   return score;
