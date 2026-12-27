@@ -162,6 +162,19 @@ export function folderFaceCard(
 }
 
 /**
+ * フォルダの色＝表紙のカードの色 → デッキのセンタールリグの色 → 表紙と同じ名前の本体カードの色。
+ * 別絵柄・再録（`_Variants.csv`）は色を持たないので、それが表紙でデッキが1つも無いフォルダは最後の1つで決まる。
+ */
+export function folderColorOf(
+  face: CardData | undefined, folder: DeckFolder<Pick<Deck, 'centerLrig'>>, cardMap: Map<string, CardData>,
+): string | undefined {
+  const color = face?.Color || folder.decks.map(d => cardMap.get(d.centerLrig ?? '')?.Color).find(Boolean);
+  if (color || !face) return color;
+  for (const c of cardMap.values()) if (c.CardName === face.CardName && c.Color) return c.Color;
+  return undefined;
+}
+
+/**
  * 🆕**フォルダの表紙に使うカード番号**（2026-11-29）＝各自の設定 → 全員共通の初期値（`DEFAULT_FOLDER_THUMBNAILS`）。
  * どちらも無ければ undefined（`folderFaceCard` が先頭デッキのセンタールリグにする）。
  */

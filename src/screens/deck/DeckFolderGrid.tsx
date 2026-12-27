@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { CardData, Deck } from '../../types';
-import { ALL_LRIG_FOLDER, ALL_LRIG_FOLDER_JA, folderFaceCard, groupDecksByFormat, type DeckFolder } from '../../utils/deckFolders';
+import { ALL_LRIG_FOLDER, ALL_LRIG_FOLDER_JA, folderColorOf, folderFaceCard, groupDecksByFormat, type DeckFolder } from '../../utils/deckFolders';
 import { DECK_FORMAT_JA, type DeckFormat } from '../../utils/deckFormat';
 import { getGridImgUrl, isLandscapeCard, lrigColorBar } from './cardListStyles';
 import { readBattleSettings } from '../../utils/battleSettings';
@@ -47,8 +47,7 @@ export function DeckFolderGrid({ folders, cardMap, accent, onOpen, extra, select
         const picked = !!selectedNames?.includes(folder.name);
         const isAll = folder.name === ALL_LRIG_FOLDER;
         const face = isAll ? undefined : folderFaceCard(folder, cardMap, thumbnailOf?.(folder.name), variantMap);
-        // 別絵柄（`_Variants.csv`）は色を持たない＝デッキのセンタールリグの色を使う
-        const color = face?.Color || folder.decks.map(d => cardMap.get(d.centerLrig ?? '')?.Color).find(Boolean);
+        const color = folderColorOf(face, folder, cardMap);
         return (
           <div key={folder.name} data-folder-name={folder.name} style={{ position: 'relative', overflow: 'hidden', backgroundColor: '#111', borderRadius: 8, border: picked || selectedName === folder.name ? `2px solid ${accent}` : '1px solid #222', minWidth: 0, display: 'flex', alignItems: 'center' }}>
             {/* 右側に敷くイラスト（左の文字側へ向かって地の色に溶け込む） */}

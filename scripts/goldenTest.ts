@@ -345,7 +345,7 @@ import { lrigColorBar } from '../src/screens/deck/cardListStyles';
 import { jankenResultMs, jankenWinner, CPU_PLAYER_ID as JK_CPU } from '../src/screens/battle/battleUtils';
 import { ALL_LRIG_FOLDER, decksInFolders, toggleRandomFolder, withAllLrigFolder } from '../src/utils/deckFolders';
 import { isCpuPlayable, runUploadTrial, trialVerdict, UPLOAD_OPPONENT } from '../src/screens/battle/controller/cpuUploadTrial';
-import { applyFolderReorder, compareDeckFolders, folderLrigTypeCards, folderThumbnailOf, withEmptyLrigFolders, copyDeckName, deckFolderOf, deckKindOf, folderFaceCard, folderThumbKey, folderThumbnailCandidates, groupDecksByFolder, groupDecksByFormat, pickRandomDeck, UNSET_FOLDER } from '../src/utils/deckFolders';
+import { applyFolderReorder, compareDeckFolders, folderLrigTypeCards, folderThumbnailOf, withEmptyLrigFolders, copyDeckName, deckFolderOf, deckKindOf, folderColorOf, folderFaceCard, folderThumbKey, folderThumbnailCandidates, groupDecksByFolder, groupDecksByFormat, pickRandomDeck, UNSET_FOLDER } from '../src/utils/deckFolders';
 import { DECK_FOLDER_ORDER, NON_CENTER_LRIG_TYPES } from '../src/utils/deckFolderOrder';
 import { freeZoneTokenNums, withLiverArtVariants } from '../src/screens/battle/freeZoneTokens';
 import { DEFAULT_FOLDER_THUMBNAILS } from '../src/utils/deckFolderThumbnails';
@@ -95305,6 +95305,19 @@ test('対戦に使用できないデッキ＝一覧と対戦の選択で暗く�
   ok(read('deck/CpuDeckPicker.tsx').includes('cpuDecks.filter(d => isDeckUsable(d, cardMap))'), '🔴使用できない CPU デッキがランダムで選ばれる');
   ok(/pickableDecks = shownDecks\.filter\(d => isDeckUsable/.test(read('MatchmakingScreen.tsx')), '🔴使用できないデッキが最初から選ばれる');
   for (const f of ['DebugBattleScreen.tsx', 'SpectateScreen.tsx']) ok(!/isDeckUsable|isCpuPlayable/.test(read(f)) && read(f).includes('shownCpuDecks'), `🔴${f}: 使用できないデッキを一覧から消している（暗く出す）`);
+});
+
+test('デッキが無いフォルダの色＝表紙が再録（色のデータなし）でも本体カードの色になる（2026-12-27 ユーザー報告＝ララ・ルー・ソウイ）', () => {
+  const vm = new Map(fs.readFileSync(join(root, 'public/data/CardDatas/_Variants.csv'), 'utf8').split(/\r?\n/).slice(1)
+    .map(l => l.split(',')).filter(r => r[0]).map(([CardNum, CardName]) => [CardNum, { CardNum, CardName } as CardData] as const));
+  const colorOf = (name: string) => {
+    const folder = { name, decks: [] };
+    return folderColorOf(folderFaceCard(folder, cardMap, folderThumbnailOf({}, 'cpu', name), vm), folder, cardMap);
+  };
+  eq(colorOf('ララ・ルー'), '赤', '🔴ララ・ルーのフォルダの色が抜ける');
+  eq(colorOf('ソウイ'), '青', '🔴ソウイのフォルダの色が抜ける');
+  // 「無」「未設定」は灰色が正しい＝色のデータそのものが引けないフォルダが無いことだけを見る。
+  eq(DECK_FOLDER_ORDER.filter(n => n !== UNSET_FOLDER && !colorOf(n)).join(), '', '🔴色のデータが引けないフォルダがある');
 });
 
 test('CPU 戦のじゃんけんは1回で決まる・CPU のランダムは複数選べる（2026-12-27）', () => withSavedCursor(() => {
