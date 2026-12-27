@@ -319,7 +319,7 @@ export function resolveStackStep(bs: BattleStateRow, input: StackResolveDeps): S
   }
 
   // 🆕2026-12-27＝発動しているカードを画面で光らせる印。
-  [hostAcc, guestAcc] = markActivation(hostAcc, guestAcc, ownerIsHost, entry);
+  [hostAcc, guestAcc] = markActivation(hostAcc, guestAcc, ownerIsHost, entry, { host: bs.host_state, guest: bs.guest_state });
 
   return {
     entryId: entry.id,

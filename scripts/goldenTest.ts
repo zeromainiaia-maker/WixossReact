@@ -8,7 +8,7 @@
  * 使い方: npx tsx scripts/goldenTest.ts   （npm run golden）
  * テストの足し方: test('名前', () => { ... assert ... }) を追加するだけ。
  */
-import { activationGlowSide, glowSpotOf, latestActivation, markActivation } from '../src/screens/battle/activationGlow';
+import { activationGlowPlace, glowSpotOf, latestActivation, markActivation } from '../src/screens/battle/activationGlow';
 import { acceExcessOf, trashExcessAcce } from '../src/screens/battle/acceExcess';
 import { lrigTypeClashOf, trashAssistLrigs } from '../src/screens/battle/lrigTypeClash';
 import { cheerAttackTargets, pickCheerAttackTarget } from '../src/screens/battle/cheerAttack';
@@ -115627,10 +115627,31 @@ test('発動中の効果のカードを光らせる印＝【出】【自】【�
   // 🔴グロウしたルリグの【出】は個体番号なしで積まれる＝場のルリグを光らせる（v1.055 で光らなかった）。
   const grown = { ...host, hand: ['WD01-001#h'], field: { ...host.field, lrig: ['WD01-005#l0', 'WD01-001#l1'] } } as PlayerState;
   eq(glowSpotOf(grown, 'WD01-001'), 'center', 'ルリグの【出】');
-  eq(activationGlowSide({ host_state: grown, guest_state: guest }, { n: 1, id: 'WD01-001', ownerIsHost: true, held: false }).id, 'WD01-001#l1', '光るのは場の1枚');
+  // 発動した場所（before）と、処理後の盤面（after）から光らせる場所を出す。
+  const place = (cardNum: string, before: PlayerState, after: PlayerState = before, effect: CardEffect = eff('x', 'AUTO'), other: PlayerState = guest) => {
+    const [h, g] = markActivation(after, other, true, { cardNum, effect }, { host: before, guest: other });
+    const p = activationGlowPlace({ host_state: h, guest_state: g }, latestActivation({ host_state: h, guest_state: g, pending_effect: null })!);
+    return p && [p.id, p.spot, p.onHost ? '自' : '相'].join();
+  };
+  const at = (o: object, field: object = {}) => ({ ...host, ...o, field: { ...host.field, signi: [null, null, null], ...field } }) as PlayerState;
+  eq(markActivation(host, guest, true, { cardNum: '', effect: eff('__field_limit_trash__', 'AUTO') }, { host, guest })[0].last_activation, undefined, 'ルール処理は光らない');
+  eq(place('WD01-001', grown), 'WD01-001#l1,center,自', '光るのは場の1枚');
+  eq(place(A, at({ energy: [A] })), `${A},energy,自`, 'バニッシュされてエナへ＝エナの欄');
+  eq(place(A, at({ trash: [A] })), `${A},trash,自`, 'トラッシュへ行ったらトラッシュの欄');
+  eq(place(A, at({ trash: [A] }), at({}, { signi: [[A], null, null] })), `${A},trash,自`, '🔴トラッシュから自分を場に出す【起】でも、発動したトラッシュの欄');
+  eq(place(A, at({ energy: [A] }), at({ hand: [A] })), `${A},energy,自`, 'エナで発動して手札へ動いてもエナの欄');
+  eq(place(A, at({ excluded: [A] }), undefined, { ...eff('x', 'ACTIVATED'), cost: { trashExile: { self: true } } } as unknown as CardEffect), `${A},trash,自`, 'コストで自分を除外した【起】はトラッシュの欄');
+  eq(place(A, at({ hand: [A] })), `${A},hand,自`, '手札はそのカード');
+  eq(place(A, at({}, { key_piece: A })), `${A},key,自`, 'キー');
+  eq(place(A, at({}, { key_piece: 'WD01-002#k', key_piece_extra: [A] })), `${A},key,自`, '2枚目のキー');
+  eq(place('WD01-009', at({}, { assist_lrig_l: ['WD01-002#a', A] })), `${A},assist-l,自`, 'アシストルリグ（左）');
+  eq(place('WD01-009', at({}, { assist_lrig_r: [A] })), `${A},assist-r,自`, 'アシストルリグ（右）');
+  eq(place('WD01-001#l1', grown, grown, eff('WDK04-006-E1-G', 'ACTIVATED')), 'WD01-001#l1,center,自', '付与された【起】は付与された先のルリグ');
+  eq(place('WX25-P2-009-E1-G', grown, grown, eff('WX25-P2-009-E1-G', 'AUTO')), 'WD01-001#l1,center,自', '🔴プレイヤーが得た能力（効果番号で積まれる）はセンタールリグ');
+  eq(place(A, at({}), at({}), eff('x', 'AUTO'), { ...guest, field: { ...guest.field, signi: [null, [A], null] } } as PlayerState), `${A},signi1,相`, '相手の場へ移ったカード');
   eq(glowSpotOf(grown, 'WD01-001#zz'), null, '個体番号があるものは同名の別の1枚を光らせない');
   const using = { ...host, using_cards: [{ id: A, place: 'lrig_trash' }] } as PlayerState;
-  eq(markActivation(using, guest, true, { cardNum: A, effect: eff('x', 'ACTIVATED') })[0].last_activation, undefined, '使用中のアーツ・ピースは対象外');
+  eq(markActivation(using, guest, true, { cardNum: A, effect: eff('x', 'ACTIVATED') }, { host: using, guest })[0].last_activation, undefined, '使用中のアーツ・ピースは対象外');
 });
 
 test('使用中のアーツ・ピースは処理が終わるまでチェックゾーンに置く（2026-12-27）', () => {

@@ -6,7 +6,7 @@ import { shownCardNum } from '../utils/cardArtVariants';
 import { isZoneFrozen } from '../engine/cheerZoneView';
 import { useState, useEffect, useRef, useContext } from 'react';
 import { ActivationGlowContext, GLOW_BORDER, GLOW_SHADOW } from './glow';
-import { glowSpotOf, type GlowSpot } from '../screens/battle/activationGlow';
+import type { GlowSpot } from '../screens/battle/activationGlow';
 import { createPortal } from 'react-dom';
 import type { CardData, PlayerState } from '../types';
 import { getCardNum } from '../engine/effectExecutor';
@@ -1061,7 +1061,9 @@ export function CharmModal({ cardNum, cards, canView, onClose, label = '裏向�
 }
 
 // ─── 手札表示 ──────────────────────────────────────────────────────
-export function HandCards({ cardNums, cards, faceDown, getCardActions }: {
+export function HandCards({ cardNums, cards, faceDown, getCardActions, isMe = true }: {
+  /** 下の席の手札か（CPU観戦の上の席だけ false＝個体番号は両者で重なるので、光らせる側を分ける）。 */
+  isMe?: boolean;
   cardNums: string[];
   cards: CardData[];
   faceDown?: boolean;
@@ -1096,7 +1098,7 @@ export function HandCards({ cardNums, cards, faceDown, getCardActions }: {
           {cardNums.map((num, i) => (
             <div key={i} data-testid={`${faceDown ? 'op' : 'my'}-hand-card-${i}`} data-card-num={faceDown ? undefined : getCardNum(num)}
               style={{ position: 'absolute', left: i * spacing, top: 0, zIndex: i }}>
-              <CardSlot cardNum={num} cards={cards} width={cardW} height={cardH} faceDown={faceDown} glow={!faceDown && glowing?.id === num}
+              <CardSlot cardNum={num} cards={cards} width={cardW} height={cardH} faceDown={faceDown} glow={!faceDown && glowing?.spot === 'hand' && glowing.isMe === isMe && glowing.id === num}
                 actions={!faceDown && getCardActions ? getCardActions(num, i) : undefined} />
             </div>
           ))}
@@ -1228,7 +1230,7 @@ export function PlayerField({ state, cards, isMe, getSigniZoneActions, getLrigDe
   }, [closeZoneSignal]);
   const lingering = useLingeringCheck(state);
   const glowing = useContext(ActivationGlowContext);
-  const glowSpot = glowing && glowing.isMe === isMe ? glowSpotOf(state, glowing.id) : null;
+  const glowSpot = glowing && glowing.isMe === isMe ? glowing.spot : null;
   const glowAt = (s: GlowSpot) => glowSpot === s;
   const cardOf = useBoardCard(cards);
   const iconPx = useIconSize();
@@ -1239,7 +1241,7 @@ export function PlayerField({ state, cards, isMe, getSigniZoneActions, getLrigDe
 
   const statsRow = (
     <div style={{ display: 'flex', gap: 3, justifyContent: 'center', flexWrap: 'wrap', padding: '2px 0', alignItems: 'center' }}>
-      <Stat label="手札" glow={glowAt('hand')}        value={state.hand.length} color="#7ab8ff" />
+      <Stat label="手札" glow={glowAt('hand') && !((isMe || revealLrigDeck) && state.hand.includes(glowing!.id))}        value={state.hand.length} color="#7ab8ff" />
       <Stat label="デッキ" glow={glowAt('deck')}      value={state.deck.length} />
       {isMe || revealLrigDeck
         ? <Stat label="ルリグDK" glow={glowAt('lrig_deck')} value={state.lrig_deck.length} testId={isMe ? 'my-lrig-dk' : 'op-lrig-dk'} onClick={() => setZoneModal({ title: 'ルリグデッキ', cardNums: state.lrig_deck, isLrigDeck: true })} />

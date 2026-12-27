@@ -7,7 +7,7 @@ import { supabase } from '../supabaseClient';
 import type { BattleStateRow, CardData, Deck, GameLog } from '../types';
 import { C, CardModal, HandCards, PlayerField } from '../components/BoardComponents';
 import { ActivationGlowContext } from '../components/glow';
-import { activationGlowSide, latestActivation } from './battle/activationGlow';
+import { activationGlowPlace, latestActivation } from './battle/activationGlow';
 import { GLOW_MS } from './battle/hooks/useActivationGlow';
 import { BoardCardMapContext, printedCardOf } from '../components/changedCards';
 import { buildLogCardMatcher } from './battle/logCardLinks';
@@ -356,8 +356,8 @@ function Replay({ rec, cards, initialFrame, onLeave }: {
   // 発動中の効果のカードを光らせる＝この手で発動したか、選択で止まっている間（手を戻しても同じ手なら同じ表示）。
   const activation = latestActivation(bs);
   const glows = !!activation && (activation.held || activation.n > (latestActivation(rec.frames[idx - 1]?.row)?.n ?? 0));
-  const glowSide = glows ? activationGlowSide(bs, activation) : null;
-  const glowValue = glowSide ? { id: glowSide.id, isMe: glowSide.onHost } : null;
+  const glowSide = glows ? activationGlowPlace(bs, activation) : null;
+  const glowValue = glowSide ? { id: glowSide.id, isMe: glowSide.onHost, spot: glowSide.spot } : null;
   // 1秒の再生では、光っている手だけ 1.5秒見せる（0.5秒を選んだときは選んだ速さのまま）。
   const frameMs = glows && speed >= 1000 ? Math.max(speed, GLOW_MS) : speed;
 
@@ -510,7 +510,7 @@ function Replay({ rec, cards, initialFrame, onLeave }: {
         <div style={{ fontSize: 11, color: C.textDim, height: 16, lineHeight: '16px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>B「{rec.nameB}」</div>
         <ActivationGlowContext.Provider value={glowValue}>
         <BoardCardMapContext.Provider value={boardCardMap ?? null}>
-        <HandCards cardNums={bs.guest_state.hand} cards={cards} />
+        <HandCards isMe={false} cardNums={bs.guest_state.hand} cards={cards} />
         <div style={{ border: C.borderPanel, borderRadius: 6, padding: '4px 6px', backgroundColor: C.bgOpponent }}>
           <PlayerField state={bs.guest_state} cards={cards} isMe={false} flipped={battleSettings.flipOpponentCards} effectivePowers={effectivePowers} dynamicKeywords={dynamicKeywords?.guest} fieldMarks={fieldMarks?.guest} abilityMarks={abilityMarks?.guest} zoneBlockMarks={zoneBlockMarks?.guest} revealLrigDeck />
         </div>

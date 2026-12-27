@@ -1596,7 +1596,7 @@ export interface PlayerState {
   /** 最後に使ったスペル・アーツ・ピースと通し番号。画面がチェックゾーンに少しの間見せるためだけの印（`useLingeringCheck`）。 */
   last_used_in_check?: { id: string; n: number };
   /** 最後に発動した【出】【自】【起】のカードと通し番号（両者で共通）。画面が金色に光らせるための印（`battle/activationGlow.ts`）。 */
-  last_activation?: { id: string; effectId: string; n: number };
+  last_activation?: { id: string; effectId: string; n: number; at?: import('../screens/battle/activationGlow').GlowPlace };
   /**
    * 🆕**このプレイヤーが直前に（アタックによる）ダメージを受けた**（§5.3 `O-160`・2026-09-02）。
    * `TriggerTiming.ON_PLAYER_DAMAGED` の唯一の発生地点。

@@ -2266,7 +2266,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
   // PLAYING フェイズ
   // ══════════════════════════════════════════
   const my = isHost ? bs.host_state : bs.guest_state;
-  const glowValue = glow ? { id: glow.id, isMe: glow.onHost === isHost } : null;
+  const glowValue = glow ? { id: glow.id, isMe: glow.onHost === isHost, spot: glow.spot } : null;
   const op = isHost ? bs.guest_state : bs.host_state;
   const isMyTurn = bs.active_user_id === user.id;
   // LIMIT_ALL_FIELD_N: すべてのプレイヤーのシグニ場出し数の上限（WX04-005-E3）。無ければ3。

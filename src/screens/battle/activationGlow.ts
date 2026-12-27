@@ -9,15 +9,37 @@ import { getCardNum } from '../../engine/effectExecutor';
  */
 export function markActivation(
   host: PlayerState, guest: PlayerState, ownerIsHost: boolean, src: { cardNum: string; effect: CardEffect },
+  /** 解決する直前の盤面（発動した場所はここで見る）。 */
+  before: { host: PlayerState; guest: PlayerState },
 ): [PlayerState, PlayerState] {
   const owner = ownerIsHost ? host : guest;
   const usingAsCard = owner.spell_in_check_zone === src.cardNum || !!owner.using_cards?.some(c => c.id === src.cardNum);
   if ((src.effect.effectType !== 'AUTO' && src.effect.effectType !== 'ACTIVATED') || usingAsCard) return [host, guest];
-  const last_activation = { id: src.cardNum, effectId: src.effect.effectId, n: Math.max(host.last_activation?.n ?? 0, guest.last_activation?.n ?? 0) + 1 };
+  // 相手のトラッシュのスペルを使うための内部の手続き（スペルの使用＝対象外）。
+  if (src.effect.effectId.startsWith('O185-USE-')) return [host, guest];
+  const at = startPlaceOf(ownerIsHost ? before.host : before.guest, ownerIsHost ? before.guest : before.host, ownerIsHost, src);
+  if (!at) return [host, guest];   // 光らせるカードが無い（配置数の制限などのルール処理）
+  const last_activation = { id: src.cardNum, effectId: src.effect.effectId, n: Math.max(host.last_activation?.n ?? 0, guest.last_activation?.n ?? 0) + 1, at };
   return ownerIsHost ? [{ ...host, last_activation }, guest] : [host, { ...guest, last_activation }];
 }
 
-export interface ActivationNow { n: number; id: string; ownerIsHost: boolean; /** その効果が選択・応答待ちで止まっている */ held: boolean }
+/** 光らせるカードと場所。 */
+export interface GlowPlace { id: string; onHost: boolean; spot: GlowSpot }
+
+function startPlaceOf(own: PlayerState, other: PlayerState, ownerIsHost: boolean, src: { cardNum: string; effect: CardEffect }): GlowPlace | null {
+  // 「あなたは以下の能力を得る」（プレイヤーが得た能力）はカードが無く、効果番号で積まれる＝そのプレイヤーのセンタールリグを光らせる。
+  const cardNum = src.cardNum === src.effect.effectId ? own.field.lrig.at(-1) ?? '' : src.cardNum;
+  for (const s of [own, other]) {
+    const spot = glowSpotOf(s, cardNum);
+    if (spot) return { id: glowInstanceOf(s, cardNum), onHost: s === own ? ownerIsHost : !ownerIsHost, spot };
+  }
+  // コストで自分自身をゲームから除外した【起】は、発動した場所。
+  const cost = src.effect.cost;
+  const spot = cost?.trashExile?.self ? 'trash' : cost?.handExileSelf ? 'hand' : null;
+  return spot && { id: cardNum, onHost: ownerIsHost, spot };
+}
+
+export interface ActivationNow { n: number; id: string; ownerIsHost: boolean; /** その効果が選択・応答待ちで止まっている */ held: boolean; at?: GlowPlace }
 
 /** 一番新しい発動の印（まだ無ければ null）。 */
 export function latestActivation(bs: Pick<BattleStateRow, 'host_state' | 'guest_state' | 'pending_effect'> | null | undefined): ActivationNow | null {
@@ -26,7 +48,7 @@ export function latestActivation(bs: Pick<BattleStateRow, 'host_state' | 'guest_
   const m = ownerIsHost ? h : g;
   if (!m) return null;
   const pe = bs?.pending_effect;
-  return { n: m.n, id: m.id, ownerIsHost, held: !!pe && pe.sourceCardNum === m.id && pe.effectId === m.effectId };
+  return { n: m.n, id: m.id, ownerIsHost, at: m.at, held: !!pe && pe.sourceCardNum === m.id && pe.effectId === m.effectId };
 }
 
 /**
@@ -41,7 +63,7 @@ function glowInstanceOf(s: PlayerState, id: string): string {
   return all.find(n => !!n && getCardNum(n) === id) ?? id;
 }
 
-/** 光らせる場所（場の枠／手札・エナ・トラッシュなどは枚数の欄）。発動したあとに動いたカードは今ある場所。 */
+/** 光らせる場所（場の枠／手札はそのカード／エナ・トラッシュなどは枚数の欄）。 */
 export type GlowSpot = 'signi0' | 'signi1' | 'signi2' | 'center' | 'assist-l' | 'assist-r' | 'key' | 'check' | 'free'
   | 'hand' | 'deck' | 'lrig_deck' | 'life' | 'energy' | 'trash' | 'lrig_trash';
 
@@ -67,9 +89,16 @@ export function glowSpotOf(s: PlayerState, rawId: string): GlowSpot | null {
   return has(s.deck) ? 'deck' : null;
 }
 
-/** 光らせるカードと、それがどちらの盤面にあるか（相手の場へ移ったカードは相手側）。 */
-export function activationGlowSide(bs: Pick<BattleStateRow, 'host_state' | 'guest_state'>, a: ActivationNow): { id: string; onHost: boolean } {
-  const own = a.ownerIsHost ? bs.host_state : bs.guest_state, other = a.ownerIsHost ? bs.guest_state : bs.host_state;
-  const moved = !glowSpotOf(own, a.id) && !!glowSpotOf(other, a.id);
-  return { id: glowInstanceOf(moved ? other : own, a.id), onHost: moved ? !a.ownerIsHost : a.ownerIsHost };
+/** 枚数の欄を光らせる場所＝ここで発動したら、処理中にカードが動いても光る場所は変えない（トラッシュから場に出る【起】など）。 */
+const COUNT_SPOTS: readonly GlowSpot[] = ['energy', 'trash', 'lrig_trash', 'lrig_deck', 'deck', 'life'];
+
+/** いま光らせる場所。場・手札で発動したカードが動いたら、今ある場所（どこにも無ければ null）。 */
+export function activationGlowPlace(bs: Pick<BattleStateRow, 'host_state' | 'guest_state'>, a: ActivationNow): GlowPlace | null {
+  if (!a.at) return null;
+  if (COUNT_SPOTS.includes(a.at.spot)) return a.at;
+  for (const onHost of [a.at.onHost, !a.at.onHost]) {
+    const spot = glowSpotOf(onHost ? bs.host_state : bs.guest_state, a.at.id);
+    if (spot) return { id: a.at.id, onHost, spot };
+  }
+  return a.at.spot === 'hand' ? a.at : null;
 }
