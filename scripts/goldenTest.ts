@@ -161,7 +161,7 @@ import { REFRESH_TURN_END_COUNT, refreshForcesTurnEnd, refreshTurnEndDiscardCoun
 import { isLingeringKey, leavesOf, updateLingeringNotes } from '../src/screens/battle/lingeringEffects';
 import { lingeringEffectRows } from '../src/screens/battle/lingeringEffectRows';
 import { matchesRestrictionAndLrigType } from '../src/utils/cardFilterValues';
-import { DISONA_CLASS_FILTER, cardLrigTypes, cardRestrictionLrigTypes, cardSigniClasses, hasLrigRestriction, knownPrefixedClasses, matchesClassFilterForTypes, matchesLrigTypeFilter, matchesSigniClassFilter, signiClassOptions, SIGNI_CLASS_ORDER, splitCardClasses, splitCardTypes } from '../src/utils/cardFilterValues';
+import { DISONA_CLASS_FILTER, cardLrigTypes, cardRestrictionLrigTypes, cardSigniClasses, hasLrigRestriction, knownPrefixedClasses, matchesClassFilterForTypes, matchesLrigTypeFilter, matchesSigniClassFilter, signiClassOptions, SIGNI_CLASS_ORDER, SIGNI_CLASS_PAIRS, splitCardClasses, splitCardTypes } from '../src/utils/cardFilterValues';
 import { ALL_SIGNI_CLASSES, cardClassMatches, signiClassNamesOf, signiClassesOf } from '../src/engine/cardClasses';
 import { findKeySlot, removeKeyToLrigTrash } from '../src/screens/battle/keyZone';
 import { clearZoneOnSigniLeave } from '../src/screens/battle/leaveFieldZone';
@@ -96227,6 +96227,14 @@ test('2026-10-23 デッキ編成の絞り込み：「/」で区切られたタ�
   ok(disona.length > 0 && disona.every(c => c.Story === 'Dissona'), '🔴ディソナで絞れない');
   // 🆕2026-12-02＝種族の並びはユーザー指定の表どおり（⚠cardMap には先行テストの架空カードも入るので、表にある種族だけで順を見る）
   eq(opt.names.filter(n => SIGNI_CLASS_ORDER.includes(n)).join('|'), SIGNI_CLASS_ORDER.join('|'), '🔴種族の並びが SIGNI_CLASS_ORDER（ユーザー指定）どおりでない');
+  // 🆕2026-12-27＝2つの種族をまとめた選択肢は、2つ目の種族のすぐ下に並び、どちらかを持つカードが全部出る
+  for (const pair of SIGNI_CLASS_PAIRS) {
+    const [a, b] = pair.split('/');
+    eq(opt.names[opt.names.indexOf(b) + 1], pair, `🔴「${pair}」が「${b}」の下に無い`);
+    const nums = (f: string) => all.filter(c => matchesSigniClassFilter(c, f, knownAll)).map(c => c.CardNum);
+    eq(nums(pair).sort().join('|'), [...new Set([...nums(a), ...nums(b)])].sort().join('|'), `🔴「${pair}」で両方の種族が出ない`);
+    ok(nums(pair).length > nums(a).length && nums(pair).length > nums(b).length, `🔴「${pair}」が片方の種族だけ`);
+  }
   ok(!opt.names.includes('ウエポン') && !opt.names.includes('空獸'), '🔴種族の表記ゆれ（ウエポン／空獸）が戻った＝CSV はウェポン・空獣にそろえる');
   // 🆕2026-12-02＝ルリグ以外はルリグタイプ限定で絞る／限定あり・なし
   eq(cardRestrictionLrigTypes({ Restriction: 'ウリス/グズ子限定' }).join('|'), 'ウリス|グズ子', '🔴2人限定が分かれない');

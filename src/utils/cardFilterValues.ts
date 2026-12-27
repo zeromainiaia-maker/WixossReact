@@ -108,12 +108,15 @@ export function cardSigniClassParts(card: CardData, known: ReadonlySet<string>):
   return [...new Set(cardSigniClasses(card, known).flatMap(cl => cl.split('：').map(p => p.trim()).filter(Boolean)))];
 }
 
+/** 🆕2026-12-27（ユーザー要望）＝2つの種族をまとめた選択肢（どちらかの種族を持つカードが出る）。 */
+export const SIGNI_CLASS_PAIRS: readonly string[] = ['アーム/ウェポン', '鉱石/宝石', '空獣/地獣'];
+
 /**
  * 🆕2026-12-02（ユーザー指定）＝種族の選択肢の並び。ここに無い種族（新しいパックなど）は、書いた分の後ろに五十音順で並ぶ（ディソナはさらにその後ろ＝画面側）。
  */
 export const SIGNI_CLASS_ORDER: readonly string[] = [
-  '天使', '悪魔', '美巧', 'アーム', 'ウェポン', '遊具', '毒牙', '鉱石', '宝石', '植物', '原子', '宇宙', '電機', '古代兵器', '迷宮',
-  '水獣', '空獣', '地獣', '龍獣', '凶蟲', '武勇', '調理', '怪異', 'トリック', '英知', '微菌', '乗機', '紅蓮', 'バーチャル',
+  '天使', '悪魔', '美巧', 'アーム', 'ウェポン', 'アーム/ウェポン', '遊具', '毒牙', '鉱石', '宝石', '鉱石/宝石', '植物', '原子', '宇宙', '電機', '古代兵器', '迷宮',
+  '水獣', '空獣', '地獣', '空獣/地獣', '龍獣', '凶蟲', '武勇', '調理', '怪異', 'トリック', '英知', '微菌', '乗機', '紅蓮', 'バーチャル',
   '世怜音女学院', '精元', '奏元', 'プリパラ', '電音部', 'ブルアカ', '解放派', '闘争派', '防衛派', 'プリオケ',
 ];
 
@@ -125,6 +128,7 @@ export function signiClassOptions(cards: readonly CardData[], known: ReadonlySet
     const i = cl.indexOf('：');
     if (i >= 0) { categories.add(cl.slice(0, i).trim()); names.add(cl.slice(i + 1).trim()); } else names.add(cl);
   }
+  for (const pair of SIGNI_CLASS_PAIRS) if (pair.split('/').every(n => names.has(n))) names.add(pair);
   const ja = (a: string, b: string) => a.localeCompare(b, 'ja');
   const rank = (n: string) => { const i = SIGNI_CLASS_ORDER.indexOf(n); return i >= 0 ? i : SIGNI_CLASS_ORDER.length; };
   return {
@@ -143,9 +147,10 @@ export function matchesClassFilterForTypes(card: CardData, filter: string, known
   return matchesSigniClassFilter(card, filter, known);
 }
 
-/** 種族の絞り込みに当たるか（`filter` は `cardSigniClassParts` の1つか `DISONA_CLASS_FILTER`）。 */
+/** 種族の絞り込みに当たるか（`filter` は `cardSigniClassParts` の1つか `SIGNI_CLASS_PAIRS` の1つか `DISONA_CLASS_FILTER`）。 */
 export function matchesSigniClassFilter(card: CardData, filter: string, known: ReadonlySet<string>): boolean {
   if (!filter) return true;
   if (filter === DISONA_CLASS_FILTER) return isDisonaCard(card);
-  return cardSigniClassParts(card, known).includes(filter);
+  const wanted = SIGNI_CLASS_PAIRS.includes(filter) ? filter.split('/') : [filter];
+  return cardSigniClassParts(card, known).some(p => wanted.includes(p));
 }
