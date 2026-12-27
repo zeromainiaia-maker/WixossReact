@@ -42,6 +42,15 @@ const COLOR_BG: Record<string, string> = {
 export const getCardBg = (color: string) =>
   COLOR_BG[color] ?? ([...(color ?? '')].filter(ch => ch in COLOR_BG).length >= 2 ? COLOR_BG['無'] : COLOR_BG['白']);
 
+/** デッキフォルダの左端の線＝ルリグの色（暗い地で見える濃さ・黒は紫で表す）。多色は上から順に分ける。 */
+const COLOR_BAR: Record<string, string> = { '白': '#f3ecc8', '赤': '#e5484d', '青': '#3b82f6', '緑': '#30a46c', '黒': '#8b5cf6' };
+export const lrigColorBar = (color: string | undefined): string => {
+  const cs = [...(color ?? '')].map(ch => COLOR_BAR[ch]).filter(Boolean);
+  if (cs.length === 0) return '#666';
+  if (cs.length === 1) return cs[0];
+  return `linear-gradient(${cs.map((c, i) => `${c} ${(i * 100) / cs.length}% ${((i + 1) * 100) / cs.length}%`).join(', ')})`;
+};
+
 export const inputStyle: React.CSSProperties = {
   padding: '8px 10px', borderRadius: '6px', border: '1px solid #c8bce8',
   backgroundColor: '#fff', color: '#333', fontSize: '13px',

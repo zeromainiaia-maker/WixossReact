@@ -2,12 +2,13 @@ import { useEffect, useRef, useState } from 'react';
 import type { CardData, Deck } from '../../types';
 import { ALL_LRIG_FOLDER, ALL_LRIG_FOLDER_JA, folderFaceCard, groupDecksByFormat, type DeckFolder } from '../../utils/deckFolders';
 import { DECK_FORMAT_JA, type DeckFormat } from '../../utils/deckFormat';
-import { getGridImgUrl } from './cardListStyles';
+import { getGridImgUrl, isLandscapeCard, lrigColorBar } from './cardListStyles';
 import { readBattleSettings } from '../../utils/battleSettings';
 
 /**
  * センタールリグのルリグタイプ別フォルダの一覧（デッキ一覧・マッチングで共用）。
- * 🆕2026-12-27（ユーザー要望）＝形はカード一覧のリスト表示（`CardSearchPanel`）と同じ横長の行＝左に小さいカード画像・右に名前と件数。
+ * 🆕2026-12-27（ユーザー要望）＝形はカード一覧のリスト表示（`CardSearchPanel`）と同じ横長の行。
+ *   右側にルリグのイラストを敷き、左端にルリグの色の線を引く。
  * フォルダの中身の描画（並べ替え・選択）は呼び出し側が持つ＝ここはフォルダを並べて開くだけ。
  */
 export function DeckFolderGrid({ folders, cardMap, accent, onOpen, extra, selectedName, selectedNames, thumbnailOf, formatOf, variantMap, focusName }: {
@@ -46,31 +47,38 @@ export function DeckFolderGrid({ folders, cardMap, accent, onOpen, extra, select
         const picked = !!selectedNames?.includes(folder.name);
         const isAll = folder.name === ALL_LRIG_FOLDER;
         const face = isAll ? undefined : folderFaceCard(folder, cardMap, thumbnailOf?.(folder.name), variantMap);
+        // 別絵柄（`_Variants.csv`）は色を持たない＝デッキのセンタールリグの色を使う
+        const color = face?.Color || folder.decks.map(d => cardMap.get(d.centerLrig ?? '')?.Color).find(Boolean);
         return (
-          <div key={folder.name} data-folder-name={folder.name} style={{ backgroundColor: '#111', borderRadius: 6, border: picked || selectedName === folder.name ? `2px solid ${accent}` : '1px solid #222', minWidth: 0, display: 'flex', alignItems: 'center' }}>
+          <div key={folder.name} data-folder-name={folder.name} style={{ position: 'relative', overflow: 'hidden', backgroundColor: '#111', borderRadius: 8, border: picked || selectedName === folder.name ? `2px solid ${accent}` : '1px solid #222', minWidth: 0, display: 'flex', alignItems: 'center' }}>
+            {/* 右側に敷くイラスト（左の文字側へ向かって地の色に溶け込む） */}
+            {face && (
+              <div aria-hidden style={{
+                position: 'absolute', top: 0, right: 0, bottom: 0, width: '62%', maxWidth: 320, overflow: 'hidden', pointerEvents: 'none',
+                maskImage: 'linear-gradient(to right, transparent, #000 55%)', WebkitMaskImage: 'linear-gradient(to right, transparent, #000 55%)',
+              }}>
+                {/* 幅を広げて、カードの左右の枠を外へ切り落とす */}
+                <img src={getGridImgUrl(face.ImgURL, 200, isLandscapeCard(face))} alt="" onError={e => { (e.target as HTMLImageElement).style.visibility = 'hidden'; }}
+                  style={{ position: 'absolute', top: 0, left: '-10%', width: '120%', height: '100%', objectFit: 'cover', objectPosition: '50% 19%', opacity: 0.85 }} />
+              </div>
+            )}
+            {isAll && <span aria-hidden style={{ position: 'absolute', right: 18, fontSize: 44, opacity: 0.5, pointerEvents: 'none' }}>🎲</span>}
+            <div aria-hidden style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: 5, background: isAll ? accent : lrigColorBar(color) }} />
             <button
               data-testid={`deck-folder-${folder.name}`}
               aria-pressed={selectedNames ? picked : undefined}
               onClick={() => onOpen(folder.name)}
-              style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 10, padding: '6px 10px', background: 'none', border: 'none', cursor: 'pointer', color: '#ccc', textAlign: 'left' }}
+              style={{ position: 'relative', flex: 1, minWidth: 0, minHeight: 84, padding: '10px 14px 10px 18px', background: 'none', border: 'none', cursor: 'pointer', color: '#ccc', textAlign: 'left', textShadow: '0 1px 3px #000, 0 0 6px #000' }}
             >
-              <div style={{ width: 44, height: 62, flexShrink: 0, backgroundColor: '#1a1a2e', borderRadius: 4, overflow: 'hidden' }}>
-                {face ? (
-                  <img src={getGridImgUrl(face.ImgURL)} alt={face.CardName} style={{ width: '100%', height: '100%', objectFit: 'cover', opacity: 0.85, display: 'block' }}
-                    onError={e => { const img = e.target as HTMLImageElement; if (!img.src.endsWith('/ErrerCard.webp')) img.src = '/ErrerCard.webp'; }} />
-                ) : (
-                  <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: isAll ? accent : '#444', fontSize: 26 }}>{isAll ? '🎲' : '📁'}</div>
-                )}
-              </div>
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <p style={{ margin: 0, fontSize: 14, fontWeight: 'bold', color: accent, overflowWrap: 'anywhere' }}>{picked ? '✓ ' : ''}{isAll ? `🎲 ${ALL_LRIG_FOLDER_JA}` : `📁 ${folder.name}`}</p>
-                <p style={{ margin: '2px 0 0', fontSize: 11, color: '#666' }}>{folder.decks.length} デッキ</p>
-                {formatOf && !isAll && (
-                  <p data-testid={`deck-folder-formats-${folder.name}`} style={{ margin: '2px 0 0', fontSize: 10, color: '#7a7a8a' }}>
-                    {groupDecksByFormat(folder.decks, formatOf, formatOrder).map(g => `${DECK_FORMAT_JA[g.format]} ${g.decks.length}`).join('・')}
-                  </p>
-                )}
-              </div>
+              <p style={{ margin: 0, fontSize: 18, fontWeight: 'bold', color: accent, overflowWrap: 'anywhere', lineHeight: 1.25 }}>{picked ? '✓ ' : ''}{isAll ? ALL_LRIG_FOLDER_JA : folder.name}</p>
+              <p style={{ margin: '2px 0 0', fontSize: 11, color: '#aaa' }}>{folder.decks.length} デッキ</p>
+              {formatOf && !isAll && (
+                <div data-testid={`deck-folder-formats-${folder.name}`} style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 5 }}>
+                  {groupDecksByFormat(folder.decks, formatOf, formatOrder).map(g => (
+                    <span key={g.format} style={{ padding: '1px 8px', borderRadius: 999, fontSize: 10, color: '#ddd', backgroundColor: 'rgba(0,0,0,0.6)', border: '1px solid #555' }}>{DECK_FORMAT_JA[g.format]} {g.decks.length}</span>
+                  ))}
+                </div>
+              )}
             </button>
             {extra?.(folder)}
           </div>

@@ -340,6 +340,7 @@ import { markMainPhaseAct, needsMainPhaseSkipConfirm, MAIN_PHASE_ACT_MARK } from
 import { FORMAT_HIGHLIGHT, FORMAT_PACKS, formatExceptionGroups, keyReprintCardNums } from '../src/utils/deckFormatGuide';
 import { poolsOfCardNum, type DeckFormat as GuideFormat } from '../src/utils/deckFormat';
 import { formatListToText, parseFormatList, formatChecksLrigColor, formatUsesAssistLrig, cardAllowedInFormat, cardPoolsOf, detectDeckFormat, effectiveDeckFormat, isDivaCardNum, isKeyCardNum, outOfFormatCardNums, DECK_FORMATS, DECK_FORMAT_JA } from '../src/utils/deckFormat';
+import { lrigColorBar } from '../src/screens/deck/cardListStyles';
 import { jankenResultMs, jankenWinner, CPU_PLAYER_ID as JK_CPU } from '../src/screens/battle/battleUtils';
 import { ALL_LRIG_FOLDER, decksInFolders, toggleRandomFolder, withAllLrigFolder } from '../src/utils/deckFolders';
 import { isCpuPlayable, runUploadTrial, trialVerdict, UPLOAD_OPPONENT } from '../src/screens/battle/controller/cpuUploadTrial';
@@ -95302,6 +95303,12 @@ test('CPU 戦のじゃんけんは1回で決まる・CPU のランダムは複�
   const folders = withAllLrigFolder([{ name: 'タマ', decks: [1, 2] }, { name: 'ウムル', decks: [3] }, { name: 'ピルルク', decks: [4] }], [1, 2, 3, 4]);
   eq(decksInFolders(folders, ['タマ', 'ウムル']).join(), '1,2,3', '選んだルリグタイプ全部から引かない');
   eq(decksInFolders(folders, ['いない']).length, 0, '候補が無いのに何か返した');
+}));
+
+test('デッキフォルダの左端の線＝ルリグの色（2026-12-27）', () => withSavedCursor(() => {
+  ok(['白', '赤', '青', '緑', '黒'].every((x, i, a) => lrigColorBar(x).startsWith('#') && a.findIndex(y => lrigColorBar(y) === lrigColorBar(x)) === i), '色ごとに違う線にならない');
+  eq(lrigColorBar('赤青').includes('0% 50%') && lrigColorBar('赤青').includes('50% 100%'), true, '多色が色ごとに分かれない');
+  eq(lrigColorBar(undefined), lrigColorBar('無'), '色が無いフォルダが灰色にならない');
 }));
 
 test('デッキのコピー（自分のデッキ ⇄ CPU デッキ）＝名前は「<名前>コピー」', () => withSavedCursor(() => {
