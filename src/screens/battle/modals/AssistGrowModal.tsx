@@ -76,13 +76,12 @@ export function AssistGrowModal(p: AssistGrowModalProps) {
                       poolNums: energyPoolCardNums(myEnergyPayPool), cards: battleCards, baseCost: cost,
                     });
                     const canAfford = affordOf(growCostRA) || (underSubRA && affordOf(removeNColorFromCost(growCostRA, '無', 1)));
-                    const energyTotal = parseGrowCost(growCostRA).reduce((s, c) => s + c.count, 0);
                     return (
                       <button key={card.CardNum} data-testid={`assistgrow-cand-${card.CardNum}`}
                         onClick={() => {
                           if (!canAfford) return;
-                          if (energyTotal === 0) { executeAssistGrow(card, pendingAssistSide, new Set()); }
-                          else { setPendingAssistGrowCard(card); setSelectedAssistGrowCost(new Set()); setUseUnderSub(false); setUnderSubPicks([]); }
+                          // 🆕2026-12-27（報告 6a4709eb・ユーザー指示「アーツと同じにする」）＝コスト0でも支払い画面を出す。
+                          setPendingAssistGrowCard(card); setSelectedAssistGrowCost(new Set()); setUseUnderSub(false); setUnderSubPicks([]);
                         }}
                         disabled={loading || !canAfford}
                         style={{ display: 'flex', alignItems: 'center', gap: 10,
@@ -146,8 +145,7 @@ export function AssistGrowModal(p: AssistGrowModalProps) {
                       <CostCardPicker label="ルリグトラッシュに置くカードを選択" candidates={underSubCands} count={1}
                         cardMap={battleCardMap} testIdPrefix="assistgrow-under" value={underSubPicks} onChange={setUnderSubPicks} />
                     )}
-                    {energyTotal > 0 && (
-                      <>
+                    <>
                         <p style={{ color: C.text, fontSize: 12, margin: 0 }}>エナゾーンから選択: {selectedAssistGrowCost.size} / {energyTotal}枚</p>
                         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, overflowY: 'auto', maxHeight: 180 }}>
                           {myEnergyPayPool.map((payEntry, i) => {
@@ -169,8 +167,7 @@ export function AssistGrowModal(p: AssistGrowModalProps) {
                             );
                           })}
                         </div>
-                      </>
-                    )}
+                    </>
                     <div style={MODAL_BUTTONS}>
                       <CancelButton onClick={back} loading={loading} label="戻る" />
                       <button data-testid="assistgrow-submit" onClick={() => executeAssistGrow(card, side, selectedAssistGrowCost, underSubOk && useUnderSub, underSubPicks[0])} disabled={loading || !canAfford}

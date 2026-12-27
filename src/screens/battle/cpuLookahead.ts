@@ -31,6 +31,7 @@ import {
   isDeclineOption, pickCpuAllocatePower, pickCpuChoice, pickCpuEmptySigniZone, pickRiseOntoZone, pickCpuLookReorder, pickCpuRearrange, pickCpuSearch, pickCpuTargets, pickCpuVirusZone,
   type CpuInteractionCtx,
 } from './cpuInteraction';
+import { REMOVAL_TYPES, removalTargetExists } from './cpuArts';
 import { declarationScalingCost, type DeclarationScalingCost } from './cpuDeclarationCost';
 import { cardUseEffects } from './cardUseEffects';
 import { parseGrowCost } from './costs';
@@ -1719,7 +1720,50 @@ export function scoreCardUseGain(
     actor = after.cpu;
     other = after.opp;
   }
-  return evaluateBoard(actor, other, lctx) - before - (from === 'lrig_deck' && (lctx.isCpuTurn ?? true) ? weakTargetArtsPenalty(cpu, opp, actor, other, lctx) : 0);
+  const waste = from === 'lrig_deck' && (lctx.isCpuTurn ?? true)
+    ? weakTargetArtsPenalty(cpu, opp, actor, other, lctx) + oneShotWhiffPenalty(acts, cpu, opp, lctx)
+      + surplusHandPenalty(surplusHandGain(cpu, actor, lctx), actor, lctx)
+    : 0;
+  return evaluateBoard(actor, other, lctx) - before - waste;
+}
+
+/** 1回きりの札を抱えたまま負けないように、ライフが減るほど「待つ」減点を軽くする（`mainArtsLate` と同じ線）。 */
+const oneShotWaitScale = (me: PlayerState, lctx: LookaheadCtx): number => {
+  const late = (lctx.policy ?? DEFAULT_CPU_POLICY).mainArtsLate;
+  return late > 0 ? Math.min(1, me.life_cloth.length / late) : 1;
+};
+
+/** 🆕2026-12-27（報告 26dac03b）＝1回きりの札で、手札が `oneShotHandKeep` 枚を超えて増えた枚数。 */
+export function surplusHandGain(before: PlayerState, after: PlayerState, lctx: LookaheadCtx): number {
+  const keep = (lctx.policy ?? DEFAULT_CPU_POLICY).oneShotHandKeep;
+  return keep > 0 ? Math.max(0, after.hand.length - Math.max(keep, before.hand.length)) : 0;
+}
+
+/**
+ * 増えた分（`gained`＝`surplusHandGain` の合計）のうち、`me` の手札に**まだ余って残っている**ぶんの減点＝手札1枚の点を打ち消す。
+ * 引いたあとに場へ出せたなら余っていない。手札の上限を超えた分は `evaluateBoard` が数えていないので引かない。
+ */
+export function surplusHandPenalty(gained: number, me: PlayerState, lctx: LookaheadCtx): number {
+  if (gained <= 0) return 0;
+  const pol = lctx.policy ?? DEFAULT_CPU_POLICY;
+  const over = Math.min(me.hand.length, pol.handLimitCap > 0 ? 6 : Infinity) - pol.oneShotHandKeep;
+  return Math.max(0, Math.min(gained, over)) * pol.boardWeights.hand * oneShotWaitScale(me, lctx);
+}
+
+/**
+ * 🆕2026-12-27（報告 c9c91231）＝1回きりの札の「相手のシグニを除く」部分に、対象が1体もいないときの減点。
+ * 見るのは必ず行う手順だけ（選択肢・条件つきの中は、別の使い道を選べるので数えない）。
+ */
+export function oneShotWhiffPenalty(effects: readonly CardEffect[], me: PlayerState, opp: PlayerState, lctx: LookaheadCtx): number {
+  const cost = (lctx.policy ?? DEFAULT_CPU_POLICY).oneShotWhiffCost;
+  if (cost <= 0) return 0;
+  const removals = effects.flatMap(e => (e.action.type === 'SEQUENCE' ? e.action.steps : [e.action])).filter(a => {
+    const target = (a as { target?: { type?: string; owner?: string } }).target;
+    return REMOVAL_TYPES.has(a.type) && target?.type === 'SIGNI' && target.owner === 'opponent';
+  });
+  if (removals.length === 0) return 0;
+  const powers = lctx.powersOf?.(me, opp);
+  return removals.some(a => removalTargetExists(a, opp, lctx.cardMap, powers)) ? 0 : cost * oneShotWaitScale(me, lctx);
 }
 
 /**

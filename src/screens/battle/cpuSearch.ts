@@ -1,6 +1,7 @@
 import type { PlayerState, TurnPhase } from '../../types';
 import type { CardEffect } from '../../types/effects';
-import { attackTriggerGap, evaluateBoard, weakTargetArtsPenalty } from './cpuLookahead';
+import { attackTriggerGap, evaluateBoard, oneShotWhiffPenalty, surplusHandGain, surplusHandPenalty, weakTargetArtsPenalty } from './cpuLookahead';
+import { cardUseEffects } from './cardUseEffects';
 import { isGuardDeployHeldBack } from './cpuBoardEval';
 import { DEFAULT_CPU_POLICY } from './cpuPolicy';
 import { costWaitGap } from './cpuUseTimeCost';
@@ -124,8 +125,9 @@ export interface CpuSearchOpts {
  * 🆕§5.7 `S-17` 第3段＝`risk`＝**この手順で背負った期待損の累積**（パワー換算）。
  * 🔑**点数（`score`）はすでに `risk` を引いた後の値**＝ビームの並べ替えも「何もしない」との比較も
  *   全部この1つの数で行う（引く場所を2か所に書かない）。
+ * 🆕`surplus`＝1回きりの札で余らせた手札の枚数の累積（`surplusHandGain`）＝あとで場に出せば減点は消える。
  */
-interface Node { board: CpuSimBoard; line: CpuMove[]; score: number; risk: number; bonus: number; root: number }
+interface Node { board: CpuSimBoard; line: CpuMove[]; score: number; risk: number; bonus: number; surplus: number; root: number }
 
 /**
  * この盤面で**いま打つ1手**を探索で決める。
@@ -138,7 +140,7 @@ export function searchCpuMove(ctx: CpuMoveCtx, phase: TurnPhase, opts: CpuSearch
   if (opts.width <= 0 || opts.depth <= 0) return empty;
   const nodeCap = opts.nodeCap ?? 400;
   let nodes = 0;
-  let beam: Node[] = [{ board: { cpu: ctx.actor, opp: ctx.opponent }, line: [], score: baseline, risk: 0, bonus: 0, root: -1 }];
+  let beam: Node[] = [{ board: { cpu: ctx.actor, opp: ctx.opponent }, line: [], score: baseline, risk: 0, bonus: 0, surplus: 0, root: -1 }];
   // 🆕2026-12-07＝根の候補ごとの最善（`CpuSearchResult.roots`）。
   const roots: { move: CpuMove; score: number | null; line: CpuMove[] }[] = [];
   // 🆕§5.7 `S-21`＝**「何もしない」を除いた最善**を別に持つ（`best` は baseline と競合したあとの最善）。
@@ -193,12 +195,20 @@ export function searchCpuMove(ctx: CpuMoveCtx, phase: TurnPhase, opts: CpuSearch
         const short = waitPol.reviveShortCost > 0 && (move.kind === 'arts' || move.kind === 'spell')
           ? reviveShortfall(ctx.lookahead.effectsOf(move.choice.card.CardNum), node.board.cpu, after.cpu) * waitPol.reviveShortCost : 0;
         const weak = move.kind === 'arts' || (move.kind === 'spell' && move.choice.fromLrigDeck) ? weakTargetArtsPenalty(node.board.cpu, node.board.opp, after.cpu, after.opp, ctx.lookahead) : 0;
-        const bonus = node.bonus + (opts.moveBonus?.(move, node.board) ?? 0) + cycle - wait - removed - short - weak
+        // 🆕2026-12-27（報告 26dac03b・c9c91231）＝1回きりの札で手札を余らせる・除く相手がいないのに使う、の減点。
+        const oneShot = move.kind === 'arts' || move.kind === 'assistGrow' || (move.kind === 'spell' && !!move.choice.fromLrigDeck);
+        const surplus = node.surplus + (oneShot ? surplusHandGain(node.board.cpu, after.cpu, ctx.lookahead) : 0);
+        const whiff = !oneShot ? 0 : oneShotWhiffPenalty(
+          move.kind === 'assistGrow'
+            ? ctx.lookahead.effectsOf(move.card.CardNum).filter(e => e.effectType === 'AUTO' && !!e.timing?.includes('ON_PLAY'))
+            : cardUseEffects(ctx.lookahead.effectsOf(move.choice.card.CardNum)),
+          node.board.cpu, node.board.opp, ctx.lookahead);
+        const bonus = node.bonus + (opts.moveBonus?.(move, node.board) ?? 0) + cycle - wait - removed - short - weak - whiff
           // 能力を渡したシグニの上には付けない（次のターンに重ねればよい）。
           + (move.kind === 'rise' && !node.board.cpu.keyword_grants?.[node.board.cpu.field.signi[move.zone]?.at(-1) ?? '']?.length ? waitPol.riseSearch : 0);   // 🆕2026-12-21＝重ねて出す以外に使い道が無い札（報告 949ce279）
-        const score = evaluateBoard(after.cpu, after.opp, ctx.lookahead) - risk + bonus;
+        const score = evaluateBoard(after.cpu, after.opp, ctx.lookahead) - risk + bonus - surplusHandPenalty(surplus, after.cpu, ctx.lookahead);
         const root = d === 0 ? roots.length - 1 : node.root;
-        const child: Node = { board: after, line: [...node.line, move], score, risk, bonus, root };
+        const child: Node = { board: after, line: [...node.line, move], score, risk, bonus, surplus, root };
         next.push(child);
         if (opts.attackTriggerSim) seen.push(child);
         const r = roots[root];

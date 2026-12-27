@@ -418,7 +418,7 @@ import { numberedLogRows } from '../src/screens/battle/BattleLogPanel';
 import { cpuAttackValueOf, deferSpeculativeRemove, heavenKeywordGrant, pickCpuAttackZone, pickCpuDeployCard } from '../src/screens/battle/cpuBoardEval';
 import { CPU_KEEP_GUARDS, isGuardDeployHeldBack } from '../src/screens/battle/cpuBoardEval';
 import { cpuAttackProfiles } from '../src/screens/battle/cpuBoardEval';
-import { BOARD_WEIGHTS, energyUnits, evaluateBoard, heavenForecast, cpuFieldDownPicks, scoreEffectGain, hideOpponentCards, weakTargetArtsPenalty, trashFuelOf, type LookaheadCtx } from '../src/screens/battle/cpuLookahead';
+import { BOARD_WEIGHTS, energyUnits, evaluateBoard, heavenForecast, cpuFieldDownPicks, scoreEffectGain, hideOpponentCards, weakTargetArtsPenalty, surplusHandGain, surplusHandPenalty, oneShotWhiffPenalty, trashFuelOf, type LookaheadCtx } from '../src/screens/battle/cpuLookahead';
 import { CPU_POLICIES, DEFAULT_CPU_POLICY, resolveCpuPolicy, patchCpuPolicy, type CpuPolicy } from '../src/screens/battle/cpuPolicy';
 import { weightZeroSpecs, formatWeightEffect, isLiveSearchPhase } from './cpuWeightEffect';
 import { cpuBetCoinsFor, cpuBetCoinsNeeded, withCpuBet } from '../src/screens/battle/cpuBet';
@@ -109877,6 +109877,48 @@ test('2026-12-21 CPU観戦の報告4件＝強化したシグニの上にライ�
   const hold = simulateEffect(effect, IKA, short, wall, lookOf(DEFAULT_CPU_POLICY, 'ATTACK_SIGNI'))!;
   eq(hold.cpu.hand.length, 1, '🔴倒せないのに手札を捨てる');
 }));
+
+test('2026-12-27 CPU：手札が多い・除く相手がいないときに、1回きりの札を使わない（報告 26dac03b・c9c91231）', () => withSavedCursor(() => {
+  const cm = new InstanceMap<CardData>(cardMap) as Map<string, CardData>;
+  const em = new InstanceMap<CardEffect[]>(effectsMap) as Map<string, CardEffect[]>;
+  const allCards = [...cardMap.values()];
+  const DRAW = 'WX24-D1-09', ROCOCO = 'WX24-D1-06';
+  const look = (policy: CpuPolicy): LookaheadCtx => ({ cardMap: cm, effectsOf: id => em.get(id) ?? [], effectsMap: em, turnPhase: 'MAIN', isCpuTurn: true, policy });
+  // 報告の盤面＝先攻1ターン目・ルリグ Lv1・手札は出せない札（Lv4 など）・相手の場は空。
+  const used = (hand: number, opp: string | null, policy = DEFAULT_CPU_POLICY, life = 7, arts = [DRAW, ROCOCO]) => {
+    const me = mkState({ signi: ['WXDi-P05-044#f', null, null], hand: 0, energy: 1, lrig: ['WD01-004#L'] });
+    me.hand = Array.from({ length: hand }, (_, i) => `WX24-D1-20#h${i}`);
+    me.deck = Array.from({ length: 20 }, (_, i) => `WX24-D1-20#d${i}`);
+    me.lrig_deck = arts.map(a => `${a}#a`);
+    me.life_cloth = Array.from({ length: life }, (_, i) => `WX24-D1-20#l${i}`);
+    const foe = mkState({ signi: [null, opp, null], hand: 5 });
+    const ctx = { actor: me, opponent: foe, allCards, battleCards: allCards, cardMap: cm, effectsMap: em, lookahead: look(policy), policy, reserveFor: () => undefined } as CpuMoveCtx;
+    return searchCpuMove(ctx, 'MAIN', { width: 4, depth: 4, pendingSpell: false }).line.filter(m => m.kind === 'arts').map(m => (m as { choice: { card: CardData } }).choice.card.CardNum);
+  };
+  const OLD = CPU_POLICIES['legacy-oneshot'];
+  ok(used(4, null, OLD).includes(DRAW), '感度: 直す前は手札4枚で《ドロー・エンハンス》を使っていた');
+  ok(used(3, null, OLD).includes(ROCOCO), '感度: 直す前は相手の場が空でも《ロココアド・バウンダリー》を使っていた');
+  eq(used(4, null).join(), '', '🔴手札4枚・相手の場が空なのに1回きりのアーツを使う');
+  ok(!used(3, null).includes(ROCOCO), '🔴相手の場が空なのに《ロココアド・バウンダリー》を使う');
+  ok(used(1, null).includes(DRAW), '🔴手札が1枚でも《ドロー・エンハンス》を使わない');
+  ok(used(1, 'WD01-012#o', DEFAULT_CPU_POLICY, 7, [ROCOCO]).includes(ROCOCO), '🔴戻す相手がいて手札も少ないのに《ロココアド・バウンダリー》を使わない');
+  // 部品＝余りは「残した枚数」だけ・場に出せば消える・ライフが減るほど軽い・上限を超えた分は二重に引かない。
+  const st = (n: number, life = 7) => { const s = mkState({ signi: [null, null, null], hand: 0 }); s.hand = Array.from({ length: n }, (_, i) => `WX24-D1-20#h${i}`); s.life_cloth = Array.from({ length: life }, (_, i) => `x#${i}`); return s; };
+  const L = look(DEFAULT_CPU_POLICY), H = DEFAULT_CPU_POLICY.boardWeights.hand;
+  eq([surplusHandGain(st(1), st(3), L), surplusHandGain(st(2), st(4), L), surplusHandGain(st(4), st(6), L), surplusHandGain(st(6), st(4), L)].join(), '0,1,2,0', '余らせた枚数');
+  eq([surplusHandPenalty(2, st(6), L), surplusHandPenalty(2, st(4), L), surplusHandPenalty(2, st(3), L), surplusHandPenalty(5, st(8), L), surplusHandPenalty(2, st(6, 2), L)].join(), [2 * H, H, 0, 3 * H, H].join(), '余りの減点');
+  const rococo = em.get(ROCOCO)!, C = DEFAULT_CPU_POLICY.oneShotWhiffCost;
+  const field = (id: string | null) => mkState({ signi: [id, null, null] });
+  eq(oneShotWhiffPenalty(rococo, st(1), field(null), L), C, '対象なし');
+  eq(oneShotWhiffPenalty(rococo, st(1), field('WD01-009#o'), L), C, 'パワー8000を超える相手だけ＝対象なし');
+  eq(oneShotWhiffPenalty(rococo, st(1), field('WD01-012#o'), L), 0, '対象あり');
+  eq(oneShotWhiffPenalty(em.get(DRAW)!, st(1), field(null), L), 0, '除去の無い札は対象外');
+}));
+
+test('2026-12-27 アシストグロウはコスト0でも支払い画面を通る＝アーツと同じ（報告 6a4709eb）', () => {
+  const src = fs.readFileSync(join(root, 'src/screens/battle/modals/AssistGrowModal.tsx'), 'utf-8');
+  eq((src.match(/executeAssistGrow\(card/g) ?? []).length, 1, '🔴支払い画面の「グロウ」以外からグロウする道がある（コスト0で画面が出ない）');
+});
 
 test('2026-12-22 エナチャージ＝ルリグ Lv1→2 のターンに、サーバントを出して埋める前提で Lv1 をエナに置かない', () => withSavedCursor(() => {
   const cm = new InstanceMap<CardData>(cardMap) as Map<string, CardData>;

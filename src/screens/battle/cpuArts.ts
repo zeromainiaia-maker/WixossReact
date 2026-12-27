@@ -72,7 +72,7 @@ const DEFENSIVE_STUB_KINDS: Record<string, CpuDefensiveKind> = {
   // 🆕2026-12-24（CP-04）＝《スリップ・ノット》（アタックしたときデッキの上がライフバースト持ちなら無効）。
   SET_CANCEL_OPP_ATTACK_FLAG: 'negate',
 };
-const REMOVAL_TYPES = new Set<string>([
+export const REMOVAL_TYPES: ReadonlySet<string> = new Set<string>([
   'BANISH', 'TRASH', 'BOUNCE', 'SEND_TO_ENERGY', 'FREEZE', 'DOWN',
 ]);
 
