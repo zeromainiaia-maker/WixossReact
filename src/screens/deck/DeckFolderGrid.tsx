@@ -47,7 +47,7 @@ export function DeckFolderGrid({ folders, cardMap, accent, onOpen, extra, select
         const isAll = folder.name === ALL_LRIG_FOLDER;
         const face = isAll ? undefined : folderFaceCard(folder, cardMap, thumbnailOf?.(folder.name), variantMap);
         return (
-          <div key={folder.name} data-folder-name={folder.name} style={{ backgroundColor: '#111', borderRadius: 6, border: `2px solid ${picked || selectedName === folder.name ? accent : '#222'}`, minWidth: 0, display: 'flex', alignItems: 'center' }}>
+          <div key={folder.name} data-folder-name={folder.name} style={{ backgroundColor: '#111', borderRadius: 6, border: picked || selectedName === folder.name ? `2px solid ${accent}` : '1px solid #222', minWidth: 0, display: 'flex', alignItems: 'center' }}>
             <button
               data-testid={`deck-folder-${folder.name}`}
               aria-pressed={selectedNames ? picked : undefined}
@@ -56,7 +56,7 @@ export function DeckFolderGrid({ folders, cardMap, accent, onOpen, extra, select
             >
               <div style={{ width: 44, height: 62, flexShrink: 0, backgroundColor: '#1a1a2e', borderRadius: 4, overflow: 'hidden' }}>
                 {face ? (
-                  <img src={getGridImgUrl(face.ImgURL)} alt={face.CardName} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                  <img src={getGridImgUrl(face.ImgURL)} alt={face.CardName} style={{ width: '100%', height: '100%', objectFit: 'cover', opacity: 0.85, display: 'block' }}
                     onError={e => { const img = e.target as HTMLImageElement; if (!img.src.endsWith('/ErrerCard.webp')) img.src = '/ErrerCard.webp'; }} />
                 ) : (
                   <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: isAll ? accent : '#444', fontSize: 26 }}>{isAll ? '🎲' : '📁'}</div>
@@ -64,7 +64,7 @@ export function DeckFolderGrid({ folders, cardMap, accent, onOpen, extra, select
               </div>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <p style={{ margin: 0, fontSize: 14, fontWeight: 'bold', color: accent, overflowWrap: 'anywhere' }}>{picked ? '✓ ' : ''}{isAll ? `🎲 ${ALL_LRIG_FOLDER_JA}` : `📁 ${folder.name}`}</p>
-                <p style={{ margin: '2px 0 0', fontSize: 11, color: '#888' }}>{folder.decks.length} デッキ</p>
+                <p style={{ margin: '2px 0 0', fontSize: 11, color: '#666' }}>{folder.decks.length} デッキ</p>
                 {formatOf && !isAll && (
                   <p data-testid={`deck-folder-formats-${folder.name}`} style={{ margin: '2px 0 0', fontSize: 10, color: '#7a7a8a' }}>
                     {groupDecksByFormat(folder.decks, formatOf, formatOrder).map(g => `${DECK_FORMAT_JA[g.format]} ${g.decks.length}`).join('・')}
