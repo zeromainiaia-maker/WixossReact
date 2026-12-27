@@ -12,7 +12,7 @@ import { GLOW_MS } from './battle/hooks/useActivationGlow';
 import { BoardCardMapContext, printedCardOf } from '../components/changedCards';
 import { buildLogCardMatcher } from './battle/logCardLinks';
 import { CPU_PLAYER_ID } from './battle/battleUtils';
-import { isCpuPlayable, toHeadlessDeck } from './battle/controller/cpuUploadTrial';
+import { toHeadlessDeck } from './battle/controller/cpuUploadTrial';
 import { currentRng, mulberry32, random, setRng } from '../engine/rng';
 import { PHASE_LABEL } from './battle/uiConstants';
 import { createHeadlessMatch } from './battle/controller/headlessMatch';
@@ -123,13 +123,15 @@ export default function SpectateScreen({ decks, cards, variantCards = [], folder
     supabase.from('decks').select('*').eq('deck_kind', 'cpu').order('sort_order', { ascending: true })
       .then(({ data }) => { if (data) setFetchedCpuDecks((data as DeckRow[]).map(deckFromRow)); });
   }, []);
-  const validCpuDecks = useMemo(() => {
+  // 対戦に使用できないデッキも渡す＝暗く出て選べない（`deck/CpuDeckPicker.tsx`）。カードデータを読み込むまでは判定できないので並べない。
+  const shownCpuDecks = useMemo(() => {
+    if (cardMap.size === 0) return [];
     const byId = new Map<string, Deck>();
     for (const d of [...decks.filter(x => x.kind === 'cpu'), ...fetchedCpuDecks]) byId.set(d.id, d);
-    return [...byId.values()].map(d => dropAssistRolesByFormat(d, cardMap, variantNumIndex)).filter(d => isCpuPlayable(d, cardMap));
+    return [...byId.values()].map(d => dropAssistRolesByFormat(d, cardMap, variantNumIndex));
   }, [decks, fetchedCpuDecks, cardMap, variantNumIndex]);
-  const pickerA = useCpuDeckPicker(validCpuDecks, cardMap, variantNumIndex);
-  const pickerB = useCpuDeckPicker(validCpuDecks, cardMap, variantNumIndex);
+  const pickerA = useCpuDeckPicker(shownCpuDecks, cardMap, variantNumIndex);
+  const pickerB = useCpuDeckPicker(shownCpuDecks, cardMap, variantNumIndex);
 
   const [step, setStep] = useState<'A' | 'B' | 'CONFIRM'>('A');
   const [first, setFirst] = useState<'random' | 'A' | 'B'>('random');

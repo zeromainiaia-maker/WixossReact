@@ -6,7 +6,6 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from '../supabaseClient';
 import type { User } from '@supabase/supabase-js';
 import type { CardData, Deck } from '../types';
-import { isDeckUsable } from '../utils/deckUsable';
 import { dropAssistRolesByFormat } from '../utils/deckAssistFormat';
 import { DECK_KIND_JA, deckKindOf, type DeckKind } from '../utils/deckFolders';
 import { deckFromRow, type DeckRow } from '../utils/deckRow';
@@ -47,9 +46,9 @@ export default function DebugBattleScreen({ user, decks, cards, variantCards, fo
   const cardMap = useMemo(() => new Map(cards.map(c => [c.CardNum, c])), [cards]);
   const variantNumIndex = useMemo(() => buildVariantNumIndex(variantCards), [variantCards]);
   const variantMap = useMemo(() => new Map(variantCards.map(c => [c.CardNum, c] as const)), [variantCards]);
-  const isPlayable = (d: Deck) => isDeckUsable(d, cardMap);
-  // オンライン対戦と同じ＝自分のデッキ（`player`）のうち対戦に出せるもの（`MatchmakingScreen` と同じ判定）。
-  const playable = useMemo(() => decks.filter(d => deckKindOf(d) === 'player' && isPlayable(d)), [decks, cardMap]); // eslint-disable-line react-hooks/exhaustive-deps
+  // オンライン対戦と同じ＝対戦に使用できないデッキも並べる（暗く出て選べない＝`DeckTile`）。カードデータを読み込むまでは判定できないので並べない。
+  const cardsReady = cardMap.size > 0;
+  const ownDecks = useMemo(() => (cardsReady ? decks.filter(d => deckKindOf(d) === 'player') : []), [decks, cardsReady]);
   // 🆕2026-12-16（ユーザー要望）＝CPU デッキも選べる（CPU対戦・CPU観戦と同じ引き方＝公開分も並ぶ）。
   //   ⚠CPU デッキで対戦しても CPU は動かない（2P の席は架空のゲスト＝人が操作する）。
   const [fetchedCpuDecks, setFetchedCpuDecks] = useState<Deck[]>([]);
@@ -57,11 +56,12 @@ export default function DebugBattleScreen({ user, decks, cards, variantCards, fo
     supabase.from('decks').select('*').eq('deck_kind', 'cpu').order('sort_order', { ascending: true })
       .then(({ data }) => { if (data) setFetchedCpuDecks((data as DeckRow[]).map(deckFromRow)); });
   }, []);
-  const playableCpu = useMemo(() => {
+  const shownCpuDecks = useMemo(() => {
+    if (!cardsReady) return [];
     const byId = new Map<string, Deck>();
     for (const d of [...decks.filter(x => deckKindOf(x) === 'cpu'), ...fetchedCpuDecks]) byId.set(d.id, d);
-    return [...byId.values()].map(d => dropAssistRolesByFormat(d, cardMap, variantNumIndex)).filter(isPlayable);
-  }, [decks, fetchedCpuDecks, cardMap, variantNumIndex]); // eslint-disable-line react-hooks/exhaustive-deps
+    return [...byId.values()].map(d => dropAssistRolesByFormat(d, cardMap, variantNumIndex));
+  }, [decks, fetchedCpuDecks, cardMap, variantNumIndex, cardsReady]);
   /** いま開いているタブ（左＝自分のデッキ／右＝CPUデッキ）。1P と 2P で別々に持つ。 */
   const [kindTab, setKindTab] = useState<Record<'P1' | 'P2', DeckKind>>({ P1: 'player', P2: 'player' });
   const [step, setStep] = useState<'P1' | 'P2' | 'BATTLE'>(resumeRoom ? 'BATTLE' : 'P1');
@@ -185,7 +185,7 @@ export default function DebugBattleScreen({ user, decks, cards, variantCards, fo
     flex: 1, padding: '10px', border: 'none', borderBottom: `3px solid ${active ? c : 'transparent'}`,
     backgroundColor: 'transparent', color: active ? c : '#666', fontSize: 14, fontWeight: active ? 'bold' : 'normal', cursor: 'pointer',
   });
-  const selectedDeckName = [...playable, ...playableCpu].find(d => d.id === selected)?.name ?? null;
+  const selectedDeckName = [...ownDecks, ...shownCpuDecks].find(d => d.id === selected)?.name ?? null;
 
   return (
     <div style={{ height: '100vh', display: 'flex', flexDirection: 'column', backgroundColor: '#0a0a0f', color: '#ccc', ...screenBottomPad }}>
@@ -195,13 +195,13 @@ export default function DebugBattleScreen({ user, decks, cards, variantCards, fo
       <div style={{ display: 'flex', borderBottom: '1px solid #222' }}>
         {(['player', 'cpu'] as const).map(k => (
           <button key={k} data-testid={`debug-deck-kind-${k}`} onClick={() => setTab(k)} style={tabStyle(tab === k, color)}>
-            {DECK_KIND_JA[k]}（{(k === 'cpu' ? playableCpu : playable).length}）
+            {DECK_KIND_JA[k]}（{(k === 'cpu' ? shownCpuDecks : ownDecks).length}）
           </button>
         ))}
       </div>
       {selectedDeckName && <p style={{ margin: '8px 16px 0', fontSize: 12, color: '#888', overflowWrap: 'anywhere' }}>選択中：<span style={{ color }}>{selectedDeckName}</span></p>}
       {/* オンライン対戦と同じデッキ選択（`deck/PlayerDeckPicker.tsx`）。1P・2P・タブで開いているフォルダは持ち越さない（key）。 */}
-      <PlayerDeckPicker key={`${step}-${tab}`} decks={tab === 'cpu' ? playableCpu : playable} kind={tab} cardMap={cardMap} variantMap={variantMap} variantNumIndex={variantNumIndex}
+      <PlayerDeckPicker key={`${step}-${tab}`} decks={tab === 'cpu' ? shownCpuDecks : ownDecks} kind={tab} cardMap={cardMap} variantMap={variantMap} variantNumIndex={variantNumIndex}
         folderThumbnails={folderThumbnails} selectedId={selected ?? ''} onSelect={setSelected} myUserId={user.id} accent={color}
         emptyNote={tab === 'cpu' ? '使用可能なCPUデッキがありません。デッキ編成の「CPUデッキ」タブで、メインデッキ40枚・センタールリグを指定したデッキを作成してください。' : undefined} />
       {error && <p style={{ color: '#f66', margin: '0 16px' }}>{error}</p>}

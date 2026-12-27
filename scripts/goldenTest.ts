@@ -95304,6 +95304,7 @@ test('対戦に使用できないデッキ＝一覧と対戦の選択で暗く�
   ok(read('deck/CpuDeckPicker.tsx').includes('onClick={usable ? onClick : undefined}'), '🔴使用できないデッキを対戦の画面で選べる');
   ok(read('deck/CpuDeckPicker.tsx').includes('cpuDecks.filter(d => isDeckUsable(d, cardMap))'), '🔴使用できない CPU デッキがランダムで選ばれる');
   ok(/pickableDecks = shownDecks\.filter\(d => isDeckUsable/.test(read('MatchmakingScreen.tsx')), '🔴使用できないデッキが最初から選ばれる');
+  for (const f of ['DebugBattleScreen.tsx', 'SpectateScreen.tsx']) ok(!/isDeckUsable|isCpuPlayable/.test(read(f)) && read(f).includes('shownCpuDecks'), `🔴${f}: 使用できないデッキを一覧から消している（暗く出す）`);
 });
 
 test('CPU 戦のじゃんけんは1回で決まる・CPU のランダムは複数選べる（2026-12-27）', () => withSavedCursor(() => {
