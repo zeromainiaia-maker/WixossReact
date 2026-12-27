@@ -48,22 +48,17 @@ export function withArt(card: CardData, artNum: string | undefined): CardData {
 }
 
 /**
- * 🆕2026-12-27（ユーザー指示）＝**生徒トークンの画像**（`WX25-CP1-TKR*`・`WXDi-CP02-TKR*`・`WX25-CD1-TKR*`）。
- * 生徒のカードと同じ名前だが別のカード＝**通常のカードの絵柄違いとしては選べない**。
+ * 🆕2026-12-27（ユーザー指示）＝**通常のカードと同じ名前のトークン**＝生徒トークン
+ * （`WX25-CP1-TKR*`・`WXDi-CP02-TKR*`・`WX25-CD1-TKR*`）と、クラフトの《落華流粋》（`WXK03-TK-01B`＝通常は `WX17-004`）。
+ * 名前が同じだけの別のカード＝**互いの絵柄は選べない**（通常のカードにトークンの絵・トークンに通常のカードの絵のどちらも）。
  */
-export function isStudentTokenNum(cardNum: string): boolean {
-  return /^(?:WX25-CP1|WXDi-CP02|WX25-CD\d*)-TKR\d/.test(cardNum);
+export function isSameNameToken(cardNum: string): boolean {
+  return cardNum === 'WXK03-TK-01B' || /^(?:WX25-CP1|WXDi-CP02|WX25-CD\d*)-TKR\d/.test(cardNum);
 }
 
-/** 同じ名前のカードの並びから、`cardNum` の絵柄に選べるものだけを返す（番号の重複なし）。 */
-export function selectableArts(cardNum: string, sameName: CardData[]): CardData[] {
-  const unique = [...new Map(sameName.map(c => [c.CardNum, c])).values()];
-  return isStudentTokenNum(cardNum) ? unique : unique.filter(c => !isStudentTokenNum(c.CardNum));
-}
-
-/** 保存済みの絵柄の指定から、通常のカードに生徒トークンの画像を選んでいるものを外す（＝元の絵柄に戻る）。 */
-export function dropStudentTokenArts(overrides: Record<string, string>): Record<string, string> {
-  return Object.fromEntries(Object.entries(overrides).filter(([num, art]) => isStudentTokenNum(num) || !isStudentTokenNum(art)));
+/** 保存済みの絵柄の指定から、同じ名前のトークンと通常のカードをまたいで選んでいるものを外す（＝元の絵柄に戻る）。 */
+export function dropSameNameTokenArts(overrides: Record<string, string>): Record<string, string> {
+  return Object.fromEntries(Object.entries(overrides).filter(([num, art]) => !isSameNameToken(num) && !isSameNameToken(art)));
 }
 
 export function buildArtVariantIndex(variantCards: CardData[]): Map<string, CardData[]> {
@@ -82,7 +77,8 @@ export function buildArtVariantIndex(variantCards: CardData[]): Map<string, Card
  */
 export function artChoicesOf(card: CardData, index: Map<string, CardData[]>): CardData[] {
   const main = { ...card, ImgURL: artImageUrl(card.ImgURL, card.CardNum) };
-  const all = [main, ...(index.get(card.CardName) ?? [])];
+  // 同じ名前のトークンには、通常のカードの絵柄違いを混ぜない
+  const all = [main, ...(isSameNameToken(card.CardNum) ? [] : index.get(card.CardName) ?? [])];
   const seen = new Set<string>();
   const out: CardData[] = [];
   for (const c of all) {

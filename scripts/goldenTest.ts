@@ -352,7 +352,7 @@ import { deckThumbnailCards, deckThumbnailChoices, THUMB_SUB_NONE } from '../src
 import { buildScreenBugReport, SCREEN_REPORT_TAGS, BUG_TAGS as BUG_TAGS_ALL } from '../src/screens/battle/bugReport';
 import { deckFromRow, normalizeDeckFormat } from '../src/utils/deckRow';
 import { MERGED_CARD_NUMS, MERGED_CARD_NUMS_SQL_2026_10_23, migrateMergedCardNums } from '../src/utils/mergedCardNums';
-import { artChoicesOf, buildArtVariantIndex, defaultArtNum, isStudentTokenNum, selectableArts, withArt } from '../src/utils/cardArtVariants';
+import { artChoicesOf, buildArtVariantIndex, defaultArtNum, isSameNameToken, withArt } from '../src/utils/cardArtVariants';
 import artRepresentatives from '../src/data/artRepresentatives.json';
 import { cardImageFileName } from '../src/utils/cardImageUrl';
 import { buildTokenIndex } from '../src/utils/cardTokens';
@@ -469,7 +469,7 @@ import { selectTargetPrompt, searchPrompt } from '../src/screens/battle/pickProm
 import { filterNoun, FILTER_TEXT_KEYS, constraintNote } from '../src/screens/battle/filterText';
 import { oppVirusChoiceNeeded, payRemoveOppVirus, payCharmTrash, payAcceTrash, ownCharmCandidates, ownAcceCandidates, ownCostChoiceNeeded } from '../src/screens/battle/costs';
 import { payTrapToHandCost } from '../src/screens/battle/trapToHandCost';
-import { cardCsvRelPaths, cardCsvPaths, variantsCsvPath, cardDataIndex, packOf, CARD_DATA_DIR } from './cardDataFiles.mjs';   // 🆕2026-10-01 カード CSV はパック別（public/data/CardDatas/）
+import { cardCsvRelPaths, cardCsvPaths, variantsCsvPath, tokenCsvPath, packCsvPaths, cardDataIndex, packOf, CARD_DATA_DIR } from './cardDataFiles.mjs';   // 🆕2026-10-01 カード CSV はパック別（public/data/CardDatas/）
 import { shouldGoToStartOnSignIn } from '../src/utils/authNav';
 import { collectAbilityMarks, collectFieldMarks } from '../src/screens/battle/fieldMarks';
 import { dropShadowedTargets as dropShadowedTargets1219 } from '../src/engine/execUtils';
@@ -96539,19 +96539,30 @@ test('2026-12-02 拡大表示の絵柄の切り替え（utils/cardArtVariants.ts
   ok(live.every(c => c.CardNum === 'WD01-005' || !cardMap.has(c.CardNum)), '🔴別の本体が絵柄に混ざった');
 });
 
-test('2026-12-27 生徒トークンの画像（WX25-CP1-TKR／WXDi-CP02-TKR／WX25-CD1-TKR）は通常のカードの絵柄に選べない', () => {
-  const tokens = [...cardMap.values()].filter(c => /-TKR\d/.test(c.CardNum));
-  eq(tokens.length, 134, '生徒トークンの枚数');
-  for (const t of tokens) {
-    ok(isStudentTokenNum(t.CardNum), `🔴${t.CardNum} を生徒トークンと見ていない`);
-    const same = [...cardMap.values()].filter(c => c.CardName === t.CardName);
-    for (const body of same.filter(c => c.Type !== 'トークン')) {
-      const nums = selectableArts(body.CardNum, same).map(c => c.CardNum);
-      ok(nums.includes(body.CardNum) && !nums.includes(t.CardNum), `🔴${body.CardNum} の絵柄に ${t.CardNum} が選べる`);
-    }
+test('2026-12-27 通常のカードと同じ名前のトークン（生徒トークン・クラフトの《落華流粋》）＝互いの絵柄は選べない', () => {
+  const vRows = Papa.parse<Record<string, string>>(fs.readFileSync(variantsCsvPath(), 'utf-8').replace(/^\uFEFF/, ''), { header: true, skipEmptyLines: true }).data as unknown as CardData[];
+  const idx = buildArtVariantIndex(vRows);
+  const variantNums = new Set(vRows.map(v => v.CardNum));
+  const readNums = (p: string) => (Papa.parse<Record<string, string>>(fs.readFileSync(p, 'utf-8').replace(/^\uFEFF/, ''), { header: true, skipEmptyLines: true }).data as unknown as CardData[]);
+  const tokens = readNums(tokenCsvPath());
+  const packs = packCsvPaths().flatMap(readNums);
+  const packByName = new Map(packs.map(c => [c.CardName, c]));
+  // 新しく同名のトークンが増えたら、ここが落ちる＝isSameNameToken に足す
+  const shared = tokens.filter(t => packByName.has(t.CardName));
+  eq(shared.map(t => t.CardNum).filter(n => !isSameNameToken(n)).join(','), '', '🔴通常のカードと同名なのに isSameNameToken に無いトークン');
+  eq(shared.length, 135, '同名のトークンの枚数（生徒134＋落華流粋1）');
+  for (const t of shared) {
+    eq(artChoicesOf(t, idx).map(c => c.CardNum).join(','), t.CardNum, `🔴${t.CardNum} に別の絵柄が選べる`);
+    const body = packByName.get(t.CardName)!;
+    const nums = artChoicesOf(body, idx).map(c => c.CardNum);
+    ok(nums.includes(body.CardNum) && !nums.some(isSameNameToken), `🔴${body.CardNum} の絵柄にトークンが選べる`);
+    ok(nums.every(n => n === body.CardNum || variantNums.has(n)), `🔴${body.CardNum} の絵柄に別の本体が混ざった`);
   }
-  const row = { id: 'z', name: 'z', main_deck: ['WX25-CP1-038'], lrig_deck: [], art_overrides: { 'WX25-CP1-038': 'WX25-CP1-TKR05', 'WD01-005': 'WD13-007' } };
-  eq(JSON.stringify(deckFromRow(row).artOverrides), '{"WD01-005":"WD13-007"}', '🔴保存済みのトークンの絵柄だけが外れていない');
+  // 《棘々迷路》はトークンどうしの絵柄違い＝これまでどおり選べる
+  eq(artChoicesOf(tokens.find(t => t.CardNum === 'WXK01-TK-01A')!, idx).map(c => c.CardNum).join(','), 'WXK01-TK-01A,WXK03-TK-01A', '棘々迷路の絵柄違い');
+  const row = { id: 'z', name: 'z', main_deck: ['WX25-CP1-038'], lrig_deck: [], art_overrides: {
+    'WX25-CP1-038': 'WX25-CP1-TKR05', 'WX25-CP1-TKR05': 'WX25-CP1-038', 'WX17-004': 'WXK03-TK-01B', 'WXK03-TK-01B': 'WX17-004', 'WD01-005': 'WD13-007' } };
+  eq(JSON.stringify(deckFromRow(row).artOverrides), '{"WD01-005":"WD13-007"}', '🔴保存済みの指定のうち、またいで選んだものだけが外れていない');
 });
 
 test('2026-12-02 代表絵柄（src/data/artRepresentatives.json）＝本体の番号はそのまま・何も選んでいないときの絵柄だけ変わる', () => {

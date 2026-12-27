@@ -33,7 +33,7 @@ import { DeckFormatModal } from './deck/DeckFormatModal';
 import { CpuDeckPlanModal } from './deck/CpuDeckPlanModal';
 import { buildDoubleFacedIndex, withTokenBackFaces } from '../utils/doubleFaced';
 import { fetchListOrder, sortByListOrder } from '../data/listOrder';
-import { artChoicesOf, artImageUrl, buildArtVariantIndex, defaultArtNum, selectableArts, withArt } from '../utils/cardArtVariants';
+import { artChoicesOf, buildArtVariantIndex, defaultArtNum, withArt } from '../utils/cardArtVariants';
 import { ArtVariantStrip } from './deck/ArtVariantStrip';
 import { TokenStrip } from './deck/TokenStrip';
 import { tokensUsedBy } from '../utils/cardTokens';
@@ -103,19 +103,7 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
   /** アップロード前のテスト対戦に渡すカード（トークン込み）。 */
   const matchCards = useMemo(() => [...cards, ...tkCards], [cards, tkCards]);
 
-  // 同名カード（絵柄違い）のグループ: CardName → CardData[]（通常cards + variantCards + tkCards）
-  const variantMap = useMemo(() => {
-    const map = new Map<string, CardData[]>();
-    // 本体は**元の絵柄**で並べる（本体の ImgURL は代表絵柄の画像＝そのままだと絵柄違いと同じ画像が2つ出る）
-    [...cards.map(c => ({ ...c, ImgURL: artImageUrl(c.ImgURL, c.CardNum) })), ...variantCards, ...tkCards.map(c => ({ ...c, ImgURL: artImageUrl(c.ImgURL, c.CardNum) }))].forEach(c => {
-      const group = map.get(c.CardName) ?? [];
-      group.push(c);
-      map.set(c.CardName, group);
-    });
-    return map;
-  }, [cards, variantCards, tkCards]);
-
-  // 🆕2026-12-02＝拡大表示の絵柄の切り替え用（本体＋その名前の絵柄違いだけ＝同名の別カードを混ぜない）。
+  // 🆕2026-12-02＝絵柄の切り替え用（拡大表示・「絵柄」ボタン・トークン設定で共用。本体＋その名前の絵柄違いだけ＝同名の別カードを混ぜない）。
   const artVariantIndex = useMemo(() => buildArtVariantIndex(variantCards), [variantCards]);
 
   const extraLrigCount = useMemo(() =>
@@ -246,7 +234,7 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
     const bg = getCardBg(card?.Color ?? '');
     const hasLB = card?.LifeBurst === '1';
     const canAdd = card != null && addBlockReason(card) === null;
-    const variants = card ? selectableArts(card.CardNum, variantMap.get(card.CardName) ?? []) : [];
+    const variants = card ? artChoicesOf(card, artVariantIndex) : [];
     const hasVariants = variants.length > 1;
     // 表示用カード（artOverridesで絵柄が差し替えられている場合はそちらを使用）
     const displayCard = card ? withArt(card, current.artOverrides?.[cardNum]) : undefined;
@@ -721,8 +709,7 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
                 <div style={{ overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '8px' }}>
                   {tkCards.map(tk => {
                     const displayCard = withArt(tk, current.artOverrides?.[tk.CardNum]);
-                    // CardNum でdedup（TKCSVとVariantsCSVに同じCardNumが重複する場合がある）
-                    const group = selectableArts(tk.CardNum, variantMap.get(tk.CardName) ?? []);
+                    const group = artChoicesOf(tk, artVariantIndex);
                     const hasVariants = group.length > 1;
                     return (
                       <div key={tk.CardNum} style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '8px', backgroundColor: 'rgba(255,255,255,0.05)', borderRadius: '8px' }}>
@@ -811,7 +798,7 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
         const { cardNum, from } = variantPickerFor;
         const card = cardMap.get(cardNum);
         if (!card) return null;
-        const variants = selectableArts(card.CardNum, variantMap.get(card.CardName) ?? []);
+        const variants = artChoicesOf(card, artVariantIndex);
         const currentDisplayNum = current.artOverrides?.[cardNum] ?? defaultArtNum(cardNum);
         const pickerZIndex = from === 'token' ? 400 : 300;
         return (

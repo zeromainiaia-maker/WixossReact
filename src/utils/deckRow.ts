@@ -2,7 +2,7 @@ import type { Deck } from '../types';
 import { normalizeCpuDeckPlan } from '../screens/battle/cpuDeckPlan';
 import { DECK_FORMATS, type DeckFormat } from './deckFormat';
 import { migrateMergedCardNums } from './mergedCardNums';
-import { dropStudentTokenArts } from './cardArtVariants';
+import { dropSameNameTokenArts } from './cardArtVariants';
 
 /** `decks` テーブルの1行（クライアントが読む列だけ）。 */
 export interface DeckRow {
@@ -38,7 +38,7 @@ const deckFromMigratedRow = (d: DeckRow): Deck => ({
   thumbnailSubL: d.thumbnail_sub_l ?? null,
   thumbnailSubR: d.thumbnail_sub_r ?? null,
   sortOrder: d.sort_order ?? 0,
-  artOverrides: dropStudentTokenArts(d.art_overrides ?? {}),
+  artOverrides: dropSameNameTokenArts(d.art_overrides ?? {}),
   centerLrig: d.center_lrig ?? null,
   assistLrigL: d.assist_lrig_l ?? null,
   assistLrigR: d.assist_lrig_r ?? null,
