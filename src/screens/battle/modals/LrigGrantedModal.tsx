@@ -1,4 +1,5 @@
 // ルリグ付与能力（GRANT_LRIG_ABILITY）発動モーダル（エナ/エクシード/手札捨て/チャーム等のコスト支払い）。BattleScreen.tsx から Stage 1 で抽出。
+import { constraintNote, filterNoun, signiNoun } from '../filterText';
 import { lrigActivateCostOf } from '../useCost';
 import { restCostLabels } from '../costLabels';
 import { payerAffordFields } from '../artsUseGate';
@@ -219,16 +220,16 @@ export function LrigGrantedModal(p: LrigGrantedModalProps) {
                           exceedCost > 0 ? (eff.cost?.exceedThisLrigOnly ? `このルリグの下から${exceedCost}枚` : `エクシード${exceedCost}`) : null,
                           eff.cost?.energyTrashAll ? 'エナをすべてトラッシュ' : (energyTotal > 0 ? costStr : null),
                           eff.cost?.discardAll ? `手札をすべて捨てる（${my.hand.length}枚）` :
-                            hdSigniCost ? `手札${fmtHandDiscardSigniLabel(hdSigniCost)}シグニ×${hdSigniCost.count}` :
+                            hdSigniCost ? `手札の${fmtHandDiscardSigniLabel(hdSigniCost)}シグニ×${hdSigniCost.count}${constraintNote(hdSigniCost.selectionConstraint)}` :
                               lgGroups ? `手札${lgGroupsLabel}` : null,
                           charmTrashNLrigM > 0 ? `チャーム${charmTrashNLrigM}枚トラッシュ（現在${(my.field.signi_charms ?? []).filter(Boolean).length}枚）` : null,
                           virusNeededLrig > 0 ? `相手の【ウィルス】${virusNeededLrig}個除去（現在${(op.field.signi_virus ?? []).reduce((s, v) => s + v, 0)}個）` : null,
-                          lgEnergyTrashCost ? `エナ${fmtDiscardFilterLabel(lgEnergyTrashCost.filter) || 'シグニ'}${lgEnergyTrashCost.count}枚トラッシュ` : null,
-                          lgTrashExileCost?.self ? 'このカードをゲームから除外' : lgTrashExileCost ? `トラッシュから${lgTrashExileCost.count ?? 1}枚ゲーム除外` : null,
+                          lgEnergyTrashCost ? `エナ${filterNoun(lgEnergyTrashCost.filter)}${lgEnergyTrashCost.count}枚${lgEnergyTrashCost.atLeast ? '以上' : ''}トラッシュ${constraintNote(lgEnergyTrashCost.selectionConstraint)}` : null,
+                          lgTrashExileCost?.self ? 'このカードをゲームから除外' : lgTrashExileCost ? `トラッシュから${filterNoun(lgTrashExileCost.filter)}${lgTrashExileCost.count ?? 1}枚をゲームから除外${constraintNote(lgTrashExileCost.selectionConstraint)}` : null,
                           lgLrigDownCost ? fmtLrigDownCostLabel(lgLrigDownCost) : null,
-                          lgFieldDownCost ? `アップ状態の${fmtDiscardFilterLabel({ ...lgFieldDownCost.filter, isUp: undefined })}シグニ${lgFieldDownCost.count}体をダウン` : null,
-                          lgFieldBanishCost ? `場から${lgFieldBanishCost.excludeSelf ? '他の' : ''}${fmtDiscardFilterLabel(lgFieldBanishCost.filter)}シグニ${lgFieldBanishCost.count}体をバニッシュ` : null,
-                          lgFieldTrashCost ? `場から${lgFieldTrashCost.excludeSelf ? '他の' : ''}${fmtDiscardFilterLabel(lgFieldTrashCost.filter)}シグニ${lgFieldTrashCost.count}体${lgFieldUpTo ? 'まで' : ''}をトラッシュ` : null,
+                          lgFieldDownCost ? `アップ状態の${signiNoun({ ...lgFieldDownCost.filter, isUp: undefined })}${lgFieldDownCost.count}体をダウン` : null,
+                          lgFieldBanishCost ? `場から${lgFieldBanishCost.excludeSelf ? '他の' : ''}${signiNoun(lgFieldBanishCost.filter)}${lgFieldBanishCost.count}体をバニッシュ` : null,
+                          lgFieldTrashCost ? `場から${lgFieldTrashCost.excludeSelf ? '他の' : ''}${signiNoun(lgFieldTrashCost.filter)}${lgFieldTrashCost.count}体${lgFieldUpTo ? 'まで' : ''}をトラッシュ` : null,
                           ...restCostLabels(eff.cost, ['energy', 'exceed', 'energyTrashAll', 'discardAll', 'handDiscardSigni', 'discard', 'discardGroups', 'charmTrash', 'removeOppVirus', 'energyTrash', 'trashExile', 'lrigDown', 'fieldDown', 'fieldBanish', 'fieldTrash', 'collab']),
                           lgCollabCost > 0 ? `コラボライバー${lgCollabCost}人とコラボ（ライバートークン${my.liver_tokens ?? 0}個）` : null,
                         ].filter(Boolean).join('・') || 'なし'}
@@ -302,7 +303,7 @@ export function LrigGrantedModal(p: LrigGrantedModalProps) {
                   {(hdSigniCost || lgGroups) && (
                     <>
                       <p style={{ color: C.text, fontSize: 12, margin: 0 }}>
-                        手札から{lgGroups ? lgGroupsLabel : `${fmtHandDiscardSigniLabel(hdSigniCost!)}シグニ`}を選択: {selectedLrigGrantedHandDiscard.size} / {lgDiscardTotal}枚
+                        手札から{lgGroups ? lgGroupsLabel : `${fmtHandDiscardSigniLabel(hdSigniCost!)}シグニ`}を選択: {selectedLrigGrantedHandDiscard.size} / {lgDiscardTotal}枚{lgGroups ? '' : constraintNote(hdSigniCost!.selectionConstraint)}
                       </p>
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, overflowY: 'auto', maxHeight: 180 }}>
                         {my.hand.map((num, i) => {
@@ -352,8 +353,8 @@ export function LrigGrantedModal(p: LrigGrantedModalProps) {
                   {lgEnergyTrashCost && (
                     <>
                       <p style={{ color: lgEnergyTrashOk ? C.text : C.warn, fontSize: 12, margin: 0 }}>
-                        エナから{fmtDiscardFilterLabel(lgEnergyTrashCost.filter) || 'シグニ'}をトラッシュに置く:
-                        {' '}{selectedLrigGrantedEnergyTrash.size} / {lgEnergyTrashCost.count}枚
+                        エナから{filterNoun(lgEnergyTrashCost.filter)}をトラッシュに置く:
+                        {' '}{selectedLrigGrantedEnergyTrash.size} / {lgEnergyTrashCost.count}枚{lgEnergyTrashCost.atLeast ? '以上' : ''}{constraintNote(lgEnergyTrashCost.selectionConstraint)}
                       </p>
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, overflowY: 'auto', maxHeight: 180 }}>
                         {my.energy.map((num, i) => {
@@ -393,13 +394,13 @@ export function LrigGrantedModal(p: LrigGrantedModalProps) {
                   {lgTrashExileCost && !lgTrashExileCost.self && (
                     <>
                       <p style={{ color: lgTrashExileOk ? C.text : C.warn, fontSize: 12, margin: 0 }}>
-                        トラッシュから{lgTrashExileCost.filter?.cardName ? `《${lgTrashExileCost.filter.cardName}》` : 'カード'}をゲームから除外:
-                        {' '}{selectedLrigGrantedTrashExile.size} / {lgTrashExileCost.count ?? 1}枚
+                        トラッシュから{filterNoun(lgTrashExileCost.filter)}をゲームから除外:
+                        {' '}{selectedLrigGrantedTrashExile.size} / {lgTrashExileCost.count ?? 1}枚{constraintNote(lgTrashExileCost.selectionConstraint)}
                       </p>
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, overflowY: 'auto', maxHeight: 180 }}>
                         {my.trash.map((num, i) => {
                           const c = battleCardMap.get(num);
-                          const matches = !lgTrashExileCost.filter || matchesFilter(c, lgTrashExileCost.filter);
+                          const matches = canAddTrashExileIndex(my.trash, selectedLrigGrantedTrashExile, i, lgTrashExileCost, battleCardMap);   // 組み合わせの条件に合わない札も灰色にする
                           const isSel = selectedLrigGrantedTrashExile.has(i);
                           return (
                             <div key={i}
@@ -437,7 +438,7 @@ export function LrigGrantedModal(p: LrigGrantedModalProps) {
                   {lgFieldZoneCost && (
                     <>
                       <p style={{ color: lgFieldBanishOk ? C.text : C.warn, fontSize: 12, margin: 0 }}>
-                        場から{(lgFieldBanishCost ?? lgFieldTrashCost)?.excludeSelf ? '他の' : ''}{fmtDiscardFilterLabel(lgFieldZoneCost.filter)}シグニを{lgFieldBanishCost ? 'バニッシュ' : lgFieldToLrigTrashCost ? 'ルリグトラッシュへ' : 'トラッシュ'}:
+                        場から{(lgFieldBanishCost ?? lgFieldTrashCost)?.excludeSelf ? '他の' : ''}{signiNoun(lgFieldZoneCost.filter)}を{lgFieldBanishCost ? 'バニッシュ' : lgFieldToLrigTrashCost ? 'ルリグトラッシュへ' : 'トラッシュ'}:
                         {' '}{selectedLrigGrantedFieldBanish.size} / {lgFieldZoneCost.count}体{lgFieldUpTo ? 'まで' : ''}
                       </p>
                       {lgFbSelectableZones.length === 0 ? (

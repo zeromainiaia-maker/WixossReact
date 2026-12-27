@@ -1,4 +1,5 @@
 // コスト文字列の解析・軽減適用・支払可否判定（グロウ/アーツ/スペル共通）。BattleScreen.tsx から Stage 0 で抽出。
+import { filterNoun } from './filterText';
 import { fieldSigniStacks } from '../../engine/cheerZoneView';
 import type { PlayerState, CardData } from '../../types';
 import type {
@@ -584,9 +585,7 @@ export function paySelectedExceed(
 
 // handDiscardSigniコストの色/クラス部ラベル（配列はOR=「か」結合）
 export function fmtHandDiscardSigniLabel(hd: { color?: string | string[]; story?: string | string[]; level?: number }): string {
-  const colors = hd.color ? (Array.isArray(hd.color) ? hd.color : [hd.color]) : [];
-  const stories = hd.story ? (Array.isArray(hd.story) ? hd.story : [hd.story]) : [];
-  return `${hd.level !== undefined ? `レベル${hd.level}の` : ''}${colors.join('か')}${stories.map(s => `＜${s}＞`).join('か')}`;
+  return filterNoun({ color: hd.color, story: hd.story, level: hd.level }, '');
 }
 
 /**
@@ -609,17 +608,7 @@ export function matchesHandDiscardSigni(
 
 // discardFilter/discardGroupsのフィルタ内容ラベル（「青の＜電機＞のシグニ」等）
 export function fmtDiscardFilterLabel(f: import('../../types/effects').TargetFilter | undefined): string {
-  if (!f) return '';
-  const parts: string[] = [];
-  if (f.story) parts.push((Array.isArray(f.story) ? f.story : [f.story]).map(s => `＜${s}＞`).join('か'));
-  if (f.color) parts.push((Array.isArray(f.color) ? f.color : [f.color]).join('か'));
-  if (f.cardName) parts.push(`《${f.cardName}》`);
-  if (typeof f.level === 'number') parts.push(`レベル${f.level}`);
-  if (f.hasIcon) parts.push(`《${f.hasIcon}アイコン》を持つ`);
-  if (f.hasGuard) parts.push('《ガードアイコン》を持つ');
-  if (f.cardType === 'シグニ' || (Array.isArray(f.cardType) && f.cardType.includes('シグニ'))) parts.push('シグニ');
-  if (f.cardType === 'スペル' || (Array.isArray(f.cardType) && f.cardType.includes('スペル'))) parts.push('スペル');
-  return parts.join('の');
+  return f ? filterNoun(f) : '';
 }
 
 // グロウコストのパース: "《白》×１《赤》×２" → [{color:'白',count:1},{color:'赤',count:2}]

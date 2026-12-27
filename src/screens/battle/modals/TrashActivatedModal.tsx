@@ -1,6 +1,7 @@
 // トラッシュ自己起動【起】（「このシグニをトラッシュから場に出す」等）のコスト支払いモーダル。
 // エナに加えて手札捨て／コイン／【ウィルス】除去／【チャーム】／ルリグダウン／エクシードを払える（PLAN §6.4）。
 // ⚠ 支払い可否の判定は `trashActivateCost.ts` の共有関数だけを使う（自前で条件を写経しない）。
+import { constraintNote, filterNoun } from '../filterText';
 import { useState, type Dispatch, type SetStateAction } from 'react';
 import { createPortal } from 'react-dom';
 import type { CardEffect } from '../../../types/effects';
@@ -248,7 +249,7 @@ export function TrashActivatedModal(p: TrashActivatedModalProps) {
                     <>
                       <p style={{ color: selectedTrashActivatedTrashExile.size === trashExileCost.count ? C.success : C.textMuted,
                         fontSize: 12, margin: 0 }}>
-                        トラッシュから{trashExileCost.filter?.cardName ? `《${trashExileCost.filter.cardName}》` : 'カード'}をゲームから除外: {selectedTrashActivatedTrashExile.size} / {trashExileCost.count}枚
+                        トラッシュから{filterNoun(trashExileCost.filter)}をゲームから除外: {selectedTrashActivatedTrashExile.size} / {trashExileCost.count}枚{constraintNote(trashExileCost.selectionConstraint)}
                       </p>
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, overflowY: 'auto', maxHeight: 160 }}>
                         {my.trash.map((num, i) => {

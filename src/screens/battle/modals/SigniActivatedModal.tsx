@@ -1,4 +1,6 @@
 // シグニ起動効果【起】コスト支払いモーダル（エナ/手札捨て/チャーム/エナトラッシュ/場トラッシュ/ビート等の複合コスト）。BattleScreen.tsx から Stage 1 で抽出。
+import { canAddToSelection } from '../../../engine/execUtils';
+import { constraintNote, filterNoun, signiNoun } from '../filterText';
 import { restCostLabels } from '../costLabels';
 import { payerAffordFields } from '../artsUseGate';
 import { createPortal } from 'react-dom';
@@ -278,7 +280,7 @@ export function SigniActivatedModal(p: SigniActivatedModalProps) {
                           energyTotal > 0 ? `エナ${energyTotal}枚` : null,
                           eff.cost?.energyTrashAll ? 'エナをすべてトラッシュ' : null,
                           eff.cost?.discardAll ? `手札をすべて捨てる（${my.hand.length}枚）` :
-                            actDiscardVar ? `手札から${fmtDiscardFilterLabel(actDiscardVar.filter) || 'カード'}${actDiscardVar.min}枚以上` :
+                            actDiscardVar ? `手札から${filterNoun(actDiscardVar.filter)}${actDiscardVar.min}枚以上` :
                             actDiscardGroups ? `手札から${actFilterLabel}` :
                               eff.cost?.discard ? `手札${actDiscardFilter ? `の${actFilterLabel}` : ''}${eff.cost.discard}枚` : null,
                               actHandBottomDeck > 0 ? `手札${actHandBottomDeck}枚をデッキの一番下へ` : null,
@@ -294,17 +296,17 @@ export function SigniActivatedModal(p: SigniActivatedModalProps) {
                           eff.cost?.trash_key ? 'このキーをルリグトラッシュ' : null,
                           charmTrashNActM > 0 ? `${eff.cost?.charmTrashSelf ? 'このシグニに付いている' : ''}チャーム${charmTrashNActM}枚トラッシュ（現在${actCharmCands.length}枚）` : null,
                           charmVarActCostM ? `チャーム${charmVarActCostM.min}枚以上トラッシュ（現在${totalActCharmsM}枚）` : null,
-                          actEnergyTrashCost ? `エナ${fmtDiscardFilterLabel(actEnergyTrashCost.filter) || 'シグニ'}${actEnergyTrashCost.count}枚トラッシュ` : null,
-                          actTrashExileCost?.self ? 'このカードをゲームから除外' : actTrashExileCost ? `トラッシュから${actTrashExileCost.count ?? 1}枚ゲーム除外` : null,
-                          actUnderTrashCost ? `このシグニの下から${actUnderTrashCost.count}枚トラッシュ` : null,
+                          actEnergyTrashCost ? `エナ${filterNoun(actEnergyTrashCost.filter)}${actEnergyTrashCost.count}枚${actEnergyTrashCost.atLeast ? '以上' : ''}トラッシュ${constraintNote(actEnergyTrashCost.selectionConstraint)}` : null,
+                          actTrashExileCost?.self ? 'このカードをゲームから除外' : actTrashExileCost ? `トラッシュから${filterNoun(actTrashExileCost.filter)}${actTrashExileCost.count ?? 1}枚をゲームから除外${constraintNote(actTrashExileCost.selectionConstraint)}` : null,
+                          actUnderTrashCost ? `このシグニの下から${filterNoun(actUnderTrashCost.filter)}${actUnderTrashCost.count}枚トラッシュ${constraintNote(actUnderTrashCost.selectionConstraint)}` : null,
                           actAttachedCost ? `シグニに付いているカードか下にあるカードを${actAttachedCost.count}枚トラッシュ` : null,
-                          actFieldBanishCost ? `場から${actFieldBanishCost.excludeSelf ? '他の' : ''}${fmtDiscardFilterLabel(actFieldBanishCost.filter)}シグニ${actFieldBanishCost.count}体をバニッシュ` : null,
+                          actFieldBanishCost ? `場から${actFieldBanishCost.excludeSelf ? '他の' : ''}${signiNoun(actFieldBanishCost.filter)}${actFieldBanishCost.count}体をバニッシュ` : null,
                           actLrigDownCost ? fmtLrigDownCostLabel(actLrigDownCost) : null,
                           ...restCostLabels(eff.cost, ['energy', 'energyTrashAll', 'discardAll', 'discardVariable', 'discardGroups', 'discard', 'handBottomDeck', 'coin', 'down_self', 'selfPowerDown', 'removeOppVirus', 'trash_self', 'bounceSelf', 'fieldExileSelf', 'trash_key', 'charmTrash', 'charmTrashVariable', 'energyTrash', 'trashExile', 'underSelfTrash', 'attachedOrUnderTrash', 'fieldBanish', 'lrigDown', 'fieldTrash', 'fieldToDeckTop', 'fieldDown']),
                           // 🆕2026-12-25＝場から払うコストが抜けており「コスト: なし」と出ていた。
-                          eff.cost?.fieldTrash ? `場から${eff.cost.fieldTrash.excludeSelf ? '他の' : ''}${fmtDiscardFilterLabel(eff.cost.fieldTrash.filter)}シグニ${eff.cost.fieldTrash.count}体${eff.cost.fieldTrash.upToCount ? 'まで' : ''}をトラッシュ` : null,
-                          actFieldToDeckTopCost ? `場から${actFieldToDeckTopCost.excludeSelf ? '他の' : ''}${fmtDiscardFilterLabel(actFieldToDeckTopCost.filter)}シグニ${actFieldToDeckTopCost.count}体をデッキの一番上へ` : null,
-                          actFieldDownCost ? `アップ状態の${actFieldDownCost.excludeSelf ? '他の' : ''}${fmtDiscardFilterLabel({ ...actFieldDownCost.filter, isUp: undefined })}シグニ${actFieldDownCost.count}体をダウン` : null,
+                          eff.cost?.fieldTrash ? `場から${eff.cost.fieldTrash.excludeSelf ? '他の' : ''}${signiNoun(eff.cost.fieldTrash.filter)}${eff.cost.fieldTrash.count}体${eff.cost.fieldTrash.upToCount ? 'まで' : ''}をトラッシュ` : null,
+                          actFieldToDeckTopCost ? `場から${actFieldToDeckTopCost.excludeSelf ? '他の' : ''}${signiNoun(actFieldToDeckTopCost.filter)}${actFieldToDeckTopCost.count}体をデッキの一番上へ` : null,
+                          actFieldDownCost ? `アップ状態の${actFieldDownCost.excludeSelf ? '他の' : ''}${signiNoun({ ...actFieldDownCost.filter, isUp: undefined })}${actFieldDownCost.count}体をダウン` : null,
                         ].filter(Boolean).join('・') || 'なし'}
                       </p>
                       {actLrigDownCost && !actLrigDownOk && (
@@ -318,30 +320,28 @@ export function SigniActivatedModal(p: SigniActivatedModalProps) {
                   {(actUnderTrashCost || actUnderAnyCost) && (
                     <>
                       <p style={{ color: actUnderTrashOk ? C.text : C.warn, fontSize: 12, margin: 0 }}>
-                        {actUnderAnyCost ? 'あなたのシグニの下からカードをトラッシュ' : `このシグニの下から${actUnderTrashCost?.filter?.cardType === 'スペル' ? 'スペル' : 'カード'}をトラッシュ`}:
-                        {' '}{selectedSigniActivatedUnderTrash.size} / {(actUnderTrashCost ?? actUnderAnyCost)!.count}枚
+                        {actUnderAnyCost ? `あなたのシグニの下から${filterNoun(actUnderAnyCost.filter)}をトラッシュ` : `このシグニの下から${filterNoun(actUnderTrashCost?.filter)}をトラッシュ`}:
+                        {' '}{selectedSigniActivatedUnderTrash.size} / {(actUnderTrashCost ?? actUnderAnyCost)!.count}枚{constraintNote(actUnderTrashCost?.selectionConstraint)}
                       </p>
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                         {actUnderCandidates.map(candidate => {
                           const key = `${candidate.zone}:${candidate.index}`;
                           const c = cardOf(battleCardMap, candidate.cardNum);
                           const isSel = selectedSigniActivatedUnderTrash.has(key);
+                          // 組み合わせの条件（「同じ名前の２枚」）に合わない札は灰色にする
+                          const fits = isSel || canAddToSelection(actUnderCandidates.filter(x => selectedSigniActivatedUnderTrash.has(`${x.zone}:${x.index}`)).map(x => x.cardNum),
+                            candidate.cardNum, actUnderTrashCost?.selectionConstraint, battleCardMap);
                           return (
                             <div key={key}
                               onClick={() => setSelectedSigniActivatedUnderTrash(prev => {
                                 const next = new Set(prev);
                                 if (next.has(key)) { next.delete(key); return next; }
                                 if (next.size >= (actUnderTrashCost ?? actUnderAnyCost)!.count) return prev;
-                                if (actUnderTrashCost?.selectionConstraint?.same === 'name' && next.size > 0) {
-                                  const firstKey = [...next][0];
-                                  const first = actUnderCandidates.find(x => `${x.zone}:${x.index}` === firstKey);
-                                  const firstName = first ? cardOf(battleCardMap, first.cardNum)?.CardName : undefined;
-                                  if (!firstName || c?.CardName !== firstName) return prev;
-                                }
+                                if (!fits) return prev;
                                 next.add(key); return next;
                               })}
                               onContextMenu={e => e.preventDefault()}
-                              style={pickCardStyle({ selected: isSel })}>
+                              style={pickCardStyle({ selected: isSel, enabled: fits })}>
                               {c ? <CardThumb card={c} style={{ width: '100%', height: '100%' }} /> : null}
                               {isSel && <PickMark />}
                             </div>
@@ -471,7 +471,7 @@ export function SigniActivatedModal(p: SigniActivatedModalProps) {
                   {actDiscardVar && (
                     <>
                       <p style={{ color: discardVarOk ? C.success : C.textMuted, fontSize: 12, margin: 0 }}>
-                        手札から{fmtDiscardFilterLabel(actDiscardVar.filter) || 'カード'}を選択（{actDiscardVar.min}枚以上）:
+                        手札から{filterNoun(actDiscardVar.filter)}を選択（{actDiscardVar.min}枚以上）:
                         {' '}{selectedSigniActivatedDiscardVar.size}枚選択中
                       </p>
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, overflowY: 'auto', maxHeight: 180 }}>
@@ -509,7 +509,7 @@ export function SigniActivatedModal(p: SigniActivatedModalProps) {
                       <p style={{ color: C.text, fontSize: 12, margin: 0 }}>
                         {actHandBottomDeck > 0 ? '手札からデッキの一番下に置くカードを選択' : '手札から捨てるカードを選択'}: {selectedSigniActivatedDiscard.size} / {discardNeeded}枚
                         {actDiscardGroups ? `（${actFilterLabel}）` : actDiscardFilter ? `（${actFilterLabel}のみ）`
-                          : actHandDiscardSigni ? `（${fmtHandDiscardSigniLabel(actHandDiscardSigni)}シグニのみ）` : ''}
+                          : actHandDiscardSigni ? `（${fmtHandDiscardSigniLabel(actHandDiscardSigni)}シグニのみ）${constraintNote(actHandDiscardSigni.selectionConstraint)}` : ''}
                       </p>
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, overflowY: 'auto', maxHeight: 180 }}>
                         {my.hand.map((num, i) => {
@@ -581,8 +581,8 @@ export function SigniActivatedModal(p: SigniActivatedModalProps) {
                   {actEnergyTrashCost && (
                     <>
                       <p style={{ color: actEnergyTrashOk ? C.text : C.warn, fontSize: 12, margin: 0 }}>
-                        エナから{fmtDiscardFilterLabel(actEnergyTrashCost.filter) || 'シグニ'}をトラッシュに置く:
-                        {' '}{selectedSigniActivatedEnergyTrash.size} / {actEnergyTrashCost.count}枚
+                        エナから{filterNoun(actEnergyTrashCost.filter)}をトラッシュに置く:
+                        {' '}{selectedSigniActivatedEnergyTrash.size} / {actEnergyTrashCost.count}枚{actEnergyTrashCost.atLeast ? '以上' : ''}{constraintNote(actEnergyTrashCost.selectionConstraint)}
                       </p>
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, overflowY: 'auto', maxHeight: 180 }}>
                         {my.energy.map((num, i) => {
@@ -619,13 +619,13 @@ export function SigniActivatedModal(p: SigniActivatedModalProps) {
                   {actTrashExileCost && !actTrashExileCost.self && (
                     <>
                       <p style={{ color: actTrashExileOk ? C.text : C.warn, fontSize: 12, margin: 0 }}>
-                        トラッシュから{actTrashExileCost.filter?.cardName ? `《${actTrashExileCost.filter.cardName}》` : 'カード'}をゲームから除外:
-                        {' '}{selectedSigniActivatedTrashExile.size} / {actTrashExileCost.count ?? 1}枚
+                        トラッシュから{filterNoun(actTrashExileCost.filter)}をゲームから除外:
+                        {' '}{selectedSigniActivatedTrashExile.size} / {actTrashExileCost.count ?? 1}枚{constraintNote(actTrashExileCost.selectionConstraint)}
                       </p>
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, overflowY: 'auto', maxHeight: 180 }}>
                         {my.trash.map((num, i) => {
                           const c = battleCardMap.get(num);
-                          const matches = !actTrashExileCost.filter || matchesFilter(c, actTrashExileCost.filter);
+                          const matches = canAddTrashExileIndex(my.trash, selectedSigniActivatedTrashExile, i, actTrashExileCost, battleCardMap);   // 組み合わせの条件に合わない札も灰色にする
                           const isSel = selectedSigniActivatedTrashExile.has(i);
                           return (
                             // 🆕`data-testid` は実機ドライバの操作点（§5.1・`signiact-energytrash-*` と同型）。
@@ -665,8 +665,8 @@ export function SigniActivatedModal(p: SigniActivatedModalProps) {
                     <>
                       <p style={{ color: actFieldTrashOk ? C.text : C.warn, fontSize: 12, margin: 0 }}>
                         場から{actFieldTrashGroups
-                          ? actFieldTrashGroups.map(g => `${fmtDiscardFilterLabel(g.filter)}シグニ${g.count}体`).join('と')
-                          : `${actFieldTrashCost!.excludeSelf ? '他の' : ''}${fmtDiscardFilterLabel(actFieldTrashCost!.filter)}シグニ`}を{actFieldIsBanish ? 'バニッシュ' : actFieldIsDeckTop ? 'デッキの一番上へ' : 'トラッシュ'}:
+                          ? actFieldTrashGroups.map(g => `${signiNoun(g.filter)}${g.count}体`).join('と')
+                          : `${actFieldTrashCost!.excludeSelf ? '他の' : ''}${signiNoun(actFieldTrashCost!.filter)}`}を{actFieldIsBanish ? 'バニッシュ' : actFieldIsDeckTop ? 'デッキの一番上へ' : 'トラッシュ'}:
                         {' '}{selectedSigniActivatedFieldTrash.size} / {actFtNeeded}体{actFtUpTo ? 'まで' : ''}
                       </p>
                       {actFtSelectableZones.length === 0 ? (

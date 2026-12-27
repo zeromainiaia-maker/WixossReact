@@ -5271,6 +5271,11 @@ export function selectOrInteract(
   if ((resolvedExtra?.selectionConstraint?.minCount ?? 0) > filteredCands.length) {
     return done({ ...ctx, lastProcessedCards: [] });
   }
+  // 🆕2026-12-27＝「N体〜してもよい」（N体そろえるか、しないか）で、そろう選び方が無い＝できない（旧＝1体でも通っていた）。
+  const allOrNone = resolvedExtra?.selectionConstraint?.minCountUnlessNone;
+  if (allOrNone !== undefined && findValidConstrainedSelection(filteredCands, allOrNone, count, resolvedExtra!.selectionConstraint, ctx.cardMap) === null) {
+    return done({ ...ctx, lastProcessedCards: [] });
+  }
   return needsInteraction(ctx, {
     type: 'SELECT_TARGET',
     candidates: filteredCands,
@@ -6007,7 +6012,7 @@ export function askLrigDown(
   if (cands.length <= cost.count) return null;
   return needsInteraction(addLog(ctx, `ダウンするルリグを${cost.count}体選ぶ`), {
     type: 'SELECT_TARGET', candidates: cands, count: cost.count, optional: false, targetScope: 'self_lrig',
-    thenAction: { type: 'SEQUENCE', steps: [] } as EffectAction,
+    thenAction: { type: 'SEQUENCE', steps: [], pickVerb: 'ダウンする' } as EffectAction,
     continuation: { type: 'STUB', id: 'INTERNAL_LRIG_DOWN_PICKED', inner: action } as unknown as EffectAction,
   });
 }

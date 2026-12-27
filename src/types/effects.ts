@@ -3131,6 +3131,8 @@ export interface SearchAction {
 }
 
 export interface SequenceAction {
+  /** 表示だけ＝`StubAction.pickVerb` と同じ（選んだあと続きの処理が動かす形）。 */
+  pickVerb?: string;
   type: 'SEQUENCE';
   steps: EffectAction[];
   /** Resolve all direct conditional gates from one incoming result snapshot. */
@@ -5612,6 +5614,8 @@ export interface SoulOpSpec {
 }
 
 export interface StubAction {
+  /** 🆕2026-12-27＝選んだカードをどうするか（選択画面の見出し「〜するカードを」）。選ぶだけで続きの処理が動かす形に付ける。表示だけ。 */
+  pickVerb?: string;
   /** `INTERNAL_TOSFC_AFTER_SELECT`（`WXDi-P10-033`）＝公開した5枚の中身で①②の条件を満たしたか。 */
   revealedChoiceOk?: { bounce: boolean; trash: boolean };
   /** 🆕2026-12-13＝`OPP_TRASH_TO_OPP_SIGNI_UNDER` の段2＝直前に選んだカード（`lastProcessedCards[0]`）を置く。 */

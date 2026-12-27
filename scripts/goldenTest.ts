@@ -396,7 +396,7 @@ import { emptyTrashActivateSelections, payTrashActivateCost } from '../src/scree
 import { trashArtsFromLrigDeckCandidates } from '../src/screens/battle/artsTrashCost';
 import { isImmovableArtsFromLrigDeck } from '../src/engine/execUtils';
 import { payDeckTrashCost, deckTrashAffordable as deckTrashAffordable1226 } from '../src/screens/battle/deckTrashCost';
-import { COST_LABELS as COST_LABELS1226, NON_PAYMENT_COST_KEYS as NON_PAYMENT_COST_KEYS1226 } from '../src/screens/battle/costLabels';
+import { restCostLabels, COST_LABELS as COST_LABELS1226, NON_PAYMENT_COST_KEYS as NON_PAYMENT_COST_KEYS1226 } from '../src/screens/battle/costLabels';
 import { extractGrowCondition as extractGrowCondition1226, checkGrowCondition as checkGrowCondition1226, applyGrowEffect as applyGrowEffect1226 } from '../src/screens/battle/growLogic';
 import { keyPieceActions as keyPieceActions1226 } from '../src/screens/battle/cardActions';
 import { getResonaSummonCandidate as getResonaSummonCandidate1226 } from '../src/screens/battle/resonaSummon';
@@ -456,7 +456,8 @@ import { facedownPeek } from '../src/screens/battle/facedownPeek';
 import { privateLine, isPrivateLogLine, stripPrivateMark, splitLogsByVisibility, isInPublicZone, publicCardLabel } from '../src/engine/hiddenInfo';
 import { canShowPrivateLog } from '../src/screens/battle/privateLogVisibility';
 import { choiceLabelFromText, choiceLabelOfEffect } from '../src/screens/battle/choiceLabels';
-import { selectTargetPrompt } from '../src/screens/battle/pickPrompt';
+import { selectTargetPrompt, searchPrompt } from '../src/screens/battle/pickPrompt';
+import { filterNoun, FILTER_TEXT_KEYS, constraintNote } from '../src/screens/battle/filterText';
 import { oppVirusChoiceNeeded, payRemoveOppVirus, payCharmTrash, payAcceTrash, ownCharmCandidates, ownAcceCandidates, ownCostChoiceNeeded } from '../src/screens/battle/costs';
 import { payTrapToHandCost } from '../src/screens/battle/trapToHandCost';
 import { cardCsvRelPaths, cardCsvPaths, variantsCsvPath, cardDataIndex, packOf, CARD_DATA_DIR } from './cardDataFiles.mjs';   // 🆕2026-10-01 カード CSV はパック別（public/data/CardDatas/）
@@ -112592,7 +112593,7 @@ test('選択画面の見出し: 「自分の／相手の」は見ている人か
   eq(say(selT({ candidates: [b] }), mine, theirs, true), '相手のシグニゾーンからバニッシュするシグニを選択してください', '使った側');
   eq(say(selT({ candidates: [b], opponentResponds: true }), theirs, mine, false), '自分のシグニゾーンからバニッシュするシグニを選択してください', '🔴相手が答えるとき「相手の」と出ていた');
   eq(say(selT({ candidates: [b, lrig], thenAction: { type: 'FREEZE' } as unknown as EffectAction }), mine, theirs, true), '相手のシグニかルリグから凍結するシグニかルリグを選択してください', '🔴ルリグも選べるのにシグニゾーンと出ていた');
-  eq(say(selT({ candidates: [h], targetScope: 'opp_hand', thenAction: { type: 'TRASH' } as unknown as EffectAction }), theirs, mine, false), '自分の手札からトラッシュに置くカードを選択してください', '手札');
+  eq(say(selT({ candidates: [h], targetScope: 'opp_hand', thenAction: { type: 'TRASH' } as unknown as EffectAction }), theirs, mine, false), '自分の手札から捨てるカードを選択してください', '手札');
   eq(say(selT({ candidates: [a, b], targetScope: 'both_field', optional: true, count: 2, thenAction: { type: 'POWER_MODIFY', delta: { $ref: 'x' } } as unknown as EffectAction }), mine, theirs, true, 2),
     '自分か相手のシグニゾーンからパワーを変更するシグニを2体まで選択してください', '🔴増減が決まっていないと「パワーを0する」と出ていた');
   eq(say(selT({ candidates: [b], thenAction: { type: 'SEND_TO_ENERGY' } as unknown as EffectAction }), mine, theirs, true), '相手のシグニゾーンからエナに置くシグニを選択してください', '🔴何をするか書いていなかった');
@@ -115137,6 +115138,73 @@ test('報告 93dbb1e0: ルリグデッキのアシストルリグからもグロ
   const body = src.slice(src.indexOf('export function lrigDeckCardActions'));
   ok(/アシストルリグ'\)[\s\S]{0,300}listAssistGrowCandidates[\s\S]{0,300}openAssistGrow\(side\)/.test(body), '🔴ボタンが無い');
 });
+
+
+test('選択画面の見出し: 枚数・条件・見た場所を原文どおりに書く（2026-12-27）', () => withSavedCursor(() => {
+  const a = fresh(), b = fresh();
+  const my = { ...mkState({ signi: [a, null, null] }), deck: [fresh(), fresh(), fresh(), fresh()] } as PlayerState, op = mkState({ signi: [b, null, null] });
+  const say = (i: SelTarget, maxPick = 1) => selectTargetPrompt(i, { my, op, viewerIsSource: true, maxPick });
+  ok(say(selT({ candidates: [b], thenAction: { type: 'POWER_MODIFY', delta: 0, deltaFromZone: { zone: 'under', per: -3000 } } as unknown as EffectAction })).includes('パワーを変更する'), '🔴「１枚につき－3000」が「対象にする」と出る');
+  ok(say(selT({ candidates: [b], thenAction: { type: 'POWER_MODIFY', delta: 0 } as unknown as EffectAction })).includes('対象にする'), '対照＝対象を取るだけ');
+  ok(say(selT({ candidates: [b], count: 2, thenAction: { type: 'SEQUENCE', steps: [], pickVerb: '場所を入れ替える' } as unknown as EffectAction }), 2).includes('場所を入れ替える'), '処理側が決めた動詞');
+  ok(say(selT({ candidates: [b], count: 3, optional: true, selectionConstraint: { totalLevelMax: 4 } }), 1).includes('（条件：レベルの合計が4以下）'), '合計の条件');
+  const s3 = my.deck.slice(0, 3);
+  const text = searchPrompt({ type: 'SEARCH', visibleCards: s3, maxPick: 2, thenAction: { type: 'ADD_TO_HAND' } } as never, { my, op, maxPick: 2 });
+  ok(/2枚/.test(text) && text.includes('手札に加える'), `探す画面の見出し: ${text}`);
+}));
+
+test('支払いの説明文: 全カードのコストの条件を漏れなく書く（条件のキーが増えたら足す）', () => {
+  const unknown = new Set<string>(), wrong: string[] = [];
+  const walk = (x: unknown, id: string) => {
+    if (!x || typeof x !== 'object') return;
+    const f = (x as { filter?: Record<string, unknown> }).filter;
+    if (f && typeof f === 'object') {
+      for (const k of Object.keys(f)) if (!FILTER_TEXT_KEYS.has(k)) unknown.add(`${k}:${id}`);
+      const noun = filterNoun(f as never);
+      if (/undefined|\[object|シグニシグニ|のの/.test(noun)) wrong.push(`${id} ${noun}`);
+    }
+    for (const [k, v] of Object.entries(x)) if (!/costScaling|Reduction|costReplacement/.test(k)) walk(v, id);   // 数えるだけの条件は選ぶ札ではない
+  };
+  const costs = (x: unknown, id: string) => { if (x && typeof x === 'object') for (const [k, v] of Object.entries(x)) { if (k === 'cost') walk(v, id); costs(v, id); } };
+  for (const l of effectsMap.values()) for (const e of l) costs(e, e.effectId);
+  for (const l of effectsMap.values()) for (const e of l) if (e.cost) {
+    for (const t of restCostLabels(e.cost, ['energy', 'coin', 'exceed'])) if (/undefined|\[object|シグニシグニ|のの/.test(t)) wrong.push(`${e.effectId} ${t}`);
+  }
+  eq([...unknown].join(' '), '', 'filterNoun が書けない条件'); eq(wrong.join(' ／ '), '', '壊れた文');
+  eq(filterNoun({ cardType: 'シグニ', color: '赤', story: '天使', level: { max: 2 } } as never), 'レベル2以下の赤の＜天使＞のシグニ', '並び');
+  eq(constraintNote({ distinct: 'name' } as never), '（条件：それぞれ名前が異なる）', 'WX11-052-E3');
+  const lab = (id: string) => restCostLabels(effectsMap.get(id.replace(/-E\d+$/, ''))!.find(e => e.effectId === id)!.cost!, []).join('・');
+  ok(lab('WX11-052-E3').includes('名前が異なる'), lab('WX11-052-E3'));
+  ok(lab('WXK08-075-E1').includes('他のシグニ1体'), lab('WXK08-075-E1'));
+});
+
+test('「２体を〜してもよい」「２枚を公開してもよい」は1つだけでは成立しない', () => {
+  const step = (num: string, i: number) => effectsMap.get(num)!.find(x => x.effectId === `${num}-E${i}`)!.action as { steps: EffectAction[] };
+  const spells = [...cardMap.values()].filter(c => c.Type === 'スペル').slice(0, 2).map(c => c.CardNum);
+  const hand = (n: number) => { const c = mkCtx({}, {}); return { ...c, ownerState: { ...c.ownerState, hand: spells.slice(0, n) } }; };
+  const reveal = step('WXDi-P04-045', 1).steps[0];
+  const two = executeAction(reveal, hand(2));
+  ok(!two.done && two.pending.type === 'SELECT_TARGET' && two.pending.selectionConstraint?.minCountUnlessNone === 2, '🔴1枚の公開でも「そうした場合」が通る');
+  const one1 = executeAction(reveal, hand(1));
+  ok(one1.done && !one1.lastProcessedCards?.length, '1枚しか無ければ公開しない');
+  const nested = JSON.stringify(effectsMap.get('WXDi-P13-074')!.find(x => x.effectId === 'WXDi-P13-074-E1')!.action);
+  const down = (function find(x: unknown): EffectAction | undefined { if (!x || typeof x !== 'object') return; const o = x as { optional?: boolean; target?: { count?: unknown } };
+    if (o.optional && o.target?.count === 2) return x as EffectAction; for (const v of Object.values(x)) { const r = find(v); if (r) return r; } })(JSON.parse(nested));
+  ok(down, '前提＝シグニ２体をダウンしてもよい');
+  const f = { ...(down as { target: { filter?: object } }).target.filter, isUp: undefined, excludeSelf: undefined };
+  const pool = [...cardMap.values()].filter(c => c.Type === 'シグニ' && matchesFilter(c, f as never)).slice(0, 2).map(c => c.CardNum);
+  const r = executeAction(down!, mkCtx({ signi: [pool[0], pool[1], null] }, {}));
+  ok(!r.done && r.pending.type === 'SELECT_TARGET' && r.pending.selectionConstraint?.minCountUnlessNone === 2, '🔴1体のダウンでも「そうした場合」が通る');
+});
+
+test('「すべてを除外する」は選ばせずに進める（WX11-052-E3）', () => withSavedCursor(() => {
+  const h = [fresh(), fresh(), fresh()], ctx = mkCtx({}, {});
+  ctx.otherState = { ...ctx.otherState, hand: h, energy: [fresh(), fresh()] };
+  const act = effectsMap.get('WX11-052')!.find(e => e.effectId === 'WX11-052-E3')!.action;
+  const r = executeAction(act, ctx);
+  ok(r.done, '🔴相手の手札を1枚ずつ押させていた');
+  eq([r.otherState.hand.length, r.otherState.energy.length, r.otherState.trash.length].join(), [0, 0, ctx.otherState.trash.length].join());
+}));
 
 
 void (async () => {

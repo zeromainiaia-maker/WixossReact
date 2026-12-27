@@ -2836,7 +2836,7 @@ export function execStubPart1(
       return color.length > 0 && color !== '無';
     });
     if (nonColorless.length === 0) return done(addLog(ctx, '手札から有色カードをエナゾーンに置いてもよい'));   // 🔴「無い」と書かない＝候補があるときと同じ文（手札は非公開）
-    const noopHNE: StubAction = { type: 'STUB', id: 'RULE_REMINDER_TEXT' };
+    const noopHNE: StubAction = { type: 'STUB', id: 'RULE_REMINDER_TEXT', pickVerb: 'エナに置く' };
     const contHNE: StubAction = { type: 'STUB', id: 'INTERNAL_HAND_TO_ENERGY' };
     const pendingHNE: PendingInteractionDef = {
       type: 'SELECT_TARGET',
@@ -3014,7 +3014,7 @@ export function execStubPart1(
     const maxHDT = stub.oppHandToDeckCount;
     if (maxHDT === undefined) return done(addLog(ctx, '枚数なし（未指定）'));
     if (ctx.otherState.hand.length === 0) return done(addLog(ctx, '相手手札なし'));
-    const noopHDT: StubAction = { type: 'STUB', id: 'RULE_REMINDER_TEXT' };
+    const noopHDT: StubAction = { type: 'STUB', id: 'RULE_REMINDER_TEXT', pickVerb: 'デッキの一番上に置く' };
     const contHDT: StubAction = { type: 'STUB', id: 'INTERNAL_OPP_HAND_TO_DECK_TOP' };
     const pendingHDT: PendingInteractionDef = {
       type: 'SELECT_TARGET',

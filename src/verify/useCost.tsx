@@ -51,6 +51,8 @@ async function runJob(job: Job & { own?: string }): Promise<UseResult> {
   const nested = nestedOf(effectsOf(job.card)), out0 = effectsOf(job.card).find(e => e.appearanceCondition), eff0 = [...effectsOf(job.card), ...nested].find(e => e.effectId === job.effectId) ?? ({ ...effectsOf(job.card).find(e => e.appearanceCondition), effectId: job.effectId, effectType: 'ACTIVATED', cost: {}, timing: effectsOf(job.card).find(e => e.appearanceCondition)?.appearanceCondition?.timings, condition: undefined, usageLimit: undefined } as unknown as CardEffect);
   const resonaPlay = job.route === 'resonaout' && !job.effectId.endsWith('-OUT'), eff = resonaPlay ? { ...eff0, timing: out0!.appearanceCondition!.timings, appearanceCondition: out0!.appearanceCondition } as unknown as CardEffect : job.when === 'opp' && eff0.altCostOppTurn ? { ...eff0, cost: { ...eff0.cost, energy: eff0.altCostOppTurn } } as CardEffect : eff0;
   const b = build(maker, job, eff);
+  // many＝払える盤面に同じ札をもう1枚ずつ足す（余りがあるときの並び方を見る。「1枚選んだら残りが消える」は余りが無いと映らない）
+  if (job.variant === 'many') for (const k of ['hand', 'energy', 'trash'] as const) b.my[k] = [...b.my[k], ...b.my[k].filter(id => id !== b.self).map((id, i) => `${id.split('#')[0]}#9${i}`)];
   res.notes = b.notes;
   s.__cards = [...b.cards, ...base];
   const all = new Map(s.__cards.map(c => [c.CardNum, c]));
@@ -123,7 +125,10 @@ async function runJob(job: Job & { own?: string }): Promise<UseResult> {
   const own1 = (job.own ?? '').replace(/\s+/g, '');
   const tight = /^(short|nocond|used|wrong)/.test(job.variant), maxClicks = tight ? 45 : 220;
   const onPlay = /^(summon|grow|assistgrow|keyset)$/.test(job.route) || resonaPlay, pressed = new Map<HTMLElement, number>();
-  const press = async (c: { el: HTMLElement; label: string }) => { pressed.set(c.el, (pressed.get(c.el) ?? 0) + 1); c.el.scrollIntoView({ block: 'nearest' }); c.el.click(); res.clicks.push(c.label || '（絵）'); if (/^支払う/.test(c.label)) payPressed = true; await settle(600); };
+  const press = async (c: { el: HTMLElement; label: string }) => { pressed.set(c.el, (pressed.get(c.el) ?? 0) + 1); const row = c.el.querySelector('img') ? c.el.parentElement : null, shownTiles = row?.children.length ?? 0; c.el.scrollIntoView({ block: 'nearest' }); c.el.click(); res.clicks.push(c.label || '（絵）'); if (/^支払う/.test(c.label)) payPressed = true; await settle(600);
+    // 1枚選んだら残りの札が画面から消える形（報告 b281f7dd）と、壊れた説明文
+    if (row?.isConnected && row.children.length < shownTiles && c.el.isConnected) res.notes.push(`札が消えた:${shownTiles}→${row.children.length}`);
+    const broken = /undefined|NaN|\[object|シグニシグニ|カードカード|のの(?!み)|（のみ）/.exec(d().body.innerText || ''); if (broken) res.notes.push(`文が壊れている:${(d().body.innerText || '').slice(Math.max(0, broken.index - 20), broken.index + 20).replace(/\s+/g, ' ')}`); };
   let idle = 0;
   for (let i = 0; i < maxClicks && !(assist ? done : paid); i++) {
     const all = candidates(w, 'host', true, 0, b.phase), act = all.find(c => c.el.dataset.actionLabel && want.test(c.el.dataset.actionLabel));

@@ -3,6 +3,7 @@
 //   「それ以外の」コストだけ。カード自身を trash から抜くと ADD_TO_FIELD が source を見失う。
 // ⚠ 対象14枚の共通穴なので**支払いはここ1本**。モーダル／アクション出し分け／実行の3箇所が
 //   同じ関数を呼ぶ形にしておかないと、「UIでは押せるのに払われない」型のズレが必ず出る。
+import { constraintNote, filterNoun } from './filterText';
 import type { CardData, PlayerState } from '../../types';
 import { addVirusJust } from '../../engine/execUtils';
 import type { CardEffect, EffectCost } from '../../types/effects';
@@ -215,7 +216,7 @@ export function trashActivateCostLabels(effect: CardEffect, my: PlayerState, op:
     // 🆕§5.7 `S-31` 残り＝入口がその置き場であるコスト2形（表示が無いと「何も払わずに撃てた」ように見える）。
     cost.energyTrashSelf ? 'エナゾーンにあるこのカードをトラッシュ' : null,
     trashActivateTrashExile(cost)
-      ? `トラッシュから${cost.trashExile?.filter?.cardName ? `《${cost.trashExile.filter.cardName}》` : 'カード'}${cost.trashExile?.count}枚をゲームから除外` : null,
+      ? `トラッシュから${filterNoun(cost.trashExile?.filter)}${cost.trashExile?.count}枚をゲームから除外${constraintNote(cost.trashExile?.selectionConstraint)}` : null,
   ].filter((s): s is string => s !== null);
 }
 

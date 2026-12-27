@@ -1,4 +1,5 @@
 // v0.277: 手札から発動する【起】コスト選択モーダル。BattleScreen.tsx から Stage 1 で抽出。
+import { signiNoun } from '../filterText';
 import { payerAffordFields } from '../artsUseGate';
 import { useState, type Dispatch, type SetStateAction } from 'react';
 import { createPortal } from 'react-dom';
@@ -24,9 +25,6 @@ interface HandActivatedModalProps {
   setSelectedHandActivatedCost: Dispatch<SetStateAction<Set<number>>>;
   executeHandActivated: (cardNum: string, handIndex: number, effect: CardEffect, selections: HandActivateSelections) => void;
 }
-
-const fmtStory = (story: string | string[] | undefined) =>
-  story ? (Array.isArray(story) ? story : [story]).map(x => `＜${x}＞`).join('か') + 'の' : '';
 
 export function HandActivatedModal(p: HandActivatedModalProps) {
   const { myArtsPayerCtx, my, op, loading, battleCards, battleCardMap, myEnaAllMulti, myEnaMultiStripped, myEnergyPayPool, } = p.ctx;
@@ -70,7 +68,7 @@ export function HandActivatedModal(p: HandActivatedModalProps) {
               const fieldTrashOk = handActivateFieldTrashOk(haEffect, my, selectedFieldTrash, battleCardMap);
               const costParts = [
                 ...(discardSelf ? ['このカードを手札から捨てる'] : exileSelf ? ['このカードを手札からゲームから除外'] : ['このカードを手札から公開']),
-                ...(fieldTrashCost ? [`場の${fmtStory(fieldTrashCost.filter?.story)}シグニ${fieldTrashCost.count}体${fieldTrashCost.upToCount ? 'まで' : ''}をトラッシュ`] : []),
+                ...(fieldTrashCost ? [`場の${signiNoun(fieldTrashCost.filter)}${fieldTrashCost.count}体${fieldTrashCost.upToCount ? 'まで' : ''}をトラッシュ`] : []),
                 ...(energyTotal > 0 ? [`エナ${energyTotal}枚`] : []),
               ];
               const virusNeededHA = haEffect.cost?.removeOppVirus ?? 0;
@@ -97,7 +95,7 @@ export function HandActivatedModal(p: HandActivatedModalProps) {
                   {fieldTrashCost && (
                     <>
                       <p style={{ color: fieldTrashOk ? C.success : C.textMuted, fontSize: 12, margin: 0, textAlign: 'center' }}>
-                        場からトラッシュに置く{fmtStory(fieldTrashCost.filter?.story)}シグニ: {selectedFieldTrash.size} / {fieldTrashCost.count}体{fieldTrashCost.upToCount ? 'まで' : ''}
+                        場からトラッシュに置く{signiNoun(fieldTrashCost.filter)}: {selectedFieldTrash.size} / {fieldTrashCost.count}体{fieldTrashCost.upToCount ? 'まで' : ''}
                       </p>
                       {fieldTrashZones.length === 0 ? (
                         <p style={{ color: C.warn, fontSize: 11, margin: 0, textAlign: 'center' }}>対象シグニがいません</p>

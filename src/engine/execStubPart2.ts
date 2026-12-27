@@ -419,7 +419,7 @@ export function execStubPart2(
   if (stub.id === 'ENERGY_TO_TRASH') {
     const selfEnergyETT = ctx.ownerState.energy;
     if (selfEnergyETT.length === 0) return done(addLog(ctx, 'エナゾーンにカードなし'));
-    const noopETT: StubAction = { type: 'STUB', id: 'RULE_REMINDER_TEXT' };
+    const noopETT: StubAction = { type: 'STUB', id: 'RULE_REMINDER_TEXT', pickVerb: 'トラッシュに置く' };
     const contETT: StubAction = { type: 'STUB', id: 'INTERNAL_ENERGY_TO_TRASH' };
     return needsInteraction(addLog(ctx, 'エナゾーンからカードを選択（トラッシュへ）'), {
       type: 'SELECT_TARGET', candidates: selfEnergyETT, count: 1, optional: false,
@@ -2168,7 +2168,7 @@ export function execStubPart2(
       optional: pkPFTC.upTo ?? false,
       targetScope: 'self_trash',
       // hand_or_field は移動を continuation 側で行うので、選択だけして thenAction は何もしない。
-      thenAction: (contPFTC ? ({ type: 'SEQUENCE', steps: [] } as SequenceAction as EffectAction) : thenByDest),
+      thenAction: (contPFTC ? ({ type: 'SEQUENCE', steps: [], pickVerb: '手札に加えるか場に出す' } as SequenceAction as EffectAction) : thenByDest),
       ...(contPFTC ? { continuation: contPFTC } : {}),
     });
   }
@@ -2986,7 +2986,7 @@ export function execStubPart2(
     //   ＝選ばなかった2〜3枚がデッキ下へ行かず**どこにも無くなっていた**（`WX16-061-E1`／`WX17-029-E1`／`WXEX2-15-E1`）。
     //   選んだ1枚は `INTERNAL_PICK_TO_TRAP` がデッキから抜く。
     const ctxPTFR = ctx;
-    const noopPTFR: SequenceAction = { type: 'SEQUENCE', steps: [] };
+    const noopPTFR: SequenceAction = { type: 'SEQUENCE', steps: [], pickVerb: '【トラップ】にする' };
     const contPTFR: StubAction = { type: 'STUB', id: 'INTERNAL_PTFR_CHOOSE_ZONE' };
     return needsInteraction(
       addLog(ctxPTFR, `デッキ公開${topCardsPTFR.length}枚からトラップを選択（任意）`),

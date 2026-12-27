@@ -629,7 +629,7 @@ export function execStubPart3(
       return needsInteraction(addLog(ctx, 'チェックゾーンに置くカードを１枚選択'), {
         type: 'SELECT_TARGET', candidates: seenTLB, count: 1, optional: false,
         targetScope: fromOppLifeTLB ? 'opp_life' : 'self_hand',
-        thenAction: { type: 'STUB', id: 'RULE_REMINDER_TEXT' } as EffectAction,
+        thenAction: { type: 'STUB', id: 'RULE_REMINDER_TEXT', pickVerb: 'チェックゾーンに置く' } as EffectAction,
         continuation: { type: 'STUB', id: 'TRIGGER_LIFE_BURST', value: 'picked' } as EffectAction,
       });
     }
@@ -6099,7 +6099,7 @@ export function execStubPart3(
       return needsInteraction(addPrivateLog(addLog(ctx, `ライフクロス${lifeLPF.length}枚をすべて見た`),
         `ライフクロス＝${lifeLPF.map(n => cardOf(ctx.cardMap, n)?.CardName ?? n).join('、')}`), {
         type: 'SELECT_TARGET', candidates: [...lifeLPF], count: 1, optional: false, targetScope: 'self_life',
-        thenAction: { type: 'STUB', id: 'INTERNAL_NOOP' } as StubAction as EffectAction,
+        thenAction: { type: 'STUB', id: 'INTERNAL_NOOP', pickVerb: '場に出すかエナに置く' } as StubAction as EffectAction,
         continuation: { type: 'STUB', id: 'LIFE_PICK_TO_FIELD_OR_ENERGY', value: 'picked' } as StubAction as EffectAction,
       });
     }
@@ -7109,7 +7109,7 @@ export function execStubPart3(
       return done(addLog({ ...ctx, lastProcessedCards: [] }, '対戦相手の手札がない（束に分けられない）'));
     }
     return selectOrInteract(handOSH, handOSH.length, true, 'opp_hand',
-      { type: 'STUB', id: 'INTERNAL_NOOP' } as StubAction,
+      { type: 'STUB', id: 'INTERNAL_NOOP', pickVerb: '束Aにする' } as StubAction,
       { type: 'STUB', id: 'INTERNAL_HAND_PILES_CHOOSE' } as StubAction,
       addLog(ctx, '対戦相手は手札を裏向きで2つの束に分ける（選んだカードが束A・残りが束B）'), true);
   }

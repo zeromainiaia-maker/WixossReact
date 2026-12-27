@@ -7,6 +7,7 @@
  */
 import type { PendingInteractionDef, PlayerState, TargetScope } from '../../types';
 import type { EffectAction } from '../../types/effects';
+import { constraintNote } from './filterText';
 
 export type PickZone = 'signi' | 'cheer' | 'underSigni' | 'lrig' | 'underLrig' | 'key' | 'trap' | 'seed' | 'check' | 'attached'
   | 'hand' | 'energy' | 'trash' | 'deck' | 'life' | 'lrigDeck' | 'lrigTrash';
@@ -82,30 +83,51 @@ const VERBS: Record<string, string> = {
   INTERNAL_PTSUAW_PLACE: 'シグニの下に置く', INTERNAL_LTOCT_APPLY: 'トラッシュに置く', INTERNAL_OTEC_MOVE_SELECTED: 'トラッシュに置く',
   INTERNAL_EACH_REVEAL_HAND_OPP: '公開する', INTERNAL_EACH_REVEAL_HAND_APPLY: '公開する', BLOCK_ACTION: '行動を制限する',
   INTERNAL_PICK_FOR_ENERGY: 'エナに置く', INTERNAL_PICK_FOR_HAND: '手札に加える', INTERNAL_PICK_FOR_DECK_BOTTOM: 'デッキの一番下に置く',
-  INTERNAL_DEPLOY_LIMIT_TRASH: 'トラッシュに置く', DRIVE_SIGNI_PREVENT_DOWN: 'ダウンしないようにする', BANISH_REDIRECT: 'バニッシュの行き先を変える',
+  INTERNAL_DEPLOY_LIMIT_TRASH: 'トラッシュに置く', INTERNAL_KEEP_ON_DECK_TOP: 'デッキの一番上に戻す',
+  INTERNAL_SEEDS_PLACE_LOOP: '【シード】にする', INTERNAL_ASK_ACCE_HOST: '【アクセ】にする', PLAY_FREE: '使用する', CHECK_ZONE_FREE_CAST: '使用する',
+  INTERNAL_GRANT_TRASH_SPELL_USE: '使用する', TRIGGER_LIFE_BURST: 'チェックゾーンに置く', PLACE_FACEDOWN_SIGNI: '裏向きで置く', ADD_TO_BEAT: '【ビート】にする',
+  ADD_TO_ENERGY: 'エナに置く', INTERNAL_DIRC_DECLARE_ICON: '選ぶ', INTERNAL_DECLARED_ICON_DECLARE: '選ぶ', TRAP_OP: '《トラップアイコン》を発動する',
+  INTERNAL_TOSFC_AFTER_SELECT: '手札に戻すかトラッシュに置く', ACTIVATE_COST_ZERO_BLACK: '【起】のコストを《黒×0》にする',
+  DRIVE_SIGNI_PREVENT_DOWN: 'ダウンしないようにする', BANISH_REDIRECT: 'バニッシュの行き先を変える',
 };
+
+const TARGET_ONLY = '対象にする';
 
 /** 選んだカードをどうするか。決められないものは「対象にする」（選んだあとで別の処理が使う）。 */
 export function pickVerb(action: EffectAction | undefined, zones: readonly PickZone[] = []): string {
   if (!action) return VERBS.ADD_TO_HAND;
-  const a = action as { type: string; id?: string; value?: unknown; steps?: EffectAction[]; delta?: unknown };
+  const a = action as { type: string; id?: string; value?: unknown; steps?: EffectAction[]; delta?: unknown; pickVerb?: string; trapOp?: string;
+    splitTotal?: unknown; destination?: string; position?: string; shuffle?: boolean };
+  if (a.pickVerb) return a.pickVerb;
   const onField = zones.length > 0 && zones.every(z => z === 'signi' || z === 'cheer' || z === 'attached');
   switch (a.type) {
     case 'POWER_MODIFY':
-      return typeof a.delta === 'number' && a.delta !== 0 ? `パワーを${a.delta > 0 ? '+' : ''}${a.delta}する` : 'パワーを変更する';
+      // 増減0＝対象を選ぶだけの印（`WX16-033-BURST` ほか）。合計を割り振る形は1体ごとの数ではない。
+      // 🔴2026-12-27＝「カード１枚につき－3000」は数えて決まる（`delta` は0のまま）＝対象の印と区別する。
+      if (Object.keys(a).some(k => /^delta[A-Z]/.test(k))) return 'パワーを変更する';
+      if (a.delta === 0) return TARGET_ONLY;
+      if (a.splitTotal && typeof a.delta === 'number') return `パワーを合計${a.delta > 0 ? '+' : ''}${a.delta}する`;
+      return typeof a.delta === 'number' ? `パワーを${a.delta > 0 ? '+' : ''}${a.delta}する` : 'パワーを変更する';
     case 'TRANSFER_TO_HAND': return onField ? VERBS.BOUNCE : VERBS.ADD_TO_HAND;
-    case 'TAKE_FROM_UNDER_SIGNI': return '取り除く';
+    case 'TAKE_FROM_UNDER_SIGNI':
+      return a.destination === 'hand' ? VERBS.ADD_TO_HAND : a.destination === 'energy' ? VERBS.ENERGY_CHARGE : a.destination === 'field' ? VERBS.ADD_TO_FIELD : VERBS.TRASH;
+    case 'TRANSFER_TO_DECK':
+      return a.shuffle || !a.position ? VERBS.TRANSFER_TO_DECK
+        : `デッキの${a.position === 'top' ? '一番上' : a.position === 'bottom' ? '一番下' : a.position === 'second' ? '上から2番目' : '上から3番目'}に置く`;
+    case 'TRASH': return zones.length > 0 && zones.every(z => z === 'hand') ? '捨てる' : VERBS.TRASH;
     // 付ける側（場のシグニ）を選んでいるのか、付けるカードを選んでいるのか
     case 'ATTACH_CHARM': return onField ? '【チャーム】を付ける' : '【チャーム】にする';
     case 'ATTACH_ACCE': return onField ? '【アクセ】を付ける' : '【アクセ】にする';
     case 'SEQUENCE': {
-      const v = (a.steps ?? []).map(s => pickVerb(s, zones)).find(x => x !== '対象にする');
-      return v ?? '対象にする';
+      const vs = (a.steps ?? []).map(s => pickVerb(s, zones)).filter(x => x !== TARGET_ONLY);
+      // 「公開し手札に加える」＝公開だけの見出しにしない
+      return vs[0] === VERBS.REVEAL && vs[1] ? `公開して${vs[1]}` : vs[0] ?? TARGET_ONLY;
     }
     case 'STUB':
-      if (a.id === 'INTERNAL_OTEC_MOVE_SELECTED' && a.value !== 'trash') return '対象にする';
-      return VERBS[a.id ?? ''] ?? '対象にする';
-    default: return VERBS[a.type] ?? '対象にする';
+      if (a.id === 'INTERNAL_OTEC_MOVE_SELECTED' && a.value !== 'trash') return TARGET_ONLY;
+      if (a.id === 'TRAP_OPERATION') return a.trapOp === 'to_check' ? 'チェックゾーンに置く' : TARGET_ONLY;
+      return VERBS[a.id ?? ''] ?? TARGET_ONLY;
+    default: return VERBS[a.type] ?? TARGET_ONLY;
   }
 }
 
@@ -113,31 +135,6 @@ export function pickVerb(action: EffectAction | undefined, zones: readonly PickZ
 function scopeText(scope: TargetScope, viewerIsSource: boolean): string {
   if (scope.startsWith('both_')) return '自分か相手のカードから';
   return `${scopeIsOpponents(scope, viewerIsSource) ? '相手の' : '自分の'}カードから`;
-}
-
-function constraintText(c: NonNullable<Extract<PendingInteractionDef, { type: 'SELECT_TARGET' }>['selectionConstraint']>): string {
-  return c.groups?.length ? '指定された各条件の枚数に収まるように'
-    : c.levelMultiset !== undefined ? `レベルが${c.levelMultiset.join('・')}の組になるように`
-    : c.totalLevelExact !== undefined ? `レベルの合計が${c.totalLevelExact}になるように`
-    : c.totalLevelMax !== undefined ? `レベルの合計が${c.totalLevelMax}以下になるように`
-    // 🆕§5.3 `O-212`＝パワー合計の制約も見出しに出す（出ないと「決定が押せない理由」が分からない）。
-    : c.totalPowerExact !== undefined ? `パワーの合計が${c.totalPowerExact}になるように`
-    : c.totalPowerMax !== undefined ? `パワーの合計が${c.totalPowerMax}以下になるように`
-    : c.same === 'level' ? '同じレベルの'
-    : c.distinct === 'level' ? 'それぞれレベルの異なる'
-    : c.distinct === 'name' ? 'それぞれ名前の異なる'
-    : c.distinct === 'class' ? 'それぞれ共通するクラスを持たない'
-    : c.distinct === 'classDiffers' ? 'それぞれ異なるクラスを持つ'
-    : c.sharedColor === 'all' ? '全てに共通する色を持つ'
-    : c.sharedColor === 'none' ? 'それぞれ共通する色を持たない'
-    : c.distinct === 'costSum' ? 'それぞれコストの合計が異なる'
-    : c.same === 'name' ? '同じ名前の'
-    : c.same === 'power' ? '同じパワーの'
-    : c.same === 'ability' ? '同じ能力の'
-    : c.sharedClass === 'all' ? '共通するクラスを持つ'
-    : c.minCount !== undefined ? `${c.minCount}枚以上、`
-    : c.minCountUnlessNone !== undefined ? `${c.minCountUnlessNone}枚以上、`
-    : '条件に合う';
 }
 
 /** `SELECT_TARGET` の見出し。 */
@@ -153,8 +150,37 @@ export function selectTargetPrompt(inter: Extract<PendingInteractionDef, { type:
   const noun = allIn('signi', 'cheer') ? 'シグニ' : allIn('lrig') ? 'ルリグ' : allIn('signi', 'cheer', 'lrig') ? 'シグニかルリグ' : 'カード';
   const unit = noun === 'カード' ? '枚' : '体';
   const verb = pickVerb(inter.thenAction, zones);
-  if (inter.totalPowerMax !== undefined) return `${from}パワーの合計が${inter.totalPowerMax}以下になるように${verb}${noun}を好きな数選択してください`;
-  const upTo = inter.optional && p.maxPick > 1 ? 'まで' : '';
+  if (p.maxPick <= 0) return verb === TARGET_ONLY ? `${from.replace(/から$/, 'に')}条件に合う${noun}がありません` : `${from}${verb}${noun}がありません`;
+  if (inter.totalPowerMax !== undefined) return `${from}${verb}${noun}を好きな数選択してください（条件：パワーの合計が${inter.totalPowerMax}以下）`;
+  // 「N体〜してもよい」＝N体そろえるか、しないか（途中の数では決定できない）
+  const c = inter.selectionConstraint, fixed = c?.minCountUnlessNone !== undefined && c.minCountUnlessNone >= p.maxPick;
+  const upTo = inter.optional && p.maxPick > 1 && !fixed ? 'まで' : '';
   const count = p.maxPick > 1 || total ? `${p.maxPick}${unit}${upTo}` : '';
-  return `${from}${inter.selectionConstraint ? constraintText(inter.selectionConstraint) : ''}${verb}${noun}を${count}選択してください`;
+  const note = [...(inter.totalLevelMax !== undefined ? [`レベルの合計が${inter.totalLevelMax}以下`] : [])];
+  return `${from}${verb}${noun}を${count}選択してください${constraintNote(fixed ? { ...c, minCountUnlessNone: undefined } : c, unit, note)}`;
+}
+
+/** 選んだカードを動かさず、公開した結果だけを見る続き（カードを引く・場のシグニをバニッシュする など）。 */
+const NOT_MOVING_PICK: ReadonlySet<string> = new Set(['DRAW', 'BANISH', 'REMOVE_ABILITIES', 'REARRANGE_SIGNI', 'POWER_MODIFY', 'BOUNCE', 'FREEZE', 'DOWN', 'UP']);
+
+/**
+ * `SEARCH`（デッキを探す・公開した札や見た札から選ぶ）の見出し（2026-12-27）。
+ * 🔴旧＝動かし方が表に無いと「デッキから1枚まで選択してください」とだけ出て何のために選ぶか分からず（約350効果）、
+ *   候補が無いときは「0枚まで選択してください」と出ていた。
+ */
+export function searchPrompt(inter: Extract<PendingInteractionDef, { type: 'SEARCH' }>, p: { my: PlayerState; op: PlayerState; maxPick: number }): string {
+  const cards = inter.visibleCards;
+  const seen = inter.revealRemainder?.cards ?? inter.lookedCards;
+  const locs = cards.map(c => locatePick(c, p.my, p.op, false)).filter((l): l is PickLocation => l !== null);
+  const from = seen?.length ? `${inter.revealLookOnly || inter.lookedCards ? '見た' : '公開した'}${seen.length}枚から`
+    : locs.length === cards.length && locs.length > 0 ? whereText(locs) : 'デッキから';
+  const act = inter.thenAction;
+  const verb = inter.opponentChoosesPileToTrash ? '表向きの束にする' : inter.handOrField ? '手札に加えるか場に出す' : inter.handOrEnergy ? '手札に加えるかエナに置く'
+    : NOT_MOVING_PICK.has(act?.type ?? '') ? '条件に合う' : act?.type === 'CHOOSE' ? 'デッキの上に置く' : pickVerb(act, ['deck']);
+  const c = inter.selectionConstraint, need = c?.minCountUnlessNone;
+  if (p.maxPick <= 0) return verb === TARGET_ONLY ? `${from.replace(/から$/, 'に')}条件に合うカードがありません` : `${from}${verb}カードがありません`;
+  if (need !== undefined && need > p.maxPick) return `${from}${verb}カードが足りません（${need}枚必要）`;
+  const fixed = need !== undefined && need >= p.maxPick;
+  const upTo = inter.optional && !fixed ? 'まで' : '';
+  return `${from}${verb}カードを${p.maxPick}枚${upTo}選択してください${constraintNote(fixed ? { ...c, minCountUnlessNone: undefined } : c)}`;
 }

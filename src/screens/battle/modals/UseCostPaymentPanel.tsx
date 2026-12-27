@@ -1,8 +1,10 @@
 // 使用時の任意支払いによるコスト軽減の支払いUI（タスク12(lxxxv)）。
 // スペル（`SpellCastModal`）とアーツ（`ArtsModal`）で同じ部品を使う＝支払い元が5種あるので、
 // どちらか片方に書くと必ず片方だけ直る／片方だけ壊れる。
+import { onlyNote } from '../filterText';
 import { C } from '../../../components/BoardComponents';
 import type { CardData } from '../../../types';
+import type { TargetFilter } from '../../../types/effects';
 import { cardOf } from '../../../engine/effectExecutor';
 import type { UseCostCandidate, UseTimeCostSpec } from '../useTimeCost';
 import { CardThumb } from './CardThumb';
@@ -53,7 +55,7 @@ export function UseCostPaymentPanel(p: Props) {
       backgroundColor: paid ? PICK_TINT.pick : C.bgButton,
       display: 'flex', flexDirection: 'column', gap: 6 }}>
       <p style={{ color: paid ? '#88ffaa' : C.text, fontSize: 12, margin: 0 }}>
-        使用時の任意支払い（{SOURCE_LABEL[spec.source]}）：
+        使用時の任意支払い（{SOURCE_LABEL[spec.source]}）{onlyNote(spec.filter as TargetFilter | undefined)}：
         {spec.perUnit ? `1枚につき ${reduceText} 減る` : `支払うと ${reduceText} 減る`}
       </p>
       <p style={{ color: C.textDim, fontSize: 11, margin: 0 }}>

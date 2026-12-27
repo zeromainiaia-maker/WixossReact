@@ -13,7 +13,7 @@ import { DeclareNumberInput } from './DeclareNumberInput';
 import { choiceLabelOfEffect } from '../choiceLabels';
 import { displaySourceOf } from '../abilitySourceOf';
 import { abilityTextOfSource } from '../effectSourceInfo';
-import { locatePick, scopeIsOpponents, selectTargetPrompt } from '../pickPrompt';
+import { locatePick, scopeIsOpponents, searchPrompt, selectTargetPrompt } from '../pickPrompt';
 import { zoneChoiceView, zoneHeading, zoneName, zoneOrder } from '../zoneChoiceLayout';
 import type { BattleModalCtx } from './types';
 import { EffectSourceHeader } from './EffectSourceHeader';
@@ -173,19 +173,7 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
 
           // 選択UIの説明文を生成（何のためにどこから選ぶか）
           const label = (() => {
-            if (inter.type === 'SEARCH') {
-              const act = interactionThenAction(inter);
-              const actionDesc =
-                inter.handOrField ? '手札に加えるか場に出すカードを' :   // 🔴2026-12-27（報告 `6c2477ba`）
-                inter.handOrEnergy ? '手札に加えるかエナに置くカードを' :
-                act.type === 'ADD_TO_HAND'    ? '手札に加えるカードを' :
-                act.type === 'ADD_TO_FIELD'   ? '場に出すカードを' :
-                act.type === 'ENERGY_CHARGE'  ? 'エナに置くカードを' :
-                act.type === 'ADD_TO_LIFE'    ? 'ライフに加えるカードを' :
-                act.type === 'TRASH'          ? 'トラッシュに置くカードを' :
-                'デッキから';
-              return `${actionDesc}${maxPick}枚まで選択してください`;
-            }
+            if (inter.type === 'SEARCH') return searchPrompt({ ...inter, thenAction: interactionThenAction(inter) }, { my, op, maxPick });
             return selectTargetPrompt(inter, { my, op, viewerIsSource: sourceIsMe, maxPick });
           })();
 
@@ -283,7 +271,7 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
                 )}
                 {inter.type === 'SEARCH' && candidates.length === 0 && (
                   <p data-testid="search-no-candidates" style={{ color: C.text, fontSize: 13, margin: 0, textAlign: 'center' }}>
-                    該当するカードがありません（このことは相手には表示されません）
+                    該当するカードがありません{inter.revealRemainder && !inter.revealLookOnly ? '' : '（このことは相手には表示されません）'}
                   </p>
                 )}
                 {oppHandView && (

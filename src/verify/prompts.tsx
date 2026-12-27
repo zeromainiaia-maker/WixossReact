@@ -72,7 +72,8 @@ const LABEL_ZONES: [RegExp, string[]][] = [
 ];
 
 /** 選ぶだけで、続きの処理が使う形（宣言）＝見出しは「対象にする」でよい */
-const declares = (a: { type: string; id?: string; steps?: unknown[] }) => a.id === 'INTERNAL_NOOP' || a.id === 'RULE_REMINDER_TEXT' || (a.type === 'SEQUENCE' && !a.steps?.length);
+const declares = (a: { type: string; id?: string; steps?: unknown[]; delta?: unknown }) => (a.type === 'POWER_MODIFY' && a.delta === 0 && !Object.keys(a).some(k => /^delta[A-Z]/.test(k)))
+  || a.id === 'INTERNAL_DECLARED_ICON_PICK_HAND' || a.id === 'INTERNAL_CZT_PICKED' || a.id === 'INTERNAL_MILL_BOTTOM_DISTINCT4_BANISH' || a.id === 'INTERNAL_NOOP' || a.id === 'RULE_REMINDER_TEXT' || (a.type === 'SEQUENCE' && !a.steps?.length);
 
 const click = (el: Element | null | undefined) => { if (el) flushSync(() => (el as HTMLElement).click()); };
 
@@ -148,6 +149,8 @@ function check(rec: Rec, root: HTMLElement, my: PlayerState, op: PlayerState, vi
       const want = inter.selectionConstraint ? findValidConstrainedSelection(cands, size, size, inter.selectionConstraint, cardMap) : null;
       const chosen = want ? new Set(want) : null;
       for (const p of picks) if (!chosen || (chosen.has(p.dataset.cardNum!) && chosen.delete(p.dataset.cardNum!))) click(p);
+      const after = [...modal.querySelectorAll<HTMLElement>('[data-testid^="pick-"]')].filter(e => !/confirm/.test(e.dataset.testid!)).length;
+      if (after < picks.length) add('U11', `選んだら札が画面から消えた（${picks.length}→${after}枚）`);
       const sel = Number(/\((\d+)\//.exec(confirm?.textContent ?? '')?.[1] ?? NaN);
       if (confirm && !confirm.disabled) { click(confirm); if (!answeredOnce()) add('U12', '決定を押しても進まない'); }
       else if (skip) { if (picks.length && size > 0) add('U13', `候補があるのに選んで決定できない（${confirm?.textContent}）`); }

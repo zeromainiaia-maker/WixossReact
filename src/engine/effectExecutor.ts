@@ -3127,6 +3127,12 @@ function execBounce(a: BounceAction, ctx: ExecCtx): ExecResult {
 // REVEAL: カードを公開する。source が HAND_CARD のときは手札からフィルタ一致のカードを選んで公開し、
 // 公開したカードを lastProcessedCards に記録する（「公開されたシグニのパワー以下」等の参照用。WDK08-Y07）。
 // 公開しても手札からは移動しない（選択＝公開のみ。thenAction はノーオップ REVEAL）。
+/** 🔴2026-12-27＝「すべて〜する」は選ぶ余地が無い＝全部選ばせる画面を出さずに進める（`WX11-052-E3` は相手の手札まで1枚ずつ押させていた）。 */
+function takeAllCandidates(r: ExecResult, ctx: ExecCtx): ExecResult {
+  if (r.done || r.pending.type !== 'SELECT_TARGET') return r;
+  return resumeSelectTarget(r.pending.candidates, r.pending, { ...ctx, ownerState: r.ownerState, otherState: r.otherState, logs: r.logs });
+}
+
 function execReveal(a: import('../types/effects').RevealAction, ctx: ExecCtx): ExecResult {
   const src = a.source;
   if (src && src.type === 'HAND_CARD') {
@@ -3154,8 +3160,9 @@ function execReveal(a: import('../types/effects').RevealAction, ctx: ExecCtx): E
     const thenReveal: EffectAction = src.owner === 'self'
       ? { type: 'SEQUENCE', steps: [{ type: 'REVEAL' }, { type: 'STUB', id: 'INTERNAL_MARK_REVEALED_FROM_HAND' }] } as EffectAction
       : { type: 'REVEAL' } as EffectAction;
-    return selectOrInteract(cands, revealCount, (a.optional ?? false) || (src.upToCount ?? false), scope, thenReveal, undefined, ctx,
+    const asked = selectOrInteract(cands, revealCount, (a.optional ?? false) || (src.upToCount ?? false), scope, thenReveal, undefined, ctx,
       false, { selectionConstraint: src.selectionConstraint });
+    return src.count === 'ALL' && !src.upToCount && !src.selectionConstraint ? takeAllCandidates(asked, ctx) : asked;
   }
   return done(addLog(ctx, 'カードを公開'));
 }
@@ -3304,7 +3311,8 @@ function execExile(a: import('../types/effects').ExileAction, ctx: ExecCtx): Exe
     if (cands.length === 0) return done({ ...addLog(ctx, '除外できるシグニがない'), lastProcessedCards: [] });
     const scope: TargetScope = tgt.owner === 'self' ? 'self_field' : 'opp_field';
     const count = tgt.count === 'ALL' ? cands.length : Math.min(resolveNum(tgt.count), cands.length);
-    return selectOrInteract(cands, count, tgt.upToCount ?? false, scope, a, undefined, ctx, false, { selectionConstraint: tgt.selectionConstraint, notTargeted: triggerRestrict !== null });
+    const askedEX = selectOrInteract(cands, count, tgt.upToCount ?? false, scope, a, undefined, ctx, false, { selectionConstraint: tgt.selectionConstraint, notTargeted: triggerRestrict !== null });
+    return tgt.count === 'ALL' && !tgt.upToCount && !tgt.selectionConstraint ? takeAllCandidates(askedEX, ctx) : askedEX;
   }
   // 手札をゲームから除外（「対戦相手はあなたの手札をN枚見ないで選び、あなたはそれらをゲームから除外する」WX14-011①）。
   // ⚠従来 HAND_CARD 分岐が無く **no-op** に落ちていた。`blind`（＝相手が伏せたまま選ぶ）は無作為（下）。
@@ -3325,7 +3333,8 @@ function execExile(a: import('../types/effects').ExileAction, ctx: ExecCtx): Exe
       if (r.done || r.pending.type !== 'SELECT_TARGET') return r;
       return resumeSelectTarget(picked, r.pending, { ...ctx, ownerState: r.ownerState, otherState: r.otherState, logs: r.logs });
     }
-    return selectOrInteract(hcands, hcount, tgt.upToCount ?? false, hscope, a, undefined, ctx);
+    const askedEX = selectOrInteract(hcands, hcount, tgt.upToCount ?? false, hscope, a, undefined, ctx);
+    return tgt.count === 'ALL' && !tgt.upToCount && !tgt.selectionConstraint ? takeAllCandidates(askedEX, ctx) : askedEX;
   }
   // エナゾーンからゲームから除外（`WX11-052-E3`「対戦相手の手札とエナゾーンにあるすべてのカードを
   // ゲームから除外する」・2026-08-27 Sheet1 B10）。⚠**HAND_CARD 分岐だけがあって ENERGY_CARD が無く**、
@@ -3346,7 +3355,8 @@ function execExile(a: import('../types/effects').ExileAction, ctx: ExecCtx): Exe
     //   １枚まで対象とし…ゲームから除外する」は `{$ref:'center_lrig_level'}` が要る。
     const ecount = tgt.count === 'ALL' ? ecands.length : Math.min(resolveCountRef(tgt.count, ctx), ecands.length);
     const escope: TargetScope = tgt.owner === 'any' ? 'both_energy' : tgt.owner === 'self' ? 'self_energy' : 'opp_energy';
-    return selectOrInteract(ecands, ecount, tgt.upToCount ?? false, escope, a, undefined, ctx, false, { selectionConstraint: tgt.selectionConstraint });
+    const askedEX = selectOrInteract(ecands, ecount, tgt.upToCount ?? false, escope, a, undefined, ctx, false, { selectionConstraint: tgt.selectionConstraint });
+    return tgt.count === 'ALL' && !tgt.upToCount && !tgt.selectionConstraint ? takeAllCandidates(askedEX, ctx) : askedEX;
   }
   if (tgt.type !== 'TRASH_CARD') return done(ctx);
   const trashOwners: Owner[] = tgt.owner === 'any' ? ['self', 'opponent'] : [tgt.owner];
@@ -14160,7 +14170,21 @@ function withProtectedTargets(action: EffectAction, ctx: ExecCtx, run: (c: ExecC
   return { ...open, pending: { ...open.pending, protectedCards } };
 }
 
-function executeActionInner(action: EffectAction, ctx: ExecCtx): ExecResult {
+/**
+ * 🔴2026-12-27＝「シグニ２体をダウンしてもよい」（「まで」が無い）は**２体そろえるか、しないか**。旧＝1体だけ選んでも
+ *   「そうした場合」が通っていた（`WXDi-P13-074`・`WXDi-P04-045`・`WXK11-042`）。画面・CPU・選択の入口が同じ制約を読む。
+ */
+function withAllOrNone(action: EffectAction): EffectAction {
+  const a = action as { optional?: boolean; target?: EffectTarget; source?: EffectTarget };
+  if (a.optional !== true) return action;
+  const key = a.target ? 'target' : 'source';
+  const t = a[key];
+  if (!t || typeof t.count !== 'number' || t.count < 2 || t.upToCount || t.selectionConstraint?.minCountUnlessNone !== undefined) return action;
+  return { ...action, [key]: { ...t, selectionConstraint: { ...t.selectionConstraint, minCountUnlessNone: t.count } } } as EffectAction;
+}
+
+function executeActionInner(actionIn: EffectAction, ctx: ExecCtx): ExecResult {
+  const action = withAllOrNone(actionIn);
   const successUsageEffectId = (action as SuccessUsageMarkedAction)._successUsageEffectId;
   if (successUsageEffectId) {
     return executeSuccessUsageMarkedAction(action as SuccessUsageMarkedAction, successUsageEffectId, ctx);
@@ -16884,7 +16908,7 @@ function execRearrangeSigni(a: import('../types/effects').RearrangeSigniAction, 
       }
       return selectOrInteract(
         candidates, 1, srcTarget.upToCount ?? false, scope,
-        { type: 'SEQUENCE', steps: [] }, continueSwap, ctx,
+        { type: 'SEQUENCE', steps: [], pickVerb: '場所を入れ替える' }, continueSwap, ctx,
       );
     }
     const tgtOwner: Owner = a.target.owner === 'opponent' ? 'opponent' : 'self';

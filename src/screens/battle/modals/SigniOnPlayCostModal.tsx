@@ -1,4 +1,6 @@
 // シグニ出現時コスト付き【出】効果モーダル（エナ/手札/ライフ/チャーム/ビート等の複合コスト支払い→発動 or スキップ）。BattleScreen.tsx から Stage 1 で抽出。
+import { COST_LABELS } from '../costLabels';
+import { constraintNote, filterNoun, signiNoun } from '../filterText';
 import { satisfiesSelectionConstraint } from '../../../engine/execUtils';
 import { restCostLabels } from '../costLabels';
 import { payerAffordFields } from '../artsUseGate';
@@ -221,18 +223,7 @@ export function SigniOnPlayCostModal(p: SigniOnPlayCostModalProps) {
                   selectedEnergyNums: selectedNums, cards: battleCards, baseCost: costStr,
                 });
               const coinOk = coinNeeded === 0 || (pState.coins ?? 0) >= coinNeeded;
-              const filterLabel = (f?: import('../../../types/effects').TargetFilter) => {
-                if (!f) return '';
-                const parts: string[] = [];
-                if (f.story) parts.push((Array.isArray(f.story) ? f.story : [f.story]).map(s => `＜${s}＞`).join('か'));
-                if (f.color) parts.push((Array.isArray(f.color) ? f.color : [f.color]).join('か'));
-                if (f.level !== undefined && typeof f.level === 'number') parts.push(`レベル${f.level}`);
-                if (f.hasIcon) parts.push(`《${f.hasIcon}アイコン》持ち`);
-                if (f.hasLifeBurst) parts.push('《ライフバースト》持ち');
-                if (f.cardName) parts.push(`《${f.cardName}》`);
-                if (f.cardType === 'シグニ' || (Array.isArray(f.cardType) && f.cardType.includes('シグニ'))) parts.push('シグニ');
-                return parts.join('の');
-              };
+              const filterLabel = (f?: import('../../../types/effects').TargetFilter) => (f ? filterNoun(f) : '');
               // beat_signi_from_trash: トラッシュに filter 一致シグニが必要数あるか（WDK14-013）
               const beatTrashOkM = !beatTrashCostM || pState.trash.filter(n => {
                 const c = cardOf(battleCardMap, n);
@@ -274,12 +265,12 @@ export function SigniOnPlayCostModal(p: SigniOnPlayCostModalProps) {
                           exceedNeeded > 0 ? `エクシード${exceedNeeded}` : null,
                           handNeeded > 0 ? discardGroups
                             ? discardGroups.map(g => `${filterLabel(g.filter) || 'カード'}${g.count}枚`).join('と') + `を${handCostLabel}`
-                            : handDiscardSigni ? `手札の${fmtHandDiscardSigniLabel(handDiscardSigni)}シグニ${handNeeded}枚を${handCostLabel}`
+                            : handDiscardSigni ? `手札の${fmtHandDiscardSigniLabel(handDiscardSigni)}シグニ${handNeeded}枚を${handCostLabel}${constraintNote(handDiscardSigni.selectionConstraint)}`
                             : `手札${handFilter ? `の${filterLabel(handFilter)}` : ''}${handNeeded}枚を${handCostLabel}` : null,
-                          enaTrashNeeded > 0 ? `エナの${filterLabel(enaTrashFilter) || 'カード'}${enaTrashNeeded}枚トラッシュ` : null,
+                          enaTrashNeeded > 0 ? `エナの${filterLabel(enaTrashFilter) || 'カード'}${enaTrashNeeded}枚${eff.cost?.energyTrash?.atLeast ? '以上' : ''}トラッシュ${constraintNote(eff.cost?.energyTrash?.selectionConstraint)}` : null,
                           ftNeeded > 0 ? ftGroups?.length
-                            ? `場の${ftGroups.map(g => `${filterLabel(g.filter) || 'シグニ'}${g.count}体`).join('と')}をトラッシュ`
-                            : `場の${filterLabel(ftCost?.filter) || 'シグニ'}${ftNeeded}体を${ftDestJa}` : null,
+                            ? `場の${ftGroups.map(g => `${signiNoun(g.filter)}${g.count}体`).join('と')}をトラッシュ`
+                            : `場の${signiNoun(ftCost?.filter)}${ftNeeded}体を${ftDestJa}` : null,
                           lrigDownCost ? `アップ状態の${lrigDownCost.level !== undefined ? `レベル${lrigDownCost.level}の` : ''}${lrigDownCost.centerOnly ? 'センター' : ''}ルリグ${lrigDownCost.count}体をダウン` : null,
                           (eff.cost?.lifeTrash ?? 0) > 0 ? `ライフクロス${eff.cost!.lifeTrash}枚トラッシュ` : null,
                           (eff.cost?.life_crash ?? 0) > 0 ? `ライフクロス${eff.cost!.life_crash}枚クラッシュ` : null,
@@ -288,8 +279,8 @@ export function SigniOnPlayCostModal(p: SigniOnPlayCostModalProps) {
                           charmNeeded > 0 ? `チャーム${charmNeeded}枚トラッシュ` : null,
                           charmVarOPCostM ? `チャーム${charmVarOPCostM.min}枚以上トラッシュ（現在${totalOPCharmsM}枚）` : null,
                           artsTrashOPCostM ? `ルリグデッキから${artsTrashOPCostM.color ? artsTrashOPCostM.color + 'の' : ''}アーツ${artsTrashOPCostM.count}枚をトラッシュ` : null,
-                          beatSigniCostCount(eff.cost?.beat_signi) > 0 ? `シグニ${beatSigniCostCount(eff.cost?.beat_signi)}体を【ビート】に` : null,
-                          beatTrashCostM ? `トラッシュから${filterLabel(beatTrashCostM.filter) || 'シグニ'}${beatTrashCostM.count}枚を【ビート】に` : null,
+                          beatSigniCostCount(eff.cost?.beat_signi) > 0 ? COST_LABELS.beat_signi!(eff.cost!) : null,
+                          beatTrashCostM ? `トラッシュから${signiNoun(beatTrashCostM.filter)}${beatTrashCostM.count}枚を【ビート】に` : null,
                           virusNeeded > 0 ? `相手の【ウィルス】${virusNeeded}個除去` : null,
                           coinNeeded > 0 ? `《コイン》×${coinNeeded}（所持${pState.coins ?? 0}）` : null,
                           ...restCostLabels(eff.cost, ['energy', 'exceed', 'discard', 'discardGroups', 'handDiscardSigni', 'handToEnergy', 'handToUnderSelf', 'energyTrash', 'energyTrashGroups', 'energyTrashAll', 'fieldTrash', 'fieldTrashGroups', 'fieldToDeckTop', 'fieldToLrigTrash', 'lrigDown', 'lifeTrash', 'life_crash', 'lifeToHand', 'deckTrash', 'charmTrash', 'charmTrashVariable', 'trashArtsFromLrigDeck', 'beat_signi', 'beat_signi_from_trash', 'removeOppVirus', 'coin']),
@@ -430,7 +421,7 @@ export function SigniOnPlayCostModal(p: SigniOnPlayCostModalProps) {
                         エナゾーンからトラッシュするカードを選択: {selectedSigniOnPlayEnergyTrash.size} / {enaTrashNeeded}枚
                         {enaTrashGroups?.length
                           ? `（${enaTrashGroups.map(g => `${filterLabel(g.filter) || 'カード'}×${g.count}`).join(' ＋ ')}）`
-                          : enaTrashFilter ? `（${filterLabel(enaTrashFilter)}のみ）` : ''}
+                          : enaTrashFilter ? `（${filterLabel(enaTrashFilter)}のみ）` : ''}{constraintNote(eff.cost?.energyTrash?.selectionConstraint)}
                       </p>
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, overflowY: 'auto', maxHeight: 180 }}>
                         {pcEnergy.map((num, i) => {
@@ -471,7 +462,7 @@ export function SigniOnPlayCostModal(p: SigniOnPlayCostModalProps) {
                     <>
                       <p style={{ color: C.text, fontSize: 12, margin: 0 }}>
                         場から{ftDestJa}シグニを選択: {selectedSigniOnPlayFieldTrash.size} / {ftNeeded}体
-                        {ftGroups?.length ? `（${ftGroups.map(g => `${filterLabel(g.filter) || 'シグニ'}${g.count}体`).join('＋')}）` : ftCost?.filter ? `（${filterLabel(ftCost.filter)}のみ）` : ''}{ftCost?.excludeSelf ? '（このシグニ以外）' : ''}
+                        {ftGroups?.length ? `（${ftGroups.map(g => `${signiNoun(g.filter)}${g.count}体`).join('＋')}）` : ftCost?.filter ? `（${signiNoun(ftCost.filter)}のみ）` : ''}{ftCost?.excludeSelf ? '（このシグニ以外）' : ''}
                       </p>
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                         {[0, 1, 2].map(zi => {

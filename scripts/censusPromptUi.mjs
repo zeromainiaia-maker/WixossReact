@@ -103,6 +103,7 @@ try {
   }
 } finally { await browser.close(); await server.close(); }
 
+if (argOf('--dump')) fs.writeFileSync(argOf('--dump'), results.map(r => JSON.stringify(r)).join('\n'), 'utf8');   // 見えている文を全部書き出す（原文と読み比べる用）
 if (results.length) {
   const by = Object.fromEntries(Object.keys(RULES).map(k => [k, []]));
   for (const r of results) for (const f of r.findings) by[f.rule].push({ ...r, note: f.note });

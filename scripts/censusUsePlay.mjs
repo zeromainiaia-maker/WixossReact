@@ -64,6 +64,8 @@ function judge(x, r) {
   const v = r.job.variant, c = r.job.when === 'opp' && x.e.altCostOppTurn ? { ...x.e.cost, energy: x.e.altCostOppTurn } : x.e.cost ?? {};
   if (r.errors.length) return `画面の例外 ${r.errors[0].slice(0, 160)}`;
   if (r.end === 'ERR') return `検査側の例外`;
+  const shown = r.notes.find(n => /^(札が消えた|文が壊れている)/.test(n)); if (shown) return shown;
+  if (v === 'many') return null;   // 並び方だけを見る（払えるかは ok で見ている）
   const used = r.end === 'PAID' || (r.end === 'OTHER' && !/^(summon|grow|assistgrow|keyset|resonaout)$/.test(x.route)); // 召喚・グロウは効果を使わなくても盤面が動く
   if (v === 'wrongtime') return used && !r.notes.includes('フェイズが進んだ') ? `使えない時期（${r.job.when}）に使えた` : null;
   if (r.job.when && r.notes.includes('条件=false')) return used && !/POWER/.test(JSON.stringify(x.e.condition ?? null)) ? '使用条件を満たさないのに使えた' : null;   // パワーの条件は検査側では計算できない
@@ -125,6 +127,7 @@ try {
     if (only) continue;
     if (x.e.timing?.includes('ON_OPP_SIGNI_ATTACK')) continue;   // アタックへの応答＝別に確かめる
     for (const v of vs) jobs.push({ ...base, variant: v, seed: 1 });
+    if (Object.keys(c).some(k => !/^(energy|coin|exceed|down_self|trash_self|costScaling|conditionalEnergyReduction|costReplacement)$/.test(k))) jobs.push({ ...base, variant: 'many', seed: 1 });
     if (EXTRA.some(k => c[k])) for (let s = 1; s <= XS; s++) jobs.push({ ...base, variant: 'extra', seed: s });
     // 使う時期＝自分のアタックフェイズ・相手のアタックフェイズでも使えるか、書いていない時期に使えてしまわないか
     if (/^(summon|grow|keyset)$/.test(x.route) || (x.route === 'resonaout' && !x.e.effectId.endsWith('-OUT'))) continue;

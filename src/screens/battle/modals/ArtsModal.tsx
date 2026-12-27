@@ -1,4 +1,5 @@
 // アーツ使用モーダル（Phase1: アーツ選択 → Phase2: コスト支払い＋ベット/アンコール/キー代替）。BattleScreen.tsx から Stage 1 で抽出。
+import { fmtHandDiscardSigniLabel } from '../costs';
 import { useCostOf } from '../useCost';
 import { keySlotCardNums } from '../../../engine/effectEngine';
 import { payerAffordFields, artsSetCostOf } from '../artsUseGate';
@@ -369,22 +370,25 @@ export function ArtsModal(p: ArtsModalProps) {
                   {artsDiscardCost > 0 && (
                     <>
                       <p style={{ color: C.text, fontSize: 12, margin: 0 }}>
-                        手札から捨てるカードを選択: {selectedArtsDiscard.size} / {artsDiscardCost}枚
+                        手札から捨てるカードを選択: {selectedArtsDiscard.size} / {artsDiscardCost}枚{encoreDiscardNeed > 0 ? `（アンコールの分は${fmtHandDiscardSigniLabel(encoreHandDiscard!)}シグニのみ）` : ''}
                       </p>
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, overflowY: 'auto', maxHeight: 180 }}>
                         {my.hand.map((num, i) => {
                           const c = battleCardMap.get(num);
                           const isSel = selectedArtsDiscard.has(i);
+                          // アンコールで捨てる札の条件に合わない札は選べない（旧＝選べる見た目で、選ぶと決定できなかった）
+                          const fits = isSel || encoreDiscardNeed === 0 || encoreHandOk(num)
+                            || [...selectedArtsDiscard].filter(x => !encoreHandOk(my.hand[x])).length < artsDiscardCost - encoreDiscardNeed;
                           return (
                             <div key={i}
                               onClick={() => setSelectedArtsDiscard(prev => {
                                 const next = new Set(prev);
                                 if (next.has(i)) { next.delete(i); return next; }
-                                if (next.size >= artsDiscardCost) return prev;
+                                if (!fits || next.size >= artsDiscardCost) return prev;
                                 next.add(i); return next;
                               })}
                               onContextMenu={e => e.preventDefault()}
-                              style={pickCardStyle({ selected: isSel })}>
+                              style={pickCardStyle({ selected: isSel, enabled: fits })}>
                               {c ? (
                                 <CardThumb card={c} style={{ width: '100%', height: '100%' }} />
                               ) : (

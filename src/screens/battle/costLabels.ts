@@ -4,11 +4,12 @@
 import type { EffectCost } from '../../types/effects';
 import { beatSigniCostCount } from '../../engine/execUtils';
 import { fmtDiscardFilterLabel, fmtHandDiscardSigniLabel } from './costs';
+import { constraintNote, signiNoun } from './filterText';
 import { deckTrashLabel } from './deckTrashCost';
 import { fmtLrigDownCostLabel } from './lrigDownCost';
 
 type Fmt = (c: EffectCost) => string | null;
-const signi = (f?: Parameters<typeof fmtDiscardFilterLabel>[0]) => { const l = fmtDiscardFilterLabel(f); return /シグニ|レゾナ/.test(l ?? '') ? l : `${l ?? ''}シグニ`; };
+const signi = signiNoun;
 const card = (f?: Parameters<typeof fmtDiscardFilterLabel>[0]) => fmtDiscardFilterLabel(f) || 'カード';
 
 export const COST_LABELS: Partial<Record<keyof EffectCost, Fmt>> = {
@@ -18,16 +19,16 @@ export const COST_LABELS: Partial<Record<keyof EffectCost, Fmt>> = {
   down_self: () => 'ダウン',
   discard: c => `手札${c.discardFilter ? `の${card(c.discardFilter)}` : ''}${c.discard}枚捨て`,
   discardGroups: c => `手札${c.discardGroups!.map(g => `${card(g.filter)}${g.count}枚`).join('と')}捨て`,
-  discardVariable: c => `手札${c.discardVariable!.min}枚以上捨て`,
+  discardVariable: c => `手札の${card(c.discardVariable!.filter)}${c.discardVariable!.min}枚以上捨て`,
   discardUpTo: c => `手札${c.discardUpTo}枚まで捨て`,
   discardAll: () => '手札すべて捨て',
   discardSelfFromHand: () => '手札からこのカードを捨て',
-  handDiscardSigni: c => `手札の${fmtHandDiscardSigniLabel(c.handDiscardSigni!)}シグニ${c.handDiscardSigni!.count}枚捨て`,
+  handDiscardSigni: c => `手札の${fmtHandDiscardSigniLabel(c.handDiscardSigni!)}シグニ${c.handDiscardSigni!.count}枚捨て${constraintNote(c.handDiscardSigni!.selectionConstraint)}`,
   handToEnergy: c => `手札の${card(c.handToEnergy!.filter)}${c.handToEnergy!.count}枚をエナへ`,
-  handToUnderSelf: c => `手札の${card(c.handToUnderSelf!.filter)}${c.handToUnderSelf!.count}枚をこのシグニの下へ`,
+  handToUnderSelf: c => `手札の${card(c.handToUnderSelf!.filter)}${c.handToUnderSelf!.count}枚をこのシグニの下へ${constraintNote(c.handToUnderSelf!.selectionConstraint)}`,
   handBottomDeck: c => `手札${c.handBottomDeck}枚をデッキの一番下へ`,
   handExileSelf: () => '手札のこのカードを除外',
-  energyTrash: c => `エナの${card(c.energyTrash!.filter)}${c.energyTrash!.count}枚トラッシュ`,
+  energyTrash: c => `エナの${card(c.energyTrash!.filter)}${c.energyTrash!.count}枚${c.energyTrash!.atLeast ? '以上' : ''}トラッシュ${constraintNote(c.energyTrash!.selectionConstraint)}`,
   energyTrashGroups: c => `エナの${c.energyTrashGroups!.map(g => `${card(g.filter)}${g.count}枚`).join('と')}トラッシュ`,
   energyTrashAll: () => 'エナすべてトラッシュ',
   energyTrashColorAll: c => `エナの${c.energyTrashColorAll}すべてトラッシュ`,
@@ -40,9 +41,9 @@ export const COST_LABELS: Partial<Record<keyof EffectCost, Fmt>> = {
   fieldToDeckTop: c => `場の${c.fieldToDeckTop!.excludeSelf ? '他の' : ''}${signi(c.fieldToDeckTop!.filter)}${c.fieldToDeckTop!.count}体をデッキの一番上へ`,
   fieldToLrigTrash: c => `場の${signi(c.fieldToLrigTrash!.filter)}${c.fieldToLrigTrash!.count}体をルリグトラッシュ`,
   lrigDown: c => fmtLrigDownCostLabel(c.lrigDown!),
-  lrigDownVariable: c => `ルリグ${c.lrigDownVariable!.min}体以上ダウン`,
-  underSelfTrash: c => `このシグニの下${c.underSelfTrash!.count}枚トラッシュ`,
-  underAnySigniTrash: c => `シグニの下のカード${c.underAnySigniTrash!.count}枚トラッシュ`,
+  lrigDownVariable: c => (c.lrigDownVariable!.min > 0 ? `ルリグ${c.lrigDownVariable!.min}体以上ダウン` : 'ルリグを好きな数ダウン'),
+  underSelfTrash: c => `このシグニの下の${card(c.underSelfTrash!.filter)}${c.underSelfTrash!.count}枚トラッシュ${constraintNote(c.underSelfTrash!.selectionConstraint)}`,
+  underAnySigniTrash: c => `シグニの下の${card(c.underAnySigniTrash!.filter)}${c.underAnySigniTrash!.count}枚トラッシュ`,
   attachedOrUnderTrash: c => `付いているカード/下のカード${c.attachedOrUnderTrash!.count}枚トラッシュ`,
   charmTrash: c => `${c.charmTrashSelf ? 'このシグニの' : ''}チャーム${c.charmTrash}枚トラッシュ`,
   charmTrashVariable: c => (c.charmTrashVariable!.min > 0 ? `チャーム${c.charmTrashVariable!.min}枚以上トラッシュ` : 'チャームを好きな枚数トラッシュ'),
@@ -50,10 +51,14 @@ export const COST_LABELS: Partial<Record<keyof EffectCost, Fmt>> = {
   chargeCounterRemove: c => `このシグニの【貯菌】${c.chargeCounterRemove}つ除去`,
   removeOppVirus: c => `相手の【ウィルス】${c.removeOppVirus}つ除去`,
   trapToHand: c => `【トラップ】${c.trapToHand}つを手札へ`,
-  trashExile: c => (c.trashExile!.self ? 'トラッシュのこのカードを除外' : `トラッシュの${card(c.trashExile!.filter)}${c.trashExile!.count ?? 1}枚を除外`),
+  trashExile: c => (c.trashExile!.self ? 'トラッシュのこのカードを除外' : `トラッシュの${card(c.trashExile!.filter)}${c.trashExile!.count ?? 1}枚を除外${constraintNote(c.trashExile!.selectionConstraint)}`),
   trashToDeckBottom: c => `トラッシュの${card(c.trashToDeckBottom!.filter)}${c.trashToDeckBottom!.count}枚をデッキの一番下へ`,
   multiZoneExile: c => `${c.multiZoneExile!.zones.map(z => ({ hand: '手札', energy: 'エナ', trash: 'トラッシュ' } as Record<string, string>)[z] ?? z).join('・')}の${card(c.multiZoneExile!.filter)}を${c.multiZoneExile!.count}枚ずつ除外`,
-  beat_signi: c => { const s = typeof c.beat_signi === 'object' ? c.beat_signi as { includeSelf?: boolean; otherCount?: number } : null; return s?.includeSelf && !s.otherCount ? 'このシグニを【ビート】に' : `シグニ${beatSigniCostCount(c.beat_signi)}体を【ビート】に`; },
+  beat_signi: c => {
+    const s = typeof c.beat_signi === 'object' ? c.beat_signi as { includeSelf?: boolean; excludeSelf?: boolean; otherCount?: number; selfEligible?: boolean } : null;
+    if (s?.includeSelf) return `このシグニ${s.otherCount ? `と他のシグニ${s.otherCount}体` : ''}を【ビート】に`;
+    return `${s?.excludeSelf ? '同じ名前ではない' : s?.selfEligible ? '' : '他の'}シグニ${beatSigniCostCount(c.beat_signi)}体を【ビート】に`;
+  },
   beat_signi_from_trash: c => `トラッシュの${card(c.beat_signi_from_trash!.filter)}${c.beat_signi_from_trash!.count}枚を【ビート】に`,
   lifeTrash: c => `ライフクロス${c.lifeTrash}枚トラッシュ`,
   life_crash: c => `ライフクロス${c.life_crash}枚クラッシュ`,
