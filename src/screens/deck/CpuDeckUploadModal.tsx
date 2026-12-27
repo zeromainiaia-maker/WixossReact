@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { CardData, Deck } from '../../types';
 import { uploadSharedCpuDeck } from '../../utils/sharedCpuDecks';
 import { runUploadTrial, trialVerdict, UPLOAD_OPPONENT, TRIAL_GAMES, TRIAL_WINS, type TrialProgress, type TrialResult } from '../battle/controller/cpuUploadTrial';
+import { DeckViewModal } from './DeckViewModal';
 
 type Phase = 'ready' | 'running' | 'uploading' | 'done' | 'weak' | 'error';
 
@@ -20,6 +21,7 @@ export function CpuDeckUploadModal({ deck, cards, problem, onClose }: {
   const [phase, setPhase] = useState<Phase>('ready');
   const [progress, setProgress] = useState<TrialProgress | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [viewOpponent, setViewOpponent] = useState(false);
   const cancelRef = useRef(false);
   useEffect(() => { cancelRef.current = false; return () => { cancelRef.current = true; }; }, []);
 
@@ -61,7 +63,8 @@ export function CpuDeckUploadModal({ deck, cards, problem, onClose }: {
   });
 
   return (
-    // 計算中に外側を押しても閉じない（やり直しになるため）
+    <>
+    {/* 計算中に外側を押しても閉じない（やり直しになるため） */}
     <div onClick={busy ? undefined : onClose} style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(0,0,0,0.8)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 300 }}>
       <div data-testid="cpu-upload-modal" data-phase={phase} onClick={e => e.stopPropagation()} style={{
         backgroundColor: '#1a1a2e', borderRadius: 12, padding: 20, width: 'min(88vw, 360px)', maxHeight: '85vh', overflowY: 'auto', boxSizing: 'border-box',
@@ -95,6 +98,9 @@ export function CpuDeckUploadModal({ deck, cards, problem, onClose }: {
         )}
         {phase === 'error' && <p style={{ margin: 0, color: '#ff8a8a', overflowWrap: 'anywhere' }}>{error}</p>}
 
+        {phase !== 'done' && (
+          <button data-testid="cpu-upload-view-opponent" onClick={() => setViewOpponent(true)} style={{ ...btn('#2e4a6e'), flex: 'none' }}>テスト用タマデッキを確認</button>
+        )}
         <div style={{ display: 'flex', gap: 8 }}>
           {phase !== 'uploading' && (
             <button data-testid="cpu-upload-close" onClick={onClose} style={btn('transparent')}>{phase === 'running' ? '中止' : phase === 'done' ? '閉じる' : 'キャンセル'}</button>
@@ -105,5 +111,7 @@ export function CpuDeckUploadModal({ deck, cards, problem, onClose }: {
         </div>
       </div>
     </div>
+    {viewOpponent && <DeckViewModal deck={UPLOAD_OPPONENT} cards={cards} onClose={() => setViewOpponent(false)} />}
+    </>
   );
 }
