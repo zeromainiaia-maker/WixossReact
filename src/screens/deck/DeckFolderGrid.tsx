@@ -73,7 +73,7 @@ export function DeckFolderGrid({ folders, cardMap, accent, onOpen, extra, select
               <p style={{ margin: 0, fontSize: 18, fontWeight: 'bold', color: accent, overflowWrap: 'anywhere', lineHeight: 1.25 }}>{picked ? '✓ ' : ''}{isAll ? ALL_LRIG_FOLDER_JA : folder.name}</p>
               <p style={{ margin: '2px 0 0', fontSize: 11, color: '#aaa' }}>{folder.decks.length} デッキ</p>
               {formatOf && !isAll && (
-                <div data-testid={`deck-folder-formats-${folder.name}`} style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 5 }}>
+                <div data-testid={`deck-folder-formats-${folder.name}`} style={{ display: 'grid', gridTemplateColumns: 'repeat(2, max-content)', justifyItems: 'start', gap: 4, marginTop: 5 }}>
                   {groupDecksByFormat(folder.decks, formatOf, formatOrder).map(g => (
                     <span key={g.format} style={{ padding: '1px 8px', borderRadius: 999, fontSize: 10, color: '#ddd', backgroundColor: 'rgba(0,0,0,0.6)', border: '1px solid #555' }}>{DECK_FORMAT_JA[g.format]} {g.decks.length}</span>
                   ))}
