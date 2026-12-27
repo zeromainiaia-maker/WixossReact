@@ -56,7 +56,7 @@ const sum = (xs: readonly number[]) => xs.reduce((a, b) => a + b, 0);
 
 /** これから使う枚数・得る枚数・次のグロウで得る枚数（`uses`＝使い道1つずつの枚数）。 */
 export function coinBudget(
-  st: PlayerState, effectsOf: (id: string) => readonly CardEffect[], cardMap: Map<string, CardData>,
+  st: PlayerState, effectsOf: (id: string) => readonly CardEffect[], cardMap: Map<string, CardData>, countKeys = true,
 ): { spend: number; income: number; nextIncome: number; uses: number[] } {
   const card = (id: string) => cardOf(cardMap, id) ?? cardMap.get(id);
   const level = (id: string | undefined) => parseInt((id ? card(id)?.Level : undefined) ?? '0', 10) || 0;
@@ -70,7 +70,8 @@ export function coinBudget(
   const byLevel = new Map<number, { uses: number[]; gain: number }>();
   for (const id of st.lrig_deck) {
     const c = card(id), f = flowOf(effectsOf(id));
-    if (c?.Type !== 'ルリグ') { uses.push(...f.onUse, ...abilityUses(f), ...f.onPlay); continue; }
+    // 🔴2026-12-27＝**キーを置くコイン**も使い道（旧は数えず、ほかへ使い切ってキーを置けなくなっていた・`coinKeyCost`）。
+    if (c?.Type !== 'ルリグ') { uses.push(...(countKeys && c?.Type === 'キー' ? [parseCoinCost(c.Cost ?? '')] : []), ...f.onUse, ...abilityUses(f), ...f.onPlay); continue; }
     const lv = level(id);
     if (lv <= now) continue;
     const cur = byLevel.get(lv) ?? { uses: [], gain: 0 };
@@ -88,10 +89,10 @@ export function coinBudget(
 }
 
 /** 値段が付くコインの枚数＝持っている枚数のうち、これから得る分では足りない枚数（次のグロウで上限を超えて捨てる分も除く）。 */
-export function usefulCoins(st: PlayerState, effectsOf: (id: string) => readonly CardEffect[], cardMap: Map<string, CardData>): number {
+export function usefulCoins(st: PlayerState, effectsOf: (id: string) => readonly CardEffect[], cardMap: Map<string, CardData>, countKeys = true): number {
   const have = st.coins ?? 0;
   if (have <= 0) return 0;
-  const b = coinBudget(st, effectsOf, cardMap);
+  const b = coinBudget(st, effectsOf, cardMap, countKeys);
   // 手持ちとこれから得る分で実際に払いきれる使い道の合計（部分和）。
   const budget = Math.min(30, have + b.income);
   let sums = 1;
@@ -124,5 +125,5 @@ export function coinSpendCost(
   const pol = look.policy ?? DEFAULT_CPU_POLICY;
   if (pol.coinValue <= 0) return coins * pol.betCoinValue;
   const left = { ...st, coins: Math.max(0, (st.coins ?? 0) - coins) };
-  return (usefulCoins(st, look.effectsOf, look.cardMap) - usefulCoins(left, look.effectsOf, look.cardMap)) * pol.coinValue;
+  return (usefulCoins(st, look.effectsOf, look.cardMap, pol.coinKeyCost > 0) - usefulCoins(left, look.effectsOf, look.cardMap, pol.coinKeyCost > 0)) * pol.coinValue;
 }

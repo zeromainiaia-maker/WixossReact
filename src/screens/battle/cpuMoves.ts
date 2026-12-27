@@ -27,13 +27,14 @@ import { payUnderSelfTrash } from './underAnySigniCost';
 import {
   applyGrowCostReduction, colorlessPayableColorsOf, isEnergyPaymentSelectionValid,
   autoExceedIndices, parseCoinCost, parseGrowCost, paySelectedExceed,
+  activatedDiscardCostRecord,
 } from './costs';
 import { cpuHandDiscardOrder, cpuLrigLevelOf } from './cpuHandLimit';
 import { withCpuBet } from './cpuBet';
 import { cardUseEffects } from './cardUseEffects';
 import { withCpuArtsDeclare, type CpuArtsDeclare } from './cpuArtsDeclare';
 import { withCpuUseTimePay } from './cpuUseTimeCost';
-import { listCpuSigniActivated, selectEnergyIndicesForCost, type CpuActivatedChoice, type CpuEnergyReserve, type CpuSigniActivatedPickInput } from './cpuActivate';
+import { discardLevelSumOf, listCpuSigniActivated, selectEnergyIndicesForCost, type CpuActivatedChoice, type CpuEnergyReserve, type CpuSigniActivatedPickInput } from './cpuActivate';
 import { listCpuArts, type CpuArtsCandidate, type CpuArtsPickInput } from './cpuArts';
 import type { CpuResonaBudget } from './cpuCutin';
 import { keyOnPlayEffects, listCpuKeyPieces, simulateKeyPlaced, type CpuKeyPieceChoice, type CpuKeyPiecePickInput } from './cpuKeyPiece';
@@ -1001,6 +1002,10 @@ function payCpuSelfCostSim(
       ...out,
       hand: out.hand.filter((_, i) => !drop.has(i)),
       trash: [...out.trash, ...idx.map(i => out.hand[i]).filter((n): n is string => !!n)],
+      // 🔴2026-12-27＝捨てた枚数とレベルの合計も本番（`performSigniActivated`）と同じに書く＝旧は書かず、
+      //   「捨てたシグニのレベルの合計と同じレベルの相手のシグニ」を対象に取る【起】（`WDK13-011`）がいつも空振りに見えていた。
+      ...(cost.handBottomDeck === undefined && idx.length > 0
+        ? { ...activatedDiscardCostRecord(idx.length, 0, 0, 0), last_activated_discard_level_sum: discardLevelSumOf(out.hand, idx, cardMap) } : {}),
     };
   }
   // 🆕2026-12-14＝エクシード（色指定 → 下から＝本番の CPU 経路と同じ選び方）。
@@ -1607,7 +1612,7 @@ export function describeCpuMove(m: CpuMove): string {
     case 'resona': return `resona:${m.card.CardNum}@${m.zone}`;
     case 'rise': return `rise:${m.card.CardNum}@${m.zone}`;
     case 'piece': return `piece:${m.choice.card.CardNum}`;
-    case 'activate': return `activate:${m.choice.effect.effectId}@${m.choice.zoneIndex}`;
+    case 'activate': return `activate:${m.choice.effect.effectId}@${m.choice.zoneIndex}${m.choice.discardLevelSum !== undefined ? `+lv${m.choice.discardLevelSum}` : ''}`;
     case 'lrigActivate': return `lrigActivate:${m.choice.effect.effectId}`;
     case 'offFieldActivate': return `offFieldActivate:${m.choice.effect.effectId}@${m.choice.zone}`;
     case 'arts': return `arts:${m.choice.card.CardNum}${payLabel(m.choice.useCostPayKeys)}${declareLabel(m.choice.declare)}`;

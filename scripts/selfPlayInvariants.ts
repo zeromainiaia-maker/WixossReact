@@ -587,7 +587,10 @@ async function play(a0: SelfPlayDeck, b0: SelfPlayDeck, seed: number, drill?: { 
           ...(((side === 'H') === (prevRow.active_user_id === r.host_id)) ? ENDING_KEYS.filter(k => !['actions_done', 'pending_crashed_cards', 'pending_crash_source_card_nums', 'pending_crash_causes'].includes(k)).map(k => [k, { boundaries: ['turn-end'] }] as [string, { boundaries: readonly string[] }]) : []),
         ]) {
           if (!spec.boundaries.includes('turn-end')) continue;
-          const b = before[f], a = after[f];
+          // 🆕2026-12-27＝「次のあなたのターンまで」の印（`sourceTurnSpan.ts`）が付いた記録は、そのターンが始まるまでは正しい持ち越し
+          const sideActive = (side === 'H') === (r.active_user_id === r.host_id);
+          const carried = (v: unknown) => Array.isArray(v) ? v.filter(x => !x?.untilTurnOf || (x.untilTurnOf === 'holder') === sideActive) : v;
+          const b = carried(before[f]), a = carried(after[f]);
           // ⚠「次のターン」の予約（`<キー>_next_turn`／`<キー>_until_next_own_turn`）から昇格した分は正しい持ち越し（「次の対戦相手のターン終了時まで」＝2ターン）
           // 🆕2026-10-24＝「次の対戦相手のターン終了時まで」の場レベル付与は `field_grants_next_opp_turn` に予約される（`_active` を外した名前）＝誤報だった
           const baseF = f.replace(/_active$/, '');

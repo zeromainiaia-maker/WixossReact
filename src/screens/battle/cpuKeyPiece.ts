@@ -1,7 +1,8 @@
 import type { CardData, PlayerState, TurnPhase } from '../../types';
 import type { CardEffect, EffectAction } from '../../types/effects';
 import { evaluateBoard, simulateEffect, type LookaheadCtx } from './cpuLookahead';
-import { DEFAULT_CPU_POLICY } from './cpuPolicy';
+import { DEFAULT_CPU_POLICY, type CpuPolicy } from './cpuPolicy';
+import { wrapOptionalOnPlay } from '../../engine/triggerCollect';
 import { isPieceType } from '../../utils/cardType';
 import type { ArtsPayerCtx } from './artsUseGate';
 import { hasCpuUnsupportedAction } from './cpuArts';
@@ -28,8 +29,8 @@ import { evalUseCondition, getCardNum } from '../../engine/effectExecutor';
  *   - **効果側のコストは allowlist**（`CPU_KEY_PIECE_PAYABLE_COST_KEYS`）＝`queueCardEffects` はピースの `ACTIVATED` の
  *     `cost` を**徴収しない**（印刷 Cost の1回払いだけ）ので、`energy` 以外のキー（手札を捨てる等）が付いた札は
  *     人間の UI 経路でも払われない＝CPU が選ぶと**宣言だけして踏み倒す**側へ倒れる。
- *   - **コストつきの【出】を持つキーは使わない**（`WXK01-028`「【出】《緑》《無》：」）＝任意の支払いを
- *     CPU が決める経路が無い（§5.6.3 規律5＝半分だけ実装しない）。
+ *   - 🆕2026-12-27＝**コストつきの【出】を持つキーも使う**（`WXK01-028`・`WXK07-004`）＝積むときに「支払いますか？」で包まれ
+ *     （`queueCardEffects`）、払うかはシグニの【出】と同じ先読みが決める。包めないコストの札は使わない。旧挙動＝`legacy-onplaycost`。
  *   - **マユのエンカウント（`WXDi-P13-003A`）は使わない**＝解決がグロウ経路（`executeGrow`）で、人間の盤面が前提。
  */
 
@@ -37,7 +38,7 @@ import { evalUseCondition, getCardNum } from '../../engine/effectExecutor';
 export const CPU_KEY_PIECE_PAYABLE_COST_KEYS: ReadonlySet<string> = new Set(['energy']);
 
 /** CPU がこの札を使ってよいか（可否ではなく「CPU が扱いきれるか」だけ）。 */
-export function cpuCanHandleKeyPiece(card: CardData, effects: readonly CardEffect[]): boolean {
+export function cpuCanHandleKeyPiece(card: CardData, effects: readonly CardEffect[], policy: CpuPolicy = DEFAULT_CPU_POLICY): boolean {
   if (card.CardNum === MAYU_ENCOUNTER_A) return false;
   for (const e of effects) {
     if (hasCpuUnsupportedAction(e.action)) return false;
@@ -46,7 +47,8 @@ export function cpuCanHandleKeyPiece(card: CardData, effects: readonly CardEffec
       // ⚠キーの【起】（場に出た後に起動する能力）は置く時点では払わない＝ピースの本体だけを絞る。
       if (card.Type !== 'キー') return false;
     }
-    if (e.effectType === 'AUTO' && e.timing?.includes('ON_PLAY') && costKeys.length > 0) return false;
+    if (e.effectType === 'AUTO' && e.timing?.includes('ON_PLAY') && costKeys.length > 0
+      && (policy.onPlayCostPay <= 0 || !e.onPlayIcon || !wrapOptionalOnPlay(e))) return false;
   }
   return true;
 }
@@ -113,12 +115,17 @@ export function keyOnPlayEffects(id: string, effectsMap: Map<string, CardEffect[
   return (effectsMap.get(id) ?? []).filter(e => e.effectType === 'AUTO' && !!e.timing?.includes('ON_PLAY'));
 }
 
-/** キーを出して【出】を解決した盤面（`null`＝解けない）。支払いは呼び出し元が済ませる。`placed`＝【出】の前。 */
+/**
+ * キーを出して【出】を解決した盤面（`null`＝解けない）。キー自体の支払いは呼び出し元が済ませる。`placed`＝【出】の前。
+ * 🆕2026-12-27＝コストつきの【出】は本番（`queueCardEffects`）と同じ「支払いますか？」の包みで解く＝払えなければ払わない・払うなら盤面からコストが減る。
+ */
 export function simulateKeyPlaced(instanceId: string, cpu: PlayerState, opp: PlayerState, effectsMap: Map<string, CardEffect[]>, lctx: LookaheadCtx):
   { cpu: PlayerState; opp: PlayerState; placed: PlayerState } | null {
   const placed: PlayerState = { ...cpu, lrig_deck: cpu.lrig_deck.filter(id => id !== instanceId), field: fieldWithKeyPlaced(cpu, instanceId, effectsMap) };
   let board = { cpu: placed, opp };
-  for (const e of keyOnPlayEffects(instanceId, effectsMap)) {
+  for (const raw of keyOnPlayEffects(instanceId, effectsMap)) {
+    const e = raw.onPlayIcon && raw.cost ? wrapOptionalOnPlay(raw) : raw;
+    if (!e) continue;
     const after = simulateEffect(e, instanceId, board.cpu, board.opp, lctx);
     if (!after) return null;
     board = after;
@@ -156,7 +163,7 @@ export function listCpuKeyPieces(p: CpuKeyPiecePickInput): CpuKeyPieceChoice[] {
     // 🆕§5.7 `S-31` ③＝作戦データが「使わない」と書いた札は列挙にも出さない。
     if (!planAllowsUseIn(p.plan, card.CardNum, cpuUseWindowOf(p.turnPhase), p.turnPhase === 'ATTACK_ARTS_OP')) continue;
     if (!check.isPiece && (p.lookahead?.policy ?? DEFAULT_CPU_POLICY).keyHold > 0 && keyComesFree(card, p)) continue;
-    if (!cpuCanHandleKeyPiece(card, p.effectsMap.get(card.CardNum) ?? [])) continue;
+    if (!cpuCanHandleKeyPiece(card, p.effectsMap.get(card.CardNum) ?? [], p.lookahead?.policy)) continue;
     if (pieceWouldDoNothing(card, p.effectsMap.get(card.CardNum) ?? [], p)) continue;
     const costIndices = selectEnergyIndicesForCost({
       poolNums, cards: p.cards, costStr: check.effectiveCost,

@@ -212,7 +212,7 @@ import { collectEffectSpellUseTriggers } from '../src/engine/triggerCollect';
 import { freshTokenInstanceId, addBarrierTokens as addBarrierTokensT } from '../src/engine/execUtils';
 import { hasActivePreventDamageWindow } from '../src/screens/battle/battleUtils';
 import { signiAbilityCosts } from '../src/utils/signiAbilityCost';
-import { keyComesFree, keyOnPlayWasted, pieceWouldDoNothing } from '../src/screens/battle/cpuKeyPiece';
+import { keyComesFree, keyOnPlayWasted, simulateKeyPlaced, pieceWouldDoNothing } from '../src/screens/battle/cpuKeyPiece';
 import { matchesCostFilter as matchesCostFilterUI } from '../src/utils/cardCostTotal';
 import { createLatestSaver } from '../src/utils/latestSaver';
 import { lrigDeckArtsCap, lrigDeckArtsCount, deckAddBlockReason, lrigColorClash, sharesLrigType, PAIRED_FACE_NUMS, lrigSlotCount, pairedFaceOf, goesToLrigDeck } from '../src/utils/deckBuildLimits';
@@ -382,7 +382,7 @@ import { listActivatableSeedEffects, listActivatableSigniEffects } from '../src/
 import { expandCostSubstituteVariants } from '../src/screens/battle/costSubstituteVariants';
 import { attachedOrUnderCostCandidates, payAttachedOrUnderTrash } from '../src/screens/battle/attachedOrUnderCost';
 import { multiZoneExileAffordable, payMultiZoneExileCost } from '../src/screens/battle/multiZoneExileCost';
-import { CPU_AUTO_PAYABLE_COST_KEYS, activatedEnergyCostStr, cpuCanAutoPayActivatedCost, listCpuSigniActivated, pickCpuDiscardCostIndices, pickCpuEnergyTrashIndices, pickCpuFieldTrashZones, pickCpuSigniActivated, pickCpuTrashArtsNums, pickCpuTrashExileIndices, pickCpuUnderSelfTrashKeys, selectEnergyIndicesForCost } from '../src/screens/battle/cpuActivate';
+import { CPU_AUTO_PAYABLE_COST_KEYS, activatedEnergyCostStr, cpuDiscardSetsByLevel, cpuCanAutoPayActivatedCost, listCpuSigniActivated, pickCpuDiscardCostIndices, pickCpuEnergyTrashIndices, pickCpuFieldTrashZones, pickCpuSigniActivated, pickCpuTrashArtsNums, pickCpuTrashExileIndices, pickCpuUnderSelfTrashKeys, selectEnergyIndicesForCost } from '../src/screens/battle/cpuActivate';
 import { charmTrashAffordable, removeOppVirusAffordable, paySelectedExceed, autoExceedIndices, exceedIndicesOfPicks } from '../src/screens/battle/costs';
 import { payFieldDownCost } from '../src/screens/battle/fieldDownCost';
 import { discardGroupsAffordable } from '../src/screens/battle/costs';
@@ -35453,6 +35453,9 @@ test('2026-12-25 CP-20：コインはデッキ全体の収支で値段を決め�
     return { ...b, field: { ...b.field, lrig: [] }, deck: [], hand: [], lrig_deck: lrigDeck, coins } as PlayerState;
   };
   eq(eo(BET2).find(e => e.cost?.betOptions)?.cost?.betOptions?.options.join(), '2', '前提崩れ＝WX15-026 はベット2枚');
+  // 🔴2026-12-27＝キーを置くコイン（《コイン》×１）も使い道に数える
+  eq(usefulCoins(st(['WXK01-028'], 5), eo, cm), 1, '🔴キーを置くコインを使い道に数えない');
+  eq(usefulCoins(st(['WXK01-028'], 5), eo, cm, false), 0, '旧ポリシーは数えない');
   eq(usefulCoins(st([BET2], 5), eo, cm), 2, '🔴使う分（2枚）を超えたコインに値段を付ける');
   eq(usefulCoins(st([BET2, GAIN1], 5), eo, cm), 1, '🔴これから得る1枚を引かない');
   eq(usefulCoins(st([GAIN1], 5), eo, cm), 0, '🔴もう使い道が無いのに惜しむ');
@@ -35633,6 +35636,48 @@ test('2026-12-25 CP-25 CPU：ダウンのコスト・剥がす対象・キーを
   ok(!keyOnPlayWasted(card, input(base([`${KEY}#1`]), empty, legacy)), '旧ポリシーは出す');
   // 盤面に関わらず働く【出】（引く・山を見て並べ替える）は待たない。
   for (const k of ['WXK02-020', 'WXK10-017']) ok(!keyOnPlayWasted(cardMap.get(k)!, input(base([`${k}#1`]), empty)), `🔴${k} を空振り扱いした`);
+}));
+
+test('2026-12-27 CPU：コストつき【出】のキーは、払えるときだけ払った盤面で先読みする', () => withSavedCursor(() => {
+  const cm = new InstanceMap<CardData>(cardMap) as Map<string, CardData>;
+  const em = new InstanceMap(effectsMap);
+  const lctx = { cardMap: cm, effectsOf: (id: string) => effectsMap.get(id.split('#')[0]) ?? [], effectsMap: em, policy: DEFAULT_CPU_POLICY, turnPhase: 'MAIN' } as never;
+  const KEY = 'WXK07-004#1';
+  const run = (coins: number) => {
+    const me = mkState({ lrig: ['WD01-004'], coins }) as PlayerState; me.lrig_deck = [KEY];
+    const op = mkState({ signi: ['WD01-013#a', 'WD01-013#b', null] }) as PlayerState;
+    return { me, op, sim: simulateKeyPlaced(KEY, me, op, em, lctx)! };
+  };
+  const bodies = (s: PlayerState) => s.field.signi.filter(z => z?.length).length;
+  const none = run(0);
+  eq(bodies(none.sim.opp), 2, '🔴コインが無いのに【出】が通る（ただで解決している）');
+  eq(none.sim.cpu.hand.length, none.me.hand.length, '🔴コインが無いのに2枚引いた');
+  const two = run(2);
+  eq(bodies(two.sim.opp), 0, '🔴払えるのに相手のシグニが残る');
+  eq(two.sim.cpu.hand.length, two.me.hand.length + 2, '2枚引く');
+  eq(two.sim.cpu.coins, 0, '🔴先読みがコインを払っていない');
+}));
+
+test('2026-12-27 CPU：捨てた札のレベルの合計で対象が決まる【起】は、相手の場に合う組を捨てる（WDK13-011・WX21-033-CB・WX22-041）', () => withSavedCursor(() => {
+  const cm = new InstanceMap<CardData>(cardMap) as Map<string, CardData>;
+  const space = (lv: string) => findCard(c => c.Type === 'シグニ' && c.Level === lv && !!c.CardClass?.includes('宇宙'));
+  const opp = (...lv: string[]) => mkState({ signi: [0, 1, 2].map(i => lv[i] ? `${findCard(c => c.Type === 'シグニ' && c.Level === lv[i])}#o${i}` : null) }) as PlayerState;
+  const e2 = effectsMap.get('WDK13-011')!.find(e => e.effectId === 'WDK13-011-E2')!;
+  const me = mkState({ signi: ['WDK13-011#1', null, null] }) as PlayerState;
+  me.hand = [`${space('1')}#h1`, `${space('2')}#h2`];
+  const sums = (op: PlayerState, policy = DEFAULT_CPU_POLICY) => cpuDiscardSetsByLevel(e2, new Set([0]), { actor: me, opponent: op, cardMap: cm, policy })
+    .map(s => [...s].reduce((t, i) => t + Number(cm.get(me.hand[i])!.Level), 0));
+  eq(JSON.stringify(sums(opp())), '[]', '🔴相手の場が空なのに捨てる');
+  eq(JSON.stringify(sums(opp('4'))), '[]', '🔴合計が合わないのに捨てる');
+  eq(JSON.stringify(sums(opp('3', '1'))), '[3,1]', '🔴2枚を合わせてレベル3を狙えない');
+  eq(JSON.stringify(sums(opp(), resolveCpuPolicy('legacy-discardlevel'))), '[1]', '旧ポリシーは相手の場を見ない');
+  // 1枚だけ捨てる形も同じ
+  for (const [num, id, cls] of [['WX21-033-CB', 'WX21-033-CB-E2', 'ウェポン'], ['WX22-041', 'WX22-041-E2', '美巧']]) {
+    const e = effectsMap.get(num)!.find(x => x.effectId === id)!;
+    const s = mkState({}) as PlayerState;
+    s.hand = ['1', '2'].map((lv, i) => `${findCard(c => c.Type === 'シグニ' && c.Level === lv && !!c.CardClass?.includes(cls))}#h${i}`);
+    eq(JSON.stringify(cpuDiscardSetsByLevel(e, new Set([0]), { actor: s, opponent: opp('2'), cardMap: cm }).map(x => [...x])), '[[1]]', `🔴${num} が相手のレベル2に合わせて捨てない`);
+  }
 }));
 
 test('2026-12-25 CP-25 CPU：ヘブンを実際に解決して、クロスの組を先に殴るか後に殴るかを決める', () => withSavedCursor(() => {
@@ -98343,7 +98388,11 @@ test('§5.6 C-7 キー・ピース：可否は checkKeyPieceUse 1本（提示・
   const oneLrig = mkState({ lrig: [center], coins: 0 }); oneLrig.lrig_deck = [PIECE];
   eq(cpuPick(oneLrig), null, '🔴CPU がルリグ1体でピースを選んだ');
   eq(cpuCanHandleKeyPiece(cm.get(MAYU_ENCOUNTER_A)!, effectsMap.get(MAYU_ENCOUNTER_A) ?? []), false, '🔴CPU がマユのエンカウント（人間の盤面前提のグロウ経路）を選べる');
-  eq(cpuCanHandleKeyPiece(cm.get('WXK01-028')!, effectsMap.get('WXK01-028') ?? []), false, '🔴CPU がコストつき【出】のキー（任意の支払いを決める経路が無い）を選べる');
+  // 🔴2026-12-27＝旧はコストつき【出】のキー（全83枚中この2枚）を一切使わなかった。積むときの「支払いますか？」で払うかを決める。
+  for (const k of ['WXK01-028', 'WXK07-004']) {
+    eq(cpuCanHandleKeyPiece(cm.get(k)!, effectsMap.get(k) ?? []), true, `🔴CPU がコストつき【出】のキー ${k} を使わない`);
+    eq(cpuCanHandleKeyPiece(cm.get(k)!, effectsMap.get(k) ?? [], resolveCpuPolicy('legacy-onplaycost')), false, '旧ポリシーは使わない');
+  }
 
   // ⑤ コインは提示・モーダル・実行が同じ keyPlaceCoinCostOf（旧実行は印刷コインを直読みしていた）
   const niji = findCard(c => c.Type === 'ルリグ' && (c.CardClass ?? '').includes('にじさんじ'));

@@ -8,9 +8,10 @@ import { isImmovableArtsFromLrigDeck } from '../../engine/execUtils';
 import { payUnderAnySigniTrash, payUnderSelfTrash, underAnySigniCostCandidates, underSelfCostCandidates, type UnderAnySigniCandidate } from './underAnySigniCost';
 import { cardStrength } from './cpuCardStrength';
 import { reserveKeptAfterPaying } from './cpuGrowReserve';
-import { canSatisfyDiscardGroups, matchSelectionGroups, getCardNum, cardOf, matchesFilter } from '../../engine/execUtils';
+import { canSatisfyDiscardGroups, matchSelectionGroups, getCardNum, cardOf, matchesFilter, fieldLevelOf } from '../../engine/execUtils';
+import { fieldSigniStacks } from '../../engine/cheerZone';
 import { cpuHandDiscardOrder, cpuLrigLevelOf } from './cpuHandLimit';
-import type { CpuPolicy } from './cpuPolicy';
+import { DEFAULT_CPU_POLICY, type CpuPolicy } from './cpuPolicy';
 import { collectIncreaseActCost } from '../../engine/effectEngine';
 import { listActivatableSigniEffects } from './signiActivateGate';
 import { activateCostZeroApplies, applyActivateCostZero } from './activateCostZero';
@@ -326,6 +327,8 @@ export interface CpuActivatedChoice {
   fieldTrashZones: Set<number>;
   /** 🆕§5.7 `S-31` ② 第3段＝効果元の下から落とすカード（`underSelfTrash`・`"<ゾーン>:<添字>"`）。 */
   underTrashKeys: Set<string>;
+  /** 🆕2026-12-27＝捨てる組が複数あるとき（`cpuDiscardSetsByLevel`）の、この組のレベルの合計（手の表示で区別するため）。 */
+  discardLevelSum?: number;
   /** 🆕§5.7 `S-31` ② 第6段＝トラッシュから除外する index（`trashExile`。`.self` は空）。 */
   trashExileIndices: Set<number>;
 }
@@ -441,6 +444,55 @@ export function pickCpuDiscardCostIndices(p: {
     if (picked.size < need) return null;
   }
   return picked;
+}
+
+/** 手札から捨てた札のレベル合計（`performSigniActivated` の `last_activated_discard_level_sum` と同じ数え方）。 */
+export function discardLevelSumOf(hand: readonly string[], indices: Iterable<number>, cardMap: Map<string, CardData>): number {
+  return [...indices].reduce((s, i) => s + (parseInt(cardOf(cardMap, hand[i])?.Level ?? '0', 10) || 0), 0);
+}
+
+/** 捨てた札のレベル合計と同じレベルの相手のシグニを対象に取る効果か（`WDK13-011`・`WX21-033-CB`・`WX22-041`）。 */
+function targetsOppByDiscardLevel(effect: CardEffect): boolean {
+  const walk = (a: unknown): boolean => {
+    if (!a || typeof a !== 'object') return false;
+    if (Array.isArray(a)) return a.some(walk);
+    const o = a as { type?: string; owner?: string; filter?: { levelEqDiscardLevelSum?: boolean } };
+    return (o.type === 'SIGNI' && o.owner === 'opponent' && !!o.filter?.levelEqDiscardLevelSum) || Object.values(o).some(walk);
+  };
+  return walk(effect.action);
+}
+
+/**
+ * 🆕2026-12-27（CPU デッキの確認・オルネ軸）＝**「捨てたシグニのレベルの合計と同じレベルの相手のシグニ」を対象に取る【起】で、何を捨てるか**。
+ * 🔴旧＝相手の場を見ずに一番弱い札を最低枚数だけ捨てていた＝対象になるシグニがいなくても撃ち、いても合計が合わなかった。
+ * @returns 相手の場にいるレベルごとに1組（枚数の少ない組 → 弱い札の組）。合わせられるレベルが無ければ空＝撃たない。関係ない効果は `base` だけ。
+ */
+export function cpuDiscardSetsByLevel(effect: CardEffect, base: Set<number>, p: {
+  actor: PlayerState; opponent: PlayerState; cardMap: Map<string, CardData>;
+  effectsOf?: (id: string) => readonly CardEffect[]; policy?: CpuPolicy;
+}): Set<number>[] {
+  const { discardVariable: variable, handDiscardSigni: spec } = effect.cost ?? {};
+  if ((p.policy ?? DEFAULT_CPU_POLICY).discardLevelMatch <= 0 || (!variable && !spec) || !targetsOppByDiscardLevel(effect)) return [base];
+  const hand = p.actor.hand;
+  const order = cpuHandDiscardOrder(hand, p.cardMap, p.effectsOf, undefined, p.policy, cpuLrigLevelOf(p.actor, p.cardMap), p.actor.field)
+    .filter(i => variable ? !variable.filter || matchesFilter(cardOf(p.cardMap, hand[i]), variable.filter)
+      : canAddHandDiscardSigniIndex(hand, new Set(), i, spec!, p.cardMap))
+    .slice(0, 10);   // 組み合わせは最大 1024 通り
+  const levels = new Set(fieldSigniStacks(p.opponent).map(z => z?.at(-1)).filter((x): x is string => !!x)
+    .map(id => fieldLevelOf(id, p.opponent, undefined, p.cardMap)));
+  const best = new Map<number, { set: Set<number>; cost: number }>();
+  for (let bits = 1; bits < 1 << order.length; bits++) {
+    const ranks = order.map((_, r) => r).filter(r => bits & (1 << r));
+    if (variable ? ranks.length < variable.min : ranks.length !== spec!.count) continue;
+    const set = new Set(ranks.map(r => order[r]));
+    const lv = discardLevelSumOf(hand, set, p.cardMap);
+    if (!levels.has(lv)) continue;
+    const cost = ranks.length * 100 + ranks.reduce((s, r) => s + r, 0);
+    if (cost >= (best.get(lv)?.cost ?? Infinity)) continue;
+    if (spec && !handDiscardSigniCostSatisfied(hand, set, spec, p.cardMap)) continue;
+    best.set(lv, { set, cost });
+  }
+  return [...best.entries()].sort((a, b) => b[0] - a[0]).map(([, v]) => v.set);
 }
 
 /**
@@ -698,11 +750,15 @@ export function* iterCpuSigniActivated(p: CpuSigniActivatedPickInput): Generator
       });
       if (!costIndices) continue;
       // 🆕§5.7 `S-31` ②＝手札を捨てるコストの index（払えないなら候補から外す）。
-      const discardIndices = pickCpuDiscardCostIndices({
+      const baseDiscard = pickCpuDiscardCostIndices({
         hand: actor.hand, cost: effect.cost, cardMap,
         effectsOf: id => effectsMap.get(getCardNum(id)) ?? [], policy: p.policy, lrigLevel: cpuLrigLevelOf(actor, cardMap), field: actor.field,
       });
-      if (!discardIndices) continue;
+      if (!baseDiscard) continue;
+      // 🆕2026-12-27＝捨てた札のレベルの合計で対象が決まる【起】は、相手の場に合う組だけを候補にする。
+      const discardSets = cpuDiscardSetsByLevel(effect, baseDiscard, { actor, opponent, cardMap,
+        effectsOf: id => effectsMap.get(getCardNum(id)) ?? [], policy: p.policy });
+      if (discardSets.length === 0) continue;
       // 🆕§5.7 `S-31` ② 第2段＝エナ・場から払うコスト（払えないなら候補から外す）。
       const energyTrashIndices = pickCpuEnergyTrashIndices({ usedForColor: costIndices,
         energy: actor.energy, cost: effect.cost, cardMap,
@@ -723,7 +779,8 @@ export function* iterCpuSigniActivated(p: CpuSigniActivatedPickInput): Generator
         effectsOf: id => effectsMap.get(getCardNum(id)) ?? [], policy: p.policy,
       });
       if (!trashExileIndices) continue;
-      yield { zoneIndex, cardNum, effect, costIndices, discardIndices, energyTrashIndices, fieldTrashZones, underTrashKeys, trashExileIndices };
+      for (const discardIndices of discardSets) yield { zoneIndex, cardNum, effect, costIndices, discardIndices, energyTrashIndices, fieldTrashZones, underTrashKeys, trashExileIndices,
+        ...(discardSets.length > 1 ? { discardLevelSum: discardLevelSumOf(actor.hand, discardIndices, cardMap) } : {}) };
     }
   }
 }

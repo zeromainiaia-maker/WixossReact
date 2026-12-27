@@ -693,7 +693,7 @@ export function evaluateBoard(cpu: PlayerState, opp: PlayerState, ctx: Lookahead
     ? Math.min(cpu.trash.length, 25) * pol.trashFuelValue * ctx.trashFuel * fuelScale : 0;
   // 🆕2026-12-19（報告 cf92d815）＝ドライブ状態のルリグはアタックできない＝このターンのルリグのアタック1回ぶんを引く。
   // 🆕2026-12-25（CP-20）＝自分のコイン（デッキ全体で「使う枚数 − これから得る枚数」まで＝余る分は0点）。
-  const coins = pol.coinValue > 0 ? usefulCoins(cpu, ctx.effectsOf, ctx.cardMap) * pol.coinValue : 0;
+  const coins = pol.coinValue > 0 ? usefulCoins(cpu, ctx.effectsOf, ctx.cardMap, pol.coinKeyCost > 0) * pol.coinValue : 0;
   // 🆕2026-12-25（CP-19）＝ルリグがまだアタックできる（可否は人間のボタンと同じ `centerLrigAttackBlock`）。ドライブ状態は殴れない＝下の `rideLoss` と二重に引かない。
   const lrigReady = pol.lrigAttackReady > 0 && preAttackNow && cpu.field.lrig.length > 0 && !riding(cpu) && opp.life_cloth.length > 0
     && centerLrigAttackBlock(cpu) === null
