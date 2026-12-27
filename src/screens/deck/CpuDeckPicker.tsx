@@ -158,7 +158,7 @@ export function CpuDeckPickerBody({ picker, cardMap, variantMap, folderThumbnail
           {p.randomDecks.length === 0 ? (
             <p style={{ color: '#888', fontSize: 13 }}>このフォーマットの CPU デッキがありません。</p>
           ) : (
-            <DeckFolderGrid folders={p.randomFolders} cardMap={cardMap} accent={accent} onOpen={p.toggleFolder} selectedNames={p.randomFolderNames}
+            <DeckFolderGrid folders={p.randomFolders} cardMap={cardMap} accent={accent} onOpen={p.toggleFolder} formatOf={p.formatOf} selectedNames={p.randomFolderNames}
               variantMap={variantMap} thumbnailOf={name => folderThumbnailOf(folderThumbnails, 'cpu', name)} />
           )}
         </>
