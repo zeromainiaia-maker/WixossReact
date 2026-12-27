@@ -47,7 +47,7 @@ export function DeckFolderGrid({ folders, cardMap, accent, onOpen, extra, select
         const isAll = folder.name === ALL_LRIG_FOLDER;
         const face = isAll ? undefined : folderFaceCard(folder, cardMap, thumbnailOf?.(folder.name), variantMap);
         return (
-          <div key={folder.name} data-folder-name={folder.name} style={{ backgroundColor: '#111', borderRadius: 6, border: picked || selectedName === folder.name ? `2px solid ${accent}` : '1px solid #222', minWidth: 0, display: 'flex', alignItems: 'center' }}>
+          <div key={folder.name} data-folder-name={folder.name} style={{ backgroundColor: '#b4b4b8', borderRadius: 6, border: picked || selectedName === folder.name ? `3px solid ${accent}` : '1px solid #888', minWidth: 0, display: 'flex', alignItems: 'center' }}>
             <button
               data-testid={`deck-folder-${folder.name}`}
               aria-pressed={selectedNames ? picked : undefined}
@@ -63,10 +63,10 @@ export function DeckFolderGrid({ folders, cardMap, accent, onOpen, extra, select
                 )}
               </div>
               <div style={{ flex: 1, minWidth: 0 }}>
-                <p style={{ margin: 0, fontSize: 14, fontWeight: 'bold', color: accent, overflowWrap: 'anywhere' }}>{picked ? '✓ ' : ''}{isAll ? `🎲 ${ALL_LRIG_FOLDER_JA}` : `📁 ${folder.name}`}</p>
-                <p style={{ margin: '2px 0 0', fontSize: 11, color: '#666' }}>{folder.decks.length} デッキ</p>
+                <p style={{ margin: 0, fontSize: 14, fontWeight: 'bold', color: '#111', overflowWrap: 'anywhere' }}>{picked ? '✓ ' : ''}{isAll ? `🎲 ${ALL_LRIG_FOLDER_JA}` : `📁 ${folder.name}`}</p>
+                <p style={{ margin: '2px 0 0', fontSize: 11, color: '#333' }}>{folder.decks.length} デッキ</p>
                 {formatOf && !isAll && (
-                  <p data-testid={`deck-folder-formats-${folder.name}`} style={{ margin: '2px 0 0', fontSize: 10, color: '#7a7a8a' }}>
+                  <p data-testid={`deck-folder-formats-${folder.name}`} style={{ margin: '2px 0 0', fontSize: 10, color: '#000' }}>
                     {groupDecksByFormat(folder.decks, formatOf, formatOrder).map(g => `${DECK_FORMAT_JA[g.format]} ${g.decks.length}`).join('・')}
                   </p>
                 )}
