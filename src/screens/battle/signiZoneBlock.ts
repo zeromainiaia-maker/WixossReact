@@ -17,7 +17,12 @@ import type { PlayerState, SigniZoneBlock } from '../../types';
 
 /** 指定ゾーンに掛かっているブロックを返す（無ければ undefined）。 */
 export function findSigniZoneBlock(state: PlayerState, zoneIndex: number): SigniZoneBlock | undefined {
-  return (state.signi_zone_blocks ?? []).find(b => b.zone === zoneIndex);
+  const blocks = state.signi_zone_blocks ?? [];
+  const fixed = blocks.find(b => b.zone === zoneIndex);
+  if (fixed && !fixed.colorless) return fixed;
+  // 【ウィルス】があるゾーンの禁止は無条件＝《無》で払える禁止より強い。
+  const virus = (state.field.signi_virus?.[zoneIndex] ?? 0) > 0 ? blocks.find(b => b.whileVirus) : undefined;
+  return virus ?? fixed;
 }
 
 /** ブロックを1件追加する（同じゾーンが既にあるときは支払い回避のないほう＝厳しいほうを残す）。 */

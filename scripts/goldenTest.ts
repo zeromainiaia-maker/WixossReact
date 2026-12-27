@@ -29113,18 +29113,24 @@ test('(lxxvi) vacated：バニッシュで空いたゾーンだけを禁止す�
   ok(!(r.otherState.signi_zone_blocks ?? []).some(b => b.zone === 0), 'ゾーン1を巻き込まない（旧実装の過剰実行）');
   cursor = savedCursor;
 });
-test('(lxxvi) virus：【ウィルス】のあるゾーンを全部禁止し、無ければ空振りする（WXEX1-24-E1 ③）', () => {
+test('(lxxvi) virus：【ウィルス】のあるゾーンを全部禁止し、増減に合わせて変わる（WXEX1-24-E1 ③・2026-12-27 ユーザー裁定）', () => {
   const savedCursor = cursor;
   const eff = effectsMap.get('WXEX1-24')!.find(e => e.effectId === 'WXEX1-24-E1')!;
   const block = (eff.action as unknown as { choices: { action: EffectAction }[] }).choices[2].action;
   const withVirus = mkCtx({}, {});
   withVirus.otherState.field.signi_virus = [1, 0, 1];
   const r = run(block, withVirus);
-  eq(JSON.stringify(r.otherState.signi_zone_blocks), JSON.stringify([{ zone: 0 }, { zone: 2 }]), 'ウィルスのある2ゾーンをまとめて禁止（複数ゾーン）');
+  const openOf = (s: PlayerState, virus: number[]) => [0, 1, 2].filter(zi => canPlaceInSigniZone({ ...s, field: { ...s.field, signi: [null, null, null], signi_virus: virus } } as PlayerState, zi)).join('');
+  eq(openOf(r.otherState, [1, 0, 1]), '1', 'ウィルスのある2ゾーンをまとめて禁止（複数ゾーン）');
+  eq(openOf(r.otherState, [0, 0, 1]), '01', '🔴【ウィルス】が取り除かれたゾーンに置けない');
+  eq(openOf(r.otherState, [1, 1, 1]), '', '🔴あとから【ウィルス】が置かれたゾーンに置ける');
+  const paid = { ...r.otherState, energy: fill(5), signi_zone_blocks: [{ zone: 0, colorless: 5 }, ...r.otherState.signi_zone_blocks!] } as PlayerState;
+  eq(openOf(paid, [1, 0, 0]), '12', '🔴《無》で払える禁止と重なると【ウィルス】の禁止が消える'); eq(openOf(paid, [0, 0, 0]), '012', '払えば置ける');
   eq(r.otherState.signi_zone_blocks_next_turn, undefined, '「このターン」だけ＝次ターン予約はしない');
   const noVirus = mkCtx({}, {});
   const rNone = run(block, noVirus);
-  eq(rNone.otherState.signi_zone_blocks, undefined, 'ウィルスが無ければ何も禁止しない（ゾーン1へフォールバックしない）');
+  eq(openOf(rNone.otherState, [0, 0, 0]), '012', 'ウィルスが無ければ何も禁止しない（ゾーン1へフォールバックしない）');
+  eq(openOf(rNone.otherState, [0, 1, 0]), '02', '🔴使ったときに【ウィルス】が無くても、あとから置かれたゾーンは禁止');
   cursor = savedCursor;
 });
 test('(lxxvi) signi_zone_vacated_just：場を離れた瞬間にそのゾーン番号が残る', () => {
@@ -96153,7 +96159,7 @@ test('2026-12-27 「配置不可」の印：対応する17枚すべてで印が�
   const canPlace = (st: PlayerState, opp: PlayerState, zi: number) =>
     summonZoneBlock({ my: st, op: opp, cardNum: `${lv3}#9`, zoneIndex: zi, cardMap, effectsMap, isActorTurn: true }) === null;
   const marks = (st: PlayerState, opp: PlayerState) => collectZoneBlockMarks(st, opp, true, cardMap, effectsMap);
-  const text = (m: ReturnType<typeof marks>) => m.map(x => x ? `${x.later ? '次:' : ''}${x.note ?? '不可'}` : '-').join('|');
+  const text = (m: ReturnType<typeof marks>) => m.map(x => x ? `${x.later ? '次:' : ''}${x.lead ?? ''}${x.text}${x.note ? `:${x.note}` : ''}` : '-').join('|');
   /** 印と実際が一致するか（エナ0＝《無》は払えない・レベル3の札で試す）。 */
   const agree = (n: string, st: PlayerState, opp: PlayerState) => marks(st, opp).forEach((m, zi) =>
     eq(canPlace(st, opp, zi), !m || !!m.later, `🔴${n}: ゾーン${zi + 1}の印（${m?.badge ?? 'なし'}）と実際に置けるかが違う`));
@@ -96165,8 +96171,8 @@ test('2026-12-27 「配置不可」の印：対応する17枚すべてで印が�
     const put = (s: string) => [0, 1, 2].map(i => i === zi ? s : '-').join('|');
     const r = run(stub as EffectAction, c);
     const now = stub.id === 'REMOVE_SIGNI_ZONE' || stub.zoneBlockThisTurn;
-    const cond = stub.zoneBlockColorless ? `無×${stub.zoneBlockColorless}で可` : '不可';
-    eq(text(marks(r.otherState, r.ownerState)), put(now ? cond : '次:次のターン'), `🔴${n}: 使った直後の印`);
+    const cond = stub.zoneBlockColorless ? `配置コスト:無×${stub.zoneBlockColorless}` : '配置不可';
+    eq(text(marks(r.otherState, r.ownerState)), put(now ? cond : '次:配置不可:次のターン'), `🔴${n}: 使った直後の印`);
     agree(n, r.otherState, r.ownerState);
     const next = activateNextTurnSigniZoneBlocks(r.otherState);
     eq(text(marks(next, r.ownerState)), stub.zoneBlockNextTurn ? put(cond) : '-|-|-', `🔴${n}: 次のターンの印`);
@@ -96177,11 +96183,11 @@ test('2026-12-27 「配置不可」の印：対応する17枚すべてで印が�
   // 【常】＝持ち主が場にいる間だけ
   const me = { ...mkState({ lrig: [lrig4], energy: 0 }) } as PlayerState;
   const mew = mkState({ lrig: [lrig4], signi: ['WXDi-P14-068', null, null] });
-  eq(text(marks(me, mew)), '-|Lv3以上|-', '🔴中央のレベル制限の印'); agree('WXDi-P14-068', me, mew);
+  eq(text(marks(me, mew)), '-|Lv3以上設置不可|-', '🔴中央のレベル制限の印'); agree('WXDi-P14-068', me, mew);
   eq(text(marks(me, mkState({ lrig: [lrig4] }))), '-|-|-', '🔴持ち主がいないのに印が出る');
   for (const n of ['WD07-010', 'WX19-Re04', 'WX19-Re05', 'WXDi-P03-043']) {
     const opp = mkState({ lrig: [lrig4], signi: [n, null, null] });
-    eq(text(marks(me, opp)), '正面が先|正面が先|-', `🔴${n}: 正面以外の印`); agree(n, me, opp);
+    eq(text(marks(me, opp)), '配置不可:正面が先|配置不可:正面が先|-', `🔴${n}: 正面以外の印`); agree(n, me, opp);
     const filled = mkState({ lrig: [lrig4], energy: 0, signi: [null, null, lv3] });
     eq(text(marks(filled, opp)), '-|-|-', `🔴${n}: 正面が埋まっても印が残る`);
   }

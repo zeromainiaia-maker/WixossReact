@@ -3914,8 +3914,9 @@ export function execStubPart2(
     const zonesBOZP: number[] =
       stub.zoneBlockSource === 'vacated'
         ? (ctx.otherState.signi_zone_vacated_just ?? [])
+        // 【ウィルス】があるゾーン＝ここでは決めない（増減に合わせて変わる・`whileVirus`＝番号は -1）。
         : stub.zoneBlockSource === 'virus'
-          ? [0, 1, 2].filter(zi => (ctx.otherState.field.signi_virus?.[zi] ?? 0) > 0)
+          ? [-1]
           // 🆕§5.3 `O-543`＝「中央のシグニゾーン」（`WX26-P1-052-E1`）＝中央は添字 1（`centerZoneOnly` と同じ規約）。
           : stub.zoneBlockSource === 'center'
           ? [1]
@@ -3930,7 +3931,7 @@ export function execStubPart2(
     for (const zBOZP of zonesBOZP) {
       const blockBOZP: SigniZoneBlock = stub.zoneBlockColorless !== undefined
         ? { zone: zBOZP, colorless: stub.zoneBlockColorless }
-        : { zone: zBOZP };
+        : { zone: zBOZP, ...(zBOZP < 0 ? { whileVirus: true } : {}) };
       if (stub.zoneBlockThisTurn) {
         newOtherBOZP = { ...newOtherBOZP, signi_zone_blocks: addSigniZoneBlock(newOtherBOZP.signi_zone_blocks, blockBOZP) };
       }
@@ -3941,7 +3942,7 @@ export function execStubPart2(
     const spanBOZP = stub.zoneBlockThisTurn && nextTurnBOZP ? 'このターンと次のターン' : nextTurnBOZP ? '次のターン' : 'このターン';
     const costBOZP = stub.zoneBlockColorless ? `（《無》×${stub.zoneBlockColorless}を支払えば配置可）` : '';
     return done(addLog({ ...ctx, otherState: newOtherBOZP },
-      `${spanBOZP}の間、相手ゾーン${zonesBOZP.map(z => z + 1).join('・')}へのシグニ配置を禁止${costBOZP}`));
+      `${spanBOZP}の間、${stub.zoneBlockSource === 'virus' ? '相手の【ウィルス】があるゾーン' : `相手ゾーン${zonesBOZP.map(z => z + 1).join('・')}`}へのシグニ配置を禁止${costBOZP}`));
   }
   // 🏁**§5.3 `O-60` 第61バッチ（2026-09-03）＝`ARTS_EXTRA_COST_CONDITION` を撤去した。**
   //   「使用する際に〈X〉を置いていた場合、代わりにKつ選ぶ」は `CHOOSE{additionalCostChoose}` が受け皿

@@ -251,7 +251,10 @@ export type BanishSubstituteOptionState =
  * colorless=N＝「《無》×N を支払わないかぎり配置できない」＝支払えば配置できる（WXDi-P11-009-E3）。
  */
 export interface SigniZoneBlock {
+  /** `whileVirus` のときは使わない（-1）。 */
   zone: number;
+  /** 「【ウィルス】があるシグニゾーン」（`WXEX1-24` ③）＝ゾーンを固定せず、そのとき【ウィルス】があるゾーンすべて（2026-12-27 ユーザー裁定）。 */
+  whileVirus?: boolean;
   colorless?: number;
   /** シグニゾーンごと消えている（「シグニゾーン１つを消す」）＝シグニ以外のものも置けない。 */
   erased?: boolean;

@@ -7545,7 +7545,7 @@ export interface StubAction {
    * 禁止するゾーンの**供給源**（タスク12(lxxvi)）。省略＝`'designated'`（直前の `DESIGNATE_SIGNI_ZONE`）。
    * - `'vacated'`＝「**それがあった**シグニゾーン」＝直前に場を離れたシグニのゾーン（`WX08-032-E1`）。
    *   `signi_zone_vacated_just` を読む＝**直前ステップが場からの除去であること**が前提。
-   * - `'virus'`＝「**【ウィルス】がある**シグニゾーン」＝該当ゾーンすべて（`WXEX1-24-E1` ③）。**複数ゾーン**。
+   * - `'virus'`＝「**【ウィルス】がある**シグニゾーン」＝該当ゾーンすべて（`WXEX1-24-E1` ③）。**複数ゾーン**・【ウィルス】の増減に合わせて変わる。
    * - 🆕`'center'`＝「**中央の**シグニゾーン」（§5.3 `O-543`・`WX26-P1-052-E1`）＝添字 1 固定。
    */
   zoneBlockSource?: 'designated' | 'vacated' | 'virus' | 'center';

@@ -683,8 +683,8 @@ export function StackedSigniSlot({ stack, cards, width = 82, height = 82, label,
           {(() => {
             // 🆕2026-12-16（ユーザー要望）＝空のゾーンに置かれたものは**全部を横に並べる**（旧＝1つだけ出して他は隠れた・GATE と V は上に重ねた）。
             //   🔴トラップは**名前も画像も描かない**（相手にも同じものが見える）＝自分のぶんは押すと覗ける。
-            const marks: { key: string; icon: string; text: string; color: string; note?: string; dim?: boolean; title?: string; testId?: string; onTap?: () => void }[] = [];
-            if (zoneBlock) marks.push({ key: 'block', icon: '🚫', text: '配置不可', note: zoneBlock.note, dim: zoneBlock.later, color: '#ffbb77', title: zoneBlock.title, testId: 'zone-block-mark' });
+            const marks: { key: string; icon: string; text: string; color: string; lead?: string; note?: string; dim?: boolean; title?: string; testId?: string; onTap?: () => void }[] = [];
+            if (zoneBlock) marks.push({ key: 'block', icon: zoneBlock.icon, text: zoneBlock.text, lead: zoneBlock.lead, note: zoneBlock.note, dim: zoneBlock.later, color: '#ffbb77', title: zoneBlock.title, testId: 'zone-block-mark' });
             if (trapCardNum) marks.push({ key: 'trap', icon: '🪤', text: faceDownUnderCount && !faceDownCardNum ? `${iconLabels.zoneTrap}（下に${faceDownUnderCount}枚）` : iconLabels.zoneTrap, color: '#ffd700', testId: trapPeek.canPeek ? 'my-trap-marker' : 'op-trap-marker', onTap: trapPeek.canPeek ? () => setShowTrapPeek(true) : undefined });
             if (magicBoxCardNum) marks.push({ key: 'mb', icon: '📦', text: iconLabels.zoneMagicBox, color: '#bb88ff', onTap: isMe ? () => setShowMBPeek(true) : undefined });
             if (seedCardNum) marks.push({ key: 'seed', icon: '🌱', text: iconLabels.zoneSeed, color: '#44ff88' });
@@ -704,7 +704,7 @@ export function StackedSigniSlot({ stack, cards, width = 82, height = 82, label,
               ? Math.max(textBase, Math.min(px, Math.floor(rowH * 0.45), Math.floor(cellW / [...text].length)))
               : Math.min(textBase, px);
             const textSize = Math.max(...marks.map(m => textSizeOf(m.text)));
-            const iconSize = Math.max(6, Math.min(scaleIcon(14, px), Math.floor(cellW * 0.6), big ? rowH - textSize * (marks.some(m => m.note) ? 2 : 1) - 1 : 14));
+            const iconSize = Math.max(6, Math.min(scaleIcon(14, px), Math.floor(cellW * 0.6), big ? rowH - textSize * (marks.some(m => m.note || m.lead) ? 2 : 1) - 1 : 14));
             return (
               <div style={{
                 display: 'flex', flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center',
@@ -718,6 +718,7 @@ export function StackedSigniSlot({ stack, cards, width = 82, height = 82, label,
                       cursor: m.onTap ? 'pointer' : undefined,
                     }}>
                     <span style={{ fontSize: iconSize, lineHeight: 1 }}>{m.icon}</span>
+                    {m.lead && <span style={{ fontSize: Math.min(textSizeOf(m.text), Math.max(5, Math.floor(cellW / [...m.lead].length))), color: m.color, fontWeight: 'bold', lineHeight: 1, whiteSpace: 'nowrap' }}>{m.lead}</span>}
                     <span style={{ fontSize: textSizeOf(m.text), color: m.color, fontWeight: 'bold', lineHeight: 1, whiteSpace: 'nowrap' }}>{m.text}</span>
                     {m.note && <span style={{ fontSize: Math.min(textSizeOf(m.text), Math.max(5, Math.floor(cellW / [...m.note].length))), color: m.color, lineHeight: 1, whiteSpace: 'nowrap' }}>{m.note}</span>}
                   </div>
