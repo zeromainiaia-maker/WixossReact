@@ -111453,7 +111453,9 @@ test('2026-12-24 チームピース：CSV の種類・デッキに1枚まで・�
   eq(reason(team[0], plain.map(c => c.CardNum)), 'LRIG_EXTRA_MAX', '🔴チームピースが＋2枠に数えられていない');
   ok(fs.readFileSync(join(root, 'src/screens/deck/CardSearchPanel.tsx'), 'utf8').includes("'ピース', 'チームピース', 'シグニ'"), '🔴絞り込みでピースの次に並んでいない');
   // 2026-12-27（ユーザー指定）＝「リレーピース」という分類は使わない（2枚ともふつうのピース）。
-  ok(![...cardMap.values()].some(c => (c.Type + c.EffectText).includes('リレーピース')), '🔴リレーピースという分類・文章が残っている');
+  //   文章は 'WXDi-CP01-002'・'-004' の【使用条件】だけ「リレーピース（《A》か《B》）」と書く（v1.072・ユーザー指定）。
+  ok(![...cardMap.values()].some(c => c.Type.includes('リレーピース')), '🔴リレーピースという分類が残っている');
+  eq([...cardMap.values()].filter(c => c.EffectText?.includes('あなたがリレーピース（《世怜音女学院　After　School》か《OBSYDIA　SALVAGE》）を使用している')).map(c => c.CardNum).filter(n => !n.endsWith('P')).sort().join(), 'WXDi-CP01-002,WXDi-CP01-004', '🔴使用条件の文章が違う');
 });
 
 test('2026-12-24 WX24-P1-003③: ライフバーストを止めるのはクラッシュしたその1枚だけ', () => {
