@@ -37,7 +37,7 @@ export function useCpuDriver({ bs, bsRef, setBs, persist, isCpuBattle, cpuDeckDa
   }, []);
   useEffect(() => {
     if (!bs || !isCpuBattle || bs.global_phase !== 'SETUP') return;
-    if (bs.setup_phase === 'JAN_KEN'     && bs.guest_janken)        return;
+    if (bs.setup_phase === 'JAN_KEN'     && (!bs.host_janken || bs.guest_janken)) return;   // 人間の手を見てから出す（`cpuJankenPick`）
     if (bs.setup_phase === 'LRIG_SELECT' && bs.guest_lrig_selected) return;
     if (bs.setup_phase === 'MULLIGAN'    && bs.guest_mulligan_done) return;
     if (bs.setup_phase === 'LRIG_SELECT' && !cpuDeckData)           return;

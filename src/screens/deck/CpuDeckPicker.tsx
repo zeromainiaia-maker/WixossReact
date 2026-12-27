@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import type { CardData, Deck } from '../../types';
-import { ALL_LRIG_FOLDER, ALL_LRIG_FOLDER_JA, folderThumbnailOf, groupDecksByFolder, pickRandomDeck, withAllLrigFolder } from '../../utils/deckFolders';
+import { ALL_LRIG_FOLDER, ALL_LRIG_FOLDER_JA, decksInFolders, folderThumbnailOf, groupDecksByFolder, pickRandomDeck, toggleRandomFolder, withAllLrigFolder } from '../../utils/deckFolders';
 import { DECK_FORMATS, DECK_FORMAT_JA, effectiveDeckFormat, type DeckFormat } from '../../utils/deckFormat';
 import { DeckFolderGrid, DeckFolderHeader, DeckFormatGroups, useLastOpenedFolder } from './DeckFolderGrid';
 import { DeckThumbnail } from './DeckThumbnail';
@@ -25,24 +25,32 @@ export function useCpuDeckPicker(validCpuDecks: Deck[], cardMap: Map<string, Car
   const lastOpened = useLastOpenedFolder(openFolder);
   /** 決め方＝`pick`（デッキを選ぶ）／`random`（ルリグタイプを選んでその中からランダム）。 */
   const [mode, setMode] = useState<CpuPickMode>('pick');
-  const [randomFolder, setRandomFolder] = useState<string | null>(null);
-  /** ランダム選出のフォーマット絞り込み（`'all'`＝絞らない）。フォルダの選択とは**直交**する。 */
-  const [randomFormat, setRandomFormat] = useState<DeckFormat | 'all'>('all');
+  /** ランダム選出のルリグタイプ（複数可）。 */
+  const [randomFolderNames, setRandomFolderNames] = useState<string[]>([]);
+  const toggleFolder = (name: string) => setRandomFolderNames(prev => toggleRandomFolder(prev, name));
+  /** ランダム選出のフォーマット絞り込み（複数可・空＝絞らない）。フォルダの選択とは**直交**する。 */
+  const [randomFormats, setRandomFormats] = useState<DeckFormat[]>([]);
+  const toggleFormat = (f: DeckFormat | 'all') => setRandomFormats(prev =>
+    (f === 'all' ? [] : prev.includes(f) ? prev.filter(x => x !== f) : [...prev, f]));
+  /** 自分の使用デッキのフォーマットを最初の選択にする（同じフォーマットのまま戻って来たときは、選び直した内容を残す）。 */
+  const [ownFormat, setOwnFormat] = useState<DeckFormat | null>(null);
+  const startWithFormat = (f: DeckFormat) => { if (f !== ownFormat) { setOwnFormat(f); setRandomFormats([f]); } };
   const [deckId, setDeckId] = useState('');
 
   // フォーマットで絞った CPU デッキ → その中でルリグタイプ別フォルダ＋先頭に「全員のルリグ」。
   //   🔑**絞り込みが先**＝フォルダの件数がそのまま「この条件で引ける数」になる（0 なら開始させない）。
   const randomDecks = useMemo(
-    () => (randomFormat === 'all'
+    () => (randomFormats.length === 0
       ? validCpuDecks
-      : validCpuDecks.filter(d => effectiveDeckFormat(d, cardMap, variantNumIndex) === randomFormat)),
-    [validCpuDecks, randomFormat, cardMap, variantNumIndex],
+      : validCpuDecks.filter(d => randomFormats.includes(effectiveDeckFormat(d, cardMap, variantNumIndex)))),
+    [validCpuDecks, randomFormats, cardMap, variantNumIndex],
   );
   const randomFolders = useMemo(
     () => withAllLrigFolder(groupDecksByFolder(randomDecks, cardMap), randomDecks),
     [randomDecks, cardMap],
   );
-  const randomCandidates = randomFolders.find(f => f.name === randomFolder)?.decks ?? [];
+  const randomCandidates = decksInFolders(randomFolders, randomFolderNames);
+  const pickedFolders = randomFolders.filter(f => randomFolderNames.includes(f.name)).map(f => (f.name === ALL_LRIG_FOLDER ? ALL_LRIG_FOLDER_JA : f.name));
 
   // 🔴**候補0のフォルダでは開始させない**＝引けずに空 id で走ると止まる。
   const canStart = mode === 'random' ? randomCandidates.length > 0 : !!deckId;
@@ -52,14 +60,14 @@ export function useCpuDeckPicker(validCpuDecks: Deck[], cardMap: Map<string, Car
     : validCpuDecks.find(d => d.id === deckId));
   /** 選択の要約（ランダムは条件だけ・デッキ名は出さない）。 */
   const summary = mode === 'random'
-    ? (randomFolder
-      ? `🎲 ${randomFormat === 'all' ? 'すべてのフォーマット' : DECK_FORMAT_JA[randomFormat]}／${randomFolder === ALL_LRIG_FOLDER ? ALL_LRIG_FOLDER_JA : randomFolder}／候補 ${randomCandidates.length} デッキ`
+    ? (pickedFolders.length > 0
+      ? `🎲 ${randomFormats.length === 0 ? 'すべてのフォーマット' : DECK_FORMATS.filter(f => randomFormats.includes(f)).map(f => DECK_FORMAT_JA[f]).join('・')}／${pickedFolders.join('・')}／候補 ${randomCandidates.length} デッキ`
       : null)
     : (validCpuDecks.find(d => d.id === deckId)?.name ?? null);
 
   return {
     validCpuDecks, cpuFolders, formatOf, openFolder, setOpenFolder, lastOpened, mode, setMode,
-    randomFolder, setRandomFolder, randomFormat, setRandomFormat, randomDecks, randomFolders,
+    randomFolderNames, toggleFolder, randomFormats, toggleFormat, startWithFormat, randomDecks, randomFolders,
     deckId, setDeckId, canStart, resolve, summary,
   };
 }
@@ -132,25 +140,25 @@ export function CpuDeckPickerBody({ picker, cardMap, variantMap, folderThumbnail
     <div style={{ flex: 1, overflowY: 'auto', padding: 16 }}>
       {p.mode === 'random' ? (
         <>
-          <p style={{ margin: '0 0 8px', fontSize: 12, color: '#888' }}>フォーマットとルリグタイプを選ぶと、対戦開始時にその条件のデッキからランダムで1つ使います（デッキ名は表示しません）。</p>
+          <p style={{ margin: '0 0 8px', fontSize: 12, color: '#888' }}>フォーマットとルリグタイプはどちらも複数選べます。対戦開始時にその条件のデッキからランダムで1つ使います（デッキ名は表示しません）。</p>
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 12 }}>
             {(['all', ...DECK_FORMATS] as const).map(f => {
-              const on = p.randomFormat === f;
+              const on = f === 'all' ? p.randomFormats.length === 0 : p.randomFormats.includes(f);
               const label = f === 'all' ? 'すべて' : DECK_FORMAT_JA[f];
               return (
-                <button key={f} data-testid={`cpu-random-format-${f}`} onClick={() => { p.setRandomFormat(f); p.setRandomFolder(null); }} style={{
+                <button key={f} data-testid={`cpu-random-format-${f}`} aria-pressed={on} onClick={() => p.toggleFormat(f)} style={{
                   padding: '6px 12px', borderRadius: 999, cursor: 'pointer', fontSize: 12,
                   border: `1px solid ${on ? accent : '#333'}`,
                   backgroundColor: on ? '#123d20' : 'transparent', color: on ? '#4ade80' : '#888',
                   fontWeight: on ? 'bold' : 'normal',
-                }}>{label}</button>
+                }}>{on ? '✓ ' : ''}{label}</button>
               );
             })}
           </div>
           {p.randomDecks.length === 0 ? (
             <p style={{ color: '#888', fontSize: 13 }}>このフォーマットの CPU デッキがありません。</p>
           ) : (
-            <DeckFolderGrid folders={p.randomFolders} cardMap={cardMap} accent={accent} onOpen={p.setRandomFolder} selectedName={p.randomFolder}
+            <DeckFolderGrid folders={p.randomFolders} cardMap={cardMap} accent={accent} onOpen={p.toggleFolder} selectedNames={p.randomFolderNames}
               variantMap={variantMap} thumbnailOf={name => folderThumbnailOf(folderThumbnails, 'cpu', name)} />
           )}
         </>

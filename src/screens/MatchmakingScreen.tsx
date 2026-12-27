@@ -223,7 +223,7 @@ export default function MatchmakingScreen({ user, decks, cards, variantCards = [
   /** 使用デッキの選択の「次へ」。 */
   const handleDeckChosen = () => {
     if (!selectedDeck) return;
-    if (intent.kind === 'cpu') setStep('CPU_DECK_SELECT');
+    if (intent.kind === 'cpu') { cpuPicker.startWithFormat(formatOf(selectedDeck)); setStep('CPU_DECK_SELECT'); }
     else if (intent.kind === 'join') void handleJoinRoom(intent.room);
     else { setGuestFormats([formatOf(selectedDeck)]); setStep('ROOM_FORMAT'); }
   };

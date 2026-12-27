@@ -8,7 +8,7 @@ import { readBattleSettings } from '../../utils/battleSettings';
  * センタールリグのルリグタイプ別フォルダの一覧（デッキ一覧・マッチングで共用）。
  * フォルダの中身の描画（並べ替え・選択）は呼び出し側が持つ＝ここはフォルダを並べて開くだけ。
  */
-export function DeckFolderGrid({ folders, cardMap, accent, onOpen, extra, selectedName, thumbnailOf, formatOf, variantMap, focusName }: {
+export function DeckFolderGrid({ folders, cardMap, accent, onOpen, extra, selectedName, selectedNames, thumbnailOf, formatOf, variantMap, focusName }: {
   folders: DeckFolder<Deck>[];
   /** 🆕直前に開いていたフォルダ＝一覧へ戻ったとき、このフォルダを画面の中央へスクロールする（`useLastOpenedFolder`）。 */
   focusName?: string | null;
@@ -23,6 +23,8 @@ export function DeckFolderGrid({ folders, cardMap, accent, onOpen, extra, select
   onOpen: (name: string) => void;
   /** 選択中として枠を強調するフォルダ（CPU のランダムモード）。 */
   selectedName?: string | null;
+  /** 複数選べる一覧（CPU のランダム）で選択中のフォルダ＝枠を強調し、✓ を付ける。 */
+  selectedNames?: string[];
   /** フォルダごとの追加ボタン（例：CPU のランダム選択）。 */
   extra?: (folder: DeckFolder<Deck>) => React.ReactNode;
 }) {
@@ -39,12 +41,14 @@ export function DeckFolderGrid({ folders, cardMap, accent, onOpen, extra, select
     <div ref={gridRef} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))', gap: 12 }}>
       {folders.map(folder => {
         // 🆕「全員のルリグ」は擬似フォルダ＝特定のルリグの絵を出すと誤解を招くのでサイコロのままにする。
+        const picked = !!selectedNames?.includes(folder.name);
         const isAll = folder.name === ALL_LRIG_FOLDER;
         const face = isAll ? undefined : folderFaceCard(folder, cardMap, thumbnailOf?.(folder.name), variantMap);
         return (
-          <div key={folder.name} data-folder-name={folder.name} style={{ backgroundColor: '#111', borderRadius: 8, border: selectedName === folder.name ? `2px solid ${accent}` : '1px solid #222', padding: 8, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <div key={folder.name} data-folder-name={folder.name} style={{ backgroundColor: '#111', borderRadius: 8, border: picked || selectedName === folder.name ? `2px solid ${accent}` : '1px solid #222', padding: 8, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 6 }}>
             <button
               data-testid={`deck-folder-${folder.name}`}
+              aria-pressed={selectedNames ? picked : undefined}
               onClick={() => onOpen(folder.name)}
               style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: '#ccc', textAlign: 'left' }}
             >
@@ -56,7 +60,7 @@ export function DeckFolderGrid({ folders, cardMap, accent, onOpen, extra, select
                   <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: isAll ? accent : '#444', fontSize: 34 }}>{isAll ? '🎲' : '📁'}</div>
                 )}
               </div>
-              <p style={{ margin: 0, fontSize: 14, fontWeight: 'bold', color: accent, overflowWrap: 'anywhere' }}>{isAll ? `🎲 ${ALL_LRIG_FOLDER_JA}` : `📁 ${folder.name}`}</p>
+              <p style={{ margin: 0, fontSize: 14, fontWeight: 'bold', color: accent, overflowWrap: 'anywhere' }}>{picked ? '✓ ' : ''}{isAll ? `🎲 ${ALL_LRIG_FOLDER_JA}` : `📁 ${folder.name}`}</p>
               <p style={{ margin: '2px 0 0', fontSize: 11, color: '#666' }}>{folder.decks.length} デッキ</p>
               {formatOf && !isAll && (
                 <p data-testid={`deck-folder-formats-${folder.name}`} style={{ margin: '2px 0 0', fontSize: 10, color: '#7a7a8a' }}>

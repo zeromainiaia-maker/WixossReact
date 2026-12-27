@@ -1,6 +1,7 @@
 import type { BattleStateRow } from '../../types';
 import { CPU_PLAYER_ID } from './battleUtils';
 import { burstDeclareWaiting } from './burstDeclare';
+import { randomInt } from '../../engine/rng';
 
 /**
  * CPU の自動行動ドライバの判定（§5.1 `V-247`・2026-09-17）。
@@ -107,10 +108,19 @@ export function lastCommitArrived(p: { pendingCommits: number; localUpdatedAt: s
   return updatedAtKey(p.localUpdatedAt) >= updatedAtKey(p.lastCommitUpdatedAt);
 }
 
+/**
+ * CPU のじゃんけんの手（2026-12-27 ユーザー要望）＝人間の手に対して、勝つ手か負ける手を半々で出す（あいこにならず1回で決まる）。
+ */
+export function cpuJankenPick(human: string): string {
+  const hands = ['GU', 'CHOKI', 'PA'];   // 次の手に勝つ並び（GU は CHOKI に、CHOKI は PA に、PA は GU に勝つ）
+  return hands[(hands.indexOf(human) + 1 + randomInt(2)) % 3];
+}
+
 /** 🆕2026-12-25＝セットアップで CPU がまだ済ませていない番か（じゃんけん・ルリグ配置・引き直し）。 */
 export function cpuSetupOwed(bs: BattleStateRow | null): boolean {
   if (!bs || bs.global_phase !== 'SETUP') return false;
-  if (bs.setup_phase === 'JAN_KEN') return !bs.guest_janken;
+  // CPU は人間の手を見てから出す（あいこにしない＝`cpuJankenPick`）＝人間が選ぶまでは CPU の番ではない。
+  if (bs.setup_phase === 'JAN_KEN') return !!bs.host_janken && !bs.guest_janken;
   if (bs.setup_phase === 'LRIG_SELECT') return !bs.guest_lrig_selected;
   // 両者が引き直しを終えたのに対戦が始まっていない＝開始の書き込みが失われた。
   return bs.setup_phase === 'MULLIGAN' && (!bs.guest_mulligan_done || !!bs.host_mulligan_done);

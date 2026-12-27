@@ -57,7 +57,7 @@ interface Props {
   debugPoolCards?: CardData[];
 }
 
-import {randomInt} from '../engine/rng';
+import { cpuJankenPick } from './battle/cpuDriver';
 import {CPU_PLAYER_ID, CPU_ACTION_DELAY, generateUUID, shuffle, assignInstanceIds, assignGuestInstanceIds, jankenWinner} from './battle/battleUtils';
 import {performEnergyCharge, type EnergyChargeSource} from './battle/controller/performEnergyCharge';
 import {isEnaMultiStripped, applyGrowCostReduction, parseCoinCost, canAffordEnergyCostWithSubstitutes} from './battle/costs';
@@ -493,6 +493,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
   const lrigPhaseRef = useRef(false);
   /** 🆕§5.1 `V-284`＝じゃんけんの解決を予約した「手の組」（再レンダーで張り直さないための鍵）。 */
   const jankenResolveRef = useRef<string | null>(null);
+  const cpuJankenRef = useRef<{ human: string; pick: string } | null>(null);
   const stackProcessingRef        = useRef(false);  // resolveStackNext の多重実行防止
   const lastResolvedEntryIdRef    = useRef<string | null>(null); // 直前に処理したキュー先頭のID（DB伝播前の二重処理防止）
   const doPhaseAdvanceRef                = useRef<(() => Promise<void>) | null>(null);
@@ -2187,8 +2188,11 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
       const { data: latest } = await persist.fetchState();
       if (latest?.setup_phase === 'JAN_KEN' && latest.guest_janken) { setBs(latest); return; }
       if (latest && latest.setup_phase !== 'JAN_KEN') { setBs(latest); return; }
-      const choices = ['GU', 'CHOKI', 'PA'];
-      const pick = choices[randomInt(choices.length)];
+      const human = latest?.host_janken ?? bs.host_janken;
+      if (!human) return;
+      // やり直しで手が変わらないように、一度決めた手を使い回す（同じ人間の手に対して）。
+      if (cpuJankenRef.current?.human !== human) cpuJankenRef.current = { human, pick: cpuJankenPick(human) };
+      const { pick } = cpuJankenRef.current;
       await persist.commit(reduceBattle(bs, { type: 'SUBMIT_JANKEN', isHost: false, pick }));
       return;
     }

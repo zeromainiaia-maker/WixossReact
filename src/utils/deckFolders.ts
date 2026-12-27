@@ -126,6 +126,16 @@ export function applyFolderReorder<T extends { id: string }>(all: T[], reordered
   return all.map(d => (ids.has(d.id) ? queue.shift()! : d));
 }
 
+/** ランダム選出のルリグタイプの選択を切り替える（複数可）。「全員のルリグ」と個別のタイプは同時に選べない。 */
+export function toggleRandomFolder(selected: string[], name: string): string[] {
+  if (selected.includes(name)) return selected.filter(n => n !== name);
+  return name === ALL_LRIG_FOLDER ? [name] : [...selected.filter(n => n !== ALL_LRIG_FOLDER), name];
+}
+
+/** 選んだフォルダ（複数可）に入っているデッキ全部。 */
+export const decksInFolders = <T,>(folders: DeckFolder<T>[], names: string[]): T[] =>
+  folders.filter(f => names.includes(f.name)).flatMap(f => f.decks);
+
 /** ランダムモード＝候補から1つ選ぶ（乱数は `engine/rng` の seam を通す）。候補が空なら null。 */
 export function pickRandomDeck<T>(candidates: T[]): T | null {
   return candidates.length > 0 ? candidates[randomInt(candidates.length)] : null;

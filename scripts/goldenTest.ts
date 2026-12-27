@@ -283,7 +283,7 @@ import { computeArtsEffectiveCost, activatedDiscardCostRecord, activatedDiscardP
 import { handDiscardHistoryRecord } from '../src/screens/battle/costs';
 import { canCardGuard, guardableHandIndices, makeGuardLevelBlocker } from '../src/screens/battle/guard';
 import { pickCpuGuardHandIndex } from '../src/screens/battle/cpuGuard';
-import { CPU_SETUP_RETRY_MS, cpuSetupOwed, cpuSetupRetryDue, CPU_WATCHDOG_IDLE_MS, cpuBattleKey, lastCommitArrived, cpuShouldAct, cpuWaitingForHuman, cpuWatchdogShouldCheck, sameBattleForCpu, SETUP_RESYNC_IDLE_MS, setupResyncDue, ownCommitResyncDue, fetchedRowIsNewer, incomingRowIsStale } from '../src/screens/battle/cpuDriver';
+import { CPU_SETUP_RETRY_MS, cpuJankenPick, cpuSetupOwed, cpuSetupRetryDue, CPU_WATCHDOG_IDLE_MS, cpuBattleKey, lastCommitArrived, cpuShouldAct, cpuWaitingForHuman, cpuWatchdogShouldCheck, sameBattleForCpu, SETUP_RESYNC_IDLE_MS, setupResyncDue, ownCommitResyncDue, fetchedRowIsNewer, incomingRowIsStale } from '../src/screens/battle/cpuDriver';
 import { conditionAdjust, conditionProgress, conditionStanding } from '../src/screens/battle/cpuCondition';
 import { cpuCondKeep, cpuCrossKeep, cpuLevelKeep, pickCpuEnergyChargeIndex, pickCpuHandLimitDiscards, pickCpuMulliganIndices, spellChargeKeep } from '../src/screens/battle/cpuHandLimit';
 import { cpuKeepsForField, cpuShouldChargeEnergy, fieldChargeAllowed, mainPhaseLrigLevel, pickCpuEnergyCharge } from '../src/screens/battle/cpuEnergyCharge';
@@ -340,7 +340,8 @@ import { markMainPhaseAct, needsMainPhaseSkipConfirm, MAIN_PHASE_ACT_MARK } from
 import { FORMAT_HIGHLIGHT, FORMAT_PACKS, formatExceptionGroups, keyReprintCardNums } from '../src/utils/deckFormatGuide';
 import { poolsOfCardNum, type DeckFormat as GuideFormat } from '../src/utils/deckFormat';
 import { formatListToText, parseFormatList, formatChecksLrigColor, formatUsesAssistLrig, cardAllowedInFormat, cardPoolsOf, detectDeckFormat, effectiveDeckFormat, isDivaCardNum, isKeyCardNum, outOfFormatCardNums, DECK_FORMATS, DECK_FORMAT_JA } from '../src/utils/deckFormat';
-import { ALL_LRIG_FOLDER, withAllLrigFolder } from '../src/utils/deckFolders';
+import { jankenWinner } from '../src/screens/battle/battleUtils';
+import { ALL_LRIG_FOLDER, decksInFolders, toggleRandomFolder, withAllLrigFolder } from '../src/utils/deckFolders';
 import { isCpuPlayable, runUploadTrial, trialVerdict, UPLOAD_OPPONENT } from '../src/screens/battle/controller/cpuUploadTrial';
 import { applyFolderReorder, compareDeckFolders, folderLrigTypeCards, folderThumbnailOf, withEmptyLrigFolders, copyDeckName, deckFolderOf, deckKindOf, folderFaceCard, folderThumbKey, folderThumbnailCandidates, groupDecksByFolder, groupDecksByFormat, pickRandomDeck, UNSET_FOLDER } from '../src/utils/deckFolders';
 import { DECK_FOLDER_ORDER, NON_CENTER_LRIG_TYPES } from '../src/utils/deckFolderOrder';
@@ -95282,8 +95283,23 @@ test('デッキのフォルダ（センターのルリグタイプ別）・種�
   // 🆕2026-09-22＝CPU デッキの選び方は共有部品（CPU観戦と同じ）＝`deck/CpuDeckPicker.tsx` を見る。
   const picker = fs.readFileSync(join(root, 'src/screens/deck/CpuDeckPicker.tsx'), 'utf8');
   ok(/useCpuDeckPicker\(validCpuDecks, cardMap, variantNumIndex\)/.test(mm), '🔴マッチングが共有の CPU デッキ選択を通っていない');
-  ok(/randomCandidates = randomFolders\.find\(f => f\.name === randomFolder\)/.test(picker) && picker.includes('pickRandomDeck(randomCandidates)'),
+  ok(picker.includes('randomCandidates = decksInFolders(randomFolders, randomFolderNames)') && picker.includes('pickRandomDeck(randomCandidates)'),
     '🔴ランダムモードが選んだフォルダから引いていない');
+}));
+
+test('CPU 戦のじゃんけんは1回で決まる・CPU のランダムは複数選べる（2026-12-27）', () => withSavedCursor(() => {
+  for (const human of ['GU', 'CHOKI', 'PA']) {
+    const results = [0.1, 0.9].map(r => { rngSetG(() => r); return jankenWinner(human, cpuJankenPick(human), 'H', 'C'); });
+    rngResetG();
+    eq([...results].sort().join(), 'C,H', `🔴${human}：勝ちと負けが半々にならない（あいこがある）`);
+  }
+  eq(toggleRandomFolder(['タマ'], 'ウムル').join(), 'タマ,ウムル', 'ルリグタイプを複数選べない');
+  eq(toggleRandomFolder(['タマ', 'ウムル'], 'タマ').join(), 'ウムル', 'もう一度押しても外れない');
+  eq(toggleRandomFolder(['タマ', 'ウムル'], ALL_LRIG_FOLDER).join(), ALL_LRIG_FOLDER, '全員と個別が同時に選ばれる');
+  eq(toggleRandomFolder([ALL_LRIG_FOLDER], 'タマ').join(), 'タマ', '全員と個別が同時に選ばれる');
+  const folders = withAllLrigFolder([{ name: 'タマ', decks: [1, 2] }, { name: 'ウムル', decks: [3] }, { name: 'ピルルク', decks: [4] }], [1, 2, 3, 4]);
+  eq(decksInFolders(folders, ['タマ', 'ウムル']).join(), '1,2,3', '選んだルリグタイプ全部から引かない');
+  eq(decksInFolders(folders, ['いない']).length, 0, '候補が無いのに何か返した');
 }));
 
 test('デッキのコピー（自分のデッキ ⇄ CPU デッキ）＝名前は「<名前>コピー」', () => withSavedCursor(() => {
@@ -99282,7 +99298,7 @@ test('デッキフォーマット: 画面の配線（追加可否・保存・CPU
   // 🆕2026-09-22＝CPU デッキの選び方は共有部品（`deck/CpuDeckPicker.tsx`・CPU観戦も同じ）へ移した。
   const picker = fs.readFileSync(join(root, 'src/screens/deck/CpuDeckPicker.tsx'), 'utf-8');
   // 🔴抽選は**絞り込み後**のフォルダから引く＝`cpuFolders`（絞り込み前）から引くと指定が効かない。
-  ok(picker.includes('randomFolders.find(f => f.name === randomFolder)') && picker.includes('pickRandomDeck(randomCandidates)'), '🔴CPU のランダム抽選が絞り込み前のフォルダから引いている');
+  ok(picker.includes('decksInFolders(randomFolders, randomFolderNames)') && picker.includes('pickRandomDeck(randomCandidates)'), '🔴CPU のランダム抽選が絞り込み前のフォルダから引いている');
   ok(picker.includes('withAllLrigFolder('), '🔴「全員のルリグ」タイルが消えた');
   ok(mm.includes('variantNumIndex'), '🔴マッチングがフォーマット判定に避難先索引を使っていない');
   ok(picker.includes('randomCandidates.length > 0'), '🔴候補0のフォルダで対戦開始できる（空 id で部屋だけ出来て止まる）');
@@ -104863,7 +104879,8 @@ test('2026-12-25＝CPU のルリグ配置の書き込みが失敗したまま「
   ok(!due(row({}), CPU_SETUP_RETRY_MS - 1), '間を置かずにやり直している');
   ok(!due(row({}), CPU_SETUP_RETRY_MS, 1), '書き込みの返事待ちの間にやり直している');
   ok(!due(row({ guest_lrig_selected: 'X' }), 60_000), '済んだルリグ配置をやり直している');
-  ok(due(row({ setup_phase: 'JAN_KEN' }), 60_000), 'じゃんけんをやり直さない');
+  ok(due(row({ setup_phase: 'JAN_KEN', host_janken: 'GU' }), 60_000), 'じゃんけんをやり直さない');
+  ok(!due(row({ setup_phase: 'JAN_KEN' }), 60_000), '人間が選ぶ前に CPU が手を出す（あいこになりうる）');
   ok(due(row({ setup_phase: 'MULLIGAN' }), 60_000), '引き直しをやり直さない');
   ok(!due(row({ setup_phase: 'MULLIGAN', guest_mulligan_done: true }), 60_000), '人間の引き直し待ちなのに CPU を動かしている');
   ok(due(row({ setup_phase: 'MULLIGAN', guest_mulligan_done: true, host_mulligan_done: true }), 60_000), '両者が済んだのに対戦の開始をやり直さない');

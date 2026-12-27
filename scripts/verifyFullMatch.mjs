@@ -742,6 +742,7 @@ async function runCpuMatch(browser, url) {
     //   🆕2026-09-17＝CPU が使うのは **CPU デッキ**（自分のデッキとは別の種類）。`CPU_RANDOM` ならフォルダを選んでランダム。
     if (CPU_RANDOM_FOLDER) {
       await page.getByTestId('cpu-pick-mode-random').click();
+      await page.getByTestId('cpu-random-format-all').click();   // 最初は自分のデッキのフォーマットに絞られている
       await page.waitForTimeout(400);
       const folder = page.getByTestId(`deck-folder-${CPU_RANDOM_FOLDER}`).first();
       if (!(await folder.count())) return { pass: false, detail: `CPU デッキのフォルダ ${CPU_RANDOM_FOLDER} が無い`, errs };
