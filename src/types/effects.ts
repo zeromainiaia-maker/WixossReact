@@ -6905,6 +6905,8 @@ export interface StubAction {
   effectUseEncore?: boolean;
   /** 🆕2026-12-23＝`INTERNAL_EFFECT_USE_DECLARE`（内部）＝効果で使うときに宣言した選ぶ数・ベット・アンコール。 */
   effectUseDeclare?: { choose?: number; bet?: number; encore?: boolean };
+  /** 同上＝アンコールで場からルリグトラッシュに置くと選んだキー。 */
+  pickedKey?: string;
   /**
    * 🆕**「この方法でそのアーツを使用する際、（その）コストの色を無視して支払（える｜ってもよい）」**
    * （§5.3 `O-259` 第5バッチ・2026-09-06・`PR-433-E1` / `WXK11-016-E3`）。

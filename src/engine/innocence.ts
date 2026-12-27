@@ -80,7 +80,7 @@ export function takeLeaves(value: unknown, drop: Set<string>, path = ''): unknow
 }
 
 /** このターンより長く続く効果のキー（ターンの終わりに戻す）。⚠遅延トリガー・予約・次の1回だけの効果は戻さない。 */
-const RESUME_KEYS = new Set(['name_identity_rules', 'card_cost_replacements', 'lrig_granted_auto_effects']);
+const RESUME_KEYS = new Set(['name_identity_rules', 'card_cost_replacements', 'lrig_granted_auto_effects', 'lrig_copied_level_limit']);
 const resumes = (key: string) => RESUME_KEYS.has(key)
   || /^game_(?!actions)|_until_opp_turn$|_until_next_own_turn$/.test(key);
 
@@ -159,7 +159,13 @@ export function applyInnocence(owner: PlayerState, opp: PlayerState): { owner: P
   };
   // 記録の `sourceIsSelf` は「その state の持ち主から見て」＝使用者の state では false、相手の state では true が相手の効果。
   const owner2 = stripPower(stripNotes(owner, n => !n.sourceIsSelf));
-  const opp2 = stripPower(stripNotes(opp, n => n.sourceIsSelf));
+  let opp2 = stripPower(stripNotes(opp, n => n.sourceIsSelf));
+  // 写した基本レベル・リミット（`WXK03-003A`）も止まる（公式FAQ＝レベル1・リミット2に戻る）。使ったターンだけ。
+  if (opp.lrig_copied_level_limit) {
+    const rec = { ...(opp2 as unknown as Record<string, unknown>), lrig_copied_level_limit: undefined };
+    suspend(rec, 'lrig_copied_level_limit', opp.lrig_copied_level_limit);
+    opp2 = rec as unknown as PlayerState;
+  }
   // 裏向きで付いているカード＝「公開して手札に戻す」が何もしなくなる（外れたらルール処理でトラッシュ・公開もしない）。
   const facedown = (opp.field.signi_facedown_attached ?? []).flatMap(c => c ?? []);
   return {

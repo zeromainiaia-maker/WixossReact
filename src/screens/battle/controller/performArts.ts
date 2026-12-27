@@ -51,6 +51,8 @@ export const performArts = async (
     declaredChooseCount?: number;
     /** 🆕2026-12-07＝アンコールの「センタールリグの下から」で選んだカード（`centerLrigUnderPoolOf` の添字）。未指定は古い側から。 */
     encoreUnderIndices?: Set<number>;
+    /** アンコールで置くキー（場にキーが2枚以上あるとき画面で選ぶ）。 */
+    encoreKeyId?: string;
     /**
      * 🆕§5.3 `O-586`＝**借りた相手のアーツ**（`PR-433`「あなたのルリグデッキにあるかのように」）の個体番号。
      * 人間の画面は相手のルリグトラッシュから開いたときに渡す。⚠未指定でも、ルリグデッキに無く許可があれば借りたものとみなす（CPU）。
@@ -216,7 +218,7 @@ export const performArts = async (
       const encSpec = encoreCostOf(card.CardNum, ctx.effectsMap);
       if (encSpec) {
         // ⚠原文は「あなたの**センタールリグの**下から」＝アシストの下は使えない。人間は画面で選ぶ（`sel.encoreUnderIndices`）・CPU は古い側から。
-        const encPaid = payEncoreZones(paidWithUseCost, encSpec, ctx.cardMap, sel.encoreUnderIndices);
+        const encPaid = payEncoreZones(paidWithUseCost, encSpec, ctx.cardMap, sel.encoreUnderIndices, sel.encoreKeyId);
         if (!encPaid) return;   // 支払い不能（UI 側でも無効化済み・`finally` が loading を戻す）
         paidWithUseCost = encPaid.state;
         if (encPaid.logs.length > 0) ctx.io.appendLogs(encPaid.logs);

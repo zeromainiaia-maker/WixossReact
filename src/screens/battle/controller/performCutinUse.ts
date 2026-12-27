@@ -92,6 +92,8 @@ export const performCutinUse = async (
   ui: PerformCutinUseUi = null as never,
   /** 🆕2026-12-15＝【アンコール】を宣言したか（ルリグデッキのアーツだけ）。エナは `costIndices` に含めて選ぶ。 */
   encore = false,
+  /** アンコールで置くキー（場にキーが2枚以上あるとき画面で選ぶ）。 */
+  encoreKeyId?: string,
 ) => {
   const fillDeployCaps = makeFillDeployCaps({ cardMap: ctx.cardMap, effectsMap: ctx.effectsMap });
     if (!ctx.bs.pending_spell || ui.loading) return;
@@ -302,7 +304,7 @@ export const performCutinUse = async (
         }
       }
       if (encSpecC) {
-        const encPaid = payEncoreZones(cutinPaid, encSpecC, ctx.cardMap);
+        const encPaid = payEncoreZones(cutinPaid, encSpecC, ctx.cardMap, undefined, encoreKeyId);
         if (!encPaid) return;
         cutinPaid = encPaid.state;
         if (encPaid.logs.length > 0) ctx.io.appendLogs(encPaid.logs);

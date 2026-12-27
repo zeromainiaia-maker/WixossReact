@@ -1953,13 +1953,12 @@ export interface PlayerState {
    * ⚠センタールリグには紐づけない（公式FAQ `WX16-Re19`・`WX25-P2-014`・`WXDi-P13-029`＝グロウしたあとのルリグにも効く）。
    */
   lrig_limit_mod_main_phase?: number;
-  lrig_copy_opp_level_limit?: boolean;             // WXK03-003A: ルリグのレベル・リミットを相手センタールリグからコピー
   /**
-   * 🆕上のコピーが効く**カード名**（原文の《》で名指しされた分。§5.3 `O-226`・2026-09-06）。
-   * 🔴**省略時は無条件**（旧挙動）＝名指しがあるのに保存しないと、そのルリグが裏返って
-   *   別のカードになってもコピーが効き続ける。⚠読み手は `lrigLimit.ts` の `copiedLimit` 1箇所。
+   * `WXK03-003A`＝「このゲームの間、あなたの場にある《夢限　-Ｐ-》の基本レベルと基本リミットは、対象の対戦相手のセンタールリグ１体と同じ値になる」。
+   * 🔑**使った時点の値を控える**（公式FAQ `WXK03-003A`＝あとで相手がグロウしても変わらない）。`cardNum` のルリグがセンターにいる間だけ効く（裏返ったら切れる）。
+   * 読み手＝レベルは `effectEngine.timedBaseLevelOverrideEntries`・リミットは `lrigLimit.basicLrigLimit`。`limit` は印字のまま（`∞` を JSON に載せるため文字列）。
    */
-  lrig_copy_opp_level_limit_card_name?: string;
+  lrig_copied_level_limit?: { cardNum: string; level: number; limit: string };
   lrig_activation_count?: { [cardNum: string]: number }; // WXK03-003A: 特定ルリグ起動能力の使用回数
   // 「この方法で裏向きにしたシグニ」のターン終了時復帰予約。
   // field.facedown_signi と同じゾーン番号を保持し、別効果で裏向きになったカードを巻き込まない。

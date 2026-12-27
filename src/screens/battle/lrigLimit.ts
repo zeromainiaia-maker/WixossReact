@@ -1,31 +1,25 @@
 import type { CardData, PlayerState } from '../../types';
 import { fieldSigniStacks } from '../../engine/cheerZoneView';
 import type { CardEffect } from '../../types/effects';
-import { checkActiveCondition, collectLrigColorAndLimitMods, keySlotCardNums } from '../../engine/effectEngine';
+import { checkActiveCondition, collectLrigColorAndLimitMods, copiedLevelLimitOf, keySlotCardNums } from '../../engine/effectEngine';
 import { acAll } from '../../engine/effectConditions';
 import { BASE_LIMIT_KEY, enteredAt } from '../../engine/abilityStamps';
 
 const baseCardNum = (id: string): string => id.split('#')[0];
 
-// センタールリグの実効リミット。BattleScreen の表示・配置判定と効果条件で同じ式を使う。
-export function computeEffectiveLrigLimit(
-  state: PlayerState,
-  otherState: PlayerState,
-  cardMap: Map<string, CardData>,
-  effectsMap: Map<string, CardEffect[]>,
-  isOwnerTurn: boolean,
+const parseLimit = (value?: string) => value === '∞' ? Infinity : (parseInt(value ?? '0', 10) || 0);
+
+// 🆕§5.3 `O-375`＝差し替えが無ければ **instance で先に引く**（期間つきのレベル上書きは instance キー＝`battleCardMap` に載る）。
+//   ⚠差し替え（裏返り等）がある場合は従来どおり差し替え先を引く（素の `InstanceMap` だと instance は元カードへ落ちるため）。
+const lrigCardOf = (st: PlayerState, inst: string, cardMap: Map<string, CardData>) => {
+  const swapped = st.card_identity_overrides?.[inst];
+  return swapped ? cardMap.get(swapped) : (cardMap.get(inst) ?? cardMap.get(baseCardNum(inst)));
+};
+
+/** センタールリグの**基本リミット**（「基本リミットは～になる」と写しを含む・増減は含まない）。 */
+export function basicLrigLimit(
+  state: PlayerState, otherState: PlayerState, cardMap: Map<string, CardData>, effectsMap: Map<string, CardEffect[]>,
 ): number {
-  const parseLimit = (value?: string) => value === '∞' ? Infinity : (parseInt(value ?? '0', 10) || 0);
-  const centerInstance = state.field.lrig.at(-1) ?? '';
-  const otherCenterInstance = otherState.field.lrig.at(-1) ?? '';
-  // 🆕§5.3 `O-375`＝差し替えが無ければ **instance で先に引く**（期間つきのレベル上書きは instance キー＝`battleCardMap` に載る）。
-  //   ⚠差し替え（裏返り等）がある場合は従来どおり差し替え先を引く（素の `InstanceMap` だと instance は元カードへ落ちるため）。
-  const lrigCardOf = (st: PlayerState, inst: string) => {
-    const swapped = st.card_identity_overrides?.[inst];
-    return swapped ? cardMap.get(swapped) : (cardMap.get(inst) ?? cardMap.get(baseCardNum(inst)));
-  };
-  const center = lrigCardOf(state, centerInstance);
-  const otherCenter = lrigCardOf(otherState, otherCenterInstance);
   const limitSetters = fieldSigniStacks(otherState).flatMap(stack => {
     const top = stack?.at(-1);
     return top && (effectsMap.get(top) ?? effectsMap.get(baseCardNum(top)) ?? []).some(effect =>
@@ -39,15 +33,20 @@ export function computeEffectiveLrigLimit(
   // 🔴2026-12-26（公式FAQ `WXEX1-26`）＝どちらも「基本リミットは～になる」＝**有効になった順**に適用する（旧＝常に自分の宣言が勝っていた）。
   const baseLimitAt = state.ability_stamps?.[BASE_LIMIT_KEY] ?? Infinity;
   const selfBaseOverride = limitSetters.some(n => enteredAt(otherState, n) > baseLimitAt) ? undefined : state.lrig_base_limit_override;
-  // 🆕**名指しがあるならセンターがそのカードのときだけコピーする**（§5.3 `O-226`・2026-09-06）。
-  // 🔴原文は「あなたの場にある《夢限　-Ｐ-》の基本レベルと基本リミットは〜」＝そのカード限定。
-  //   旧実装はフラグだけを見ていたので、5回目の【起】で《夢限　-Ｅ-》へ裏返った後も
-  //   コピーが効き続け、**印字リミット12ではなく相手のリミット**を使っていた。
-  //   ⚠名指しが無い（`cardName` を刻めなかった）ときは従来どおり無条件（退化させない）。
-  const copyName = state.lrig_copy_opp_level_limit_card_name;
-  const copyApplies = state.lrig_copy_opp_level_limit
-    && (!copyName || center?.CardName === copyName);
-  const copiedLimit = copyApplies ? parseLimit(otherCenter?.Limit) : undefined;
+  const copied = copiedLevelLimitOf(state);
+  return selfBaseOverride ?? basicOverride ?? (copied ? parseLimit(copied.limit) : undefined)
+    ?? parseLimit(lrigCardOf(state, state.field.lrig.at(-1) ?? '', cardMap)?.Limit);
+}
+
+// センタールリグの実効リミット。BattleScreen の表示・配置判定と効果条件で同じ式を使う。
+export function computeEffectiveLrigLimit(
+  state: PlayerState,
+  otherState: PlayerState,
+  cardMap: Map<string, CardData>,
+  effectsMap: Map<string, CardEffect[]>,
+  isOwnerTurn: boolean,
+): number {
+  const center = lrigCardOf(state, state.field.lrig.at(-1) ?? '', cardMap);
   const centerLevel = parseInt(center?.Level ?? '0', 10) || 0;
   const limitUpperBonus = state.limit_upper_token
     && (state.field.assist_lrig_l ?? []).length === 0
@@ -64,11 +63,11 @@ export function computeEffectiveLrigLimit(
   // アシストルリグに書かれているリミット（レベル2＝＋1・レベル1＝0）を足す。🔴2026-12-27（報告 `32cf7b2f`）＝旧は**いるだけで**1体につき＋1していた。
   //   アシストの枠にいる普通のルリグ（最初のレベル0・《アンリミテッドグロウ！》のレベル3）の数値は足さない（公式FAQ `WX26-P1-049`「記載されている元々のリミットの数値は無視され」）。
   const assistLimit = (stack: string[] | undefined): number => {
-    const top = stack?.at(-1), card = top ? lrigCardOf(state, top) : undefined;
+    const top = stack?.at(-1), card = top ? lrigCardOf(state, top, cardMap) : undefined;
     return card?.Type === 'アシストルリグ' ? parseLimit(card.Limit) : 0;
   };
 
-  return (selfBaseOverride ?? basicOverride ?? copiedLimit ?? parseLimit(center?.Limit))
+  return basicLrigLimit(state, otherState, cardMap, effectsMap)
     + assistLimit(state.field.assist_lrig_l) + assistLimit(state.field.assist_lrig_r)
     + (state.lrig_limit_mod ?? 0)
     // 「次の〈このプレイヤーの〉メインフェイズの間」（`O-588`）＝メインフェイズに入ってから終わるまで。

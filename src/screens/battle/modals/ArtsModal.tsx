@@ -4,7 +4,7 @@ import { useCostOf } from '../useCost';
 import { keySlotCardNums } from '../../../engine/effectEngine';
 import { payerAffordFields, artsSetCostOf } from '../artsUseGate';
 import { createPortal } from 'react-dom';
-import type { Dispatch, SetStateAction } from 'react';
+import { useState, type Dispatch, type SetStateAction } from 'react';
 import type { CardData } from '../../../types';
 import { matchesFilter, cardOf } from '../../../engine/execUtils';
 import { C } from '../../../components/BoardComponents';
@@ -14,6 +14,7 @@ import { UseCostPaymentPanel } from './UseCostPaymentPanel';
 import { energyPayEntryLabel } from '../energyPaySource';
 import type { BattleModalCtx } from './types';
 import { CardThumb } from './CardThumb';
+import { EncoreKeyPicker } from './EncoreKeyPicker';
 import { PICK_TINT, confirmColor, pickBorder, pickCardStyle } from '../pickStyle';
 import { PickMark } from './PickMark';
 import { backdropCancel } from '../modalBackdrop';
@@ -47,13 +48,16 @@ interface ArtsModalProps {
   setIsEncore: Dispatch<SetStateAction<boolean>>;
   keySubstituteEnabled: boolean;
   setKeySubstituteEnabled: Dispatch<SetStateAction<boolean>>;
-  executeArts: (card: CardData, costIndices: Set<number>, betCoins?: number, encore?: boolean, discardIndices?: Set<number>, useKeySub?: boolean, boosting?: boolean, useCostPayKeys?: Set<string>, declaredChooseCount?: number, encoreUnderIndices?: Set<number>) => void;
+  executeArts: (card: CardData, costIndices: Set<number>, betCoins?: number, encore?: boolean, discardIndices?: Set<number>, useKeySub?: boolean, boosting?: boolean, useCostPayKeys?: Set<string>, declaredChooseCount?: number, encoreUnderIndices?: Set<number>, encoreKeyId?: string) => void;
   toggleArtsCostCard: (idx: number) => void;
 }
 
 export function ArtsModal(p: ArtsModalProps) {
   const { myArtsPayerCtx, my, op, isMyTurn, loading, battleCards, battleCardMap, effectsMap, myEnaAllMulti, myEnaMultiStripped, myEnergyTrashSubInfo, isActionBlocked , myEnergyPayPool } = p.ctx;
   const { pendingArtsFromOppLrigTrash } = p;
+  const [encoreKeyPick, setEncoreKeyPick] = useState('');
+  const myKeys = keySlotCardNums(my);
+  const encoreKeyId = myKeys.includes(encoreKeyPick) ? encoreKeyPick : myKeys[0];
   const { showArtsModal, setShowArtsModal, pendingArtsCard, setPendingArtsCard, selectedArtsCost, setSelectedArtsCost, selectedArtsDiscard, setSelectedArtsDiscard, selectedArtsUseCostPay, setSelectedArtsUseCostPay, selectedArtsEncoreUnder, setSelectedArtsEncoreUnder, declaredArtsChooseCount, setDeclaredArtsChooseCount, betAmount, setBetAmount, isBoosting, setIsBoosting, isEncore, setIsEncore, keySubstituteEnabled, setKeySubstituteEnabled, executeArts, toggleArtsCostCard } = p;
   const cancel = () => {
     setShowArtsModal(false);
@@ -367,6 +371,7 @@ export function ArtsModal(p: ArtsModalProps) {
                       </div>
                     </>
                   )}
+                  {isEncore && encoreTrashKey && <EncoreKeyPicker keys={myKeys} cardMap={battleCardMap} picked={encoreKeyId} onPick={setEncoreKeyPick} />}
                   {artsDiscardCost > 0 && (
                     <>
                       <p style={{ color: C.text, fontSize: 12, margin: 0 }}>
@@ -406,7 +411,7 @@ export function ArtsModal(p: ArtsModalProps) {
                   )}
                   <div style={MODAL_BUTTONS}>
                     <CancelButton onClick={cancel} loading={loading} />
-                    <button onClick={() => executeArts(pendingArtsCard, selectedArtsCost, betAmount, isEncore, selectedArtsDiscard, keySubstituteEnabled, isBoosting, useCostIncomplete ? new Set() : selectedArtsUseCostPay, declaredChooseTerms ? declaredArtsChooseCountClamped : undefined, isEncore && encoreExceed > 0 ? selectedArtsEncoreUnder : undefined)}
+                    <button onClick={() => executeArts(pendingArtsCard, selectedArtsCost, betAmount, isEncore, selectedArtsDiscard, keySubstituteEnabled, isBoosting, useCostIncomplete ? new Set() : selectedArtsUseCostPay, declaredChooseTerms ? declaredArtsChooseCountClamped : undefined, isEncore && encoreExceed > 0 ? selectedArtsEncoreUnder : undefined, isEncore && encoreTrashKey ? encoreKeyId : undefined)}
                       disabled={loading || !isValid}
                       style={{ ...MODAL_CONFIRM, borderRadius: 8, border: 'none',
                         backgroundColor: confirmColor(isValid),

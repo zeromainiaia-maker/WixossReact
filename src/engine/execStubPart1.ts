@@ -1,4 +1,5 @@
 import { applyEffectUseDeclare, askEffectUsePayment, canUseByEffect, payQueuedAdditionalCost, skipEffectUse } from './effectUseGate';
+import { basicLrigLimit } from '../screens/battle/lrigLimit';
 import { cannotLeaveFieldByEffect, isEffectImmuneTarget, isImmovableByEffect, oppZoneMoveBlocked } from './execUtils';
 import { askRevealPlusOneStub } from './revealPlusOne';
 import { isSigniCard } from '../utils/cardType';
@@ -4013,14 +4014,18 @@ export function execStubPart1(
           logsGA.push(`グロウフェイズ開始時リミット+${g.value}（このゲーム・累積）`);
           break;
         case 'lrigCopyOppLevelLimit':
-          // 🆕**名指しされたカード名も保存する**（§5.3 `O-226`）＝読み手（`lrigLimit.ts`）が
-          //   「いまセンターに居るのがそのカードか」を見て初めて、裏返った後にコピーが切れる。
-          ctxGA = { ...ctxGA, ownerState: { ...ctxGA.ownerState,
-            lrig_copy_opp_level_limit: true,
-            ...(g.cardName ? { lrig_copy_opp_level_limit_card_name: g.cardName } : {}) } };
-          logsGA.push(g.cardName
-            ? `《${g.cardName}》のレベル・リミットを相手センタールリグからコピー（このゲーム）`
-            : 'ルリグのレベル・リミットを相手センタールリグからコピー（このゲーム）');
+          // 🔑使った時点の相手の基本レベル・基本リミットを控える（公式FAQ `WXK03-003A`＝あとで相手がグロウしても変わらない）。
+          // 🔴2026-12-27（報告 `771ed008`）＝旧はリミットだけを毎回相手から読み直し、レベルは写していなかった。
+          {
+            const oppCenterCL = ctxGA.otherState.field.lrig.at(-1);
+            const oppCardCL = oppCenterCL ? cardOf(ctx.cardMap, ctxGA.otherState.card_identity_overrides?.[oppCenterCL] ?? oppCenterCL) : undefined;
+            const levelCL = parseInt(oppCardCL?.Level ?? '', 10);
+            if (!ctx.sourceCardNum || !Number.isFinite(levelCL)) { logsGA.push('写す相手のセンタールリグがいない'); break; }
+            const limitCL = basicLrigLimit(ctxGA.otherState, ctxGA.ownerState, ctx.cardMap, ctx.effectsMap ?? new Map());
+            ctxGA = { ...ctxGA, ownerState: { ...ctxGA.ownerState, lrig_copied_level_limit: {
+              cardNum: ctx.sourceCardNum.split('#')[0], level: levelCL, limit: limitCL === Infinity ? '∞' : String(limitCL) } } };
+            logsGA.push(`このゲームの間、${g.cardName ? `《${g.cardName}》` : 'ルリグ'}の基本レベルは${levelCL}・基本リミットは${limitCL === Infinity ? '∞' : limitCL}になる`);
+          }
           break;
         case 'nthActivationFlip': {
           // 🆕**裏返しを実装した**（§5.3 `O-226`・2026-09-06）＝旧実装は回数を数えて**ログを1行出すだけ**で、
@@ -5332,7 +5337,8 @@ export function execStubPart1(
     return needsInteraction(addLog(ctx, 'キー１枚をルリグトラッシュに置いてもよい'), pendingKey);
   }
   if (stub.id === 'INTERNAL_TRASH_OWN_KEY') {
-    const wantTOK = typeof stub.value === 'string' ? stub.value : keySlotCardNums(ctx.ownerState)[0];
+    // `'self'`＝「**この**キーを」（効果元のキー）。🔴2026-12-27（報告 `6fa48150`）＝旧は枠の1枚目を置いていた（キーが2枚あると別のキーが消えた）。
+    const wantTOK = stub.value === 'self' ? ctx.sourceCardNum : typeof stub.value === 'string' ? stub.value : keySlotCardNums(ctx.ownerState)[0];
     const removedTOK = wantTOK ? removeKeyToLrigTrash(ctx.ownerState.field, ctx.ownerState.lrig_trash, wantTOK) : null;
     if (!removedTOK?.removed) return doneFailed(addLog(ctx, 'キーなし'));
     const newOwner = { ...ctx.ownerState, field: removedTOK.field, lrig_trash: removedTOK.lrigTrash };

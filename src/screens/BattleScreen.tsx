@@ -2886,13 +2886,13 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
 
 
   /** 人間UI（`ArtsModal` / ルリグデッキのカード詳細）から呼ぶ薄いラッパー。本体は `performArts`。 */
-  const executeArts = async (card: CardData, costIndices: Set<number>, betCoins: number = 0, encore: boolean = false, discardIndices: Set<number> = new Set(), useKeySub = false, boosting = false, useCostPayKeys: Set<string> = new Set(), declaredChooseCount?: number, encoreUnderIndices?: Set<number>) => {
+  const executeArts = async (card: CardData, costIndices: Set<number>, betCoins: number = 0, encore: boolean = false, discardIndices: Set<number> = new Set(), useKeySub = false, boosting = false, useCostPayKeys: Set<string> = new Set(), declaredChooseCount?: number, encoreUnderIndices?: Set<number>, encoreKeyId?: string) => {
     if (loading) return;
     // 🆕§5.3 `O-586`＝相手のルリグトラッシュから開いたアーツ（閉じる前に控える）。
     const fromOppLrigTrash = pendingArtsFromOppLrigTrash ?? undefined;
     closeArtsModal();
     setKeySubstituteEnabled(false);
-    await performArts(card, { costIndices, betCoins, encore, discardIndices, useKeySub, boosting, useCostPayKeys, declaredChooseCount, fromOppLrigTrash, encoreUnderIndices }, {
+    await performArts(card, { costIndices, betCoins, encore, discardIndices, useKeySub, boosting, useCostPayKeys, declaredChooseCount, fromOppLrigTrash, encoreUnderIndices, encoreKeyId }, {
       actor: my, opponent: op,
       actorId: user.id, actorKey: isHost ? 'host_state' : 'guest_state',
       isActorTurn: isMyTurn,
@@ -3022,7 +3022,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
   // 🆕§5.6 `C-10` 第2段（2026-09-22）＝**本体は `controller/performCutinUse.ts`**（242行を逐語で移設し
   //   応答者をパラメータ化）。🔴**旧はこの式が画面の「自分」で閉じており、CPU はカットイン窓で常にパスするしかなかった。**
   //   ここは材料（応答者・エナ支払い元・画面だけが持つ口）を渡すだけ。
-  const handleCutinUse = async (candidate: CutinCandidate, costIndices: Set<number>, underTrashKeys: Set<string> = new Set(), betCoins = 0, encore = false) =>
+  const handleCutinUse = async (candidate: CutinCandidate, costIndices: Set<number>, underTrashKeys: Set<string> = new Set(), betCoins = 0, encore = false, encoreKeyId?: string) =>
     performCutinUse(candidate, costIndices, underTrashKeys, betCoins, selectedCutinExceed, {
       actor: my, opponent: op, actorId: user.id, actorIsHost: isHost, isActorTurn: isMyTurn,
       energyPayPool: myEnergyPayPool, enaAllMulti: myEnaAllMulti, enaMultiStripped: myEnaMultiStripped,
@@ -3035,7 +3035,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
         const { data, error } = await persist.fetchState();
         return { data: data ?? null, error: error ? { message: error.message } : null };
       },
-    }, encore);
+    }, encore, encoreKeyId);
 
   // フェイズ別・手札カードアクションを返す
   // カードを押したときの操作一覧（手札・トラッシュ・エナ・ルリグデッキ）＝本体は `battle/cardActions.ts`（純関数）。

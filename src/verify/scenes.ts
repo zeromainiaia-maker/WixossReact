@@ -42,4 +42,5 @@ export const SCENES: Record<string, Scene> = {
   'アップの支払い（2つ）': { window: 'UpkeepPayDialog', phase: 'UP', set: h => { h.lrig_upkeep_condition = 'pay_colorless3'; h.lrig_upkeep_more = ['discard_or_colorless1']; h.field.lrig_down = true; } },
   'ガードを捨ててバリア': { window: 'GuardBarrierActModal', phase: 'MAIN', tap: /^my-lrig-slot-center|^【起】ガード|^✓?$/, set: (h, _g, k) => { h.game_guard_barrier_act = true; h.hand.push(...k.find(c => c.Guard === '1', 2)); } },
   'チアゾーンのアタック': { window: 'CheerAttackTargetModal', phase: 'ATTACK_SIGNI', set: (h, g, k) => { duel(h, g, k); h.field.signi = [null, null, null]; h.field.cheer = signi(k, c => pw(c) >= 10000)[0]; } },
+  'アンコールのキー': { window: 'EncoreKeyPicker', phase: 'MAIN', tap: /lrig-deck|ルリグデッキ|セレクト|使用|アンコール|^encore-key/, set: (h, _g, k) => { h.hand = []; h.lrig_deck = [k.id('SPK01-13')]; h.field.key_piece = k.id('WDK06-R09'); h.field.key_piece_extra = [k.id('WX20-021')]; } },
 };

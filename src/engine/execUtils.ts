@@ -1078,7 +1078,8 @@ export function canAffordOptionalCostSpec(spec: OptionalCostSpec, ctx: ExecCtx):
   }
   // キーを場に持っていなければ払えない（＝「そうした場合」の帰結も起きない）
   // 🔴2026-12-12＝増設枠（`key_piece_extra`）のキーでも払える（旧＝メイン枠だけ）。
-  if (spec.trashOwnKey && keySlotCardNums(ctx.ownerState).length === 0) return false;
+  // 「**この**キーを」＝効果元のキーが場に残っていること（ほかのキーでは払えない）。
+  if (spec.trashOwnKey && !(ctx.sourceCardNum && keySlotCardNums(ctx.ownerState).includes(ctx.sourceCardNum))) return false;
   if (spec.fieldDown) {
     // アップ状態の自分シグニがN体そろっているか（`isUp` はフィルタ側で判定される）
     // 🆕`excludeSelf`＝「アップ状態の**他の**シグニ1体をダウンする」（2026-09-10・`SPDi43-06-E2`）。
@@ -1162,6 +1163,7 @@ export function optionalCostExtraLabels(spec: OptionalCostSpec): string[] {
   return [
     ...(spec.selfTrash ? ['このシグニをトラッシュ'] : []),
     ...(spec.selfToEnergy ? ['このシグニをエナゾーンへ'] : []),
+    ...(spec.trashOwnKey ? ['このキーをルリグトラッシュへ'] : []),
     ...(spec.selfEnergyToDeckBottom ? ['このシグニをエナゾーンからデッキの一番下へ'] : []),
     ...(spec.selfExileFromTrash ? ['トラッシュにあるこのカードをゲームから除外'] : []),
     ...(spec.trashExile ? [`${spec.trashExile.owner === 'any' ? 'いずれかの' : '自分の'}トラッシュから${spec.trashExile.count}枚を除外`] : []),
@@ -1296,7 +1298,7 @@ export function optionalCostPaySteps(spec: OptionalCostSpec): EffectAction[] {
       target: { type: 'SIGNI', owner: 'self', count: spec.fieldToLrigTrash.count, filter: spec.fieldToLrigTrash.filter },
     } as EffectAction] : []),
     // キーは既存の内部ハンドラ（`INTERNAL_TRASH_OWN_KEY`）で場→ルリグトラッシュへ移す。
-    ...(spec.trashOwnKey ? [{ type: 'STUB', id: 'INTERNAL_TRASH_OWN_KEY' } as EffectAction] : []),
+    ...(spec.trashOwnKey ? [{ type: 'STUB', id: 'INTERNAL_TRASH_OWN_KEY', value: 'self' } as EffectAction] : []),
     ...(spec.fieldDown ? [{
       type: 'DOWN',
       // ⚠`excludeSelf` は候補集めの側の責務（`fieldCandidatesByOwner` の `dropSelf`）＝filter へ載せる。

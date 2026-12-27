@@ -268,6 +268,7 @@ import { performSigniAttack as performSigniAttackGolden } from '../src/screens/b
 import { performLrigAttack as performLrigAttackGolden } from '../src/screens/battle/controller/performLrigAttack';
 import { powerZeroBanishCandidates, resolvePendingSigniBattleFor } from '../src/screens/battle/controller/resolveSigniBattle';
 import { effectCheckDestination, promoteWaitingCheck } from '../src/screens/battle/checkByEffect';
+import { payEncoreZones as payEncoreZonesG } from '../src/screens/battle/encoreCost';
 import { applyInnocence, restoreInnocence } from '../src/engine/innocence';
 import { resetUsageForNewLrig } from '../src/engine/grantedStore';
 import { buildBattleMaterials, buildBattleCardMap, buildBattleCardMap as buildBattleCardMapHeart } from '../src/screens/battle/controller/battleMaterials';
@@ -33297,7 +33298,7 @@ test('2026-12-12 増設枠のキー（key_piece_extra）もキーとして読む
   //   またはメイン枠のキーだけが場を離れたあとに残ったキーは、払えない・流れない・能力が効かない・盤面に出なかった。
   const K = 'WXK08-015';   // 任意のキー番号（中身は問わない）
   const extraOnly = (st: PlayerState): PlayerState => ({ ...st, field: { ...st.field, key_piece: null, key_piece_extra: [K] } });
-  const c = mkCtx({}, {}, 'WXK08-010');
+  const c = mkCtx({}, {}, K);
   const cx = { ...c, ownerState: extraOnly(c.ownerState) } as ExecCtx;
   const spec = resolveOptionalCostSpec({ type: 'STUB', id: 'OPTIONAL_COST', costColors: [], trashOwnKey: true } as never, cx);
   ok(canAffordOptionalCostSpec(spec, cx), '🔴増設枠のキーしか無いと「キーを置く」任意コストを払えない');
@@ -47094,7 +47095,7 @@ test('OPTIONAL_COST{trashOwnKey}: キーが無ければ払えず、払えば場�
       then: { type: 'DRAW', owner: 'self', count: 1 } },
   ] } as unknown as EffectAction;
   const withKey = (key: string | null): ExecCtx => {
-    const c = mkCtx({ signi: [SIGNI, null, null] }, {}, SIGNI);
+    const c = mkCtx({ signi: [SIGNI, null, null] }, {}, KEY);
     c.ownerState = { ...c.ownerState, field: { ...c.ownerState.field, key_piece: key } } as PlayerState;
     return c;
   };
@@ -72620,10 +72621,10 @@ test('§5.3 O-60 第49: WXK03-003A-E2 は STUB が2つ並ぶが使用回数は1�
     const gaNodes = (seq.steps ?? [seq as { type: string; id?: string; gameGrants?: unknown[] }]).filter(s => s.type === 'STUB' && s.id === 'GAIN_ABILITY_THIS_GAME');
     eq(gaNodes.length, 1, '2026-12-25＝宣言を持つ1つだけ（旧＝空の2つ目が残り「[未実装]」とログに出た）');
     ok((gaNodes[0]?.gameGrants?.length ?? 0) > 0, '全部の宣言が1つ目に入っている');
-    const r = run(eff.action, mkCtx({}, {}, 'WXK03-003A'));
+    const r = run(eff.action, mkCtx({}, { lrig: ['WXDi-P11-010B'] }, 'WXK03-003A'));
     ok(r.done); if (!r.done) return;
     eq(r.ownerState.lrig_activation_count?.['WXK03-003A'], 1, '1回の起動で+1');
-    eq(r.ownerState.lrig_copy_opp_level_limit, true, 'レベル・リミットのコピー宣言も立つ');
+    eq(r.ownerState.lrig_copied_level_limit?.limit, '9', '相手のリミットも写る');
   } finally { cursor = savedCursor; }
 });
 
@@ -78631,10 +78632,11 @@ test('§5.3 O-226: 5回目の【起】でセンタールリグが裏面へ差し
      '🔴`flipTo` が無いと engine は裏返さない（fail-closed）');
 
   const center = fresh();
-  let ctx = mkCtx({ lrig: [center] }, {}, 'WXK03-003A');
+  let ctx = mkCtx({ lrig: [center] }, { lrig: ['WXDi-P11-010B'] }, 'WXK03-003A');
+  // この試験の個体番号は表の面の番号を含まない＝写しの対象を合わせる。
   for (let i = 1; i <= 4; i++) {
     const r = run(eff.action, ctx);
-    ctx = { ...ctx, ownerState: r.ownerState } as ExecCtx;
+    ctx = { ...ctx, ownerState: { ...r.ownerState, lrig_copied_level_limit: { ...r.ownerState.lrig_copied_level_limit!, cardNum: center.split('#')[0] } } } as ExecCtx;
     eq(r.ownerState.card_identity_overrides?.[center], undefined, `${i}回目では裏返らない`);
     eq(r.ownerState.lrig_activation_count?.['WXK03-003A'], i, `カウンタが1回の起動で1だけ進む（${i}）`);
   }
@@ -115474,6 +115476,60 @@ test('「すべてを除外する」は選ばせずに進める（WX11-052-E3）
   eq([r.otherState.hand.length, r.otherState.energy.length, r.otherState.trash.length].join(), [0, 0, ctx.otherState.trash.length].join());
 }));
 
+
+// ── 2026-12-27 CPU観戦の報告3件（771ed008・6fa48150・470f671c）──
+test('2026-12-27 《夢限　-Ｐ-》の【起】は相手の基本レベルも写し、使った時点の値で固定する（公式FAQ WXK03-003A）', () => withSavedCursor(() => {
+  const C0 = 'WXK03-003A#1', O3 = 'WD01-002#g1', O4 = 'WXK02-001#g1';   // 相手＝レベル3・リミット8 → レベル4・リミット11
+  const eff = effectsMap.get('WXK03-003A')!.find(e => e.effectId === 'WXK03-003A-E2')!;
+  const cards = new InstanceMap(cardMap as Map<string, CardData>);
+  const base = mkCtx({ lrig: [C0], signi: [null, null, null] }, { lrig: [O3] }, C0);
+  const c = { ...base, cardMap: cards } as ExecCtx;
+  const used = run(eff.action, c);
+  const me = used.ownerState as PlayerState, op = used.otherState as PlayerState;
+  const seen = (m: PlayerState, o: PlayerState) => ({
+    level: applyTimedBaseLevelOverrides(cards, m, o).get(m.field.lrig.at(-1)!)?.Level,
+    limit: computeEffectiveLrigLimit(m, o, cards, effectsMap, true) });
+  eq(JSON.stringify(seen(base.ownerState, op)), '{"level":"1","limit":2}', '対照＝使う前は印刷値');
+  eq(JSON.stringify(seen(me, op)), '{"level":"3","limit":8}', '🔴相手のレベルが写っていない（レベル1のままだとシグニを出せない）');
+  const grown = { ...op, field: { ...op.field, lrig: [O3, O4] } } as PlayerState;
+  eq(JSON.stringify(seen(me, grown)), '{"level":"3","limit":8}', '🔴相手がグロウしたら写した値まで変わった');
+  // 裏返ったら切れる
+  eq(seen({ ...me, card_identity_overrides: { [C0]: 'WXK03-003B' } } as PlayerState, op).limit, 12, '裏面は印刷のリミット12');
+  // イノセンス＝使ったターンだけレベル1・リミット2に戻り、超過したシグニはトラッシュ
+  const lv2 = 'WD01-016#1';
+  const withSigni = { ...me, field: { ...me.field, signi: [[lv2], null, null] } } as PlayerState;
+  const inn = applyInnocence(op, withSigni).opp;
+  eq(JSON.stringify(seen(inn, op)), '{"level":"1","limit":2}', '🔴イノセンスで元に戻らない');
+  eq(planLimitExcess({ owner: withSigni, opponent: op, cardMap: cards, effectsMap, isOwnerTurn: false }).levelOverZones.length, 0, '対照＝写している間は超過しない');
+  eq(planLimitExcess({ owner: inn, opponent: op, cardMap: cards, effectsMap, isOwnerTurn: false }).levelOverZones.join(), '0', '🔴レベル超過のシグニが残る');
+  eq(JSON.stringify(seen(restoreInnocence(inn), op)), '{"level":"3","limit":8}', '🔴ターンが終わっても戻らない');
+}));
+test('2026-12-27 《メル＝マドラー》の「このキー」はほかのキーを置かない・効果元が場に無ければ払えない', () => withSavedCursor(() => {
+  const MEL = 'WDK06-R09#1', OTHER = 'WX20-021#1';
+  const c = mkCtx({}, {}, MEL);
+  const at = (key_piece: string | null, key_piece_extra: string[]) =>
+    ({ ...c, ownerState: { ...c.ownerState, field: { ...c.ownerState.field, key_piece, key_piece_extra } } } as ExecCtx);
+  const cx = at(OTHER, [MEL]);
+  const spec = resolveOptionalCostSpec({ type: 'STUB', id: 'OPTIONAL_COST', costColors: [], trashOwnKey: true } as never, cx);
+  const r = finish(executeAction({ type: 'SEQUENCE', steps: optionalCostPaySteps(spec) } as EffectAction, cx), cx);
+  eq(r.ownerState.field.key_piece, OTHER, '🔴別のキーが場を離れた');
+  ok(r.ownerState.lrig_trash.includes(MEL) && !(r.ownerState.field.key_piece_extra ?? []).includes(MEL), '🔴このキーが残った');
+  ok(!canAffordOptionalCostSpec(spec, at(OTHER, [])), '🔴このキーが場に無いのに払える');
+}));
+test('2026-12-27 アンコールの「キー１枚」は選んだキーを置く（SPK01-13）', () => withSavedCursor(() => {
+  const A = 'WDK06-R09#1', B = 'WX20-021#1';
+  const c = mkCtx({}, {}, SIGNI);
+  const st = { ...c.ownerState, field: { ...c.ownerState.field, key_piece: A, key_piece_extra: [B] } } as PlayerState;
+  const spec = encoreCostOf('SPK01-13', effectsMap)!;
+  const paid = payEncoreZonesG(st, spec, cardMap as Map<string, CardData>, undefined, B)!.state;
+  ok(paid.field.key_piece === A && paid.lrig_trash.includes(B), '🔴選んでいないキーを置いた');
+  eq(payEncoreZonesG(st, spec, cardMap as Map<string, CardData>, undefined, 'WX01-001#9'), null, '場に無いキーでは払えない');
+}));
+test('2026-12-27 CPU観戦の盤面のカード表は計算と同じ集め方（裏面を含む）', () => {
+  const src = fs.readFileSync(join(root, 'src/screens/SpectateScreen.tsx'), 'utf8');
+  eq((src.match(/cardsForMatch\(cards, /g) ?? []).length, 2, '🔴観戦の表示側が裏面を落とす集め方に戻った');
+  ok(cardsForMatch([...cardMap.values()] as CardData[], ['WXK03-003A#1']).some(x => x.CardNum === 'WXK03-003B'), '裏面が入る');
+});
 
 void (async () => {
 for (const t of asyncTestQueue) {

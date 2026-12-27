@@ -29,7 +29,7 @@ export function encorePayable(my: PlayerState, spec: EncoreCostSpec, cardMap: Ma
 
 /** センタールリグの下・キーの支払い（コインと手札は使用の経路がまとめて払う）。払えなければ `null`。 */
 export function payEncoreZones(
-  state: PlayerState, spec: EncoreCostSpec, cardMap: Map<string, CardData>, underIndices?: Set<number>,
+  state: PlayerState, spec: EncoreCostSpec, cardMap: Map<string, CardData>, underIndices?: Set<number>, keyId?: string,
 ): { state: PlayerState; logs: string[] } | null {
   let st = state;
   const logs: string[] = [];
@@ -43,9 +43,11 @@ export function payEncoreZones(
     logs.push(`アンコール：センタールリグの下から${spec.exceed}枚をルリグトラッシュに置いた：${quotedNames([...idx].map(i => pool[i]), cardMap)}`);
   }
   if (spec.trashOwnKey) {
-    const key = keySlotCardNums(st)[0];
+    // 「キー１枚を」＝持ち主が選ぶ（未指定＝CPU・1枚しか無いときは先頭）。
+    const key = keyId ?? keySlotCardNums(st)[0];
     if (!key) return null;
     const r = removeKeyToLrigTrash(st.field, st.lrig_trash, key);
+    if (!r.removed) return null;
     st = { ...st, field: r.field, lrig_trash: r.lrigTrash };
     logs.push(`アンコール：キーを場からルリグトラッシュに置いた：${quotedNames([key], cardMap)}`);
   }

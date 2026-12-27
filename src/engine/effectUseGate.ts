@@ -9,7 +9,7 @@ import type { EffectAction, StubAction } from '../types/effects';
 import type { PlayerState, TurnPhase } from '../types';
 import type { ExecCtx, ExecResult } from './execUtils';
 import { addLog, canPayOptionalCost, cardOf, done, evalUseCondition, getCardNum, handDiscardedMark, needsInteraction } from './execUtils';
-import { calcContinuousBlockedActions, collectBlockLowCostSpellCount } from './effectEngine';
+import { keySlotCardNums, calcContinuousBlockedActions, collectBlockLowCostSpellCount } from './effectEngine';
 import { condAll } from './effectConditions';
 import { isSpellUseBlockedFor } from '../screens/battle/spellUseGate';
 import { buildArtsPayerCtx, isArtsUseBlockedFor } from '../screens/battle/artsUseGate';
@@ -189,12 +189,21 @@ export function applyEffectUseDeclare(stub: StubAction, ctx: ExecCtx): ExecResul
       continuation: { ...stub, value: 'picked' } as StubAction as EffectAction,
     });
   }
+  // 「キー１枚を」＝場に2枚以上あれば持ち主が選ぶ。
+  const keys = enc?.trashOwnKey ? keySlotCardNums(my) : [];
+  if (keys.length > 1 && !stub.pickedKey) {
+    return needsInteraction(addLog(ctx, 'アンコールで場からルリグトラッシュに置くキーを選ぶ'), {
+      type: 'CHOOSE', count: 1,
+      options: keys.map((k, i) => ({ id: `key${i}`, label: `${cardOf(ctx.cardMap, k)?.CardName ?? k}をルリグトラッシュに置く`,
+        action: { ...stub, pickedKey: k } as StubAction as EffectAction, available: true })),
+    });
+  }
   const picks = need > 0 ? (stub.value === 'picked' ? ctx.lastProcessedCards ?? [] : pool.slice(0, need)) : [];
   let st: PlayerState = my;
   let cur = ctx;
   if (enc) {
     if (enc.handDiscardSigni) st = discardForCost(st, ctx.otherState, picks);
-    const paid = payEncoreZones(st, enc, ctx.cardMap, enc.exceed ? new Set(picks.map(n => under.indexOf(n))) : undefined);
+    const paid = payEncoreZones(st, enc, ctx.cardMap, enc.exceed ? new Set(picks.map(n => under.indexOf(n))) : undefined, stub.pickedKey);
     if (paid) { st = paid.state; for (const l of paid.logs) cur = addLog(cur, l); }
     cur = addLog(cur, `アンコール：${cardOf(ctx.cardMap, cardNum)?.CardName ?? cardNum}をルリグデッキに戻す`);
   }

@@ -3,7 +3,7 @@ import { useCostOf } from '../useCost';
 import { isSpellTargetDeclaration } from '../declaredModes';
 import { payerAffordFields, artsSetCostOf } from '../artsUseGate';
 import { createPortal } from 'react-dom';
-import type { Dispatch, SetStateAction } from 'react';
+import { useState, type Dispatch, type SetStateAction } from 'react';
 import { cardOf } from '../../../engine/effectExecutor';
 import { C } from '../../../components/BoardComponents';
 import { ignoreArtsCostColors, canAffordEnergyCostWithSubstitutes, isEnergyPaymentSelectionValid, colorlessPayableColorsOf, parseGrowCost, isMultiEna, effectEnergyCostStr, betOptionsOf, computeCostReplacement, costReplacementOf, coinPayableFor, encoreCostOf, energyCostToString } from '../costs';
@@ -11,8 +11,9 @@ import { encorePayable } from '../encoreCost';
 import type { BattleModalCtx, CutinCandidate, EffectCutinCandidate } from './types';
 import { payUnderSelfTrash, underSelfCostCandidates } from '../underAnySigniCost';
 import { energyPoolCardNums, energyPayEntryLabel } from '../energyPaySource';
-import { collectIncreaseActCost, lrigActCostIncreaseOf } from '../../../engine/effectEngine';
+import { keySlotCardNums, collectIncreaseActCost, lrigActCostIncreaseOf } from '../../../engine/effectEngine';
 import { CardThumb } from './CardThumb';
+import { EncoreKeyPicker } from './EncoreKeyPicker';
 import { PICK_TINT, confirmColor, pickBorder, pickCardStyle } from '../pickStyle';
 import { PickMark } from './PickMark';
 import { backdropCancel } from '../modalBackdrop';
@@ -57,7 +58,7 @@ interface CutinModalProps {
   setCutinBetAmount: Dispatch<SetStateAction<number>>;
   cutinCandidates: CutinCandidate[];
   handleCutinPass: () => void;
-  handleCutinUse: (candidate: CutinCandidate, costIndices: Set<number>, underTrashKeys?: Set<string>, betCoins?: number, encore?: boolean) => void;
+  handleCutinUse: (candidate: CutinCandidate, costIndices: Set<number>, underTrashKeys?: Set<string>, betCoins?: number, encore?: boolean, encoreKeyId?: string) => void;
   /** 🆕2026-12-15＝【アンコール】の宣言（`ArtsModal` と同じ state）。 */
   isEncore: boolean;
   setIsEncore: Dispatch<SetStateAction<boolean>>;
@@ -67,6 +68,9 @@ interface CutinModalProps {
 
 export function CutinModal(p: CutinModalProps) {
   const { myArtsPayerCtx, bs, user, my, op, isMyTurn, effectsMap, loading, battleCards, battleCardMap, myEnaAllMulti, myEnaMultiStripped, activeCostMods, isActionBlocked , myEnergyPayPool, } = p.ctx;
+  const [encoreKeyPick, setEncoreKeyPick] = useState('');
+  const myKeys = keySlotCardNums(my);
+  const encoreKeyId = myKeys.includes(encoreKeyPick) ? encoreKeyPick : myKeys[0];
   const { pendingCutinCard, setPendingCutinCard, selectedCutinCost, setSelectedCutinCost, selectedCutinExceed, setSelectedCutinExceed, selectedCutinUnderTrash, setSelectedCutinUnderTrash, cutinBetAmount, setCutinBetAmount, cutinCandidates, handleCutinPass, handleCutinUse, handleResonaCutinSelect, toggleCutinCostCard, isEncore, setIsEncore } = p;
   // ベット宣言でコストが置換される札（WX17-019《青×0》/ WD20-007《緑×0》）の置換後コスト。
   const betReplacesCostOf = (card: { CardNum: string; CardName?: string; Cost: string }): boolean =>
@@ -369,6 +373,7 @@ export function CutinModal(p: CutinModalProps) {
                       <span>{encoreOnModal ? 'ON' : 'OFF'}</span>
                     </button>
                   )}
+                  {encoreOnModal && encoreSpecModal.trashOwnKey && <EncoreKeyPicker keys={myKeys} cardMap={battleCardMap} picked={encoreKeyId} onPick={setEncoreKeyPick} />}
                   {totalReq > 0 && (
                     <>
                       <p style={{ color: isValid ? C.success : C.textMuted, fontSize: 12, margin: 0, textAlign: 'center' }}>
@@ -443,7 +448,7 @@ export function CutinModal(p: CutinModalProps) {
                   )}
                   <div style={MODAL_BUTTONS}>
                     <CancelButton onClick={back} loading={loading} label="戻る" />
-                    <button onClick={() => handleCutinUse(pendingCutinCard, selectedCutinCost, selectedCutinUnderTrash, cutinBetAmount, encoreOnModal)}
+                    <button onClick={() => handleCutinUse(pendingCutinCard, selectedCutinCost, selectedCutinUnderTrash, cutinBetAmount, encoreOnModal, encoreOnModal && encoreSpecModal?.trashOwnKey ? encoreKeyId : undefined)}
                       disabled={loading || !isValid}
                       style={{ ...MODAL_CONFIRM, borderRadius: 8, border: 'none',
                         backgroundColor: confirmColor(isValid),

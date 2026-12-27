@@ -6888,8 +6888,7 @@ function execDown(a: DownAction, ctx: ExecCtx): ExecResult {
         ],
       });
     }
-    const lrigCardNum = lrigTopId ? getCardNum(lrigTopId) : undefined;
-    const lrigCard = lrigCardNum ? ctx.cardMap.get(lrigCardNum) : undefined;
+    const lrigCard = lrigTopId ? cardOf(ctx.cardMap, lrigTopId) : undefined;
     const lrigLevel = lrigCard ? parseInt(lrigCard.Level ?? '', 10) : NaN;
     const newS: PlayerState = { ...state, field: { ...state.field, lrig_down: true } };
     const lrigName = lrigCard?.CardName ?? 'ルリグ';

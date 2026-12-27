@@ -374,7 +374,8 @@ function Replay({ rec, cards, initialFrame, onLeave }: {
       else if (v && typeof v === 'object') Object.values(v).forEach(collect);
     };
     collect(r0.host_state); collect(r0.guest_state);
-    return cards.filter(c => ids.has(c.CardNum) || /-TK/.test(c.CardNum));
+    // 🔴2026-12-27（報告 `470f671c`）＝計算と同じ集め方（旧＝山のカードとトークンだけ＝裏面が無く、裏返っても絵が変わらなかった）。
+    return cardsForMatch(cards, ids);
   }, [rec, cards]);
   const baseEffectsMap = useMemo(() => buildBaseEffectsMap(usedCards), [usedCards]);
   // 🆕2026-12-06＝条件つきで得ているキーワード（セイリュのランサー 等）の印も対戦画面と同じく出す（`collectContinuousGrantedKeywords`）。

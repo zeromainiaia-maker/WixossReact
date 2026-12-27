@@ -1015,8 +1015,8 @@ function checkActiveConditionBase(
       const myLrigLC = ownerState.field.lrig.at(-1);
       const opLrigLC = otherState.field.lrig.at(-1);
       if (!myLrigLC || !opLrigLC) return false;
-      const myLvLC = parseInt(cardMap.get(baseNumLC(myLrigLC))?.Level ?? '', 10);
-      const opLvLC = parseInt(cardMap.get(baseNumLC(opLrigLC))?.Level ?? '', 10);
+      const myLvLC = parseInt((cardMap.get(myLrigLC) ?? cardMap.get(baseNumLC(myLrigLC)))?.Level ?? '', 10);
+      const opLvLC = parseInt((cardMap.get(opLrigLC) ?? cardMap.get(baseNumLC(opLrigLC)))?.Level ?? '', 10);
       if (isNaN(myLvLC) || isNaN(opLvLC)) return false;
       return compare(myLvLC, cond.operator, opLvLC);
     }
@@ -5590,7 +5590,7 @@ export function collectSpecificCardCostReductions(
   //   「センタールリグのレベル1につき《青×1》」は**支払う瞬間の**レベルで決まるので、
   //   予約時ではなくこの読み口で数える（UI 5経路は確定値だけを見る＝片肺が起きない）。
   const centerLrigLevelSCCR = state.field.lrig.length
-    ? parseInt(cardMap.get(baseNumSCCR(state.field.lrig.at(-1)!))?.Level ?? '0') || 0
+    ? parseInt((cardMap.get(state.field.lrig.at(-1)!) ?? cardMap.get(baseNumSCCR(state.field.lrig.at(-1)!)))?.Level ?? '0') || 0
     : 0;
   for (const r of state.turn_specific_cost_reductions ?? []) {
     const amount = r.perCenterLrigLevel !== undefined
@@ -9816,6 +9816,13 @@ function writeLevelOverrides(cardMap: Map<string, CardData>, overrides: Array<{ 
   return newMap;
 }
 
+/** いまのセンタールリグに効いている「基本レベルと基本リミットの写し」（`WXK03-003A`）。別のルリグ・裏返った後は無い。 */
+export function copiedLevelLimitOf(state: PlayerState): PlayerState['lrig_copied_level_limit'] {
+  const copied = state.lrig_copied_level_limit, center = state.field?.lrig?.at(-1);
+  if (!copied || !center || baseNumOf(center) !== copied.cardNum || state.card_identity_overrides?.[center]) return undefined;
+  return copied;
+}
+
 /**
  * 🆕§5.3 `O-375`＝**state に積まれた期間つきの基本レベル上書き**（効果の解決で書かれる store）だけを列挙する。
  * - `attack_phase_level_overrides`（ターン終了時まで）
@@ -9826,6 +9833,9 @@ function writeLevelOverrides(cardMap: Map<string, CardData>, overrides: Array<{ 
  */
 export function timedBaseLevelOverrideEntries(state: PlayerState): Array<{ cn: string; level: number }> {
   const out: Array<{ cn: string; level: number }> = [];
+  // 🔴2026-12-27（CPU観戦の報告 `771ed008`）＝相手のセンタールリグから写した基本レベル（`WXK03-003A`）。旧＝リミットだけ写り、レベル1のままでシグニを出せなかった。
+  const copied = copiedLevelLimitOf(state);
+  if (copied) out.push({ cn: state.field.lrig.at(-1)!, level: copied.level });
   for (const [cn, level] of Object.entries(state.attack_phase_level_overrides ?? {})) {
     if (typeof level === 'number') out.push({ cn, level });
   }

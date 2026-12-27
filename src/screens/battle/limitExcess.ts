@@ -164,7 +164,9 @@ export function planLimitExcess(p: {
   const printedCenterLevel = printedLevelOf(centerInstance);
   if (!Number.isFinite(centerLevel)) return EMPTY_PLAN;
   /** センタールリグのレベルが**下がっている**＝この盤面の超過は「変動によるもの」。 */
-  const centerLowered = Number.isFinite(printedCenterLevel) && centerLevel < printedCenterLevel;
+  //   写していた基本レベル（`WXK03-003A`）がイノセンスで止まったときも下がった扱い（公式FAQ＝超過したシグニはトラッシュ）。
+  const centerLowered = (Number.isFinite(printedCenterLevel) && centerLevel < printedCenterLevel)
+    || !!owner.innocence_suspended?.some(s => s.key === 'lrig_copied_level_limit');
   const limit = computeEffectiveLrigLimit(owner, opponent, cardMap, effectsMap, p.isOwnerTurn);
   const signiLevels = calcSigniLevels(owner, opponent, effectsMap, leveledMap);
   const levels = new Map<number, number>();
