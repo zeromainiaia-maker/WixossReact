@@ -3987,7 +3987,7 @@ export function execStubPart2(
         return canUseByEffect(ctx, cn);
       });
       if (spellCandsPSFIR.length === 0) return done(addLog(ctx, '対象スペルなし'));
-      const contPSFIR: StubAction = { type: 'STUB', id: 'PLAY_SPELL_FREE_IGNORE_RESTRICTION', playSpellFree: specPSFIR };
+      const contPSFIR: StubAction = { type: 'STUB', id: 'PLAY_SPELL_FREE_IGNORE_RESTRICTION', playSpellFree: specPSFIR, ...(stub.exileAfterUse ? { exileAfterUse: true } : {}) };
       return needsInteraction(addLog(ctx, 'スペルを選択（コストなし・限定条件無視）'), {
         type: 'SELECT_TARGET', candidates: spellCandsPSFIR, count: 1, optional: false,
         targetScope: scopePSFIR, thenAction: contPSFIR as EffectAction,

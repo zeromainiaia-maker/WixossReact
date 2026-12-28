@@ -416,9 +416,10 @@ export function collectResolvedEffectTriggers(bs: BattleStateRow, deps: Resolved
   // result.autoTargetedCards として surface した「対戦相手の場のシグニ」を対象に取った瞬間として収集する。
   if ((result.autoTargetedCards?.length ?? 0) > 0) {
     const oppOfSourceId = entry.playerId === bs.host_id ? bs.guest_id : bs.host_id;
-    const oppOfSourceAfter = oppOfSourceId === bs.host_id ? hostState : guestState;
+    // 対象になった時点（効果を適用する前）の場で見る＝バニッシュなどで場を離れたあとでも「対象になったとき」は発動する。
+    const oppOfSourceBefore = oppOfSourceId === bs.host_id ? bs.host_state : bs.guest_state;
     const autoTargetedOpp = result.autoTargetedCards!.filter(n =>
-      oppOfSourceAfter.field.signi.some(s => s?.at(-1) === n));
+      oppOfSourceBefore.field.signi.some(s => s?.at(-1) === n));
     if (autoTargetedOpp.length > 0) {
       const tt = pureCollectTargetedTriggers(
         deps.trigCtx(),

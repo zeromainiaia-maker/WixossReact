@@ -1,3 +1,4 @@
+import { pendingSourceEffect } from '../pendingSourceEffect';
 import { abilitySourcePatch, lingeringSourceOf, resumeSourceCtx } from '../abilitySourceOf';
 /**
  * 🆕**対話の解決（`pending_effect` の resume）**（§5.7 `S-5d` 第1段・2026-09-19）。
@@ -19,7 +20,7 @@ import { abilitySourcePatch, lingeringSourceOf, resumeSourceCtx } from '../abili
  */
 import { declinedLogOf } from '../noEffectLog';
 import { calcFieldPowers, collectAllColorSigniForField, collectFieldSigniExtraColors, collectTreatAsClassAllZones, applyDeclaredZoneClassOverride, applyContinuousBaseLevelOverride } from '../../../engine/effectEngine';
-import { applyRefreshOnDone, resumeSelectTarget, resumeSearch, resumeChoose, resumeOptionalCost, resumeOpponentPayOptional, resumeLookAndReorder, resumeSelectZone, resumeSelectSigniZone, resumeSelectVirusZone, resumeRevealCards, resumeRearrangeSigni, resumeAllocatePower, getCardNum, cardOf, type ExecCtx, type ExecResult } from '../../../engine/effectExecutor';
+import { applyRefreshOnDone, resumeSelectTarget, resumeSearch, resumeChoose, resumeOptionalCost, resumeOpponentPayOptional, resumeLookAndReorder, resumeSelectZone, resumeSelectSigniZone, resumeSelectVirusZone, resumeRevealCards, resumeRearrangeSigni, resumeAllocatePower, cardOf, type ExecCtx, type ExecResult } from '../../../engine/effectExecutor';
 import { resolvePendingExiles, pendingRespondsOpponent } from '../../../engine/execUtils';
 import { initStack, pushToStack, confirmTurnOrder, confirmOppOrder, isStackDone } from '../../../engine/effectStack';
 import { collectTargetedTriggers as pureCollectTargetedTriggers, type TargetedOrigin } from '../../../engine/triggerCollect';
@@ -176,7 +177,7 @@ export function makeEffectInteractionHandlers(c: PerformCtx, p: EffectInteractio
   const resumeProtectionFields = (pe: PendingEffect, ownerState: PlayerState, otherState: PlayerState) =>
     effectProtectionCtxFields(effectProtectionMaterials({
       ownerState, otherState, isOwnerTurn: bs!.active_user_id === pe.sourcePlayerId, cardMap: battleCardMap, effectsMap, turnPhase: bs!.turn_phase, lookingCards: lookingDeckCards(pe),
-      sourceCardNum: pe.sourceCardNum ?? '', effectType: (effectsMap.get(pe.sourceCardNum ?? '')?.find(e => e.effectId === pe.effectId)?.effectType ?? 'AUTO'),
+      sourceCardNum: pe.sourceCardNum ?? '', effectType: (pendingSourceEffect(effectsMap, pe)?.effectType ?? 'AUTO'),
     }));
 
   // --- pending_effect インタラクション解決 ---
@@ -299,8 +300,7 @@ export function makeEffectInteractionHandlers(c: PerformCtx, p: EffectInteractio
         const targetedNums = selectedOrChoiceId.filter(n =>
           beforeOppOfSource.field.signi.some(s => s?.at(-1) === n));
         if (targetedNums.length > 0) {
-          const originEffect = (effectsMap.get(pe.sourceCardNum) ?? effectsMap.get(getCardNum(pe.sourceCardNum)) ?? [])
-            .find(e => e.effectId === pe.effectId);
+          const originEffect = pendingSourceEffect(effectsMap, pe);
           const tt = collectTargetedTriggers(
             targetedNums, oppOfSourceId, hostState, guestState,
             originEffect ? { cardNum: pe.sourceCardNum, effect: originEffect } : undefined,
@@ -343,8 +343,7 @@ export function makeEffectInteractionHandlers(c: PerformCtx, p: EffectInteractio
           causeSourceCardNum: pe.sourceCardNum,
           fieldTrashCostCards: result.fieldTrashCostCards,
           ...fieldPlacementOnPlayOpts(
-            (effectsMap.get(pe.sourceCardNum) ?? effectsMap.get(getCardNum(pe.sourceCardNum)) ?? [])
-              .find(e => e.effectId === pe.effectId),
+            pendingSourceEffect(effectsMap, pe),
           ),
         });
         hostAcc = midBd.hostState;
@@ -367,8 +366,7 @@ export function makeEffectInteractionHandlers(c: PerformCtx, p: EffectInteractio
           causeSourceCardNum: pe.sourceCardNum,
           fieldTrashCostCards: result.fieldTrashCostCards,
           ...fieldPlacementOnPlayOpts(
-            (effectsMap.get(pe.sourceCardNum) ?? effectsMap.get(getCardNum(pe.sourceCardNum)) ?? [])
-              .find(e => e.effectId === pe.effectId),
+            pendingSourceEffect(effectsMap, pe),
           ),
         });
         hostAcc = bd.hostState;
@@ -500,8 +498,7 @@ export function makeEffectInteractionHandlers(c: PerformCtx, p: EffectInteractio
       const guestState = ownerIsHost ? result.otherState : result.ownerState;
       const existingStack = bs.effect_stack ?? null;
       const { respondPlayerId: _dropZ, ...peBaseZ } = pe;
-      const srcEff = (effectsMap.get(pe.sourceCardNum) ?? effectsMap.get(getCardNum(pe.sourceCardNum)) ?? [])
-        .find(e => e.effectId === pe.effectId);
+      const srcEff = pendingSourceEffect(effectsMap, pe);
       // 盤面差分トリガーを先に確定させてから1回書く（旧：update に書いてから host/guest を差し替えていた）
       const bd = collectBoardDiffTriggers(hostState, guestState, {
         causeOwnerId: pe.sourcePlayerId,
@@ -558,8 +555,7 @@ export function makeEffectInteractionHandlers(c: PerformCtx, p: EffectInteractio
       const guestState = ownerIsHost ? result.otherState : result.ownerState;
       const existingStack = bs.effect_stack ?? null;
       const { respondPlayerId: _dropS, ...peBaseS } = pe;
-      const srcEff = (effectsMap.get(pe.sourceCardNum) ?? effectsMap.get(getCardNum(pe.sourceCardNum)) ?? [])
-        .find(e => e.effectId === pe.effectId);
+      const srcEff = pendingSourceEffect(effectsMap, pe);
       // 盤面差分トリガーを先に確定させてから1回書く（旧：update に書いてから host/guest を差し替えていた）
       const bd = collectBoardDiffTriggers(hostState, guestState, {
         causeOwnerId: pe.sourcePlayerId,

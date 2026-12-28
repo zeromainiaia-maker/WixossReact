@@ -19,6 +19,13 @@ export function isSigniCard<T extends Pick<CardData, 'Type'>>(card: T | null | u
 export function isPieceType(type: string | null | undefined): boolean {
   return !!type && type.includes('ピース');
 }
+/**
+ * 🆕2026-12-28（ユーザー指示）＝ゲームから除外されたカードを、どちらの一覧の下に並べるか。
+ * シグニ（レゾナ・クラフトを含む）とスペルは「トラッシュ」、それ以外（ルリグ・アーツ・ピース・キーなど）は「ルリグトラッシュ」。
+ */
+export function exclusionPileOf(type: string | undefined): 'trash' | 'lrig_trash' {
+  return !type || isSigniType(type) || type.includes('スペル') ? 'trash' : 'lrig_trash';
+}
 /** レゾナか（クラフトのレゾナを含む）。 */
 export function isResonaType(type: string | undefined): boolean {
   return !!type && type.includes('レゾナ');

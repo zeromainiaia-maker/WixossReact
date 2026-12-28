@@ -14,6 +14,7 @@ import { performSigniAttack } from '../src/screens/battle/controller/performSign
 import { performLrigAttack } from '../src/screens/battle/controller/performLrigAttack';
 import { performSpell } from '../src/screens/battle/controller/performSpell';
 import { performSummonSigni } from '../src/screens/battle/controller/performSummonSigni';
+import { calcContinuousBlockedActions } from '../src/engine/effectEngine';
 import { CPU_PLAYER_ID } from '../src/screens/battle/battleUtils';
 import { setRngSeed } from '../src/engine/rng';
 
@@ -116,7 +117,7 @@ export function createBoardScene(cards: CardData[], effectsOf: (num: string) => 
           else if ('spell' in act) {
             const energyPayPool = r[key].energy.map((c: string, i: number) => ({ cardNum: c, num: c, source: 'energy', kind: 'energy', index: i, instanceId: c }));
             await performSpell(byNum.get(baseOf(r[key].hand[act.spell]))!, { costIndices: new Set(act.cost ?? []), handIdx: act.spell },
-              { ...seat, energyPayPool, blockedSelf: new Set(), enaAllMulti: false, enaMultiStripped: {} }, ctx);
+              { ...seat, energyPayPool, blockedSelf: calcContinuousBlockedActions(r[key], r[other], row.active_user_id === id, ctx.effectsMap, ctx.cardMap).forSelf, enaAllMulti: false, enaMultiStripped: {} }, ctx);
           } else await performSummonSigni(act.summon, act.zone, undefined, undefined, seat, ctx);
           take(m);
         }

@@ -1,3 +1,4 @@
+import { pendingSourceEffect } from './pendingSourceEffect';
 import { resumeSourceCtx } from './abilitySourceOf';
 import { InstanceMap } from './battleUtils';
 import { getCardNum } from '../../engine/execUtils';
@@ -110,7 +111,7 @@ export function decideCpuInteractionResponse(
     // 🆕§5.7 `S-29`（2026-09-22）＝**この宣言の帰結のコスト**（「それのレベル１につき〈コスト〉」）を
     //   効果の木から読んで渡す（対話そのものには入っていない）。⚠見つからなければ `undefined`＝挙動不変。
     followUpCost: declarationScalingCost(
-      (d.effectsMap.get(pe.sourceCardNum) ?? []).find(e => e.effectId === pe.effectId),
+      pendingSourceEffect(d.effectsMap, pe),
     ) ?? undefined,
   };
   // 🆕グロウ用エナの予約（ユーザー指示「エナを使ってグロウできなくなることは必ず避ける」）。
@@ -194,7 +195,7 @@ export function decideCpuInteractionResponse(
   } as ExecCtx, effectProtectionCtxFields(effectProtectionMaterials({
     ownerState: cpuCtx.cpuState, otherState: cpuCtx.oppState, isOwnerTurn: cpuTurn, cardMap: d.cardMap, effectsMap: d.effectsMap,
     turnPhase: d.turnPhase ?? 'MAIN', sourceCardNum: pe.sourceCardNum ?? '', lookingCards: lookingDeckCards(pe),
-    effectType: d.effectsMap.get(pe.sourceCardNum ?? '')?.find(e => e.effectId === pe.effectId)?.effectType ?? 'AUTO',
+    effectType: pendingSourceEffect(d.effectsMap, pe)?.effectType ?? 'AUTO',
   }))));
   const lookLctx = (): LookaheadCtx => ({
     cardMap: d.cardMap, effectsOf: id => d.effectsMap.get(id) ?? [], effectsMap: d.effectsMap,

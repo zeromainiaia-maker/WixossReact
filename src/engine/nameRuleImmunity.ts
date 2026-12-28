@@ -2,6 +2,7 @@ import type { CardData, PlayerState } from '../types';
 import type { CardEffect } from '../types/effects';
 import { fieldSigniStacks } from './cheerZoneView';
 import { collectEffectImmuneSigni } from './effectEngine';
+import { resonatorCardOverride, resonatorCopiedEffects } from './resonator';
 import { effectiveIdentityOverrides, type NameIdentityRule } from './nameIdentityRules';
 
 /**
@@ -17,17 +18,29 @@ export function arrivedIdentityMaps(p: {
 }): { cardMap: Map<string, CardData>; effectsMap: Map<string, CardEffect[]> } {
   const { state, cardMap, effectsMap } = p;
   const same = { cardMap, effectsMap };
-  if (!(state.name_identity_rules?.length || state.name_identity_rules_this_turn?.length)) return same;
+  // 🆕2026-12-28＝**同じ解決の中で**裏返った（《UNKNOWN》→《UNKNOWN-CODE-RU-》）・写しを得た（《レゾネーター》）シグニも、
+  //   表は「出す前の盤面」から作られている＝元の姿のまま。🔴旧＝置くゾーンが1つで選ばせないとき、裏面の【出】が発動しなかった。
+  const resonators = p.placed.filter(n => state.resonator_sources?.[n]
+    && resonatorCopiedEffects(state, n, effectsMap).some(e => !(effectsMap.get(n) ?? []).includes(e)));
+  const flipped = p.placed.some(n => state.card_identity_overrides?.[n] && cardMap.get(n)?.CardNum !== state.card_identity_overrides[n]);
+  if (!flipped && resonators.length === 0
+    && !(state.name_identity_rules?.length || state.name_identity_rules_this_turn?.length)) return same;
   const overrides = effectiveIdentityOverrides(state, cardMap, nameRuleImmuneFn(p));
   const explicit = { ...(state.card_identity_overrides ?? {}), ...(state.card_identity_overrides_this_turn ?? {}) };
-  const changed = p.placed.filter(n => overrides[n] && overrides[n] !== explicit[n] && cardMap.get(overrides[n]));
-  if (changed.length === 0) return same;
+  const changed = p.placed.filter(n => overrides[n] && cardMap.get(overrides[n])
+    && (overrides[n] !== explicit[n] || cardMap.get(n)?.CardNum !== overrides[n]));
+  if (changed.length === 0 && resonators.length === 0) return same;
   // 写しは同じ種類の Map で作る（個体番号 → カード番号の引き当てを保つ）。
   const cards = new (cardMap.constructor as new (m: Map<string, CardData>) => Map<string, CardData>)(cardMap);
   const effects = new (effectsMap.constructor as new (m: Map<string, CardEffect[]>) => Map<string, CardEffect[]>)(effectsMap);
   for (const n of changed) {
     cards.set(n, cardMap.get(overrides[n])!);
     effects.set(n, effectsMap.get(overrides[n]) ?? []);
+  }
+  for (const n of resonators) {
+    const card = resonatorCardOverride(state, n, cardMap);
+    if (card) cards.set(n, card);
+    effects.set(n, [...(effectsMap.get(n) ?? []), ...resonatorCopiedEffects(state, n, effectsMap)]);
   }
   return { cardMap: cards, effectsMap: effects };
 }

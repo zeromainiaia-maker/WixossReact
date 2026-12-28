@@ -6020,7 +6020,7 @@ export function execStubPart3(
     return done(addLog({ ...ctx, ownerState: {
       ...ctx.ownerState,
       pending_exile_nums: [...new Set([...(ctx.ownerState.pending_exile_nums ?? []), src])],
-    } }, `${cardOf(ctx.cardMap, src)?.CardName ?? src}を遅延除外対象に登録`));
+    } }, `${cardOf(ctx.cardMap, src)?.CardName ?? src}はターン終了時、または場を離れる場合に、ゲームから除外される`));
   }
 
   // PIECE_FLIP_SELF_TO_FIELD: 使ったピース自身を裏返し、裏面（`value`＝裏面のカード番号）のシグニとして場に出す（`WXDi-P13-004A-E1`）。
@@ -6035,7 +6035,17 @@ export function execStubPart3(
     const stPF = ctx.ownerState;
     const backName = ctx.cardMap.get(backPF)?.CardName ?? backPF;
     const zonePF = (openSigniZones(stPF)[0] ?? -1);
-    if (zonePF < 0) return done(addLog(ctx, `空きシグニゾーンなし（${backName}配置不可）`));
+    // 出せなかったカードは、使い終わったピースとして通常の置き場へ行く（公式FAQ `WXDi-P13-004A`）＝裏返しの印も付けない。
+    if (zonePF < 0) return done(addLog({ ...ctx, lastProcessedCards: [] }, `空きシグニゾーンなし（${backName}を場に出せない）`));
+    // 🔴2026-12-28（公式FAQ `WXDi-P13-004A`）＝センタールリグのレベルが足りないときは場に出せない。旧＝関所を通さず一度場に出てから
+    //   ルール処理で落ちていた。⚠裏面の姿（レベル・種類）で数える＝個体番号の行に裏面を当てた写しで見る。
+    const backCardPF = ctx.cardMap.get(backPF);
+    const cmPF = backCardPF
+      ? new (ctx.cardMap.constructor as MapConstructor)<string, import('../types').CardData>(ctx.cardMap).set(srcPF, backCardPF) : ctx.cardMap;
+    const emPF = ctx.effectsMap
+      ? new (ctx.effectsMap.constructor as MapConstructor)<string, import('../types/effects').CardEffect[]>(ctx.effectsMap).set(srcPF, ctx.effectsMap.get(backPF) ?? []) : undefined;
+    const blockPF = resonaEffectDeployBlock({ ...ctx, cardMap: cmPF, effectsMap: emPF }, srcPF);
+    if (blockPF) return done(addLog({ ...ctx, lastProcessedCards: [] }, deployLimitLogMessage(blockPF, backName)));
     const takenPF: PlayerState = {
       ...stPF,
       lrig_trash: stPF.lrig_trash.filter(n => n !== srcPF),
@@ -6135,13 +6145,16 @@ export function execStubPart3(
   if (stub.id === 'MARK_PLACED_DELAYED_EXILE') {
     const placedMPDE = (ctx.lastProcessedCards ?? [])
       .filter(n => fieldSigniStacks(ctx.ownerState).some(stack => stack?.includes(n)));
-    if (placedMPDE.length === 0) return done(addLog(ctx, '遅延除外マーク対象なし（場に出たカードがない）'));
+    if (placedMPDE.length === 0) return done(ctx);
     // 🔴2026-11-30＝旧は `pending_exile_nums`（「ターン終了時に、**または**場を離れる場合に除外」＝`WX21-Re06` 等の印）へ
     //   書いていた＝**場に出したターンの終了時に、場に居るまま除外された**。原文は「場を離れる場合」だけ＝別の印へ書く。
     return done(addLog({ ...ctx, ownerState: {
       ...ctx.ownerState,
       exile_on_leave_nums: [...new Set([...(ctx.ownerState.exile_on_leave_nums ?? []), ...placedMPDE])],
-    } }, `${placedMPDE.map(n => cardOf(ctx.cardMap, n)?.CardName ?? n).join('・')}を遅延除外対象に登録`));
+    } }, `${placedMPDE.map(n => {
+      const flipMP = ctx.ownerState.card_identity_overrides?.[n];   // 同じ解決の中で裏返ったカードは裏面の名前で書く
+      return (flipMP ? ctx.cardMap.get(flipMP) : cardOf(ctx.cardMap, n))?.CardName ?? n;
+    }).join('・')}は場を離れる場合、代わりにゲームから除外される`));
   }
 
   // 🏁**§5.3 `O-355`（2026-09-13）＝`ATTACH_SEARCHED_AS_ACCE` を撤去した。**

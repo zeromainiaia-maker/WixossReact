@@ -16,7 +16,8 @@ import { applyDebugAction, debugCandidates, debugDeclarePool, debugInstanceId, D
 import { parseDebugFrameParams, debugFrameUrl, DEBUG_GUEST_ID, debugFrameFit, debugFrameSlot, initialDebugLayout, DEBUG_FRAME_MIN_WIDTH, DEBUG_SIDE_TOP_PAD } from '../src/utils/debugBattle';
 import { performEnergyCharge } from '../src/screens/battle/controller/performEnergyCharge';
 import { effectProtectionMaterials, effectProtectionCtxFields } from '../src/screens/battle/controller/effectProtectionCtx';
-import { cardTypeMatches } from '../src/utils/cardType';
+import { cardTypeMatches, exclusionPileOf } from '../src/utils/cardType';
+import { pendingSourceEffect } from '../src/screens/battle/pendingSourceEffect';
 import { deployLimitBlockReason as deployLimitBlockReason1221 } from '../src/engine/deployLimit';
 import { collectForcePlaceFrontZones as collectForcePlaceFrontZones1221 } from '../src/engine/effectEngine';
 import { makeFillDeployCaps as makeFillDeployCaps1221 } from '../src/screens/battle/controller/execCtxDeps';
@@ -46696,7 +46697,7 @@ test('§6.4 O-18（続き513）: スペル使用の封じ3軸が1関数に集約
   // ⚠§5.7 `S-5c` 第2段（2026-09-18）＝実行入口 `performSpell` は `controller/performSpell.ts` へ移設した。
   const src = fs.readFileSync(join(root, 'src/screens/battle/controller/performSpell.ts'), 'utf8');
   const gate = fs.readFileSync(join(root, 'src/screens/battle/spellUseGate.ts'), 'utf8');
-  const fn = gate.slice(gate.indexOf('export function isSpellUseBlockedFor'), gate.indexOf('export function isSpellUseBlockedFor') + 700);
+  const fn = gate.slice(gate.indexOf('export function isSpellUseBlockedFor'), gate.indexOf('export function isSpellUseBlockedFor') + 1200);
   ok(/export function isSpellUseBlockedFor\(/.test(gate), 'スペル封じの判定が1関数に集約されている');
   for (const axis of ['USE_SPELL', 'PLAY_COLORLESS', 'BLOCK_NON_WHITE_SPELL']) {
     ok(fn.includes(axis), `🔴${axis} が判定に含まれる（軸の脱落ガード）`);
@@ -116675,6 +116676,86 @@ test('v1.086 原文の解析が、スタックがあふれるまで自分を呼�
     ok(texts.size > 0, `${num}: 原文が引けない`);
     ok(ms < 400, `🔴${num}: 解析に ${Math.round(ms)}ミリ秒`);
   }
+});
+
+// ── v1.087（2026-12-28）除外の一覧と「除外」を持つカードの確認で見つけた不具合 ──
+test('v1.087 除外されたカードの並べ先＝シグニ・スペルはトラッシュ、それ以外はルリグトラッシュ', () => {
+  for (const t of ['シグニ', 'レゾナ', 'シグニ/クラフト', 'レゾナ/クラフト', 'スペル', 'スペル/クラフト', undefined]) eq(exclusionPileOf(t), 'trash', `${t}`);
+  for (const t of ['ルリグ', 'アシストルリグ', 'アーツ', 'アーツ/クラフト', 'ピース', 'チームピース', 'キー']) eq(exclusionPileOf(t), 'lrig_trash', t);
+});
+
+asyncTest('v1.087 WXDi-P13-004A《UNKNOWN》裏返って場に出る＝ルリグのレベルと空きを見る・【出】が発動する・場を離れると除外', async () => {
+  const sc = createBoardScene([...cardMap.values()], n => effectsMap.get(n)), ID = 'WXDi-P13-004A#950', P = sc.plain(1);
+  const effect = effectsMap.get('WXDi-P13-004A')![0];
+  const start = (row: { host_state: PlayerState; effect_stack: unknown }) => {
+    row.host_state.lrig_trash = [ID];
+    row.effect_stack = { turnPlayerId: 'host-a', pendingTurn: [], pendingOpp: [], orderTurnDone: true, orderOppDone: true,
+      queue: [{ id: 'x', playerId: 'host-a', cardNum: ID, effectId: effect.effectId, label: 's', effect }] };
+  };
+  const go = (a: object, after: object[] = []) => sc.scene(a, { hand: ['WXDi-P13-004A', 'WXDi-P13-004B'] }, [{ edit: start }, ...after] as never);
+  const on = (r: { A: PlayerState }) => r.A.field.signi.some(z => z?.at(-1) === ID);
+  for (const signi of [[null, null, null], [P, P, null]]) {
+    const r = await go({ signi });
+    ok(on(r), '場に出る'); ok(r.logs.some(l => l.includes('UNKNOWN-CODE') && l.includes('【出】')), '🔴【出】が発動しない');
+  }
+  const low = await go({ lrig: ['WD01-003'] });
+  ok(!on(low) && low.A.lrig_trash.includes(ID), '🔴センタールリグのレベルを超えて場に出た');
+  ok(!low.A.card_identity_overrides?.[ID], '出せなかったのに裏返しの印が残った');
+  const full = await go({ signi: [P, P, P] });
+  ok(!on(full) && full.A.lrig_trash.includes(ID), '空きが無ければ出ない');
+  const left = await go({}, [{ push: 'WX02-031-E1', by: 'B' }]);
+  ok(!on(left) && !!left.A.excluded?.includes(ID), '🔴場を離れたのに除外されていない');
+});
+
+asyncTest('v1.087 WX12-035《リコダス》トラッシュにあるときだけ、相手のアタックを無効にできる', async () => {
+  const sc = createBoardScene([...cardMap.values()], n => effectsMap.get(n)), P = sc.plain(1), en = ['WX01-094', 'WX01-094', 'WD01-012'];
+  const go = (a: object) => sc.scene(a, { signi: [P, null, null] }, [{ atk: 0, by: 'B' }], { active: 'B', phase: 'ATTACK_SIGNI', answer: sc.prefer() });
+  const t = await go({ trash: ['WX12-035'], energy: en });
+  eq((t.A.excluded ?? []).length, 1, '🔴トラッシュの《リコダス》が発動しない'); eq(t.A.life_cloth.length, 5, 'アタックは無効'); eq(t.A.energy.length, 0, 'エナ3枚');
+  const f = await go({ signi: [null, null, 'WX12-035'], energy: en });
+  ok(!f.logs.some(l => l.includes('リコダス　の【自】') || l.includes('リコダス の【自】')), '🔴場にいるのに発動した'); eq(f.A.energy.length, 3, '払わない');
+});
+
+asyncTest('v1.087 WX14-014：使ったスペルはゲームから除外（旧＝選んだあと印が落ちて相手のトラッシュに残った）', async () => {
+  const sc = createBoardScene([...cardMap.values()], n => effectsMap.get(n));
+  const r = await sc.scene({}, { trash: ['WXDi-P15-067'] }, [{ push: 'WX14-014-E1' }], { answer: sc.prefer() });
+  eq((r.B.excluded ?? []).length, 1, '🔴除外されていない'); eq(r.B.trash.length, 0, 'トラッシュに残らない');
+});
+
+asyncTest('v1.087 WX22-018《ネコマター》すべてのプレイヤーはコストの合計が０のスペルを使用できない', async () => {
+  const sc = createBoardScene([...cardMap.values()], n => effectsMap.get(n)), Z = 'WD01-018', N = ['WX22-018', null, null];
+  const used = (s: PlayerState) => s.trash.length;
+  eq(used((await sc.scene({ hand: [Z] }, {}, [{ spell: 0 }])).A), 1, '前提＝いなければ使える');
+  eq(used((await sc.scene({ hand: [Z], signi: N }, {}, [{ spell: 0 }])).A), 0, '🔴自分が使えた');
+  eq(used((await sc.scene({ signi: N }, { hand: [Z] }, [{ spell: 0, by: 'B' }], { active: 'B' })).B), 0, '🔴相手が使えた');
+  ok(!isSpellUseBlockedFor(mkState({}), new Set(['USE_SPELL_COST_0']), { Color: '白', Cost: '《白》×１' }), 'コスト1は使える');
+});
+
+asyncTest('v1.087 「対象になったとき」は、対象になったシグニがその効果で場を離れても発動する（公式FAQ WXDi-P13-089）', async () => {
+  const sc = createBoardScene([...cardMap.values()], n => effectsMap.get(n));
+  const r = await sc.scene({ signi: ['WXDi-P13-089', null, null] }, { signi: [null, 'WX22-018', null], trash: ['WD01-018'], energy: ['WD01-012'] },
+    [{ atk: 1, by: 'B' }], { active: 'B', phase: 'ATTACK_SIGNI', answer: sc.prefer() });
+  eq(r.A.hand.length, 1, '前提＝手札に戻された');
+  ok(!!r.B.excluded?.some(n => n.startsWith('WX22-018')), '🔴対象にしてきたシグニが除外されない');
+});
+
+test('v1.087 手札から「2枚と《ガードアイコン》を持つシグニ1枚」＝あわせて3枚そろわなければ払えない（WXDi-D09-P15）', () => {
+  const pick = (hand: string[]) => {
+    const ctx = mkCtx({}, {}, 'WXDi-D09-P15'); ctx.ownerState = { ...ctx.ownerState, hand };
+    const r = executeAction({ type: 'SEQUENCE', steps: [
+      { type: 'STUB', id: 'OPTIONAL_COST', handDiscardGroups: [{ count: 2 }, { count: 1, filter: { hasGuard: true, cardType: 'シグニ' } }] },
+      { type: 'CONDITIONAL', condition: { type: 'PAID_ADDITIONAL_COST' }, then: { type: 'DRAW', owner: 'self', count: 1 } }] } as unknown as EffectAction, ctx);
+    if (r.done || r.pending.type !== 'CHOOSE') return false;
+    return r.pending.options.find(o => o.id === 'pay')?.available !== false;
+  };
+  eq(pick(['WD01-016#1', 'WD01-013#2']), false, '🔴2枚しかないのに払えると出る');
+  eq(pick(['WD01-013#1', 'WD01-013#2', 'WD01-013#3']), false, 'ガードが無い');
+  eq(pick(['WD01-016#1', 'WD01-013#2', 'WD01-013#3']), true, 'そろっていれば払える');
+});
+
+test('v1.087 対話の途中の効果は、個体の行に無くても番号の行から見つける（裏返った効果元）', () => {
+  const e = { effectId: 'WXDi-P13-004A-E1' } as CardEffect, m = new Map<string, CardEffect[]>([['WXDi-P13-004A', [e]], ['WXDi-P13-004A#950', []]]);
+  eq(pendingSourceEffect(m, { sourceCardNum: 'WXDi-P13-004A#950', effectId: 'WXDi-P13-004A-E1' }), e, '🔴見つからない');
 });
 
 void (async () => {

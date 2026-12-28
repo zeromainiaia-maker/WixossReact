@@ -4321,6 +4321,9 @@ export function calcContinuousBlockedActions(
             // この効果が ME のフィールドカードなら相手(forOther)を、相手フィールドなら自分(forSelf)をブロック
             if (isMe) forOther.add(id);
             else forSelf.add(id);
+          } else if (b.target.owner === 'self' && b.target.type === 'PLAYER') {
+            // 🔴2026-12-28（`WX22-018-E1`）＝「**すべてのプレイヤー**は…使用できない」の自分側。旧＝シグニの【常】の自分向きの封じを捨てていた。
+            (isMe ? forSelf : forOther).add(b.actionId);
           }
         }
       }

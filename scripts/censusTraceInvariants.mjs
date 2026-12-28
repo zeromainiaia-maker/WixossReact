@@ -89,7 +89,7 @@ const typesOf = (board) => { const m = new Map(); for (const line of board ?? []
 const MAIN_T = /^(シグニ|スペル)$/;
 const LRIG_T = /^(ルリグ|アシストルリグ|アーツ|ピース|チームピース|キー|レゾナ)$/;
 const EXILE_LOG = /ゲームから除外/;
-const EXILE_NOT = /(?<![0-9１-９])0枚をゲームから除外|打ち消す|除外しますか|除外しない|除外できない|除外せず|除外するか|除外しても|除外を|除外された場合|代わりに/;
+const EXILE_NOT = /(?<![0-9１-９])0枚をゲームから除外|打ち消す|除外しますか|除外しない|除外できない|除外せず|除外するか|除外しても|除外を|除外された場合|代わりに|場合に、ゲームから除外される/;
 let effects = 0;
 for (const card of traces) for (const tr of card.traces) {
   effects++;

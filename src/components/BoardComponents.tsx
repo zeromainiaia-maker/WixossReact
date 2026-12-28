@@ -1,3 +1,4 @@
+import { exclusionPileOf } from '../utils/cardType';
 import { MisprintBadge, MisprintEffectPanel } from './Misprint';
 import { ChangedBadge } from './ChangedBadge';
 import { isChangedCard, pagesOfCard, swipePage, useBoardCard, type CardPage } from './changedCards';
@@ -1124,8 +1125,9 @@ export function HandCards({ cardNums, cards, faceDown, getCardActions, isMe = tr
 }
 
 // ─── 数値バッジ ──────────────────────────────────────────────────────
-export function Stat({ label, value, color = C.statDefault, onClick, testId, glow }: {
-  glow?: boolean; label: string; value: number; color?: string; onClick?: () => void; testId?: string;
+export function Stat({ label, value, color = C.statDefault, onClick, testId, glow, badge }: {
+  /** 右上に重ねる小さな札（高さは変えない）。 */
+  badge?: string; glow?: boolean; label: string; value: number; color?: string; onClick?: () => void; testId?: string;
 }) {
   return onClick ? (
     <div
@@ -1136,9 +1138,15 @@ export function Stat({ label, value, color = C.statDefault, onClick, testId, glo
         padding: '5px 5px', borderRadius: 7,
         backgroundColor: C.bgBadge, border: C.borderBadge,
         ...(glow ? { outline: GLOW_BORDER, boxShadow: GLOW_SHADOW } : {}),
-        cursor: 'pointer', userSelect: 'none',
+        cursor: 'pointer', userSelect: 'none', position: 'relative',
       }}
     >
+      {badge && (
+        <span data-testid={testId ? `${testId}-badge` : undefined} style={{
+          position: 'absolute', top: -5, right: -4, zIndex: 6, padding: '1px 3px', borderRadius: 5, pointerEvents: 'none',
+          fontSize: 8, fontWeight: 'bold', lineHeight: 1.1, whiteSpace: 'nowrap', color: '#ffffff', backgroundColor: '#8a3f8a',
+        }}>{badge}</span>
+      )}
       <span style={{ fontSize: 14, fontWeight: 'bold', color, lineHeight: 1 }}>{value}</span>
       <span style={{ fontSize: 8, color: C.textBadge, lineHeight: 1 }}>{label}</span>
     </div>
@@ -1151,7 +1159,9 @@ export function Stat({ label, value, color = C.statDefault, onClick, testId, glo
 }
 
 // ─── ZoneCardModal: ゾーンのカード一覧 ──────────────────────────────
-export function ZoneCardModal({ title, cardNums, cards, onClose, getCardActions, abilityMarks }: {
+export function ZoneCardModal({ title, cardNums, cards, onClose, getCardActions, abilityMarks, excluded }: {
+  /** ゲームから除外されたカード＝区切り線の下に並べる（トラッシュとルリグトラッシュの一覧が渡す・分け方は `exclusionPileOf`・操作は無い）。 */
+  excluded?: string[];
   title: string;
   cardNums: string[];
   cards: CardData[];
@@ -1199,6 +1209,26 @@ export function ZoneCardModal({ title, cardNums, cards, onClose, getCardActions,
                   actions={getCardActions ? getCardActions(num) : undefined} />
               </div>
             ))}
+          </div>
+        )}
+        {excluded && (
+          <div data-testid="excluded-zone" style={{ marginTop: 18, paddingTop: 10, borderTop: '2px solid #8a3f8a' }}>
+            <p style={{ color: C.textSub, fontWeight: 'bold', fontSize: 14, margin: '0 0 8px' }}>
+              ゲームから除外
+              <span style={{ color: C.textUiFaint, fontSize: 12, fontWeight: 'normal', marginLeft: 8 }}>{excluded.length}枚</span>
+            </p>
+            {excluded.length > 0 && (
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                {excluded.map((num, i) => (
+                  <div key={i}
+                    data-testid={`excluded-card-${i}`} data-card-num={getCardNum(num)}
+                    onClick={e => e.stopPropagation()}
+                    onTouchEnd={e => e.stopPropagation()}>
+                    <CardSlot cardNum={num} cards={cards} width={62} height={87} />
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         )}
       </div>
@@ -1257,6 +1287,9 @@ export function PlayerField({ state, cards, isMe, getSigniZoneActions, getLrigDe
   const lrigW  = 70, lrigH  = 70;
 
 
+  // 除外されたカードの置き場は1つ（`state.excluded`）＝見せるときだけ種類で2つの一覧に分ける。
+  const excludedIn: Record<'trash' | 'lrig_trash', string[]> = { trash: [], lrig_trash: [] };
+  for (const n of state.excluded ?? []) excludedIn[exclusionPileOf(cards.find(c => c.CardNum === getCardNum(n))?.Type)].push(n);
   const statsRow = (
     <div style={{ display: 'flex', gap: 3, justifyContent: 'center', flexWrap: 'wrap', padding: '2px 0', alignItems: 'center' }}>
       <Stat label="手札" glow={glowAt('hand') && !((isMe || revealLrigDeck) && state.hand.includes(glowing!.id))}        value={state.hand.length} color="#7ab8ff" />
@@ -1272,8 +1305,10 @@ export function PlayerField({ state, cards, isMe, getSigniZoneActions, getLrigDe
           **相手のトラッシュに置いたまま使う**ので、入口が相手側のゾーンにしか無い。
           ⚠`isTrash` を `isMe` で切っていたため、相手のトラッシュは**アクション欄そのものが無効**だった。
           ⚠`getTrashCardActions` が未指定の呼び出し（従来どおり）では何も出ないので、既存画面は変わらない。 */}
-      <Stat label="トラッシュ" glow={glowAt('trash')}  value={state.trash.length}      testId={isMe ? 'my-trash' : 'op-trash'} onClick={() => setZoneModal({ title: 'トラッシュ', cardNums: state.trash, isTrash: true })} />
-      <Stat label="Lトラッシュ" glow={glowAt('lrig_trash')} value={state.lrig_trash.length} testId={isMe ? 'my-lrig-trash' : 'op-lrig-trash'} onClick={() => setZoneModal({ title: 'ルリグトラッシュ', cardNums: state.lrig_trash, isLrigTrash: true })} />
+      <Stat label="トラッシュ" glow={glowAt('trash')}  value={state.trash.length}      testId={isMe ? 'my-trash' : 'op-trash'}
+        badge={excludedIn.trash.length ? `除外${excludedIn.trash.length}` : undefined} onClick={() => setZoneModal({ title: 'トラッシュ', cardNums: state.trash, isTrash: true })} />
+      <Stat label="Lトラッシュ" glow={glowAt('lrig_trash')} value={state.lrig_trash.length} testId={isMe ? 'my-lrig-trash' : 'op-lrig-trash'}
+        badge={excludedIn.lrig_trash.length ? `除外${excludedIn.lrig_trash.length}` : undefined} onClick={() => setZoneModal({ title: 'ルリグトラッシュ', cardNums: state.lrig_trash, isLrigTrash: true })} />
       <Stat label="コイン"      value={state.coins} color="#cc8800" />
       {/* 🆕§5.3 `O-292`＝ライバートークン（「コラボライバーN人を呼ぶ」で得て「コラボする」で使う）。持っているときだけ出す。 */}
       {(state.liver_tokens ?? 0) > 0 && (
@@ -1555,6 +1590,7 @@ export function PlayerField({ state, cards, isMe, getSigniZoneActions, getLrigDe
           cardNums={zoneModal.isLrigDeck ? state.lrig_deck : zoneModal.cardNums}
           cards={cards}
           onClose={() => setZoneModal(null)}
+          excluded={zoneModal.isTrash ? excludedIn.trash : zoneModal.isLrigTrash ? excludedIn.lrig_trash : undefined}
           abilityMarks={['エナゾーン', 'トラッシュ', 'ルリグトラッシュ'].includes(zoneModal.title) ? abilityMarks : undefined}
           getCardActions={
             zoneModal.isLrigDeck ? getLrigDeckCardActions :

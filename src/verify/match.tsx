@@ -2,6 +2,7 @@
 // **本物の `BattleScreen`** を2つ（対人戦の両席。CPU 戦なら1つ）並べ、押せるものを乱数で押して対戦を最後まで通す。
 // データベースはメモリ上の代用品（`fakeSupabase.ts`）＝本番には触れない。画面の待ち時間は縮める。
 // 調べること＝途中で止まらないか・例外・押しても何も起きないボタン・画面外のボタン・読めない文字・内部の文字・カードの消滅と重複。
+import { exclusionPileOf } from '../utils/cardType';
 import '../index.css';
 import { createRoot } from 'react-dom/client';
 import Papa from 'papaparse';
@@ -174,7 +175,7 @@ function midSide(guest: boolean, saved: Record<string, unknown>, cardMap: Map<st
     s.lrig_deck = s.lrig_deck.filter(x => x !== up); s.field.lrig = [...s.field.lrig, up];
   }
   const top = lv(s.field.lrig.at(-1)!), draw = (n: number) => s.deck.splice(0, n);
-  s.energy = draw(9); s.trash = draw(5); s.hand = [...s.hand, ...draw(2)]; s.coins = 3;
+  s.energy = draw(9); s.trash = draw(5); s.excluded = [...draw(2), ...s.lrig_deck.splice(0, 1)]; s.hand = [...s.hand, ...draw(2)]; s.coins = 3;
   s.life_cloth = s.life_cloth.slice(0, 3 + Math.floor(rand() * 5)).concat([]);
   for (let z = 0; z < 2; z++) {
     const i = s.deck.findIndex(id => card(id)?.Type === 'シグニ' && lv(id) <= Math.min(top, 3) && lv(id) > 0);
@@ -276,12 +277,13 @@ async function playMatch(o: MatchOpts): Promise<PlayResult> {
     for (const [i, w] of wins.entries()) {
       const t = visibleText(w);
       // 画面に出ている枚数が盤面と合っているか（上が相手、下が自分）
-      const shown = [...t.matchAll(/(\d+) 手札 (\d+) デッキ (\d+) ルリグDK (\d+) ライフ (\d+) エナ (\d+) トラッシュ (\d+) Lトラッシュ (\d+) コイン/g)].map(m => m.slice(1).join(','));
+      const shown = [...t.matchAll(/(\d+) 手札 (\d+) デッキ (\d+) ルリグDK (\d+) ライフ (\d+) エナ (?:除外(\d+) )?(\d+) トラッシュ (?:除外(\d+) )?(\d+) Lトラッシュ (\d+) コイン/g)].map(m => m.slice(1).map(x => x ?? '0').join(','));
       if (shown.length === 2 && s.__db.inflight === 0 && r.global_phase === 'PLAYING') {
-        const nums = (p: PlayerState) => [p.hand, p.deck, p.lrig_deck, p.life_cloth, p.energy, p.trash, p.lrig_trash].map(l => l.length).concat(p.coins ?? 0).join(',');
+        const exIn = (p: PlayerState, pile: string) => (p.excluded ?? []).filter(id => exclusionPileOf(cardMap.get(numOf(id))?.Type) === pile);
+        const nums = (p: PlayerState) => [p.hand, p.deck, p.lrig_deck, p.life_cloth, p.energy, exIn(p, 'trash'), p.trash, exIn(p, 'lrig_trash'), p.lrig_trash].map(l => l.length).concat(p.coins ?? 0).join(',');
         const [me, op] = sides[i] === 'host' ? [r.host_state, r.guest_state] : [r.guest_state, r.host_state];
         shownOff[i] = shown[0] === nums(op) && shown[1] === nums(me) ? 0 : (shownOff[i] ?? 0) + 1;
-        if (shownOff[i] === 8) add('COUNT', sides[i], `画面の枚数が盤面と違う（手札,デッキ,ルリグDK,ライフ,エナ,トラッシュ,Lトラッシュ,コイン）\n   画面: 相手 ${shown[0]} ／ 自分 ${shown[1]}\n   盤面: 相手 ${nums(op)} ／ 自分 ${nums(me)}`);
+        if (shownOff[i] === 8) add('COUNT', sides[i], `画面の枚数が盤面と違う（手札,デッキ,ルリグDK,ライフ,エナ,除外,トラッシュ,L除外,Lトラッシュ,コイン）\n   画面: 相手 ${shown[0]} ／ 自分 ${shown[1]}\n   盤面: 相手 ${nums(op)} ／ 自分 ${nums(me)}`);
       }
       const raw = /\bundefined\b|\bNaN\b|\[object |\bnull\b|(?<![A-Za-z0-9-])[A-Z][A-Z0-9]+(?:_[A-Z0-9]+)+(?![A-Za-z0-9])/.exec(t);
       if (raw) add('TEXT', raw[0], `内部の文字「${t.slice(Math.max(0, raw.index - 40), raw.index + 50)}」`);

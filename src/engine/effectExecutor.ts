@@ -4018,6 +4018,25 @@ function execPowerMultiply(a: import('../types/effects').PowerMultiplyAction, ct
   return selectOrInteract(cands, count, a.target.upToCount ?? false, scope, a, undefined, ctx);
 }
 
+/**
+ * 「手札から○N枚と△M枚を捨てる」（`handDiscardGroups`）の支払い＝**1回の選択**にまとめ、組ごとの割り当て（`selectionConstraint.groups`）で確かめる。
+ * 🔴2026-12-28（`WXDi-D09-P15-E1`《聖魔姫　オロチマル》「手札からカード２枚と《ガードアイコン》を持つシグニ１枚」）＝旧は組を別々に数えて順に捨てていた
+ *   ＝手札2枚でも「払える」と出る／先の組で後の組のカードを捨ててしまい、手札だけ失って何も起きない。
+ */
+const handDiscardGroupsConstraint = (groups: { count: number; filter?: import('../types/effects').TargetFilter }[]): import('../types/effects').SelectionConstraint =>
+  ({ groups: groups.map(g => ({ count: g.count, filter: g.filter ?? {} })) });
+function handDiscardGroupsPayable(groups: { count: number; filter?: import('../types/effects').TargetFilter }[], ctx: ExecCtx): boolean {
+  if (groups.length === 0) return true;
+  const need = groups.reduce((n, g) => n + g.count, 0);
+  return findValidConstrainedSelection(ctx.ownerState.hand, need, need, handDiscardGroupsConstraint(groups), ctx.cardMap) !== null;
+}
+function handDiscardGroupsPaySteps(groups: { count: number; filter?: import('../types/effects').TargetFilter }[]): EffectAction[] {
+  if (groups.length === 0) return [];
+  return [{ type: 'TRASH', asCost: true,
+    target: { type: 'HAND_CARD', owner: 'self', count: groups.reduce((n, g) => n + g.count, 0),
+      selectionConstraint: handDiscardGroupsConstraint(groups) } } as EffectAction];
+}
+
 function execTrash(a: TrashAction, ctx: ExecCtx): ExecResult {
   const tgt = a.target;
   // 🆕2026-12-23＝「無色ではない**すべてのシグニ**をトラッシュに置く」（`WX10-052-E3`）は両方の場。旧＝相手の場だけ。
@@ -9158,16 +9177,14 @@ function execSequence(seq: SequenceAction, ctx: ExecCtx): ExecResult {
         const handDiscardGroups = stub.handDiscardGroups ?? [];
         const exceed = stub.exceed ?? 0;
         const exceedPoolCount = exceedPoolCountOf(cur.ownerState);
-        const groupsAffordable = handDiscardGroups.every(g =>
-          cur.ownerState.hand.filter(n => !g.filter || matchesFilter(cardOf(cur.cardMap, n), g.filter)).length >= g.count);
+        const groupsAffordable = handDiscardGroupsPayable(handDiscardGroups, cur);
         const canAfford = canAffordOptionalCostSpec(spec, cur)
           && hasMaregabi && groupsAffordable && exceedPoolCount >= exceed;
         const paidAction = guardExactOptionalSelectionPayment(spec, freezeStoredTargets(conditional.then, cur));
         // 🔴2026-12-25＝エクシードは `optionalCostPaySteps(spec)` が払う（ここで足すと二重払い＝ルリグの下に8枚あるとエクシード４で8枚失っていた）。
         const costActions: EffectAction[] = [
           ...optionalCostPaySteps(spec),
-          ...handDiscardGroups.map(g => ({ type: 'TRASH', asCost: true,
-            target: { type: 'HAND_CARD', owner: 'self', count: g.count, filter: g.filter } } as EffectAction)),
+          ...handDiscardGroupsPaySteps(handDiscardGroups),
         ];
         const payAction: EffectAction = costActions.length > 0
           ? { type: 'SEQUENCE', steps: [...costActions, paidAction] }
@@ -9265,14 +9282,12 @@ function execSequence(seq: SequenceAction, ctx: ExecCtx): ExecResult {
             const handDiscardGroups4 = stub4.handDiscardGroups ?? [];
             const exceed4 = stub4.exceed ?? 0;
             const exceedPoolCount4 = exceedPoolCountOf(cur.ownerState);
-            const groupsAffordable4 = handDiscardGroups4.every(g =>
-              cur.ownerState.hand.filter(n => !g.filter || matchesFilter(cardOf(cur.cardMap, n), g.filter)).length >= g.count);
+            const groupsAffordable4 = handDiscardGroupsPayable(handDiscardGroups4, cur);
             const canAfford4 = canAffordOptionalCostSpec(spec4, cur)
               && groupsAffordable4 && exceedPoolCount4 >= exceed4;
             const costActions4: EffectAction[] = [
               ...optionalCostPaySteps(spec4),
-              ...handDiscardGroups4.map(g => ({ type: 'TRASH', asCost: true,
-                target: { type: 'HAND_CARD', owner: 'self', count: g.count, filter: g.filter } } as EffectAction)),
+              ...handDiscardGroupsPaySteps(handDiscardGroups4),
             ];
             const payAction4: EffectAction = costActions4.length
               ? { type: 'SEQUENCE', steps: [...costActions4, paidBody4] }
@@ -9367,8 +9382,7 @@ function execSequence(seq: SequenceAction, ctx: ExecCtx): ExecResult {
           const coinCost5 = stub5.coinCost ?? 0;
           const handDiscardGroups5 = stub5.handDiscardGroups ?? [];
           const exceed5 = stub5.exceed ?? 0;
-          const groupsAffordable5 = handDiscardGroups5.every(g =>
-            cur.ownerState.hand.filter(n => !g.filter || matchesFilter(cardOf(cur.cardMap, n), g.filter)).length >= g.count);
+          const groupsAffordable5 = handDiscardGroupsPayable(handDiscardGroups5, cur);
           const canAfford5 = canAffordOptionalCostSpec(spec5, cur)
             && (cur.ownerState.coins ?? 0) >= coinCost5
             && groupsAffordable5
@@ -9384,8 +9398,7 @@ function execSequence(seq: SequenceAction, ctx: ExecCtx): ExecResult {
             : payParts5.length > 0 ? `支払う（${payParts5.join('')}）` : '支払う';
           const paySteps5: EffectAction[] = [
             ...optionalCostPaySteps(spec5),
-            ...handDiscardGroups5.map(g => ({ type: 'TRASH', asCost: true,
-              target: { type: 'HAND_CARD', owner: 'self', count: g.count, filter: g.filter } } as EffectAction)),
+            ...handDiscardGroupsPaySteps(handDiscardGroups5),
             ...(additionalCostChoose5 ? [{ type: 'STUB', id: 'INTERNAL_SET_OPTIONAL_EFFECT_TAKEN' } as EffectAction] : []),
           ];
           const payAction5: EffectAction = paySteps5.length > 0

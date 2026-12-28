@@ -31,10 +31,14 @@ import { additionalUseCostOf, additionalUseCostPayable } from './additionalUseCo
  * （片方だけだと「押しても無反応」か「UI を迂回して使える」になる）。
  */
 export function isSpellUseBlockedFor(
-  my: PlayerState, blockedSelf: Set<string>, card: { Color?: string } | undefined,
+  my: PlayerState, blockedSelf: Set<string>, card: { Color?: string; Cost?: string } | undefined,
 ): boolean {
   const isActionBlocked = (id: string) => (my.blocked_actions?.some(a => a === id) ?? false) || blockedSelf.has(id);
+  // 🔴2026-12-28（`WX22-018-E1`《幻怪姫　ネコマター》）＝「すべてのプレイヤーはコストの合計が０のスペルを使用できない」。
+  //   旧＝宣言（`USE_SPELL_COST_0`）を読む場所がどこにも無く、使えていた。⚠見るのは印刷コストの合計（軽減して０になった札は含まない）。
+  const printedCost = card?.Cost ? parseGrowCost(card.Cost).reduce((s, c) => s + c.count, 0) : undefined;
   return isActionBlocked('USE_SPELL')
+    || (printedCost !== undefined && isActionBlocked(`USE_SPELL_COST_${printedCost}`))
     || (isActionBlocked('PLAY_COLORLESS') && card?.Color === '無')
     || (isActionBlocked('BLOCK_NON_WHITE_SPELL') && !card?.Color?.includes('白'))
     // 🆕**§5.3 `O-349`（2026-09-13）＝4軸目**＝「無色ではない、アーツとスペルを使用できない」／

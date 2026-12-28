@@ -38,6 +38,13 @@ export interface TargetedOrigin {
  *   **自分のスペルを使うたびに発火**していた（過剰発火）。
  * ⚠**fail-closed**＝`spellIsOppOwned` が渡らない経路（＝自分の手札からの通常使用）では発火しない。
  */
+/** 「トラッシュにある**このカード**をゲームから除外してもよい」を任意の支払いに含むか＝トラッシュにあるときだけ働く能力。 */
+function optionalCostExilesSelfFromTrash(action: CardEffect['action']): boolean {
+  const a = action as unknown as { type?: string; id?: string; selfExileFromTrash?: boolean; trashExile?: { filter?: { thisCardOnly?: boolean } }; steps?: CardEffect['action'][] };
+  if (a.type === 'STUB' && a.id === 'OPTIONAL_COST') return a.selfExileFromTrash === true || !!a.trashExile?.filter?.thisCardOnly;
+  return !!a.steps?.some(optionalCostExilesSelfFromTrash);
+}
+
 /**
  * 🆕2026-12-06（§5.8 `WX12-023`）＝**トラッシュ／ルリグトラッシュにあるカードの能力を拾ってよい母集団**。
  *   対面（`other`）の場に「対戦相手のトラッシュとルリグトラッシュにあるカードは能力を失い、効果を受けない」
@@ -1106,7 +1113,11 @@ export function collectTargetedTriggers(
     const targetedIsWatcherOwn = targetedOwnerId === watcherId;
     const watcherIsTurn = ctx.activeUserId === watcherId;
     const limitOk = mkLimitOk(watcherState.actions_done, watcherIsHost ? usedHostIds : usedGuestIds);
-    for (const topNum of ownFieldSources(watcherState)) {
+    // 🔴2026-12-28（公式FAQ `WXDi-P13-089`＝「対象になった時点で能力はトリガーします。その後、このシグニが場を離れたり能力を失ったりしても、
+    //   トリガーしている能力は発動します」）＝見張りは**対象になった時点**（効果を適用する前）の場から拾う。
+    //   旧＝適用した後の場を見ており、バニッシュ・手札に戻す・除外の対象になったシグニの能力は1度も発動しなかった。
+    const watcherBefore = watcherIsHost ? beforeHostState : beforeGuestState;
+    for (const topNum of ownFieldSources(watcherBefore)) {
       for (const eff of (effsOf(ctx, topNum) ?? [])) {
         if (eff.effectType !== 'AUTO' || !eff.timing?.includes('ON_TARGETED')) continue;
         const scope = eff.triggerScope ?? 'self';
@@ -5929,10 +5940,17 @@ export function collectFieldTriggers(
   // 相手のセンタールリグも any_opp/any watcher に含める（signi のみ走査だと相手 LRIG watcher が
   // 構造的に発火しなかった＝続き96・ON_BANISH any_opp の WXEX2-26 等）。
   const opLrigTopField = opState.field.lrig.at(-1);
-  for (const topNum of ownFieldSources(opState)) {
-    for (const eff of survivingEffects(opAbilitiesRemoved, topNum, watcherEffects(opState, topNum, topNum === opLrigTopField))) {
+  // 🔴2026-12-28（`WX12-035-E1`《懐古の音色　リコダス》）＝「対戦相手のシグニ１体がアタックしたとき、…**トラッシュにあるこのシグニ**を
+  //   ゲームから除外してもよい」は、watcher 自身がトラッシュにいる。旧＝場しか見ておらず1度も発動しなかった（場に居ると逆に発動した）。
+  const opTrashWatchers = event !== 'ON_ATTACK_SIGNI' ? [] : trashAbilitySources(ctx, opState, myState, 'trash')
+    .filter(num => (effsOf(ctx, num) ?? []).some(e => e.effectType === 'AUTO' && e.timing?.includes(event) && optionalCostExilesSelfFromTrash(e.action)));
+  for (const [topNum, inTrash] of [
+    ...ownFieldSources(opState).map(n => [n, false] as const), ...opTrashWatchers.map(n => [n, true] as const),
+  ]) {
+    for (const eff of (inTrash ? effsOf(ctx, topNum) ?? [] : survivingEffects(opAbilitiesRemoved, topNum, watcherEffects(opState, topNum, topNum === opLrigTopField)))) {
       if (eff.effectType !== 'AUTO') continue;
       if (!eff.timing?.includes(event)) continue;
+      if (optionalCostExilesSelfFromTrash(eff.action) !== inTrash) continue;
       if (oppAutoBlocked) continue;
       if (frozenLosesAbilitiesOnMyLrig) {
         const zi2 = opState.field.signi.findIndex(s => s?.at(-1) === topNum);
