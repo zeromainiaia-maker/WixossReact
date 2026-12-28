@@ -258,8 +258,8 @@ function buildAugmentedEffectsMapRaw(p: {
     const lostByType = (() => {
       const srcMap = continuousLossSourceMap(baseEffectsMap, myS, opS);
       const of = (kind: '常' | '自' | '起' | '出') => unionRemoved(
-        collectContinuousAbilitiesRemovedSigni(myS, opS, myTurn, srcMap, battleCardMap, kind),
-        collectContinuousAbilitiesRemovedSigni(opS, myS, !myTurn, srcMap, battleCardMap, kind),
+        collectContinuousAbilitiesRemovedSigni(myS, opS, myTurn, srcMap, battleCardMap, kind, bs.turn_phase),
+        collectContinuousAbilitiesRemovedSigni(opS, myS, !myTurn, srcMap, battleCardMap, kind, bs.turn_phase),
       );
       return { 常: of('常'), 自: of('自'), 起: of('起'), 出: of('出') };
     })();

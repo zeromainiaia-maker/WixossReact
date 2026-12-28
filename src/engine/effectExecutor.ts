@@ -875,8 +875,10 @@ function enforceAbilityGainBlock(ctx: ExecCtx, result: ExecResult): ExecResult {
     // 🆕2026-12-26（§5.3 `O-622`）＝「新たに得られない」だけを受けているシグニ（ゾーン指定・【常】の喪失を「効果を受けない」で防いだもの）も。
     //   増えた付与が無ければ数えない（毎回の効果で場の喪失を数え直さない）。
     const grew = (['keyword_grants', 'keyword_grants_until_opp_turn', 'granted_effects', 'granted_effects_until_opp_turn'] as const).some(k => holderA[k] !== holderB[k]);
-    const removedB = grew ? collectContinuousAbilitiesRemovedSigni(holderB, otherB, holderTurn, em, ctx.cardMap) : undefined;
+    const removedB = grew ? collectContinuousAbilitiesRemovedSigni(holderB, otherB, holderTurn, em, ctx.cardMap, undefined, ctx.currentPhase as import('../types').TurnPhase | undefined) : undefined;
+    // 🔴2026-12-28＝「効果を受けない」シグニ・ルリグは能力も得ない（公式FAQ `WX14-060`＝テキストの変化を受けない）。旧＝`GRANT_EFFECT` と自分側が素通り。
     const protectedNums = new Set([...(side === 'opponent' ? ctx.otherAbilityGainProtectedNums ?? [] : []),
+      ...((side === 'opponent' ? ctx.otherEffectImmuneNums : ctx.ownEffectImmuneNums) ?? []),
       ...(removedB?.gainBlocked?.keys() ?? []), ...[...(removedB?.lossOf ?? [])].filter(([, l]) => l.ng).map(([n]) => n)]);
     if (!allBlocked && protectedNums.size === 0) continue;
     let st: PlayerState = holderA;
@@ -3110,7 +3112,7 @@ function execBounce(a: BounceAction, ctx: ExecCtx): ExecResult {
   }
 
   if (tgt.count === 'ALL') {
-    const moved = cands.filter(num =>
+    const moved = cands.filter(num => !isEffectImmuneTarget(a, num, ctx)).filter(num =>
       fieldSigniStacks(ctx.ownerState).some(stack => stack?.at(-1) === num)
       || fieldSigniStacks(ctx.otherState).some(stack => stack?.at(-1) === num));
     // §6.4 離場置換の対話化（続き430）＝適用前に被害側へまとめて問い、決定を刻んでから**同じ action を再入**する
@@ -4118,7 +4120,7 @@ function execTrash(a: TrashAction, ctx: ExecCtx): ExecResult {
     }
     if (a.bySelf) cands = cands.filter(n => !isSelfTrashBanned(ctx.cardMap, n));
     // 選ばせない「すべてのシグニ」は、効果を受けないシグニだけ残る（`WXDi-P10-008-E3`＝相手が選ぶ形の例外に紛れて落ちていた）。
-    if (tgt.owner === 'opponent' && tgt.count === 'ALL' && !tgt.upToCount) cands = cands.filter(n => !isImmovableByEffect(n, ctx));
+    if (tgt.count === 'ALL' && !tgt.upToCount) cands = cands.filter(n => !isImmovableByEffect(n, ctx));
     const scope: TargetScope = tgt.owner === 'self' ? 'self_field' : 'opp_field';
     function applyTrashField(selected: string[], c: ExecCtx): ExecCtx {
       const before = ownerState(tgt.owner, c);
@@ -6727,7 +6729,7 @@ function execFreeze(a: FreezeAction, ctx: ExecCtx): ExecResult {
     return cur;
   }
 
-  if (a.target.count === 'ALL') return done(applyFreeze(cands, ctx));
+  if (a.target.count === 'ALL') return done(applyFreeze(cands.filter(n => !isEffectImmuneTarget(a, n, ctx)), ctx));
   const count = resolveNum(a.target.count);
   return selectOrInteract(cands, count, a.target.upToCount ?? false, scope, a, undefined, ctx, false, { selectionConstraint: a.target.selectionConstraint, notTargeted: triggerRestrictFZ !== null });
 }
@@ -7012,6 +7014,7 @@ function execDown(a: DownAction, ctx: ExecCtx): ExecResult {
       return selectOrInteract(cands, cands.length, true, scope, a, undefined, ctx, false,
         { selectionConstraint: a.target.selectionConstraint });
     }
+    cands = cands.filter(n => !isEffectImmuneTarget(a, n, ctx));   // 「すべて」は自分側の「効果を受けない」シグニも残る
     return done({ ...applyDown(cands, ctx), lastProcessedCards: cands });
   }
   if (downThisCardRestrict !== null) {
@@ -7106,6 +7109,7 @@ function execUp(a: UpAction, ctx: ExecCtx): ExecResult {
   function applyUp(selected: string[], c: ExecCtx): ExecCtx {
     let cur = c;
     for (const num of selected) {
+      if (isEffectImmuneTarget(a, num, cur)) continue;   // 2026-12-28＝選ばせない形（すべて・「それ」）が素通りしていた
       const own: Owner = a.target.owner === 'any' ? sideOfFieldCard(num, cur) : a.target.owner;
       const s = ownerState(own, cur);
       // 🆕§5.3 `O-538` 段階5＝チアゾーンのシグニもアップできる（`withSigniDown`）。
@@ -14616,7 +14620,8 @@ function executeActionInner(actionIn: EffectAction, ctx: ExecCtx): ExecResult {
       const { cands: candsSBL0, scope: scopeSBL } = fieldCandidatesByOwner(tgtSBL.owner, tgtSBL.filter, ctx);
       // 🆕2026-12-25＝先に宣言した対象（`WXK07-033-E1`）＝その1体だけに、選び直させずに当てる。
       const fixedSBL = sbl.fixedCardNums ?? (sbl.targetsStored ? (ctx.storedTargetCards ?? []) : undefined);
-      const candsSBL = fixedSBL ? candsSBL0.filter(n => fixedSBL.includes(n) && !isEffectImmuneTarget(sbl as EffectAction, n, ctx)) : candsSBL0;
+      const candsSBL = fixedSBL || tgtSBL.count === 'ALL'
+        ? candsSBL0.filter(n => (!fixedSBL || fixedSBL.includes(n)) && !isEffectImmuneTarget(sbl as EffectAction, n, ctx)) : candsSBL0;
       if (candsSBL.length === 0) return done(addLog(ctx, '基本レベル変更：対象シグニなし'));
       if (tgtSBL.count === 'ALL' || fixedSBL) {
         let curSBL = ctx;

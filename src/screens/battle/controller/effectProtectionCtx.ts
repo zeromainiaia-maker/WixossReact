@@ -71,20 +71,20 @@ export function effectProtectionMaterials({ ownerState, otherState, isOwnerTurn,
   // GRANT_PROTECTION from=['ルリグ'/'シグニ'…] 完全効果耐性（「対戦相手の、ルリグとシグニの効果を受けない」WX04-035-E1等）:
   // 解決中効果のソースカード種別が耐性対象に該当する場合、その美巧シグニを全保護パスへ反映する。
   const immuneSourceType = cardMap.get(sourceCardNum)?.Type ?? '';
-  const otherEffectImmuneNums = collectEffectImmuneSigni(otherState, ownerStateForCtx, cardMap, effectsMap, !isOwnerTurn, immuneSourceType, sourceCardNum, effectType);
+  const otherEffectImmuneNums = collectEffectImmuneSigni(otherState, ownerStateForCtx, cardMap, effectsMap, !isOwnerTurn, immuneSourceType, sourceCardNum, effectType, undefined, 'opponent', turnPhase);
   // 🆕2026-12-26（公式FAQ `WX09-016`）＝ダウンしたら耐性が付くシグニ（「ダウン状態のシグニは～を受けない」）＝全部ダウンとみなして集め直した差分。
   const downGated = fieldSigniStacks(otherState).some(z => (effectsMap.get(z?.at(-1) ?? '') ?? [])
     .some(e => e.action.type === 'GRANT_PROTECTION' && (e.action as { subjectFilter?: { isDown?: boolean } }).subjectFilter?.isDown));
   const otherImmuneWhenDownNums = downGated
     ? new Set([...collectEffectImmuneSigni({ ...otherState, field: { ...otherState.field, signi_down: [true, true, true], cheer_down: true } },
-      ownerStateForCtx, cardMap, effectsMap, !isOwnerTurn, immuneSourceType, sourceCardNum, effectType)].filter(n => !otherEffectImmuneNums.has(n)))
+      ownerStateForCtx, cardMap, effectsMap, !isOwnerTurn, immuneSourceType, sourceCardNum, effectType, undefined, 'opponent', turnPhase)].filter(n => !otherEffectImmuneNums.has(n)))
     : undefined;
   // 🆕**§5.3 `O-284`（2026-09-08）＝自分側の完全効果耐性も対で計算する。**
   //   🔴上の1本だけだと「**対戦相手の効果が自分側を侵すか**」しか判定されず、
   //     `sourceOwner:'any'`（`WX17-001-E1`「自身以外の効果を受けない」）は**自分の効果に対して素通り**だった。
   //   🔑先例＝`collectBanishEffectProtectedSigni` の `otherBanishProtectedNums` / `ownBanishProtectedNums` の対。
   //   ⚠`sourceOwner:'opponent'` の耐性はこの集合に入らない（collector が弾く）＝既存の相手限定耐性は広がらない。
-  const ownEffectImmuneNums = collectEffectImmuneSigni(ownerStateForCtx, otherState, cardMap, effectsMap, isOwnerTurn, immuneSourceType, sourceCardNum, effectType, ctxPowers);
+  const ownEffectImmuneNums = collectEffectImmuneSigni(ownerStateForCtx, otherState, cardMap, effectsMap, isOwnerTurn, immuneSourceType, sourceCardNum, effectType, ctxPowers, 'self', turnPhase);
   // 「対戦相手の【シグニ】の効果によってバニッシュされない」: ソース種別一致時のみバニッシュ保護（バニッシュ軸限定）
   const otherBanishBySourceNums = collectBanishBySourceProtectedSigni(
     otherState, ownerStateForCtx, !isOwnerTurn, effectsMap, cardMap, immuneSourceType, sourceCardNum,

@@ -40,7 +40,7 @@ export function getSigniAttackKeywordState(
   let loss = perCardLossOf(attacker, cardNum);
   let cont: ReturnType<typeof collectContinuousAbilitiesRemovedSigni> | undefined;
   if (removalCtx) {
-    cont = collectContinuousAbilitiesRemovedSigni(attacker, defender, removalCtx.isAttackerTurn, removalCtx.effectsMap, cardMap, '常');
+    cont = collectContinuousAbilitiesRemovedSigni(attacker, defender, removalCtx.isAttackerTurn, removalCtx.effectsMap, cardMap, '常', 'ATTACK_SIGNI');
     loss = mergeLoss(loss, lossOfRemoved(cont, cardNum));
   }
   if (loss && !attacker.abilities_removed?.includes(cardNum)) {

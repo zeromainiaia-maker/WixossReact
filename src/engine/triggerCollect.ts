@@ -912,7 +912,7 @@ export function collectPlacedSelfOnPlayTriggers(
     && !controllerState.signi_placed_without_abilities_this_turn?.includes(placedInstanceId)
     ? { ...controllerState, abilities_removed: controllerState.abilities_removed.filter(n => n !== placedInstanceId) } : controllerState;
   const srcCtx = keptState !== controllerState
-    && !collectContinuousAbilitiesRemovedSigni(keptState, otherState, isOwnerTurn, ctx.effectsMap, ctx.cardMap, '自').has(placedInstanceId)
+    && !collectContinuousAbilitiesRemovedSigni(keptState, otherState, isOwnerTurn, ctx.effectsMap, ctx.cardMap, '自', ctx.turnPhase as TurnPhase | undefined).has(placedInstanceId)
     ? { ...ctx, abilityRemovedNums: undefined } : ctx;
   // 🔴2026-12-06（§5.8 `WX14-023-E1`・公式FAQ①）＝「【出】能力は発動しない」は**【出】（`onPlayIcon`）だけ**を止める。
   //   「このシグニが場に出たとき」の【自】は発動する。旧＝抑止が掛かると自分の ON_PLAY を全部捨てていた。
@@ -2679,7 +2679,7 @@ export function collectDrawTriggers(
   const usedOncePerTurnIds: string[] = [];
   const isDrawerTurn = drawerId === ctx.activeUserId;
   const limitOk = mkLimitOk(drawerState.actions_done, usedOncePerTurnIds);
-  const removed = collectContinuousAbilitiesRemovedSigni(drawerState, otherState, isDrawerTurn, ctx.effectsMap, ctx.cardMap, '自');
+  const removed = collectContinuousAbilitiesRemovedSigni(drawerState, otherState, isDrawerTurn, ctx.effectsMap, ctx.cardMap, '自', ctx.turnPhase as TurnPhase | undefined);
   const ownAutoBlocked = drawerState.blocked_actions?.includes('BLOCK_OWN_SIGNI_AUTO');
   // 🆕このターンの遅延トリガー（`WX24-P4-017-E3`「このターン、あなたがカードを1枚引くか…したとき」）。
   for (let i = 0; i < drawnCount; i++) entries.push(...collectGenericDelayedTriggers(ctx, drawerId, drawerState, 'ON_DRAW'));
@@ -2746,7 +2746,7 @@ export function collectOppDrawTriggers(
   const ATTACK_PHASES = ['ATTACK_SIGNI', 'ATTACK_ARTS', 'ATTACK_ARTS_OP', 'ATTACK_LRIG'];
   const phase = ctx.turnPhase ?? '';
   const limitOk = mkLimitOk(reactorState.actions_done, usedOncePerTurnIds);
-  const removed = collectContinuousAbilitiesRemovedSigni(reactorState, drawerState, reactorIsTurn, ctx.effectsMap, ctx.cardMap, '自');
+  const removed = collectContinuousAbilitiesRemovedSigni(reactorState, drawerState, reactorIsTurn, ctx.effectsMap, ctx.cardMap, '自', ctx.turnPhase as TurnPhase | undefined);
   const ownAutoBlocked = reactorState.blocked_actions?.includes('BLOCK_OWN_SIGNI_AUTO');
   for (const topNum of ownFieldSources(reactorState)) {
     if (ownAutoBlocked) continue;
@@ -2798,7 +2798,7 @@ export function collectMillTriggers(
   const usedOncePerTurnIds: string[] = [];
   const isControllerTurn = controllerId === ctx.activeUserId;
   const limitOk = mkLimitOk(controllerState.actions_done, usedOncePerTurnIds);
-  const removed = collectContinuousAbilitiesRemovedSigni(controllerState, otherState, isControllerTurn, ctx.effectsMap, ctx.cardMap, '自');
+  const removed = collectContinuousAbilitiesRemovedSigni(controllerState, otherState, isControllerTurn, ctx.effectsMap, ctx.cardMap, '自', ctx.turnPhase as TurnPhase | undefined);
   const ownAutoBlocked = controllerState.blocked_actions?.includes('BLOCK_OWN_SIGNI_AUTO');
   for (const topNum of ownFieldSources(controllerState)) {
     if (ownAutoBlocked) continue;
@@ -2940,7 +2940,7 @@ export function collectCharmToTrashTriggers(
   const usedOncePerTurnIds: string[] = [];
   const isControllerTurn = controllerId === ctx.activeUserId;
   const limitOk = mkLimitOk(controllerState.actions_done, usedOncePerTurnIds);
-  const removed = collectContinuousAbilitiesRemovedSigni(controllerState, otherState, isControllerTurn, ctx.effectsMap, ctx.cardMap, '自');
+  const removed = collectContinuousAbilitiesRemovedSigni(controllerState, otherState, isControllerTurn, ctx.effectsMap, ctx.cardMap, '自', ctx.turnPhase as TurnPhase | undefined);
   const ownAutoBlocked = controllerState.blocked_actions?.includes('BLOCK_OWN_SIGNI_AUTO');
   for (const topNum of ownFieldSources(controllerState)) {
     if (ownAutoBlocked) continue;
@@ -2986,7 +2986,7 @@ export function collectMagicBoxFlippedTriggers(
   const usedOncePerTurnIds: string[] = [];
   const isControllerTurn = controllerId === ctx.activeUserId;
   const limitOk = mkLimitOk(controllerState.actions_done, usedOncePerTurnIds);
-  const removed = collectContinuousAbilitiesRemovedSigni(controllerState, otherState, isControllerTurn, ctx.effectsMap, ctx.cardMap, '自');
+  const removed = collectContinuousAbilitiesRemovedSigni(controllerState, otherState, isControllerTurn, ctx.effectsMap, ctx.cardMap, '自', ctx.turnPhase as TurnPhase | undefined);
   const ownAutoBlocked = controllerState.blocked_actions?.includes('BLOCK_OWN_SIGNI_AUTO');
   const relevantFor = (scope: string): number =>
     scope === 'any_ally' ? flippedOnControllerField
@@ -3060,7 +3060,7 @@ export function collectAttackEndTriggers(
   const seen = new Set<string>();
   const isAttackerTurn = attackerId === ctx.activeUserId;
   const limitOk = mkLimitOk(attackerState.actions_done, usedOncePerTurnIds);
-  const removed = collectContinuousAbilitiesRemovedSigni(attackerState, defenderState, isAttackerTurn, ctx.effectsMap, ctx.cardMap, '自');
+  const removed = collectContinuousAbilitiesRemovedSigni(attackerState, defenderState, isAttackerTurn, ctx.effectsMap, ctx.cardMap, '自', ctx.turnPhase as TurnPhase | undefined);
   const isLrigAttack = options.attackerKind === 'lrig';
   const ownSigniAutoBlocked = attackerState.blocked_actions?.includes('BLOCK_OWN_SIGNI_AUTO') === true;
   const attackerCard = cardOf(ctx.cardMap, attackerNum);
@@ -3177,7 +3177,7 @@ export function collectDefenderLrigAttackEndTriggers(
   if (dealtDamage || wasGuarded) return { entries, usedOncePerTurnIds };
   const isDefTurn = defenderId === ctx.activeUserId;
   const limitOk = mkLimitOk(defenderState.actions_done, usedOncePerTurnIds);
-  const removed = collectContinuousAbilitiesRemovedSigni(defenderState, attackerState, isDefTurn, ctx.effectsMap, ctx.cardMap, '自');
+  const removed = collectContinuousAbilitiesRemovedSigni(defenderState, attackerState, isDefTurn, ctx.effectsMap, ctx.cardMap, '自', ctx.turnPhase as TurnPhase | undefined);
   const autoBlocked = defenderState.blocked_actions?.includes('BLOCK_OWN_SIGNI_AUTO') === true;
   for (const topNum of fieldSigniStacks(defenderState).flatMap(s => (s?.at(-1) ? [s.at(-1)!] : []))) {
     if (autoBlocked) break;
@@ -3231,7 +3231,7 @@ export function collectAbilityActivatedTriggers(
   const fromFieldSigni = fieldSigniStacks(activated.ownerState).some(s => s?.at(-1) === activated.cardNum);
   const isWatcherTurn = watcherId === ctx.activeUserId;
   const limitOk = mkLimitOk(watcherState.actions_done, usedOncePerTurnIds);
-  const removed = collectContinuousAbilitiesRemovedSigni(watcherState, otherState, isWatcherTurn, ctx.effectsMap, ctx.cardMap, '自');
+  const removed = collectContinuousAbilitiesRemovedSigni(watcherState, otherState, isWatcherTurn, ctx.effectsMap, ctx.cardMap, '自', ctx.turnPhase as TurnPhase | undefined);
   const ownAutoBlocked = watcherState.blocked_actions?.includes('BLOCK_OWN_SIGNI_AUTO');
   for (const topNum of ownFieldSources(watcherState)) {
     if (ownAutoBlocked) continue;
@@ -3273,7 +3273,7 @@ export function collectCoinGainedTriggers(
   if (gainedBySelf <= 0 && gainedByOpp <= 0) return { entries, usedOncePerTurnIds };
   const isWatcherTurn = watcherId === ctx.activeUserId;
   const limitOk = mkLimitOk(watcherState.actions_done, usedOncePerTurnIds);
-  const removed = collectContinuousAbilitiesRemovedSigni(watcherState, otherState, isWatcherTurn, ctx.effectsMap, ctx.cardMap, '自');
+  const removed = collectContinuousAbilitiesRemovedSigni(watcherState, otherState, isWatcherTurn, ctx.effectsMap, ctx.cardMap, '自', ctx.turnPhase as TurnPhase | undefined);
   const ownAutoBlocked = watcherState.blocked_actions?.includes('BLOCK_OWN_SIGNI_AUTO');
   for (const topNum of ownFieldSources(watcherState)) {
     if (ownAutoBlocked) continue;
@@ -3311,7 +3311,7 @@ export function collectAcceToTrashTriggers(
   const usedOncePerTurnIds: string[] = [];
   const isControllerTurn = controllerId === ctx.activeUserId;
   const limitOk = mkLimitOk(controllerState.actions_done, usedOncePerTurnIds);
-  const removed = collectContinuousAbilitiesRemovedSigni(controllerState, otherState, isControllerTurn, ctx.effectsMap, ctx.cardMap, '自');
+  const removed = collectContinuousAbilitiesRemovedSigni(controllerState, otherState, isControllerTurn, ctx.effectsMap, ctx.cardMap, '自', ctx.turnPhase as TurnPhase | undefined);
   const ownAutoBlocked = controllerState.blocked_actions?.includes('BLOCK_OWN_SIGNI_AUTO');
   for (const topNum of ownFieldSources(controllerState)) {
     if (ownAutoBlocked) continue;
@@ -3352,7 +3352,7 @@ export function collectAttachedTriggers(
   if (attachedHosts.length === 0) return { entries, usedOncePerTurnIds };
   const isControllerTurn = controllerId === ctx.activeUserId;
   const limitOk = mkLimitOk(controllerState.actions_done, usedOncePerTurnIds);
-  const removed = collectContinuousAbilitiesRemovedSigni(controllerState, otherState, isControllerTurn, ctx.effectsMap, ctx.cardMap, '自');
+  const removed = collectContinuousAbilitiesRemovedSigni(controllerState, otherState, isControllerTurn, ctx.effectsMap, ctx.cardMap, '自', ctx.turnPhase as TurnPhase | undefined);
   const ownAutoBlocked = controllerState.blocked_actions?.includes('BLOCK_OWN_SIGNI_AUTO');
   const totalCount = attachedHosts.reduce((s, h) => s + h.count, 0);
   const label = timing === 'ON_SOUL_ATTACHED' ? 'ソウル付与時' : 'カード付与時';
@@ -3406,7 +3406,7 @@ export function collectEnergyToTrashTriggers(
   const usedOncePerTurnIds: string[] = [];
   const isControllerTurn = controllerId === ctx.activeUserId;
   const limitOk = mkLimitOk(controllerState.actions_done, usedOncePerTurnIds);
-  const removed = collectContinuousAbilitiesRemovedSigni(controllerState, otherState, isControllerTurn, ctx.effectsMap, ctx.cardMap, '自');
+  const removed = collectContinuousAbilitiesRemovedSigni(controllerState, otherState, isControllerTurn, ctx.effectsMap, ctx.cardMap, '自', ctx.turnPhase as TurnPhase | undefined);
   const ownAutoBlocked = controllerState.blocked_actions?.includes('BLOCK_OWN_SIGNI_AUTO');
   for (const topNum of ownFieldSources(controllerState)) {
     if (ownAutoBlocked) continue;
@@ -3480,7 +3480,7 @@ export function collectRefreshTriggers(
   let firedOnceDelayed = false;
   const isControllerTurn = controllerId === ctx.activeUserId;
   const limitOk = mkLimitOk(controllerState.actions_done, usedOncePerTurnIds);
-  const removed = collectContinuousAbilitiesRemovedSigni(controllerState, otherState, isControllerTurn, ctx.effectsMap, ctx.cardMap, '自');
+  const removed = collectContinuousAbilitiesRemovedSigni(controllerState, otherState, isControllerTurn, ctx.effectsMap, ctx.cardMap, '自', ctx.turnPhase as TurnPhase | undefined);
   const ownAutoBlocked = controllerState.blocked_actions?.includes('BLOCK_OWN_SIGNI_AUTO');
   for (const topNum of ownFieldSources(controllerState)) {
     if (ownAutoBlocked) continue;
@@ -3590,7 +3590,7 @@ export function collectPowerDecreaseTriggers(
   if (decreases.length === 0) return { entries, usedOncePerTurnIds };
   const isControllerTurn = controllerId === ctx.activeUserId;
   const limitOk = mkLimitOk(controllerState.actions_done, usedOncePerTurnIds);
-  const removed = collectContinuousAbilitiesRemovedSigni(controllerState, otherState, isControllerTurn, ctx.effectsMap, ctx.cardMap, '自');
+  const removed = collectContinuousAbilitiesRemovedSigni(controllerState, otherState, isControllerTurn, ctx.effectsMap, ctx.cardMap, '自', ctx.turnPhase as TurnPhase | undefined);
   const ownAutoBlocked = controllerState.blocked_actions?.includes('BLOCK_OWN_SIGNI_AUTO');
   for (const topNum of ownFieldSources(controllerState)) {
     if (ownAutoBlocked) continue;
@@ -3645,7 +3645,7 @@ export function collectMoveToDeckTriggers(
   const usedOncePerTurnIds: string[] = [];
   const isControllerTurn = controllerId === ctx.activeUserId;
   const limitOk = mkLimitOk(controllerState.actions_done, usedOncePerTurnIds);
-  const removed = collectContinuousAbilitiesRemovedSigni(controllerState, otherState, isControllerTurn, ctx.effectsMap, ctx.cardMap, '自');
+  const removed = collectContinuousAbilitiesRemovedSigni(controllerState, otherState, isControllerTurn, ctx.effectsMap, ctx.cardMap, '自', ctx.turnPhase as TurnPhase | undefined);
   const ownAutoBlocked = controllerState.blocked_actions?.includes('BLOCK_OWN_SIGNI_AUTO');
   for (const topNum of ownFieldSources(controllerState)) {
     if (ownAutoBlocked) continue;
@@ -4312,7 +4312,7 @@ export function collectSigniCrashTotalTriggers(
   const isControllerTurn = controllerId === ctx.activeUserId;
   const limitOk = mkLimitOk(controllerState.actions_done, usedOncePerTurnIds);
   if (controllerState.blocked_actions?.includes('BLOCK_OWN_SIGNI_AUTO')) return { entries, usedOncePerTurnIds };
-  const removed = collectContinuousAbilitiesRemovedSigni(controllerState, otherState, isControllerTurn, ctx.effectsMap, ctx.cardMap, '自');
+  const removed = collectContinuousAbilitiesRemovedSigni(controllerState, otherState, isControllerTurn, ctx.effectsMap, ctx.cardMap, '自', ctx.turnPhase as TurnPhase | undefined);
   // 「このシグニが」＝当のシグニが場に居ることが前提（スタック頂点のみ）。
   if (!ownFieldSources(controllerState).includes(signiNum)) return { entries, usedOncePerTurnIds };
   for (const eff of survivingEffects(removed, signiNum, effsOf(ctx, signiNum) ?? [])) {
@@ -4353,7 +4353,7 @@ export function collectOppResourceLossTriggers(
   const isControllerTurn = controllerId === ctx.activeUserId;
   const limitOk = mkLimitOk(controllerState.actions_done, usedOncePerTurnIds);
   if (controllerState.blocked_actions?.includes('BLOCK_OWN_SIGNI_AUTO')) return { entries, usedOncePerTurnIds };
-  const removed = collectContinuousAbilitiesRemovedSigni(controllerState, otherState, isControllerTurn, ctx.effectsMap, ctx.cardMap, '自');
+  const removed = collectContinuousAbilitiesRemovedSigni(controllerState, otherState, isControllerTurn, ctx.effectsMap, ctx.cardMap, '自', ctx.turnPhase as TurnPhase | undefined);
   for (const topNum of ownFieldSources(controllerState)) {
     for (const eff of survivingEffects(removed, topNum, effsOf(ctx, topNum) ?? [])) {
       if (eff.effectType !== 'AUTO' || !eff.timing?.includes('ON_HAND_OR_ENERGY_LOST_BY_OPP')) continue;
@@ -4546,7 +4546,7 @@ export function collectSelfEventTriggers(
       )
     : false;
   const isOwnerTurnForSelfTrigger = ownerId === ctx.activeUserId;
-  const myAbilitiesRemovedSelf = collectContinuousAbilitiesRemovedSigni(myState, opState, isOwnerTurnForSelfTrigger, ctx.effectsMap, ctx.cardMap, '自');
+  const myAbilitiesRemovedSelf = collectContinuousAbilitiesRemovedSigni(myState, opState, isOwnerTurnForSelfTrigger, ctx.effectsMap, ctx.cardMap, '自', ctx.turnPhase as TurnPhase | undefined);
   const zoneStacks = fieldSigniStacks(myState); // 🆕§5.3 `O-538` 段階4＝チアゾーンも【自】の発生源（添字3）
   for (let zi = 0; zi < zoneStacks.length; zi++) {
     const topNum = zoneStacks[zi]?.at(-1);
@@ -5814,8 +5814,8 @@ export function collectFieldTriggers(
   };
 
   const isOwnerTurnForTrigger = ownerId === ctx.activeUserId;
-  const myAbilitiesRemoved = collectContinuousAbilitiesRemovedSigni(myState, opState, isOwnerTurnForTrigger, ctx.effectsMap, ctx.cardMap, '自');
-  const opAbilitiesRemoved = collectContinuousAbilitiesRemovedSigni(opState, myState, !isOwnerTurnForTrigger, ctx.effectsMap, ctx.cardMap, '自');
+  const myAbilitiesRemoved = collectContinuousAbilitiesRemovedSigni(myState, opState, isOwnerTurnForTrigger, ctx.effectsMap, ctx.cardMap, '自', ctx.turnPhase as TurnPhase | undefined);
+  const opAbilitiesRemoved = collectContinuousAbilitiesRemovedSigni(opState, myState, !isOwnerTurnForTrigger, ctx.effectsMap, ctx.cardMap, '自', ctx.turnPhase as TurnPhase | undefined);
 
   // センタールリグ watcher の能力列には、effectsMap に載らない**付与ストア**を合流させる
   // （`grantedStore.ts` 参照）。これを外すと「ターン終了時まで、このルリグは『【自】あなたのシグニが
@@ -6250,8 +6250,8 @@ export function collectTurnTriggers(
 
   const ownAutoBlockedTurn = myState.blocked_actions?.includes('BLOCK_OWN_SIGNI_AUTO');
   // collectTurnTriggers はターンプレイヤー=自分が主体（isOwnerTurn: my=true / op=false）
-  const myAbilitiesRemovedTurn = collectContinuousAbilitiesRemovedSigni(myState, opState, true, ctx.effectsMap, ctx.cardMap, '自');
-  const opAbilitiesRemovedTurn = collectContinuousAbilitiesRemovedSigni(opState, myState, false, ctx.effectsMap, ctx.cardMap, '自');
+  const myAbilitiesRemovedTurn = collectContinuousAbilitiesRemovedSigni(myState, opState, true, ctx.effectsMap, ctx.cardMap, '自', ctx.turnPhase as TurnPhase | undefined);
+  const opAbilitiesRemovedTurn = collectContinuousAbilitiesRemovedSigni(opState, myState, false, ctx.effectsMap, ctx.cardMap, '自', ctx.turnPhase as TurnPhase | undefined);
   // 自分のフィールドシグニ（self）
   for (const stack of fieldSigniStacks(myState)) {
     if (!stack?.length) continue;

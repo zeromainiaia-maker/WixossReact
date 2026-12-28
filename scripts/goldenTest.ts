@@ -262,6 +262,7 @@ import { recordEffectSpellUse } from '../src/engine/execUtils';
 import { holdUsingCard, releaseUsingCard } from '../src/engine/usingCards';
 import { createBoardScene } from './boardScene';
 import { banishProtectionCases, missingFromTable } from './banishProtectionCases';
+import { effectImmunityCases, immunityMissing } from './effectImmunityCases';
 import { lrigActivateCostOf, useCostIncreases, useCostOf } from '../src/screens/battle/useCost';
 import { createHeadlessMatch, mirrorSeats } from '../src/screens/battle/controller/headlessMatch';
 import { withCostDiscardTriggers } from '../src/screens/battle/costDiscardTriggers';
@@ -74670,8 +74671,8 @@ test('§5.3 O-60 第70: 引用付与 catch-all の消費地点が engine から�
   // 🆕🏁2026-09-14 `O-344`＝20 → 19。`collectAllColorSigni` の原文 regex を撤去し
   //   `activeCondition`（`TRASH_HAS_CARD`）から読むようにした＝**消化**であって較正ではない。
   // 🆕🏁2026-12-12＝19 → 18。`collectDrawLimits` の枚数 regex を撤去し `drawLimit` から読む（`WXK06-004`）＝消化。
-  ok(/const BASELINE_SELF_TEXT = 15;/.test(census),   // 2026-12-26＝17 → 15（守りの判定2行を JSON から読む形にした）
-    'BASELINE_SELF_TEXT が消化後の実測 15');
+  ok(/const BASELINE_SELF_TEXT = 14;/.test(census),   // 2026-12-26＝17 → 15（守りの判定2行を JSON から読む形にした）
+    'BASELINE_SELF_TEXT が消化後の実測 14');
 });
 
 // ══════════════════════════════════════════════════════════════════════════════
@@ -116206,6 +116207,43 @@ asyncTest('v1.080 《＃エディソン＃》＝アタックフェイズの間�
   const go = async (a: string[]) => (await sc.scene({ signi: [...a, null] }, { signi: [null, sc.plain(3), null] }, [{ atk: 0 }], { active: 'A', phase: 'ATTACK_SIGNI' })).B.field.signi[1];
   eq(await go(['WX21-029', 'WX21-029']), null, '表記の合計は10でも12にできる');
   ok(!!await go(['WX21-029', sc.plain(1)]), '1体だけなら最大9＝発動しない');
+});
+
+asyncTest('v1.081 「〜の効果を受けない」＝防ぐ発生源だけを防ぐ（全数は npm run census:immune）', async () => {
+  const all = [...cardMap.values()], t = effectImmunityCases(all, n => effectsMap.get(n));
+  eq(immunityMissing(all, t.cases).join(' '), '', '原文に「効果を受けない」を持つ札は全部 scripts/effectImmunityCases.ts の表にある');
+  const pick = ['WX02-021', 'WX04-064', 'WX05-014', 'WX15-031', 'WX17-001', 'WXK11-021'];
+  for (const c of t.cases.filter(x => pick.includes(x.card) || x.note === '読み替え')) {
+    eq((await t.diffOf(c, true, c.on)).diff, '', `${c.card}${c.note ?? ''}`);
+  }
+});
+
+asyncTest('v1.081 「対戦相手の効果を受けない」シグニは自分の効果を受ける／「アーツの効果を受けない」は自分のアーツの「すべて〜」も受けない', async () => {
+  const SRC = 'WD04-006', inner = { effectId: 'WD04-006-E97', effectType: 'AUTO', timing: ['ON_ATTACK_SIGNI'], action: { type: 'DRAW', owner: 'self', count: 1 }, duration: 'INSTANT', mandatory: true, parseStatus: 'MANUAL' };
+  for (const [type, extra] of [['BOUNCE', {}], ['DOWN', {}], ['TRASH', {}], ['UP', {}], ['FREEZE', {}], ['GRANT_EFFECT', { effect: inner, duration: 'UNTIL_END_OF_TURN' }],
+    ['GRANT_KEYWORD', { keyword: 'ランサー', duration: 'UNTIL_END_OF_TURN' }], ['POWER_MODIFY', { delta: 2000, duration: 'UNTIL_END_OF_TURN' }]] as [string, object][]) {
+    const eff = { effectId: `${SRC}-E99`, effectType: 'ACTIVATED', timing: ['MAIN'], duration: 'INSTANT', mandatory: true, parseStatus: 'MANUAL',
+      action: { type, target: { type: 'SIGNI', owner: type === 'FREEZE' ? 'any' : 'self', count: 'ALL', filter: { cardType: 'シグニ' } }, ...extra } } as unknown as CardEffect;
+    const sc = createBoardScene([...cardMap.values()], n => n === SRC ? [eff] : effectsMap.get(n));
+    const go = async (card: string, guard: boolean) => {
+      const id = `${card}#S`, r = await sc.scene({ lrig: ['WD01-003'], signi: [null, id, null], ...(type === 'UP' ? { down: [1] } : {}) }, {},
+        [...(guard ? [{ push: 'WX04-064-E1' }] : []), { push: `${SRC}-E99` }], { active: 'A' });
+      const F = r.A.field;
+      return F.signi[1]?.at(-1) !== id || !!F.signi_down?.[1] !== (type === 'UP') || !!F.signi_frozen?.[1]
+        || !!r.A.keyword_grants?.[id]?.includes('ランサー') || !!r.A.granted_effects?.[id]?.length || !!r.A.temp_power_mods?.length;
+    };
+    ok(await go('WX14-034', false), `🔴${type}：自分の効果まで受けなくなっている`);
+    ok(!await go('WD01-013', true), `🔴${type}：自分のアーツの「すべて」が耐性を素通りした`);
+  }
+});
+
+test('v1.081 《相英の理論　アインシュタイン》＝アタックフェイズのレベルの読み替えで英知＝11 なら、相手ルリグの【常】でも能力を失わない', () => {
+  const me = mkState({ signi: ['WXEX1-45', 'WX21-029', null] });
+  me.field.signi_frozen = [false, true, false];
+  const opp = mkState({}); opp.field.lrig = ['WX09-Re01'];
+  const lost = (phase: TurnPhase) => collectContinuousAbilitiesRemovedSigni(me, opp, false, effectsMap, cardMap as Map<string, CardData>, undefined, phase).has('WX21-029');
+  ok(lost('MAIN'), 'メインフェイズは表記の合計9＝守られない');
+  ok(!lost('ATTACK_SIGNI'), '🔴アタックフェイズは11にできる＝ルリグの効果を受けない');
 });
 
 void (async () => {

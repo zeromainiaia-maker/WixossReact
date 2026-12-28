@@ -39,8 +39,8 @@ export function makeTrigCtx(p: {
     //   《ルーブル》の正面のシグニのアタック時の【自】ほかが誘発していた（自前で見ていたのは20関数だけ）。
     abilityRemovedNums: unionRemoved(
       collectAbilityRemovedNums(bs.host_state, bs.guest_state),
-      collectContinuousAbilitiesRemovedSigni(bs.host_state, bs.guest_state, bs.active_user_id === bs.host_id, p.effectsMap, p.cardMap, '自'),
-      collectContinuousAbilitiesRemovedSigni(bs.guest_state, bs.host_state, bs.active_user_id === bs.guest_id, p.effectsMap, p.cardMap, '自'),
+      collectContinuousAbilitiesRemovedSigni(bs.host_state, bs.guest_state, bs.active_user_id === bs.host_id, p.effectsMap, p.cardMap, '自', bs.turn_phase),
+      collectContinuousAbilitiesRemovedSigni(bs.guest_state, bs.host_state, bs.active_user_id === bs.guest_id, p.effectsMap, p.cardMap, '自', bs.turn_phase),
     ),
     // 🆕2026-12-06（§5.8 `WD04-009-E2`）＝新たに能力を得られない場のシグニ（自分の【常】で得ている【自】を落とす）。
     gainBlockedSigniNums: collectGainBlockedSigniNums(bs.host_state, bs.guest_state, bs.active_user_id === bs.host_id, p.cardMap, p.effectsMap),

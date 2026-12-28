@@ -2627,7 +2627,7 @@ function calcFieldPowersInner(
     let set = grantImmuneCache.get(key);
     if (!set) {
       removedImmuneGuard = true;
-      try { set = collectEffectImmuneSigni(st, other, cardMap, effectsMap, stTurn, srcType ?? cardMap.get(src.split('#')[0])?.Type ?? '', src); }
+      try { set = collectEffectImmuneSigni(st, other, cardMap, effectsMap, stTurn, srcType ?? cardMap.get(src.split('#')[0])?.Type ?? '', src, undefined, undefined, 'opponent', turnPhase); }
       finally { removedImmuneGuard = false; }
       grantImmuneCache.set(key, set);
     }
@@ -2855,7 +2855,7 @@ function calcFieldPowersInner(
 
     // REMOVE_ABILITIES: 能力を失っているシグニ（CONTINUOUS REMOVE_ABILITIES＋一過性 abilities_removed）の
     // CONTINUOUS効果（自己パワー増減・キーワード付与等）は発生させない。
-    const abilitiesRemovedCont = collectContinuousAbilitiesRemovedSigni(ownerState, otherState, isOwnerTurn, effectsMap, cardMap, '常');
+    const abilitiesRemovedCont = collectContinuousAbilitiesRemovedSigni(ownerState, otherState, isOwnerTurn, effectsMap, cardMap, '常', turnPhase);
 
     // 🆕`POWER_MODIFY_PER_OWN_COLOR`（`WX11-032`）用＝**そのシグニの実効色**（印刷色＋追加色）。
     //   `collectFieldSigniExtraColors` は `COLOR_INHERIT` / 下カードの色継承 / 強制色付与を全部たたむ
@@ -2888,7 +2888,7 @@ function calcFieldPowersInner(
       // 🆕2026-12-06（§5.8 `WX02-021`・公式FAQ④）＝「対戦相手の〜の効果を受けない」は**数値の変化も受けない**＝
       //   この効果元に対して耐性を持つ相手のシグニは、ここで当てる増減を受けない（旧＝完全耐性を見ず、相手の【常】の±が効いた）。
       const immuneFromSrc = otherHasImmunity
-        ? collectEffectImmuneSigni(otherState, ownerState, cardMap, effectsMap, !isOwnerTurn, cardMap.get(topNum.split('#')[0])?.Type ?? '', topNum, 'CONTINUOUS', powers)
+        ? collectEffectImmuneSigni(otherState, ownerState, cardMap, effectsMap, !isOwnerTurn, cardMap.get(topNum.split('#')[0])?.Type ?? '', topNum, 'CONTINUOUS', powers, 'opponent', turnPhase)
         : undefined;
       const otherProtSrc: PowerDeltaProtection = immuneFromSrc?.size
         ? { minus: new Set([...(otherPowerProtection.minus ?? []), ...immuneFromSrc]), plus: new Set([...(otherPowerProtection.plus ?? []), ...immuneFromSrc]) }
@@ -7323,7 +7323,12 @@ export function collectEffectImmuneSigni(
   sourceCardNum?: string,
   sourceEffectType?: import('../types/effects').CardEffect['effectType'],
   effectivePowers?: Map<string, number>,
+  /** 効果を使っているのがどちらか（守られる側から見て）。`self`＝自分の効果＝「対戦相手の〜」と書いてある耐性は効かない。 */
+  sourceSide: 'opponent' | 'self' = 'opponent',
+  turnPhase?: TurnPhase,
 ): Set<string> {
+  // 🔴2026-12-28＝自分の効果を調べるときも「対戦相手の効果を受けない」を数えていた＝自分のシグニを自分で強化・回収できなかった。
+  const ownerMatches = (o: string | undefined): boolean => !o || o === 'any' || o === sourceSide;
   // タスク12(cxii) と同じ穴＝`activeCondition` に実効パワー参照（`SELF_POWER_THRESHOLD` 等）があると、
   // powers を渡さない限り**表記パワーへフォールバック**して「バフしても耐性が付かない」過小実行になる。
   // (cxii) では耐性系のうち `collectBanishEffectProtectedSigni`（バニッシュ軸）だけを直しており、
@@ -7331,7 +7336,7 @@ export function collectEffectImmuneSigni(
   // `WX09-019`（表記パワー**0**／「パワーが14000以上であるかぎり対戦相手のアーツの効果を受けず」）で顕在化。
   let _powers = effectivePowers;
   const powersOf = (): Map<string, number> =>
-    (_powers ??= calcFieldPowers(state, opponentState, isOwnerTurn, effectsMap, cardMap));
+    (_powers ??= calcFieldPowers(state, opponentState, isOwnerTurn, effectsMap, cardMap, turnPhase));
   // 実効レベル（`SELF_LEVEL_THRESHOLD`。タスク12(cxvii)）＝`WX20-Re18`「レベルが5以上であるかぎり
   // 対戦相手の効果を受けない」は**表記レベル2**なので、渡さないと一生 false になる。
   let _levels: Map<string, number> | undefined;
@@ -7407,10 +7412,10 @@ export function collectEffectImmuneSigni(
       const protections = extractGrantProtections(eff.action);
       if (protections.length === 0) continue;
       if (!checkActiveCondition(eff.activeCondition, state, opponentState, isOwnerTurn, cardMap, sourceNum,
-                                eff.activeCondition ? powersOf() : undefined, undefined, undefined,
+                                eff.activeCondition ? powersOf() : undefined, undefined, turnPhase,
                                 eff.activeCondition ? levelsOf() : undefined)) continue;
       for (const gp of protections) {
-        if (gp.sourceOwner && gp.sourceOwner !== 'opponent' && gp.sourceOwner !== 'any') continue;
+        if (!ownerMatches(gp.sourceOwner)) continue;
 
         // 🆕**§5.3 `O-284`（2026-09-08）＝「自身以外の効果を受けない」の identity 例外。**
         //   ⚠`exceptSource`（型限定）では表せない＝同じ型の**別カード**まで通してしまう。
@@ -7505,7 +7510,7 @@ export function collectEffectImmuneSigni(
         // 🆕「対戦相手のターンの間」限定の耐性（`WX16-Re09-E1`）＝自分のターンでは効かない。
         //   ⚠`isOwnerTurn` は**保護される側から見たターン**（この関数の引数）＝そのまま使える。
         if (spec.duringOppTurn && isOwnerTurn) return false;
-        if (spec.sourceOwner && spec.sourceOwner !== 'opponent' && spec.sourceOwner !== 'any') return false;
+        if (!ownerMatches(spec.sourceOwner)) return false;
         if (!sourceMatches(spec.from)) return false;
         if (spec.sourceFilter && !matchesFilter(srcCard, spec.sourceFilter)) return false;
         if (spec.sourceCostMin !== undefined && !matchesFilter(srcCard, { costMin: spec.sourceCostMin })) return false;
@@ -7519,7 +7524,7 @@ export function collectEffectImmuneSigni(
     if (!kw.startsWith('PROTECTION:')) return false;
     const parts = kw.split(':');
     const ownerStr = parts[2] ?? '';
-    if (ownerStr && ownerStr !== 'opponent') return false; // 相手効果からの保護のみ対象
+    if (!ownerMatches(ownerStr)) return false;
     const fromList = (parts[1] ?? '').split(',').filter(Boolean);
     return fromList.includes('any') || sourceMatches(fromList);
   };
@@ -7759,6 +7764,7 @@ export function collectContinuousAbilitiesRemovedSigni(
   effectsMap: Map<string, import('../types/effects').CardEffect[]>,
   cardMap: Map<string, CardData>,
   abilityType?: '常' | '自' | '起' | '出',
+  turnPhase?: TurnPhase,
 ): RemovedSet {
   // 🆕2026-12-06（§5.8 `WX05-019`）＝それぞれの喪失の時点も持つ（`lossOf`）＝喪失の後に得た能力は残す（`abilityStamps.ts`）。
   const removed: RemovedSet = new Set<string>();
@@ -7772,7 +7778,7 @@ export function collectContinuousAbilitiesRemovedSigni(
     let set = immuneCache.get(src + '|' + (effType ?? ''));
     if (!set) {
       removedImmuneGuard = true;
-      try { set = collectEffectImmuneSigni(state, otherState, cardMap, effectsMap, isOwnerTurn, cardMap.get(src.split('#')[0])?.Type ?? '', src, effType); }
+      try { set = collectEffectImmuneSigni(state, otherState, cardMap, effectsMap, isOwnerTurn, cardMap.get(src.split('#')[0])?.Type ?? '', src, effType, undefined, 'opponent', turnPhase); }
       finally { removedImmuneGuard = false; }
       immuneCache.set(src + '|' + (effType ?? ''), set);
     }

@@ -3957,6 +3957,7 @@ export function parseSentencePart1(t: string, cardNum?: string): EffectAction | 
         subjectFilter: { cardType: 'シグニ', story: classM[1] },
         fromAll: true,
         exceptSource: { sourceType: 'ルリグ', sourceOwner: 'opponent' as Owner },
+        sourceOwner: 'opponent',
         duration: 'PERMANENT',
       } as GrantProtectionAction;
     }
