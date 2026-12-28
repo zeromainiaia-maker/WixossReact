@@ -44,9 +44,10 @@ const changeMarkStyle = (up: boolean, size: number): React.CSSProperties => mark
  * 🆕2026-12-22（ユーザー要望）＝「能力消去」「能力取得」の印＝**パワーの数字のすぐ上**に縦に並べる。
  * ルリグ（パワーの数字が無い）も同じ高さに出す。`offset`＝重なったカードのぶんの下げ幅。
  */
-function AbilityMarks({ mark, offset = 0, zIndex }: { mark?: AbilityMark; offset?: number; zIndex?: number }) {
-  const px = useIconSize();
+export function AbilityMarks({ mark, offset = 0, zIndex, fitWidth }: { mark?: Pick<AbilityMark, 'lost' | 'gained'>; offset?: number; zIndex?: number; /** カードの幅＝大きい文字の設定でもはみ出さない。 */ fitWidth?: number }) {
+  const iconPx = useIconSize();
   if (!mark || (!mark.lost && !mark.gained)) return null;
+  const px = fitWidth ? fitIconSize(iconPx, '能力取得', fitWidth) : iconPx;
   return (
     <div data-testid="ability-marks" style={{
       position: 'absolute', bottom: offset + 18, left: 0, right: 0, zIndex, pointerEvents: 'none',
@@ -341,9 +342,11 @@ export interface CardSlotProps {
   testId?: string;
   /** 画像だけを180度回す（相手の盤面・対戦設定）。 */
   flipped?: boolean;
+  /** 「能力取得」の印（エナゾーン・トラッシュの一覧）。 */
+  abilityMark?: AbilityMark;
 }
 
-export function CardSlot({ cardNum, cards, width = 60, height = 84, label, faceDown, actions, testId, flipped = false, glow }: CardSlotProps) {
+export function CardSlot({ cardNum, cards, width = 60, height = 84, label, faceDown, actions, testId, flipped = false, glow, abilityMark }: CardSlotProps) {
   const [enlarged, setEnlarged] = useState(false);
   const px = useIconSize();
   const touchPos = useRef<{ x: number; y: number } | null>(null);
@@ -391,6 +394,7 @@ export function CardSlot({ cardNum, cards, width = 60, height = 84, label, faceD
             />
             <MisprintBadge card={card} size={misprintBadgeSize(width, px)} />
             <ChangedBadge card={card} fontSize={px} />
+            <AbilityMarks mark={abilityMark} offset={-15} fitWidth={width} />
           </>
         ) : (
           <span style={{ fontSize: 8, color: C.textGhost, textAlign: 'center', padding: 2, lineHeight: 1.3 }}>{label}</span>
@@ -1145,12 +1149,13 @@ export function Stat({ label, value, color = C.statDefault, onClick, testId, glo
 }
 
 // ─── ZoneCardModal: ゾーンのカード一覧 ──────────────────────────────
-export function ZoneCardModal({ title, cardNums, cards, onClose, getCardActions }: {
+export function ZoneCardModal({ title, cardNums, cards, onClose, getCardActions, abilityMarks }: {
   title: string;
   cardNums: string[];
   cards: CardData[];
   onClose: () => void;
   getCardActions?: (cardNum: string) => CardAction[];
+  abilityMarks?: Record<string, AbilityMark>;
 }) {
   return createPortal(
     <div
@@ -1188,7 +1193,7 @@ export function ZoneCardModal({ title, cardNums, cards, onClose, getCardActions 
                 data-testid={`zone-card-${i}`} data-card-num={getCardNum(num)}
                 onClick={e => e.stopPropagation()}
                 onTouchEnd={e => e.stopPropagation()}>
-                <CardSlot cardNum={num} cards={cards} width={62} height={87}
+                <CardSlot cardNum={num} cards={cards} width={62} height={87} abilityMark={abilityMarks?.[num]}
                   actions={getCardActions ? getCardActions(num) : undefined} />
               </div>
             ))}
@@ -1548,6 +1553,7 @@ export function PlayerField({ state, cards, isMe, getSigniZoneActions, getLrigDe
           cardNums={zoneModal.isLrigDeck ? state.lrig_deck : zoneModal.cardNums}
           cards={cards}
           onClose={() => setZoneModal(null)}
+          abilityMarks={zoneModal.title === 'エナゾーン' || zoneModal.isTrash ? abilityMarks : undefined}
           getCardActions={
             zoneModal.isLrigDeck ? getLrigDeckCardActions :
             zoneModal.isFreeZone  ? getFreeZoneActions :

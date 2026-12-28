@@ -278,6 +278,7 @@ import { effectCheckDestination, promoteWaitingCheck } from '../src/screens/batt
 import { payEncoreZones as payEncoreZonesG } from '../src/screens/battle/encoreCost';
 import { applyInnocence, restoreInnocence } from '../src/engine/innocence';
 import { resetUsageForNewLrig } from '../src/engine/grantedStore';
+import { hasPrintedMultiEna } from '../src/engine/enaMulti';
 import { buildBattleMaterials, buildBattleCardMap, buildBattleCardMap as buildBattleCardMapHeart } from '../src/screens/battle/controller/battleMaterials';
 import { leavesOf as leavesOfO572 } from '../src/screens/battle/lingeringEffects';
 import { isSpellTargetDeclaration } from '../src/screens/battle/declaredModes';
@@ -110272,7 +110273,7 @@ test('2026-12-22 「能力消去」「能力取得」の印（ユーザー要望
   const front = collectAbilityMarks(st, mkState({ signi: [null, null, `${src![0]}#9`] }), true, im, be, be, {});
   eq(at(front, n), '消', `🔴【常】（${src![0]}）による能力消去`);
   const bc = fs.readFileSync(join(root, 'src/components/BoardComponents.tsx'), 'utf8');
-  eq((bc.match(/<AbilityMarks mark=/g) ?? []).length, 2, '🔴シグニとルリグの両方に描く');
+  eq((bc.match(/<AbilityMarks mark=/g) ?? []).length, 3, '🔴シグニ・ルリグ・領域一覧のカードの3か所に描く');
 });
 
 test('2026-12-22 「効果によって得ている能力を失う」は得たキーワードも失う（WXK11-019・SPK01-13⑤）', () => {
@@ -116470,6 +116471,43 @@ test('v1.083 報告c14bea4c の隣: CPU はとどめになるとき《アキレ�
     return evaluateBoard(me, foe, ctx(policy)) - evaluateBoard(me, foe, ctx({ ...policy, lethalValue: 0 })) > 0;
   };
   eq([lethal('WX19-031', DEFAULT_CPU_POLICY), lethal('WX19-021', DEFAULT_CPU_POLICY), lethal('SP27-004', DEFAULT_CPU_POLICY), lethal('WX19-031', CPU_POLICIES['legacy-lrigup'])].join(), 'true,true,false,false', '🔴ライフ2をシグニ1体＋ルリグ2回で倒しきれる');
+}));
+
+test('v1.084 エナゾーン・トラッシュのカードにも「能力取得」の印を出す（《原槍　エナジェ》・WD08-001 ほか）', () => withSavedCursor(() => {
+  const ENA = ['WD01-012#e1', 'WD01-009#e2'], TRASH = ['WD01-012#t1', 'WD01-009#t2'];
+  const gained = (me: PlayerState, op: PlayerState = mkState({}), mine = true): string => {
+    const cards = [...cardMap.values()], bs = { host_id: 'H', guest_id: 'G', active_user_id: 'H', turn_phase: 'MAIN', turn_count: 3, host_state: mine ? me : op, guest_state: mine ? op : me } as unknown as BattleStateRow;
+    const m = buildBattleMaterials({ bs, cards, userId: 'H', baseEffectsMap: new InstanceMap(effectsMap) });
+    const [a, b] = mine ? [bs.host_state, bs.guest_state] : [bs.guest_state, bs.host_state];
+    const marks = collectAbilityMarks(a, b, mine, m.cardMap, m.effectsMap, m.baseEffectsMap, {});
+    return Object.keys(marks).filter(n => marks[n].gained && [...a.energy, ...a.trash].includes(n)).sort().join();
+  };
+  const st = (o: Partial<PlayerState> = {}, signi: (string | null)[] = [null, null, null], lrig = 'WD01-001') => {
+    const s = mkState({ signi, hand: 0, energy: 0 }); s.field.lrig = [`${lrig}#L`]; return { ...s, energy: ENA, trash: TRASH, ...o } as PlayerState; };
+  eq(gained(st()), '', '前提＝何も得ていないカードには出さない');
+  for (const src of ['WX01-027', 'WXK02-022']) {
+    if (cardMap.get(src)!.Type === 'シグニ') eq(gained(st({}, [`${src}#s`, null, null])), ENA.slice().sort().join(), `🔴${src}：エナのカードに印が出ない`);
+  }
+  eq(gained(st({}, ['WX01-027#s', null, null]), mkState({}), false), ENA.slice().sort().join(), '🔴相手のエナに印が出ない');
+  eq(gained(st({}, [null, null, null], 'WX05-006')), ENA.slice().sort().join(), '🔴WX05-006：エナのカードに印が出ない');
+  // もともと【マルチエナ】を持つ札は、新しく得たものが無い（場のシグニの印と同じ数え方）。
+  const servant = [...cardMap.values()].find(c => c.Type === 'シグニ' && hasPrintedMultiEna(c))!.CardNum;
+  eq(gained(st({ energy: [`${servant}#e3`, ENA[0]] }, ['WX01-027#s', null, null])), ENA[0], '🔴印刷の【マルチエナ】に印を出す');
+  // このターン・このゲーム・1枚だけの付与
+  eq(gained(st({ game_energy_all_multi_ena: true })), ENA.slice().sort().join(), '🔴WX26-P2-047：このゲームの間');
+  eq(gained(st({ keyword_grants: { [ENA[0]]: ['マルチエナ'] } })), ENA[0], '🔴WXDi-P08-009：選んだ1枚だけ');
+  // WD08-001：【出】で選んだトラッシュの1枚
+  const eff = effectsMap.get('WD08-001')!.find(e => e.effectId === 'WD08-001-E1')!;
+  const im = new InstanceMap<CardData>(cardMap), ctx: ExecCtx = { ...mkCtx({}, {}, 'WD08-001#L'), ownerState: st({}, [null, null, null], 'WD08-001'), cardMap: im };
+  const r = executeEffect(eff, ctx);
+  if (r.done || r.pending.type !== 'SELECT_TARGET') { ok(false, '前提崩れ＝トラッシュのシグニを選ばない'); return; }
+  const after = resumeSelectTarget([TRASH[1]], r.pending, { ...ctx, ownerState: r.ownerState, otherState: r.otherState }).ownerState;
+  eq(gained(after), TRASH[1], '🔴WD08-001：選んだトラッシュのカードに印が出ない');
+  eq(gained({ ...after, trash: [TRASH[0]], hand: [TRASH[1]] }), '', 'トラッシュを離れたら出さない');
+  // すべての領域のカードが得るもの
+  eq(gained(st({}, [null, null, null], 'WX02-002')), [...ENA, ...TRASH].sort().join(), '🔴WX02-002：【ライフバースト】');
+  const trick = [...cardMap.values()].find(c => c.Type === 'シグニ' && c.CardClass?.includes('トリック') && !effectsMap.get(c.CardNum)?.some(e => e.effectType === 'TRAP_ICON'))!.CardNum;
+  eq(gained(st({ trash: [`${trick}#t3`, TRASH[0]] }, ['WXEX2-66#s', null, null])), `${trick}#t3`, '🔴WXEX2-66：《トラップアイコン》');
 }));
 
 void (async () => {

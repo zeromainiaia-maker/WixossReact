@@ -1,12 +1,14 @@
 import type { CardData, PlayerState } from '../../types';
 import type { CardEffect } from '../../types/effects';
 import { calcSigniLevels, collectLrigGrantedEffects, collectContinuousAbilitiesRemovedSigni, collectContinuousLossOutsideSigni, nonAbilityFieldKeywords } from '../../engine/effectEngine';
-import { effectsSurvivingLoss, grantSurvives, keywordGrantAt, lossOfRemoved, lrigLossOf, mergeLoss, type LossStamp } from '../../engine/abilityStamps';
+import { effectsSurvivingLoss, grantSurvives, keywordGrantAt, lossOfRemoved, lrigLossOf, mergeLoss, perCardLossOf, type LossStamp } from '../../engine/abilityStamps';
 import { isAbilityGrant, isAbilityKeywordGrant, lrigStoreEffects } from '../../engine/grantedStore';
 import { fieldSigniStacks } from '../../engine/cheerZoneView';
 import { continuousLossSourceMap } from './controller/battleMaterials';
 import { computeEffectiveLrigLimit } from './lrigLimit';
 import { unkeyedEffect } from '../../engine/usageKey';
+import { activateCostZeroApplies } from './activateCostZero';
+import { allZoneTrapGrantOf, matchesFilter } from '../../engine/execUtils';
 
 /** 盤面のカードに重ねる「変動」の印の材料（印字と違うときだけ値が入る）。 */
 export interface FieldMarks {
@@ -17,7 +19,7 @@ export interface FieldMarks {
   limit?: { now: number; up: boolean };
 }
 
-/** 能力の印（シグニ＝チアゾーンも／センタールリグ・アシストルリグの一番上の instance → 失っているか・得ているか）。 */
+/** 能力の印（シグニ＝チアゾーンも／センタールリグ・アシストルリグの一番上／エナゾーン・トラッシュの instance → 失っているか・得ているか）。 */
 export interface AbilityMark {
   /** 能力消去＝能力を失っている。 */
   lost: boolean;
@@ -49,6 +51,7 @@ export function innateKeywordsOf(effectText: string | undefined, conditional = f
  * - 失っている＝一過性（`abilities_removed`）・ゾーンの喪失・【常】による喪失／ルリグは `lrig_abilities_disabled`。
  * - 得ている＝付与キーワード・付与された効果・【常】による付与（レイヤー・アクセ・ソウル・下のカード＝合成済みの効果表と素の効果表の差）。
  *   能力を失った後に得たものは数え、失う前に得たものは数えない（`abilityStamps.ts`）。
+ * - 🆕2026-12-28（ユーザー要望）＝エナゾーン・トラッシュのカードは「能力取得」だけを出す（`offFieldGained`）。
  * ⚠効果への耐性（「効果を受けない」）は能力に数えない（`isGainedAbilityKeyword`）。【常】で条件つきに集計される「アタックできない」等も数えない。
  */
 export function collectAbilityMarks(
@@ -93,7 +96,27 @@ export function collectAbilityMarks(
     mark(center, loss, storeAlive.length > 0 || contGained);
   }
   for (const top of [owner.field.assist_lrig_l?.at(-1), owner.field.assist_lrig_r?.at(-1)]) if (top) mark(top, lrigLossOf(owner, top));
+  const trap = allZoneTrapGrantOf(owner, effectsMap);
+  for (const num of [...owner.energy, ...owner.trash]) if (offFieldGained(owner, num, trap, cardMap, effectsMap)) out[num] = { lost: false, gained: true, keywords: [] };
   return out;
+}
+
+/** 効果で【マルチエナ】を得ているエナのカードか（盤面のカード表の `multiEna`＝印刷と違うときだけ値が入る）。支払い画面のカード画像も読む。 */
+export const gainsMultiEna = (card: CardData | null | undefined): boolean => card?.multiEna === true;
+
+/**
+ * 🆕2026-12-28（ユーザー要望）＝エナゾーン・トラッシュのカードが効果で能力を得ているか。
+ * - 【マルチエナ】（《原槍　エナジェ》ほか）／使用コストが《黒×0》になる【起】（`WD08-001`・トラッシュ）
+ * - 「すべての領域にあるカードは【ライフバースト】《トラップアイコン》を持つ／得る」
+ * ⚠色・クラス・レベルの変化は能力ではない＝出さない。
+ */
+function offFieldGained(
+  owner: PlayerState, num: string, trap: ReturnType<typeof allZoneTrapGrantOf>, cardMap: Map<string, CardData>, effectsMap: Map<string, CardEffect[]>,
+): boolean {
+  const card = cardMap.get(num), burstAt = card?.gainedLifeBurstAt;
+  return gainsMultiEna(card) || (owner.trash.includes(num) && activateCostZeroApplies(owner, num))
+    || (burstAt !== undefined && grantSurvives(perCardLossOf(owner, num), burstAt))
+    || (!!trap && !effectsMap.get(num)?.some(e => e.effectType === 'TRAP_ICON') && (!trap.trapGrantFilter || matchesFilter(card, trap.trapGrantFilter)));
 }
 
 const numOf = (v: string | undefined): number => v === '∞' ? Infinity : parseInt(v ?? '', 10);

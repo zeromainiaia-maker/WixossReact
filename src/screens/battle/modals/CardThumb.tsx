@@ -2,12 +2,13 @@
 //  - 選べるカード（既定）＝右上に拡大ボタン。押しても選択は変わらない。
 //  - `tapZoom`＝選択肢ではない画像（見出しの「どのカードの効果か」など）＝画像を押すと拡大。
 import { useEffect, useRef, type CSSProperties } from 'react';
-import { CardModal } from '../../../components/BoardComponents';
+import { AbilityMarks, CardModal } from '../../../components/BoardComponents';
 import { ChangedBadge } from '../../../components/ChangedBadge';
 import { useIconSize } from '../../../components/iconLabels';
 import { scaleIcon } from '../../../utils/battleSettings';
 import type { CardData } from '../../../types';
 import { setPickZoom, usePickZoom } from '../pickZoom';
+import { gainsMultiEna } from '../fieldMarks';
 
 const STOPPED_EVENTS = ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'touchstart', 'touchend'] as const;
 
@@ -52,6 +53,8 @@ export function CardThumb({ card, alt, style, tapZoom = false, loading }: {
         style={{ display: 'block', width: '100%', height: box.height !== undefined ? '100%' : undefined, aspectRatio, objectFit, borderRadius: box.borderRadius }}
         onError={e => { const img = e.target as HTMLImageElement; if (!img.src.endsWith('/ErrerCard.webp')) img.src = '/ErrerCard.webp'; }} />
       <ChangedBadge card={card} fontSize={scaleIcon(9, iconPx)} />
+      {/* 🆕2026-12-28（ユーザー要望）＝効果で【マルチエナ】を得ているエナのカード（支払い画面でも見分けられる）。 */}
+      {gainsMultiEna(card) && <AbilityMarks mark={{ lost: false, gained: true }} offset={-15} fitWidth={52} />}
       {!tapZoom && card && (
         // ⚠選択肢が `<button>` のことがある＝入れ子の button は不正なので span。z-index は「選択中」の色の膜より上に出すため。
         <span ref={btnRef} role="button" aria-label={`${card.CardName}を拡大`} data-testid="card-zoom-btn"
