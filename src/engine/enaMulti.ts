@@ -11,7 +11,7 @@
 import type { CardData, PlayerState } from '../types';
 import type { CardEffect } from '../types/effects';
 import { activeKeyAbilitySources, checkActiveCondition } from './effectEngine';
-import { centerLrigAbilitiesLost, perCardLossOf } from './abilityStamps';
+import { centerLrigAbilitiesLost, grantSurvives, keywordGrantAt, perCardLossOf } from './abilityStamps';
 import { fieldSigniStacks } from './cheerZoneView';
 import { acAll } from './effectConditions';
 
@@ -83,6 +83,13 @@ export function resolveEnaMulti(
   const all = sources(payer, opponent, isPayerTurn, effects, cardMap, isEnaAllMultiGrant).some(s => wins(s.key, !!s.action.holds))
     || (!!payer.game_energy_all_multi_ena && wins('m:game', false))
     || (!!payer.turn_energy_all_multi_ena && wins(`m:turn:${payer.turn_energy_all_multi_ena}`, false));
+  // 🔴2026-12-28＝能力を失ったエナのカード（`SPDi47-01`・`WX24-P4-013`）は、印刷の【マルチエナ】も持たない（旧＝《サーバント》で何色でも払えた）。
+  if (!all && strips.length === 0 && payer.energy.some(n => perCardLossOf(payer, n))) {
+    const has = (n: string) => !perCardLossOf(payer, n) && hasPrintedMultiEna(cardMap.get(n));
+    const granted = grantedMultiEnergy(payer).filter(n => grantSurvives(perCardLossOf(payer, n), keywordGrantAt(payer, 'keyword_grants', n, MULTI)));
+    // エナの代わりに払える、手札・トラッシュ・場のカードは印刷のまま。
+    return { all, stripped: new Set([...granted, ...[...payer.energy, ...payer.hand, ...payer.trash, ...fieldSigniStacks(payer).flatMap(s => s ?? [])].filter(has)]) };
+  }
   if (all || strips.length === 0) return { all, stripped: false };
   const alive = grantedMultiEnergy(payer).filter(n => wins(`m:c:${n}`, false));
   return { all: false, stripped: alive.length > 0 ? new Set(alive) : true };

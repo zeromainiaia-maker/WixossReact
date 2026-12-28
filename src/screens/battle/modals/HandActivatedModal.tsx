@@ -117,7 +117,7 @@ export function HandActivatedModal(p: HandActivatedModalProps) {
                                 onContextMenu={e => e.preventDefault()}
                                 style={pickCardStyle({ selected: isSel })}>
                                 {c ? (
-                                  <CardThumb card={c} style={{ width: '100%', height: '100%' }} />
+                                  <CardThumb card={c} num={top} style={{ width: '100%', height: '100%' }} />
                                 ) : (
                                   <div style={{ width: '100%', height: '100%', backgroundColor: C.bgButton,
                                     display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -158,7 +158,7 @@ export function HandActivatedModal(p: HandActivatedModalProps) {
                               onContextMenu={e => e.preventDefault()}
                               style={pickCardStyle({ selected: isSel, mark: isWild ? '#ffcc00' : undefined })}>
                               {card
-                                ? <CardThumb card={card} style={{ width: '100%', height: '100%' }} />
+                                ? <CardThumb card={card} num={num} style={{ width: '100%', height: '100%' }} />
                                 : <div style={{ width: '100%', height: '100%', backgroundColor: C.bgButton,
                                     display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                                     <span style={{ fontSize: 8, color: C.textFaint }}>{num}</span>

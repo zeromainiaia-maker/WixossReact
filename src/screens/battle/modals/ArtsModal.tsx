@@ -320,7 +320,7 @@ export function ArtsModal(p: ArtsModalProps) {
                           onContextMenu={e => e.preventDefault()}
                           style={pickCardStyle({ selected: isSel, mark: markColor })}>
                           {card ? (
-                            <CardThumb card={card} style={{ width: '100%', height: '100%' }} />
+                            <CardThumb card={card} num={num} style={{ width: '100%', height: '100%' }} />
                           ) : (
                             <div style={{ width: '100%', height: '100%', backgroundColor: C.bgButton,
                               display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -360,7 +360,7 @@ export function ArtsModal(p: ArtsModalProps) {
                               })}
                               style={pickCardStyle({ selected: isSel })}>
                               {c ? (
-                                <CardThumb card={c} style={{ width: '100%', height: '100%' }} />
+                                <CardThumb card={c} num={num} style={{ width: '100%', height: '100%' }} />
                               ) : (
                                 <span style={{ fontSize: 7, color: C.textFaint }}>{num}</span>
                               )}
@@ -395,7 +395,7 @@ export function ArtsModal(p: ArtsModalProps) {
                               onContextMenu={e => e.preventDefault()}
                               style={pickCardStyle({ selected: isSel, enabled: fits })}>
                               {c ? (
-                                <CardThumb card={c} style={{ width: '100%', height: '100%' }} />
+                                <CardThumb card={c} num={num} style={{ width: '100%', height: '100%' }} />
                               ) : (
                                 <div style={{ width: '100%', height: '100%', backgroundColor: C.bgButton,
                                   display: 'flex', alignItems: 'center', justifyContent: 'center' }}>

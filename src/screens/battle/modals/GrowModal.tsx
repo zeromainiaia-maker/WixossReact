@@ -234,7 +234,7 @@ export function GrowModal(p: GrowModalProps) {
                               <div key={i} data-testid={`growpay-hand-${i}`} onClick={() => toggleGrowPayDiscard(i)}
                                 style={pickCardStyle({ selected: sel })}>
                                 {c ? (
-                                  <CardThumb card={c} style={{ width: '100%', height: '100%' }} />
+                                  <CardThumb card={c} num={my.hand[i]} style={{ width: '100%', height: '100%' }} />
                                 ) : <span style={{ fontSize: 8, color: C.textFaint }}>{my.hand[i]}</span>}
                                 {sel && <PickMark />}
                               </div>
@@ -271,7 +271,7 @@ export function GrowModal(p: GrowModalProps) {
                           onContextMenu={e => e.preventDefault()}
                           style={pickCardStyle({ selected: isSel, mark: isWild ? '#ffcc00' : undefined })}>
                           {card ? (
-                            <CardThumb card={card} style={{ width: '100%', height: '100%' }} />
+                            <CardThumb card={card} num={num} style={{ width: '100%', height: '100%' }} />
                           ) : (
                             <div style={{ width: '100%', height: '100%', backgroundColor: C.bgButton,
                               display: 'flex', alignItems: 'center', justifyContent: 'center' }}>

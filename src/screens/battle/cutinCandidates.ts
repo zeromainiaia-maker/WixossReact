@@ -1,3 +1,4 @@
+import { isSigniCard } from '../../utils/cardType';
 import { usageIdOf, usedCount } from '../../engine/usageKey';
 import type { CardData, PendingSpell, PlayerState, TurnPhase } from '../../types';
 import type { CardEffect } from '../../types/effects';
@@ -103,8 +104,8 @@ export function collectCutinCandidates(p: CutinCandidateInput): CutinCandidate[]
   // 🆕2026-12-12＝【起】の封じ（「【起】能力を使用できない」＝`USE_ACT`・「ルリグの【起】能力を…」＝`USE_LRIG_ACT`・
   //   効果1つの封じ）。旧＝カットイン窓の【起】だけ見ていなかった（通常の提示ゲート `canActivateLrigEffect` 等と同じ判定）。
   const actBlocked = (id: string) => (p.my.blocked_actions ?? []).includes(id) || artsBlockedSelf.has(id);
-  const activatedBlocked = (eff: CardEffect, lrigAct: boolean) =>
-    actBlocked('USE_ACT') || (lrigAct && actBlocked('USE_LRIG_ACT')) || (p.my.blocked_actions ?? []).includes(eff.effectId);
+  const activatedBlocked = (eff: CardEffect, lrigAct: boolean, signiAct = false) =>
+    actBlocked('USE_ACT') || (signiAct && actBlocked('USE_SIGNI_ACT')) || (lrigAct && actBlocked('USE_LRIG_ACT')) || (p.my.blocked_actions ?? []).includes(eff.effectId);
   // 1. lrig_deck: CSV Timing列に「スペルカットイン」を含むカード
   // 🆕§5.3 `O-586`＝`PR-433` で借りた相手のアーツも「ルリグデッキにあるかのように」候補にする（使用タイミング等は同じ判定）。
   const borrowedCutin = new Map(listBorrowedArts(p.my, p.op, p.cardMap).map(b => [b.instanceId, b.ignoreCostColors]));
@@ -174,7 +175,7 @@ export function collectCutinCandidates(p: CutinCandidateInput): CutinCandidate[]
     const eff = effs.find(e => e.effectType === 'ACTIVATED' && e.timing?.includes('SPELL_CUTIN'));
     if (!eff) return;
     if (activatedUsageExhausted(eff, p.my)) return;
-    if (activatedBlocked(eff, card.Type === 'ルリグ')) return;
+    if (activatedBlocked(eff, card.Type === 'ルリグ', isSigniCard(card))) return;
     if (eff.cost?.underSelfTrash) return;
     // 《コインアイコン》＝所持枚数で判定（`WXEX1-12-E3`）。旧＝コインのコストを持つだけで外していた＝一度も使えなかった。
     if (effectiveCoinCost(eff, p.my) > (p.my.coins ?? 0)) return;

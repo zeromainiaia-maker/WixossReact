@@ -27,7 +27,7 @@ export function LrigTypeClashModal(p: { ctx: BattleModalCtx; clash: LrigTypeClas
               <button key={side} data-testid={`lrig-type-clash-${side}`} disabled={loading} onClick={() => p.onPick(side)}
                 style={{ width: 110, padding: 4, borderRadius: 8, border: C.borderUI, backgroundColor: 'transparent',
                   color: C.textSub, fontSize: 12, cursor: loading ? 'default' : 'pointer' }}>
-                {card && <CardThumb card={card} style={{ width: '100%' }} />}
+                {card && <CardThumb card={card} num={num} style={{ width: '100%' }} />}
                 {card?.CardName ?? num}（{side === 'l' ? '左' : '右'}）
               </button>
             );

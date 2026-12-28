@@ -103560,9 +103560,9 @@ test('§5.3 O-538 段階3＝チアゾーンのシグニの【常】が効く（�
   const owner = mkState({});
   owner.field.cheer = 'WXEX2-54';
   const victim = mkState({});
-  ok(calcContinuousBlockedActions(victim, owner, false, effectsMap, cm).forSelf.has('USE_ACT'), '🔴チアゾーンのキングゲームの【常】が相手の【起】を封じない');
+  ok(calcContinuousBlockedActions(victim, owner, false, effectsMap, cm).forSelf.has('USE_SIGNI_ACT'), '🔴チアゾーンのキングゲームの【常】が相手の【起】を封じない');
   const noCheer = { ...owner, field: { ...owner.field, cheer: null } };
-  ok(!calcContinuousBlockedActions(victim, noCheer, false, effectsMap, cm).forSelf.has('USE_ACT'), '対照＝チアゾーンが空なら封じない');
+  ok(!calcContinuousBlockedActions(victim, noCheer, false, effectsMap, cm).forSelf.has('USE_SIGNI_ACT'), '対照＝チアゾーンが空なら封じない');
   // ② サンドリヨン（WXEX2-77）【常】あなたのターンの間、トラッシュ10枚につき自身のパワー＋5000
   const sd = mkState({ trash: 10 });
   sd.field.cheer = 'WXEX2-77';
@@ -116508,6 +116508,131 @@ test('v1.084 エナゾーン・トラッシュのカードにも「能力取得�
   eq(gained(st({}, [null, null, null], 'WX02-002')), [...ENA, ...TRASH].sort().join(), '🔴WX02-002：【ライフバースト】');
   const trick = [...cardMap.values()].find(c => c.Type === 'シグニ' && c.CardClass?.includes('トリック') && !effectsMap.get(c.CardNum)?.some(e => e.effectType === 'TRAP_ICON'))!.CardNum;
   eq(gained(st({ trash: [`${trick}#t3`, TRASH[0]] }, ['WXEX2-66#s', null, null])), `${trick}#t3`, '🔴WXEX2-66：《トラップアイコン》');
+}));
+
+test('v1.085 エナ・トラッシュのカードに影響するカードすべてに印を出す（能力消去・起動不可・コスト減・色・クラス・レベル）', () => withSavedCursor(() => {
+  // e1＝白Lv?のシグニ・e2＝白のシグニ・e3＝サーバント（【マルチエナ】）・e4＝アクセ（緑のコスト）・e5＝＜宇宙＞Lv3
+  const servant = [...cardMap.values()].find(c => c.Type === 'シグニ' && hasPrintedMultiEna(c) && c.Level === '1')!.CardNum;
+  const space = [...cardMap.values()].find(c => c.Type === 'シグニ' && c.CardClass?.includes('宇宙') && c.Level === '3' && c.Color === '白')!.CardNum;
+  const act = 'WX12-023', acce = 'WX16-045';
+  const ids = ['WD01-009', servant, acce, space, act];
+  const E = ids.map((n, i) => `${n}#e${i}`), T = ids.map((n, i) => `${n}#t${i}`), LT = ['WD01-002#lt'];
+  const st = (o: Partial<PlayerState> = {}, signi: (string | null)[] = [null, null, null], lrig = 'WD01-001'): PlayerState => {
+    const s = mkState({ signi, hand: 0, energy: 0 }); s.field.lrig = [`${lrig}#L`]; return { ...s, energy: E, trash: T, lrig_trash: LT, ...o } as PlayerState; };
+  const mats = (me: PlayerState, op: PlayerState, mine: boolean) => {
+    const bs = { host_id: 'H', guest_id: 'G', active_user_id: mine ? 'H' : 'G', turn_phase: 'MAIN', turn_count: 3, host_state: me, guest_state: op } as unknown as BattleStateRow;
+    return buildBattleMaterials({ bs, cards: [...cardMap.values()], userId: 'H', baseEffectsMap: new InstanceMap(effectsMap) });
+  };
+  /** 「e0=能力消去・色：黒」の形。 */
+  const show = (me: PlayerState, op0: PlayerState = st(), mine = true): string => {
+    const op = { ...op0, energy: [], trash: [], lrig_trash: [] } as PlayerState;   // 両者の個体番号は重ならない
+    const m = mats(me, op, mine), marks = collectAbilityMarks(me, op, mine, m.cardMap, m.effectsMap, m.baseEffectsMap, {});
+    return [...me.energy, ...me.trash, ...me.lrig_trash].filter(n => marks[n]).map(n =>
+      `${n.split('#')[1]}=${[...(marks[n].lost ? ['消去'] : []), ...(marks[n].gained ? ['取得'] : []), ...(marks[n].labels ?? []).map(l => l.text)].join('・')}`).join(' ');
+  };
+  /** 効果を実際に解決した後の相手（＝掛けられる側）。 */
+  const hit = (num: string, effectId: string, victim: PlayerState, lrig = true, pickChoice?: string, ownerTurn = true): PlayerState => {
+    const me = st({ lrig_trash: ['WD01-006#a', 'WD01-007#b', 'WD01-008#c', 'WD01-006#d'], deck: [`${space}#top`, 'WD01-009#d2'] }, [null, null, null], lrig ? num : 'WD01-001');
+    const m = mats(me, victim, ownerTurn);
+    const ctx: ExecCtx = { ...mkCtx({}, {}, lrig ? `${num}#L` : `${num}#x`), ownerState: me, otherState: victim, cardMap: m.cardMap, effectsMap: m.effectsMap, isOwnerTurn: ownerTurn };
+    let r = executeEffect(effectsMap.get(num)!.find(e => e.effectId === effectId)!, ctx);
+    if (!r.done && r.pending.type === 'CHOOSE' && pickChoice) r = resumeChoose(pickChoice, r.pending, { ...ctx, ownerState: r.ownerState, otherState: r.otherState });
+    if (!r.done && r.pending.type === 'LOOK_AND_REORDER') r = resumeLookAndReorder(r.pending.cards, [], r.pending, { ...ctx, ownerState: r.ownerState, otherState: r.otherState });
+    return r.otherState;
+  };
+  eq(show(st()), '', '前提＝何も掛かっていなければ出さない');
+  // ── 能力を失う ──
+  eq(show(hit('SPDi47-01', 'SPDi47-01-E2', st())), [...E, ...T].map(n => `${n.split('#')[1]}=消去`).join(' '), '🔴SPDi47-01');
+  eq(show(hit('WX24-P4-013', 'WX24-P4-013-E3', st())), 'e2=消去 e3=消去 t2=消去 t3=消去', '🔴WX24-P4-013（公開したシグニと同じレベル3だけ）');
+  eq(show(hit('WXK10-008', 'WXK10-008-E1', st(), false, 'energy-loss', false)), 'e0=消去・色なし e1=消去 e2=消去・色なし e3=消去・色なし e4=消去・色なし', '🔴WXK10-008（色も失う）');
+  eq(show(st(), st({}, ['WX12-023#s', null, null])), [...T, ...LT].map(n => `${n.split('#')[1]}=消去`).join(' '), '🔴WX12-023（ルリグトラッシュも）');
+  const ut = effectsMap.get('WXEX2-03')!.find(e => e.effectId === 'WXEX2-03-E1')!;
+  {
+    const wd = cardMap.get('WX12-023')!; ok(!!wd.CardClass?.includes('古代兵器'), '前提＝古代兵器');
+    const me = st({}, [`${[...cardMap.values()].find(c => c.Type === 'シグニ' && c.CardClass?.includes('古代兵器') && !c.EffectText?.includes('【常】'))!.CardNum}#s`, null, null], 'WXEX2-03'), op = st(), m = mats(me, op, true);
+    const r = executeEffect(ut, { ...mkCtx({}, {}, 'WXEX2-03#L'), ownerState: me, otherState: op, cardMap: m.cardMap, effectsMap: m.effectsMap });
+    ok(r.done, '前提＝WXEX2-03 が解決し終わる');
+    eq(show(r.otherState, r.ownerState), T.map(n => `${n.split('#')[1]}=消去`).join(' '), '🔴WXEX2-03（トラッシュのシグニ）');
+  }
+  // ── 【マルチエナ】を失う（持っているカードだけ） ──
+  for (const n of ['WX19-002', 'WXK03-002']) eq(show(st(), st({}, [null, null, null], n)), 'e1=消去', `🔴${n}`);
+  eq(show(st(), st({}, ['WXK11-020#s', null, null])), 'e1=消去', '🔴WXK11-020');
+  // ── 【起】を使えない／コスト減 ──
+  eq(show(st(), st({}, ['WXEX2-54#s', null, null]), false), 'e2=起動不可 e4=起動不可 t2=起動不可 t4=起動不可', '🔴WXEX2-54（【起】を持つシグニ・相手のターン）');
+  eq(show(st(), st({}, ['WXEX2-54#s', null, null]), true), '', 'WXEX2-54 は自分のターンには掛からない');
+  eq(show(st({}, ['WX16-044#s', null, null])), 'e2=コスト減', '🔴WX16-044');
+  // ── 色・クラス ──
+  const all = (me: PlayerState, op?: PlayerState, mine = true) => show(me, op, mine);
+  const zone = (z: string[], f: (n: string) => string) => z.map(n => `${n.split('#')[1]}=${f(n)}`);
+  const was = (n: string) => cardMap.get(n.split('#')[0])!.Color ?? '';
+  const order = (c: string) => ['白', '赤', '青', '緑', '黒'].filter(x => c.includes(x)).join('');
+  const becomes = (z: string[], c: (n: string) => string) => zone(z.filter(n => order(c(n)) !== order(was(n))), n => (order(c(n)).length === 5 ? '全色' : `色：${order(c(n))}`));
+  eq(all(st({}, [null, null, null], 'WX05-005')), becomes(T, () => '黒').join(' '), '🔴WX05-005（エナ以外のシグニが黒）');
+  eq(all(st({}, ['WX08-005#s', null, null])), becomes([...T, ...LT], () => '白').join(' '), '🔴WX08-005（エナ以外のカードが白）');
+  eq(all(st({}, ['WX14-017#s', null, null])), becomes(E.filter(n => order(was(n))), () => '白赤青緑黒').join(' '), '🔴WX14-017（エナの無色ではないカードが全色）');
+  eq(all(st({}, ['WXDi-P06-040#s', null, null])), becomes(E, n => was(n) + '黒').join(' '), '🔴WXDi-P06-040（エナのシグニが追加で黒）');
+  const dis = [...cardMap.values()].find(c => c.Type === 'シグニ' && matchesFilter(c, { isDisona: true }) && c.Color === '白')!.CardNum;
+  eq(all(st({ energy: [`${dis}#d`, E[0]] }, [null, null, null], 'WXDi-P12-010')), 'd=色：白黒', '🔴WXDi-P12-010（ディソナのシグニだけ）');
+  const key = st(); key.field.key_piece = 'WXK07-005#k';
+  eq(all(key), becomes([...E, ...T, ...LT], () => '黒').join(' '), '🔴WXK07-005（すべての領域が黒）');
+  const noColor = (n: string) => [...(order(was(n)) ? ['色なし'] : []), 'クラスなし'].join('・');
+  eq(all(st(), st({}, ['WXK11-026#s', null, null]), false), zone(T, noColor).join(' '), '🔴WXK11-026（トラッシュの色とクラス）');
+  eq(all(st(), st({ declared_class_zones: [{ sourceCardNum: 'WX14-032#s', zone: 'energy' }] } as Partial<PlayerState>, ['WX14-032#s', null, null])),
+    zone(E, n => [...(order(was(n)) ? ['色なし'] : []), ...(cardMap.get(n.split('#')[0])!.CardClass === '精元' ? [] : ['クラス：精元'])].join('・')).filter(x => !x.endsWith('=')).join(' '), '🔴WX14-032（指定した領域）');
+  // ── レベル ──
+  const lv = (n: string) => cardMap.get(n.split('#')[0])!.Level;
+  eq(all(st({}, ['WXDi-P01-039#s', null, null])), zone(T.filter(n => ['2', '3'].includes(lv(n)!)), () => 'Lv1').join(' '), '🔴WXDi-P01-039（トラッシュのLv2・3がLv1になる）');
+  eq(all(st({}, ['WD21-012#s', null, null])), 't3=Lv1〜4可', '🔴WD21-012（＜宇宙＞をLv1〜4として扱える）');
+  eq(all(st({}, [null, null, null], 'WX26-P2-019')), 'e3=Lv1可 t3=Lv1可', '🔴WX26-P2-019（＜宇宙＞をLv1として扱える）');
+  const pu = effectsMap.get('WXDi-P05-004')![0], pc: ExecCtx = { ...mkCtx({}, {}, 'WXDi-P05-004'), ownerState: st(), cardMap: new InstanceMap(cardMap) };
+  eq(all(executeEffect(pu, pc).ownerState), 't3=Lv1可', '🔴WXDi-P05-004（ゲームの間）');
+}));
+
+test('v1.085 《キングゲーム》はシグニの【起】だけを、すべての領域で封じる（旧＝ルリグ・キーの【起】も封じ、場以外のシグニは封じない）', () => withSavedCursor(() => {
+  const cm = new InstanceMap<CardData>(cardMap), em = new InstanceMap<CardEffect[]>(effectsMap);
+  const king = mkState({ signi: ['WXEX2-54#k', null, null] }), me = mkState({ energy: 6 });
+  const f = calcContinuousBlockedActions(me, king, false, em, cm).forSelf;
+  ok(f.has('USE_SIGNI_ACT'), '🔴シグニの【起】を封じていない');
+  ok(!f.has('USE_ACT'), '🔴ルリグとキーの【起】まで封じる');
+  // 場以外＝トラッシュの【起】を持つシグニ・相手のアーツステップで使えるもの
+  const src = [...cardMap.values()].find(c => c.Type === 'シグニ' && effectsMap.get(c.CardNum)?.some(e => e.trashActivated && e.timing?.includes('ATTACK_ARTS')
+    && Object.keys(e.cost ?? {}).every(k => k === 'energy') && !e.condition && !e.useCondition && !e.activeCondition && !e.costUnparsed));
+  if (!src) { ok(false, '前提崩れ＝トラッシュの【起】が見つからない'); return; }
+  const have = { ...me, trash: [`${src.CardNum}#t`] } as PlayerState;
+  const list = (op: PlayerState, my = have) => listOffFieldActivatableEffects({ zone: 'trash', cardNum: `${src.CardNum}#t`, my, op, turnPhase: 'ATTACK_ARTS_OP', isMyTurn: false, cardMap: cm, effectsMap: em }).length;
+  ok(list(mkState({})) > 0, `前提＝${src.CardNum} の【起】が使える`);
+  eq(list(king), 0, '🔴トラッシュのシグニの【起】を使える');
+  eq(list(mkState({}), { ...have, blocked_actions: ['USE_ACT'] } as PlayerState), 0, '🔴「【起】能力を使用できない」が場以外に効かない');
+}));
+
+test('v1.085 《ダイフク》のアクセのコスト減は、《ダイフク》に付けるときだけ（公式FAQ `WX16-044`）', () => withSavedCursor(() => {
+  const cm = new InstanceMap<CardData>(cardMap), em = new InstanceMap<CardEffect[]>(effectsMap);
+  const list = (signi: (string | null)[], energy: string[]) => listOffFieldActivatableEffects({ zone: 'energy', cardNum: 'WX16-045#a', my: { ...mkState({ signi }), energy: ['WX16-045#a', ...energy] } as PlayerState,
+    op: mkState({}), turnPhase: 'MAIN', isMyTurn: true, cardMap: cm, effectsMap: em })
+    .map(e => `${(e.cost?.energy ?? []).reduce((n, c) => n + c.count, 0)}:${(e.action as { _hostNums?: string[] })._hostNums?.join('+') ?? '全部'}`).join(' ');
+  const g2 = ['WX01-087#1', 'WX01-087#2'];
+  eq(list(['WD01-009#h', null, null], g2), '2:全部', '《ダイフク》がいなければそのまま');
+  eq(list(['WX16-044#d', 'WD01-009#h', null], g2), '1:WX16-044#d 2:WD01-009#h', '🔴付け先ごとにコストが分かれない');
+  eq(list(['WX16-044#d', 'WD01-009#h', null], g2.slice(1)), '1:WX16-044#d', '🔴減ったコストなら払えるのに出ない／足りないほうが出る');
+  // 選んだ付け先だけが候補になる
+  const my = { ...mkState({ signi: ['WX16-044#d', 'WD01-009#h', null] }), energy: ['WX16-045#a', ...g2] } as PlayerState;
+  const v = listOffFieldActivatableEffects({ zone: 'energy', cardNum: 'WX16-045#a', my, op: mkState({}), turnPhase: 'MAIN', isMyTurn: true, cardMap: cm, effectsMap: em })[0];
+  const r = executeEffect(v, { ...mkCtx({}, {}, 'WX16-045#a'), ownerState: my, cardMap: cm, effectsMap: em });
+  if (r.done || r.pending.type !== 'SELECT_TARGET') { ok(false, '前提崩れ＝付け先を選ばない'); return; }
+  eq(r.pending.candidates.join(), 'WX16-044#d', '🔴安いコストで別のシグニに付けられる');
+}));
+
+test('v1.085 能力を失ったエナの《サーバント》は【マルチエナ】として払えない（SPDi47-01・WX24-P4-013）', () => withSavedCursor(() => {
+  const servant = [...cardMap.values()].find(c => c.Type === 'シグニ' && hasPrintedMultiEna(c))!.CardNum;
+  const cm = new InstanceMap<CardData>(cardMap), em = new InstanceMap<CardEffect[]>(effectsMap);
+  const wild = (o: Partial<PlayerState>, n = `${servant}#1`) => {
+    const me = { ...mkState({}), energy: [`${servant}#1`, `${servant}#2`, 'WD01-009#3'], ...o } as PlayerState;
+    const { all, stripped } = resolveEnaMulti(me, mkState({}), true, em, cm);
+    return isMultiEna(n, [...cardMap.values()], me.keyword_grants, all, stripped);
+  };
+  eq(wild({}), true, '前提＝失っていなければ払える');
+  eq(wild({ abilities_removed: [`${servant}#1`] }), false, '🔴能力を失っても何色でも払える');
+  eq(wild({ abilities_removed: [`${servant}#1`] }, `${servant}#2`), true, '失っていないもう1枚は払える');
 }));
 
 void (async () => {

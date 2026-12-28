@@ -1,9 +1,8 @@
-// エナゾーンACTIVATED（アクセカード）モーダル（ACCE_COST_REDUCTION 軽減つきコスト支払い）。BattleScreen.tsx から Stage 1 で抽出。
+// エナゾーンACTIVATED（アクセカード）モーダル（付け先ごとの軽減は `energyAcceVariants` が効果に焼き込み済み）。BattleScreen.tsx から Stage 1 で抽出。
 import { payerAffordFields } from '../artsUseGate';
 import { createPortal } from 'react-dom';
 import type { Dispatch, SetStateAction } from 'react';
-import type { CardEffect } from '../../../types/effects';
-import { collectAcceCostReduction } from '../../../engine/effectEngine';
+import type { AttachAcceAction, CardEffect } from '../../../types/effects';
 import { C } from '../../../components/BoardComponents';
 import { isEnergyPaymentSelectionValid, energyCostToString, isMultiEna } from '../costs';
 import { energyPayEntryLabel } from '../energyPaySource';
@@ -24,7 +23,7 @@ interface EnergyActivatedModalProps {
 }
 
 export function EnergyActivatedModal(p: EnergyActivatedModalProps) {
-  const { myArtsPayerCtx, my, loading, battleCards, battleCardMap, effectsMap, myEnaAllMulti, myEnaMultiStripped, myEnergyPayPool, } = p.ctx;
+  const { myArtsPayerCtx, my, loading, battleCards, battleCardMap, myEnaAllMulti, myEnaMultiStripped, myEnergyPayPool, } = p.ctx;
   const { pendingEnergyActivated, setPendingEnergyActivated, selectedEnergyActivatedCost, setSelectedEnergyActivatedCost, executeEnergyActivated } = p;
   const cancel = () => {
     setPendingEnergyActivated(null);
@@ -43,22 +42,8 @@ export function EnergyActivatedModal(p: EnergyActivatedModalProps) {
             {(() => {
               const card = battleCardMap.get(pendingEnergyActivated.cardNum);
               const eff = pendingEnergyActivated.effect;
-              // ACCE_COST_REDUCTION: WX16-044等が場にある場合、緑コストを1軽減
-              const acceGreenReduction = collectAcceCostReduction(my, effectsMap);
-              const baseCostItems = eff.cost?.energy ?? [];
-              const reducedCostItems = acceGreenReduction > 0
-                ? (() => {
-                    let rem = acceGreenReduction;
-                    return baseCostItems.map(c => {
-                      if (rem > 0 && c.color === '緑' && c.count > 0) {
-                        const reduce = Math.min(rem, c.count);
-                        rem -= reduce;
-                        return { ...c, count: c.count - reduce };
-                      }
-                      return c;
-                    }).filter(c => c.count > 0);
-                  })()
-                : baseCostItems;
+              const reducedCostItems = (eff.cost?.energy ?? []).filter(c => c.count > 0);
+              const hosts = (eff.action as AttachAcceAction)._hostNums;
               const energyTotal = reducedCostItems.reduce((s, c) => s + c.count, 0);
               // 🔴`parseGrowCost` は《色》×N 形式しか読まない（続き551）＝素の `赤1` では色の照合が効かない。
               const costStr = energyCostToString(reducedCostItems);
@@ -79,9 +64,7 @@ export function EnergyActivatedModal(p: EnergyActivatedModalProps) {
                       </p>
                       <p style={{ color: C.textDim, fontSize: 11, margin: '2px 0 0' }}>
                         コスト: {energyTotal > 0 ? reducedCostItems.map(e => `《${e.color}》×${e.count}`).join('') : 'なし'}
-                        {acceGreenReduction > 0 && (
-                          <span style={{ color: C.success, marginLeft: 4 }}>(《緑》×{acceGreenReduction}軽減)</span>
-                        )}
+                        {hosts && <span style={{ color: C.success, marginLeft: 4 }}>（付け先：{hosts.map(n => `《${battleCardMap.get(n)?.CardName ?? n}》`).join('か')}）</span>}
                       </p>
                     </ModalCardHead>
                   )}
@@ -108,7 +91,7 @@ export function EnergyActivatedModal(p: EnergyActivatedModalProps) {
                               })}
                               style={pickCardStyle({ selected: isSel, mark: isWild ? '#ffcc00' : undefined })}>
                               {c2 ? (
-                                <CardThumb card={c2} style={{ width: '100%', height: '100%' }} />
+                                <CardThumb card={c2} num={num} style={{ width: '100%', height: '100%' }} />
                               ) : (
                                 <div style={{ width: '100%', height: '100%', backgroundColor: C.bgButton,
                                   display: 'flex', alignItems: 'center', justifyContent: 'center' }}>

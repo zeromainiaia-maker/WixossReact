@@ -101,7 +101,7 @@ export function listActivatableSeedEffects(p: {
   const blockedSelf = p.contBlockedSelf
     ?? calcContinuousBlockedActions(my, op, isMyTurn, effectsMap, cardMap,
       p.effectivePowers ?? calcFieldPowers(my, op, isMyTurn, effectsMap, cardMap, phase)).forSelf;
-  if ((my.blocked_actions ?? []).includes('USE_ACT') || blockedSelf.has('USE_ACT')) return [];
+  if (['USE_ACT', 'USE_SIGNI_ACT'].some(id => my.blocked_actions?.includes(id) || blockedSelf.has(id))) return [];
   // 🆕2026-12-06（§5.8 `WX05-019`）＝能力を失っていても、失った後に得た能力は残す。
   return survivingEffects(perCardRemoved(my), seedNum, effectsMap.get(getCardNum(seedNum)) ?? []).filter(e =>
     e.effectType === 'ACTIVATED'
@@ -225,7 +225,7 @@ export function listActivatableSigniEffects(p: SigniActivateGateInput): CardEffe
     !(e.usageLimit === 'twice_per_turn' && usedCount(my.actions_done, e) >= 2) &&
     !(my.blocked_actions?.includes(e.effectId)) &&
     !(e.usageLimit === 'once_per_game' && usedCount(my.game_actions_done, e) > 0) &&
-    !isActionBlocked('USE_ACT') &&
+    !isActionBlocked('USE_ACT') && !isActionBlocked('USE_SIGNI_ACT') &&
     !isInfectedBlocked &&
     !isCharmActivateBlocked &&
     !(e.cost?.down_self && isAlreadyDown) &&

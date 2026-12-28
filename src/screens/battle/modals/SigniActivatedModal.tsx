@@ -342,7 +342,7 @@ export function SigniActivatedModal(p: SigniActivatedModalProps) {
                               })}
                               onContextMenu={e => e.preventDefault()}
                               style={pickCardStyle({ selected: isSel, enabled: fits })}>
-                              {c ? <CardThumb card={c} style={{ width: '100%', height: '100%' }} /> : null}
+                              {c ? <CardThumb card={c} num={candidate.cardNum} style={{ width: '100%', height: '100%' }} /> : null}
                               {isSel && <PickMark />}
                             </div>
                           );
@@ -374,7 +374,7 @@ export function SigniActivatedModal(p: SigniActivatedModalProps) {
                               })}
                               onContextMenu={e => e.preventDefault()}
                               style={pickCardStyle({ selected: isSel })}>
-                              {c ? <CardThumb card={c} style={{ width: '100%', height: '100%' }} /> : null}
+                              {c ? <CardThumb card={c} num={candidate} style={{ width: '100%', height: '100%' }} /> : null}
                               {isSel && <PickMark />}
                             </div>
                           );
@@ -431,7 +431,7 @@ export function SigniActivatedModal(p: SigniActivatedModalProps) {
                               onContextMenu={e => e.preventDefault()}
                               style={pickCardStyle({ selected: isSel, mark: markColor })}>
                               {c ? (
-                                <CardThumb card={c} style={{ width: '100%', height: '100%' }} />
+                                <CardThumb card={c} num={num} style={{ width: '100%', height: '100%' }} />
                               ) : (
                                 <div style={{ width: '100%', height: '100%', backgroundColor: C.bgButton,
                                   display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -489,7 +489,7 @@ export function SigniActivatedModal(p: SigniActivatedModalProps) {
                               onContextMenu={e => e.preventDefault()}
                               style={pickCardStyle({ selected: isSel, enabled: matchesVar })}>
                               {c ? (
-                                <CardThumb card={c} style={{ width: '100%', height: '100%' }} />
+                                <CardThumb card={c} num={num} style={{ width: '100%', height: '100%' }} />
                               ) : (
                                 <div style={{ width: '100%', height: '100%', backgroundColor: C.bgButton,
                                   display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -534,7 +534,7 @@ export function SigniActivatedModal(p: SigniActivatedModalProps) {
                               onContextMenu={e => e.preventDefault()}
                               style={pickCardStyle({ selected: isSel, enabled: matchesActDiscard })}>
                               {c ? (
-                                <CardThumb card={c} style={{ width: '100%', height: '100%' }} />
+                                <CardThumb card={c} num={num} style={{ width: '100%', height: '100%' }} />
                               ) : (
                                 <div style={{ width: '100%', height: '100%', backgroundColor: C.bgButton,
                                   display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -600,7 +600,7 @@ export function SigniActivatedModal(p: SigniActivatedModalProps) {
                               onContextMenu={e => e.preventDefault()}
                               style={pickCardStyle({ selected: isSel, enabled: matches })}>
                               {c ? (
-                                <CardThumb card={c} style={{ width: '100%', height: '100%' }} />
+                                <CardThumb card={c} num={num} style={{ width: '100%', height: '100%' }} />
                               ) : (
                                 <div style={{ width: '100%', height: '100%', backgroundColor: C.bgButton,
                                   display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -640,7 +640,7 @@ export function SigniActivatedModal(p: SigniActivatedModalProps) {
                               onContextMenu={e => e.preventDefault()}
                               style={pickCardStyle({ selected: isSel, enabled: matches })}>
                               {c ? (
-                                <CardThumb card={c} style={{ width: '100%', height: '100%' }} />
+                                <CardThumb card={c} num={num} style={{ width: '100%', height: '100%' }} />
                               ) : (
                                 <div style={{ width: '100%', height: '100%', backgroundColor: C.bgButton,
                                   display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -689,7 +689,7 @@ export function SigniActivatedModal(p: SigniActivatedModalProps) {
                                 onContextMenu={e => e.preventDefault()}
                                 style={pickCardStyle({ selected: isSel })}>
                                 {c ? (
-                                  <CardThumb card={c} style={{ width: '100%', height: '100%' }} />
+                                  <CardThumb card={c} num={top} style={{ width: '100%', height: '100%' }} />
                                 ) : (
                                   <div style={{ width: '100%', height: '100%', backgroundColor: C.bgButton,
                                     display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -755,7 +755,7 @@ export function SigniActivatedModal(p: SigniActivatedModalProps) {
                               onContextMenu={e => e.preventDefault()}
                               style={pickCardStyle({ selected: isSel })}>
                               {c ? (
-                                <CardThumb card={c} style={{ width: '100%', height: '100%' }} />
+                                <CardThumb card={c} num={top} style={{ width: '100%', height: '100%' }} />
                               ) : (
                                 <div style={{ width: '100%', height: '100%', backgroundColor: C.bgButton,
                                   display: 'flex', alignItems: 'center', justifyContent: 'center' }}>

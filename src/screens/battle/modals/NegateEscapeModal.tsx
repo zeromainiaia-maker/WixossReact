@@ -46,7 +46,7 @@ export function NegateEscapeModal(p: NegateEscapeModalProps) {
                     })}
                     style={pickCardStyle({ selected: isSel })}>
                     {c
-                      ? <CardThumb card={c} style={{ width: '100%', height: '100%' }} />
+                      ? <CardThumb card={c} num={num} style={{ width: '100%', height: '100%' }} />
                       : <div style={{ width: '100%', height: '100%', backgroundColor: C.bgButton }} />}
                     {isSel && <PickMark />}
                   </div>

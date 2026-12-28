@@ -68,7 +68,7 @@ export function LifeBurstCheckModal(p: LifeBurstCheckModalProps) {
                       }}>
                         {card ? (
                           <>
-                            <CardThumb card={card} tapZoom style={{ ...CARD_SIZE.life, borderRadius: 6, boxShadow: hasBurst ? `0 0 12px ${C.accent}` : 'none' }} />
+                            <CardThumb card={card} num={cardNum} tapZoom style={{ ...CARD_SIZE.life, borderRadius: 6, boxShadow: hasBurst ? `0 0 12px ${C.accent}` : 'none' }} />
                             <p style={{ color: C.textSub, fontSize: 11, fontWeight: 'bold', margin: 0 }}>
                               {card.CardName}
                             </p>
@@ -150,7 +150,7 @@ export function LifeBurstCheckModal(p: LifeBurstCheckModalProps) {
                   </p>
                   {checkCard ? (
                     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8 }}>
-                      <CardThumb card={checkCard} tapZoom style={{ ...CARD_SIZE.life, borderRadius: 6, boxShadow: hasBurst ? `0 0 14px ${C.accent}` : 'none' }} />
+                      <CardThumb card={checkCard} num={op.field.check!} tapZoom style={{ ...CARD_SIZE.life, borderRadius: 6, boxShadow: hasBurst ? `0 0 14px ${C.accent}` : 'none' }} />
                       <p style={{ color: C.textSub, fontSize: 13, fontWeight: 'bold', margin: 0 }}>
                         {checkCard.CardName}
                       </p>

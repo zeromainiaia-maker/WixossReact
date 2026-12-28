@@ -72,7 +72,7 @@ export function SystemOverlays(p: SystemOverlaysProps) {
                       <div key={cardNum} style={{ display: 'flex', alignItems: 'center', gap: 8,
                         backgroundColor: C.bgButton, borderRadius: 6, padding: '6px 8px' }}>
                         <span style={{ color: C.textDim, fontSize: 11, width: 16 }}>{i + 1}</span>
-                        <CardThumb card={c} tapZoom style={{ ...CARD_SIZE.row, borderRadius: 3, flexShrink: 0 }} />
+                        <CardThumb card={c} num={cardNum} tapZoom style={{ ...CARD_SIZE.row, borderRadius: 3, flexShrink: 0 }} />
                         <span style={{ color: C.textSub, fontSize: 12, flex: 1 }}>{c?.CardName ?? cardNum}</span>
                       </div>
                     );

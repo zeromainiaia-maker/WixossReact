@@ -91,7 +91,7 @@ export function UseCostPaymentPanel(p: Props) {
                 onClick={() => toggle(cand.key)}
                 style={pickCardStyle({ selected: isSel })}>
                 {c
-                  ? <CardThumb card={c} style={{ width: '100%', height: '100%' }} />
+                  ? <CardThumb card={c} num={cand.cardNum} style={{ width: '100%', height: '100%' }} />
                   : <div style={{ width: '100%', height: '100%', backgroundColor: C.bgButton,
                       display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                       <span style={{ fontSize: 7, color: C.textFaint }}>{cand.cardNum}</span>

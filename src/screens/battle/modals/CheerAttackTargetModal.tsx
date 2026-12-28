@@ -47,7 +47,7 @@ export function CheerAttackTargetModal(p: CheerAttackTargetModalProps) {
                 style={{ padding: 4, borderRadius: 6, cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4,
                   border: pickBorder(selected, 'pick'), backgroundColor: selected ? PICK_TINT.pick : C.bgButton }}>
                 {card
-                  ? <CardThumb card={card} style={{ ...PICK_SIZE, borderRadius: 4 }} />
+                  ? <CardThumb card={card} num={t.signi} style={{ ...PICK_SIZE, borderRadius: 4 }} />
                   : <span style={{ ...PICK_SIZE, display: 'flex', alignItems: 'center', justifyContent: 'center',
                       color: C.textDim, fontSize: 11, lineHeight: 1.5 }}>空き<br />（何も起きない）</span>}
                 <span style={{ fontSize: 11, color: '#9abcbc' }}>{zoneName(t.zone, false)}</span>

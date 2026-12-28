@@ -103,7 +103,7 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
                         const card = battleCardMap.get(num);
                         return (
                           <div key={i} style={{ width: CARD_SIZE.pick.width, borderRadius: 4, overflow: 'hidden', border: '1px solid rgba(255,255,255,0.15)' }}>
-                            <CardThumb card={card} alt={card?.CardName ?? num} tapZoom style={CARD_SIZE.pick} />
+                            <CardThumb card={card} num={num} alt={card?.CardName ?? num} tapZoom style={CARD_SIZE.pick} />
                             <div style={{ backgroundColor: 'rgba(0,0,0,0.6)', textAlign: 'center', padding: '1px 2px' }}>
                               <span style={{ fontSize: 8, color: '#fff' }}>{card?.CardName ?? num}</span>
                             </div>
@@ -327,7 +327,7 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
                           style={{ ...pickCardStyle({ selected: isSel, kind: pickKind, enabled: selectable }),
                             ...(levelOver && selectable && !isSel ? { border: `2px dashed ${C.danger}`, opacity: 0.55 } : {}) }}>
                           {c ? (
-                            <CardThumb card={c} style={{ width: '100%', height: '100%' }} />
+                            <CardThumb card={c} num={cardNum} style={{ width: '100%', height: '100%' }} />
                           ) : (
                             <div style={{ width: '100%', height: '100%', backgroundColor: C.bgButton,
                               display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -534,7 +534,7 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
                                 return next;
                               })}
                               style={pickCardStyle({ selected: isSel })}>
-                              <CardThumb card={card} alt={card?.CardName ?? num} style={{ width: '100%', height: '100%' }} />
+                              <CardThumb card={card} num={num} alt={card?.CardName ?? num} style={{ width: '100%', height: '100%' }} />
                               <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.6)', textAlign: 'center' }}>
                                 <span style={{ fontSize: 9, color: '#fff' }}>{card?.Color ?? '?'}</span>
                               </div>
@@ -850,7 +850,7 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
                         opacity: isTrashed ? 0.45 : 1 }}>
                         <span style={{ color: isSplit ? (isBottom ? C.textDim : C.success) : C.textDim, fontSize: 11, width: 16 }}>
                           {isTrashed ? '×' : isSplit ? (isBottom ? '下' : '上') : i + 1}</span>
-                        <CardThumb card={c} tapZoom style={{ ...CARD_SIZE.row, borderRadius: 3, flexShrink: 0, filter: isTrashed || isBottom ? 'grayscale(1)' : 'none' }} />
+                        <CardThumb card={c} num={cardNum} tapZoom style={{ ...CARD_SIZE.row, borderRadius: 3, flexShrink: 0, filter: isTrashed || isBottom ? 'grayscale(1)' : 'none' }} />
                         <span style={{ color: C.textSub, fontSize: 12, flex: 1,
                           textDecoration: isTrashed ? 'line-through' : 'none' }}>{c?.CardName ?? cardNum}</span>
                         {isSplit && (
@@ -918,7 +918,7 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
                   display: 'flex', flexDirection: 'column', gap: 14 }}>
                 {sourceHeader()}
                 <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}>
-                  <CardThumb card={placeCard} tapZoom style={{ ...CARD_SIZE.pick, borderRadius: 6 }} />
+                  <CardThumb card={placeCard} num={inter.cardNum} tapZoom style={{ ...CARD_SIZE.pick, borderRadius: 6 }} />
                   <p style={{ color: C.text, fontSize: 13, margin: 0 }}>
                     {placeCard?.CardName ?? inter.cardNum}
                   </p>
@@ -1039,7 +1039,7 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
                         <button key={n} onClick={() => togglePair(n)} disabled={loading}
                           style={{ border: pickBorder(selected, 'pick'), borderRadius: 7,
                             background: C.bgButton, padding: 6, color: C.text, cursor: 'pointer' }}>
-                          <CardThumb card={c} style={{ ...PICK_SIZE, borderRadius: 4 }} />
+                          <CardThumb card={c} num={n} style={{ ...PICK_SIZE, borderRadius: 4 }} />
                           <span style={{ display: 'block', width: PICK_SIZE.width, fontSize: 10, marginTop: 4, overflow: 'hidden', textOverflow: 'ellipsis' }}>{c?.CardName ?? n}</span>
                         </button>
                       );
@@ -1081,7 +1081,7 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
                       return (
                         <button key={n} onClick={() => handleRearrangeSigniConfirm([n])} disabled={loading}
                           style={{ border: C.borderCard, borderRadius: 7, background: C.bgButton, padding: 6, color: C.text, cursor: 'pointer' }}>
-                          <CardThumb card={c} style={{ ...PICK_SIZE, borderRadius: 4 }} />
+                          <CardThumb card={c} num={n} style={{ ...PICK_SIZE, borderRadius: 4 }} />
                           <span style={{ display: 'block', width: PICK_SIZE.width, fontSize: 10, marginTop: 4, overflow: 'hidden', textOverflow: 'ellipsis' }}>{c?.CardName ?? n}</span>
                         </button>
                       );
@@ -1148,7 +1148,7 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
                       <div key={zi} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2 }}>
                         <div style={{ ...CARD_SIZE.pick, borderRadius: 4, border: C.borderCard,
                           backgroundColor: C.bgButton, overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                          {c ? <CardThumb card={c} tapZoom style={{ width: '100%', height: '100%' }} />
+                          {c ? <CardThumb card={c} num={occ} tapZoom style={{ width: '100%', height: '100%' }} />
                              : <span style={{ fontSize: 9, color: C.textFaint }}>空き</span>}
                         </div>
                         <span style={{ fontSize: 10, color: C.textDim }}>{zoneName(zi, mineRS)}</span>
@@ -1163,7 +1163,7 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
                     const curZone = rearrangeSlots.indexOf(n);
                     return (
                       <div key={n} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                        <CardThumb card={c} tapZoom style={{ ...CARD_SIZE.row, borderRadius: 3, flexShrink: 0 }} />
+                        <CardThumb card={c} num={n} tapZoom style={{ ...CARD_SIZE.row, borderRadius: 3, flexShrink: 0 }} />
                         <span style={{ flex: 1, fontSize: 11, color: C.text, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c?.CardName ?? n}</span>
                         {zoneOrder(mineRS).filter(z => !fixedRS.includes(z) && (!inter.noEnterZones?.includes(z) || sideRS.field.signi[z]?.at(-1) === n)).map(z => (
                           <button key={z} data-testid={`rearrange-zone-${z}`} aria-label={`${c?.CardName ?? n}を${zoneName(z, mineRS)}へ`} onClick={() => assignZoneRS(n, z)} disabled={loading}
@@ -1217,7 +1217,7 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
                   display: 'flex', flexDirection: 'column', gap: 14 }}>
                 {sourceHeader()}
                 <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}>
-                  <CardThumb card={placeCardSSZ} tapZoom style={{ ...CARD_SIZE.pick, borderRadius: 6 }} />
+                  <CardThumb card={placeCardSSZ} num={inter.cardNum} tapZoom style={{ ...CARD_SIZE.pick, borderRadius: 6 }} />
                   <p style={{ color: C.text, fontSize: 13, margin: 0 }}>
                     {placeCardSSZ?.CardName ?? inter.cardNum}
                   </p>

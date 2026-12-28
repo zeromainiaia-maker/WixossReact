@@ -69,7 +69,7 @@ export function StackOrderModal(p: StackOrderModalProps) {
                   {idx + 1}
                 </span>
                 {card && (
-                  <CardThumb card={card} tapZoom style={{ ...CARD_SIZE.row, borderRadius: 3, flexShrink: 0 }} />
+                  <CardThumb card={card} num={entry.cardNum} tapZoom style={{ ...CARD_SIZE.row, borderRadius: 3, flexShrink: 0 }} />
                 )}
                 <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 3 }}>
                   <span style={{ color: C.text, fontSize: 12 }}>{entry.label}</span>

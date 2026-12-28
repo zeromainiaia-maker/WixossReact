@@ -21,7 +21,7 @@ import {allAcceCards} from '../utils/acce';
 import {C, CardModal, HandCards, PlayerField} from '../components/BoardComponents';
 import { ActivationGlowContext } from '../components/glow';
 import { useActivationGlow } from './battle/hooks/useActivationGlow';
-import { BoardCardMapContext, printedCardOf } from '../components/changedCards';
+import { BoardCardMapContext, OffFieldMarksContext, printedCardOf } from '../components/changedCards';
 import { PickZoomHost } from './battle/modals/CardThumb';
 import type {CardAction} from '../components/BoardComponents';
 import {consumeLifeCrashReplaceDecision} from './battle/lifeCrashReplace';
@@ -1024,6 +1024,9 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
       op: collectAbilityMarks(opS, myS, !myTurn, battleCardMap, effectsMap, baseEffectsMap, dynamicKeywords.op),
     };
   }, [bs, effectsMap, baseEffectsMap, battleCardMap, user.id, dynamicKeywords]);
+
+  /** 選択画面・支払い画面のカード画像に出す印（場以外のカードだけを `CardThumb` が出す）。 */
+  const offFieldMarks = useMemo(() => abilityMarks ? { ...abilityMarks.my, ...abilityMarks.op } : null, [abilityMarks]);
 
   // CONTINUOUS コスト修正（CostIncreaseAction 効果を集計）＋ 遅延コスト増加（NEXT_OPP_TURN）
   const activeCostMods = useMemo(() => {
@@ -4305,6 +4308,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
   const modalCtx: BattleModalCtx = { bs, user, my, op, isMyTurn, loading, battleCards, battleCardMap, effectsMap, myEnaAllMulti, myEnaMultiStripped, myColorlessOverrides, myColorSubs, activeCostMods, myEnergyExtraColors, myEnergyPayPool, myEnergyTrashSubInfo, myWholeEnergySubstitutes, myLrigNameAliases, myArtsThresholdReductions, isActionBlocked, specificCardCostReductions, myArtsPayerCtx };
 
   return (
+    <OffFieldMarksContext.Provider value={offFieldMarks}>
     <div style={{ height: '100vh', backgroundColor: C.bgApp, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
 
       {/* 勝敗確定ポップアップ */}
@@ -4511,29 +4515,36 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
           //     （原文に《ターン１回》は無い）＝トラッシュ【起】で 2026-09-17 に直したのと同じ形。
           const acceEffects: { cardNum: string; effect: import('../types/effects').CardEffect; usable: boolean }[] = [];
           for (const energyCardNum of my.energy) {
-            const usableIds = new Set(listOffFieldActivatableEffects({
+            const usables = listOffFieldActivatableEffects({
               zone: 'energy', cardNum: energyCardNum, my, op, turnPhase: bs.turn_phase, isMyTurn,
               cardMap: battleCardMap, effectsMap, effectivePowers, energyPool: myEnergyPayPool,
-            }).map(e => e.effectId));
+            });
             for (const eff of (effectsMap.get(energyCardNum) ?? [])) {
               if (!isEnergyAcceActivated(eff) || !eff.timing?.includes(acceTiming)) continue;
-              acceEffects.push({ cardNum: energyCardNum, effect: eff, usable: usableIds.has(eff.effectId) });
+              // 🆕2026-12-28＝コストが付け先で変わるとき（`WX16-044`）は、付け先ごとに1つずつ出す（`energyAcceVariants`）。
+              const variants = usables.filter(u => u.effectId === eff.effectId);
+              for (const effect of variants.length > 0 ? variants : [eff]) acceEffects.push({ cardNum: energyCardNum, effect, usable: variants.length > 0 });
             }
           }
           if (acceEffects.length === 0) return null;
           return (
             <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
-              {acceEffects.map(({ cardNum, effect, usable }) => {
+              {acceEffects.map(({ cardNum, effect, usable }, i) => {
                 const card = battleCardMap.get(cardNum);
+                const hosts = (effect.action as import('../types/effects').AttachAcceAction)._hostNums;
+                const label = `${card?.CardName ?? cardNum}【アクセ】`;
+                const hostNames = hosts?.map(n => battleCardMap.get(n)?.CardName ?? n);
                 return (
-                  <button key={cardNum + effect.effectId}
+                  <button key={cardNum + effect.effectId + i} title={label + (hostNames ? `→${hostNames.join('か')}` : '')}
                     onClick={() => { openEnergyActivated({ cardNum, effect }); }}
                     disabled={!usable || loading}
                     style={{ padding: '4px 8px', borderRadius: 4, border: 'none', fontSize: 10, fontWeight: 'bold',
                       backgroundColor: !usable ? C.disabled : '#4caf50',
                       color: C.text, cursor: (!usable || loading) ? 'default' : 'pointer',
                       maxWidth: 120, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                    {card?.CardName ?? cardNum}【アクセ】
+                    {/* 付け先は名前の後ろ半分だけ（「コードイート　ダイフク」→「ダイフク」）＝ボタンの幅を変えない。 */}
+                    {hostNames && <div style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>→{hostNames.map(n => n.split('　').at(-1)).join('か')}</div>}
+                    {label}
                   </button>
                 );
               })}
@@ -4641,5 +4652,6 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
       {logZoomCard && <CardModal card={logZoomCard} onClose={() => setLogZoomCard(null)} />}
 
     </div>
+    </OffFieldMarksContext.Provider>
   );
 }

@@ -159,7 +159,7 @@ export function AssistGrowModal(p: AssistGrowModalProps) {
                               <div key={i} data-testid={`assistgrow-ena-${i}`} title={energyPayEntryLabel(payEntry, battleCardMap) ?? undefined} onClick={() => setSelectedAssistGrowCost(prev => { const next = new Set(prev); if (next.has(i)) { next.delete(i); return next; } if (next.size >= energyTotal) return prev; next.add(i); return next; })}
                                 onContextMenu={e => e.preventDefault()}
                                 style={pickCardStyle({ selected: isSel, mark: isWild ? '#ffcc00' : undefined })}>
-                                {c ? <CardThumb card={c} style={{ width: '100%', height: '100%' }} />
+                                {c ? <CardThumb card={c} num={num} style={{ width: '100%', height: '100%' }} />
                                    : <div style={{ width: '100%', height: '100%', backgroundColor: C.bgButton, display: 'flex', alignItems: 'center', justifyContent: 'center' }}><span style={{ fontSize: 7, color: C.textFaint }}>{num}</span></div>}
                                 {isWild && !isSel && <div style={{ position: 'absolute', bottom: 0, left: 0, right: 0, backgroundColor: 'rgba(255,204,0,0.85)', textAlign: 'center' }}><span style={{ fontSize: 7, fontWeight: 'bold', color: '#000' }}>マルチ</span></div>}
                                 {isSel && <PickMark />}

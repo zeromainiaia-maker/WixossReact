@@ -55,7 +55,7 @@ export function ZoneTileRow({ state, mine, cardMap, loading = false, view }: {
               color: v.disabled ? C.textDim : C.text, cursor: off ? 'default' : 'pointer' }}>
             <span style={{ display: 'block', opacity: v.disabled ? 0.45 : 1 }}>
               {top
-                ? <CardThumb card={card} alt={card?.CardName ?? top} style={{ ...PICK_SIZE, borderRadius: 4 }} />
+                ? <CardThumb card={card} num={top} alt={card?.CardName ?? top} style={{ ...PICK_SIZE, borderRadius: 4 }} />
                 : <span style={{ ...PICK_SIZE, boxSizing: 'border-box', borderRadius: 4, border: C.borderEmpty,
                     backgroundColor: C.bgCardEmpty, color: C.textFaint, fontSize: 11,
                     display: 'flex', alignItems: 'center', justifyContent: 'center' }}>空き</span>}

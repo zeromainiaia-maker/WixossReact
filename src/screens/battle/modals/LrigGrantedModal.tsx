@@ -285,7 +285,7 @@ export function LrigGrantedModal(p: LrigGrantedModalProps) {
                               onContextMenu={e => e.preventDefault()}
                               style={pickCardStyle({ selected: isSel })}>
                               {c ? (
-                                <CardThumb card={c} style={{ width: '100%', height: '100%' }} />
+                                <CardThumb card={c} num={num} style={{ width: '100%', height: '100%' }} />
                               ) : (
                                 <div style={{ width: '100%', height: '100%', backgroundColor: C.bgButton,
                                   display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -334,7 +334,7 @@ export function LrigGrantedModal(p: LrigGrantedModalProps) {
                               onContextMenu={e => e.preventDefault()}
                               style={pickCardStyle({ selected: isSel, enabled: isValidTarget })}>
                               {c ? (
-                                <CardThumb card={c} style={{ width: '100%', height: '100%' }} />
+                                <CardThumb card={c} num={num} style={{ width: '100%', height: '100%' }} />
                               ) : (
                                 <div style={{ width: '100%', height: '100%', backgroundColor: C.bgButton,
                                   display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -375,7 +375,7 @@ export function LrigGrantedModal(p: LrigGrantedModalProps) {
                               onContextMenu={e => e.preventDefault()}
                               style={pickCardStyle({ selected: isSel, enabled: matches })}>
                               {c ? (
-                                <CardThumb card={c} style={{ width: '100%', height: '100%' }} />
+                                <CardThumb card={c} num={num} style={{ width: '100%', height: '100%' }} />
                               ) : (
                                 <div style={{ width: '100%', height: '100%', backgroundColor: C.bgButton,
                                   display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -414,7 +414,7 @@ export function LrigGrantedModal(p: LrigGrantedModalProps) {
                               onContextMenu={e => e.preventDefault()}
                               style={pickCardStyle({ selected: isSel, enabled: matches })}>
                               {c ? (
-                                <CardThumb card={c} style={{ width: '100%', height: '100%' }} />
+                                <CardThumb card={c} num={num} style={{ width: '100%', height: '100%' }} />
                               ) : (
                                 <div style={{ width: '100%', height: '100%', backgroundColor: C.bgButton,
                                   display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -461,7 +461,7 @@ export function LrigGrantedModal(p: LrigGrantedModalProps) {
                                 onContextMenu={e => e.preventDefault()}
                                 style={pickCardStyle({ selected: isSel })}>
                                 {c ? (
-                                  <CardThumb card={c} style={{ width: '100%', height: '100%' }} />
+                                  <CardThumb card={c} num={top} style={{ width: '100%', height: '100%' }} />
                                 ) : (
                                   <div style={{ width: '100%', height: '100%', backgroundColor: C.bgButton,
                                     display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -499,7 +499,7 @@ export function LrigGrantedModal(p: LrigGrantedModalProps) {
                                   : (prev.length >= lgArtsCost.count ? prev : [...prev, num]))}
                                 onContextMenu={e => e.preventDefault()}
                                 style={pickCardStyle({ selected: isSel })}>
-                                {c ? <CardThumb card={c} style={{ width: '100%', height: '100%' }} />
+                                {c ? <CardThumb card={c} num={num} style={{ width: '100%', height: '100%' }} />
                                    : <div style={{ width: '100%', height: '100%', backgroundColor: C.bgButton, display: 'flex', alignItems: 'center', justifyContent: 'center' }}><span style={{ fontSize: 7, color: C.textFaint }}>{num}</span></div>}
                                 {isSel && <PickMark />}
                               </div>
@@ -533,7 +533,7 @@ export function LrigGrantedModal(p: LrigGrantedModalProps) {
                                 : (prev.length >= exceedCost ? prev : [...prev, i]))}
                               onContextMenu={e => e.preventDefault()}
                               style={pickCardStyle({ selected: isSel })}>
-                              {c ? <CardThumb card={c} style={{ width: '100%', height: '100%' }} />
+                              {c ? <CardThumb card={c} num={num} style={{ width: '100%', height: '100%' }} />
                                  : <div style={{ width: '100%', height: '100%', backgroundColor: C.bgButton, display: 'flex', alignItems: 'center', justifyContent: 'center' }}><span style={{ fontSize: 7, color: C.textFaint }}>{num}</span></div>}
                               {isSel && <PickMark />}
                             </div>

@@ -42,7 +42,7 @@ export function AdditionalUseCostPanel(p: {
               }}
               onContextMenu={e => e.preventDefault()}
               style={pickCardStyle({ selected: isSel })}>
-              {c ? <CardThumb card={c} style={{ width: '100%', height: '100%' }} />
+              {c ? <CardThumb card={c} num={n} style={{ width: '100%', height: '100%' }} />
                  : <div style={{ width: '100%', height: '100%', backgroundColor: C.bgButton, fontSize: 7, color: C.textFaint }}>{n}</div>}
               {isSel && <PickMark />}
             </div>

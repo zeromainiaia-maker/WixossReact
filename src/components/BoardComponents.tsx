@@ -44,20 +44,22 @@ const changeMarkStyle = (up: boolean, size: number): React.CSSProperties => mark
  * 🆕2026-12-22（ユーザー要望）＝「能力消去」「能力取得」の印＝**パワーの数字のすぐ上**に縦に並べる。
  * ルリグ（パワーの数字が無い）も同じ高さに出す。`offset`＝重なったカードのぶんの下げ幅。
  */
-export function AbilityMarks({ mark, offset = 0, zIndex, fitWidth }: { mark?: Pick<AbilityMark, 'lost' | 'gained'>; offset?: number; zIndex?: number; /** カードの幅＝大きい文字の設定でもはみ出さない。 */ fitWidth?: number }) {
+export function AbilityMarks({ mark, offset = 0, zIndex, fitWidth }: { mark?: Pick<AbilityMark, 'lost' | 'gained' | 'labels'>; offset?: number; zIndex?: number; /** カードの幅＝大きい文字の設定でもはみ出さない。 */ fitWidth?: number }) {
   const iconPx = useIconSize();
-  if (!mark || (!mark.lost && !mark.gained)) return null;
-  const px = fitWidth ? fitIconSize(iconPx, '能力取得', fitWidth) : iconPx;
+  if (!mark || (!mark.lost && !mark.gained && !mark.labels?.length)) return null;
+  const px = (text: string) => fitWidth ? fitIconSize(iconPx, text, fitWidth) : iconPx;
   return (
     <div data-testid="ability-marks" style={{
       position: 'absolute', bottom: offset + 18, left: 0, right: 0, zIndex, pointerEvents: 'none',
       display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1,
     }}>
-      {mark.lost && <div title="能力を失っている" style={markStyle('rgba(80,0,80,0.88)', '#ffaaff', px)}>能力消去</div>}
-      {mark.gained && <div title="効果で能力を得ている" style={markStyle('rgba(0,95,115,0.92)', '#c8f6ff', px)}>能力取得</div>}
+      {mark.lost && <div title="能力を失っている" style={markStyle('rgba(80,0,80,0.88)', '#ffaaff', px('能力消去'))}>能力消去</div>}
+      {mark.gained && <div title="効果で能力を得ている" style={markStyle('rgba(0,95,115,0.92)', '#c8f6ff', px('能力取得'))}>能力取得</div>}
+      {mark.labels?.map(l => <div key={l.text} title={l.title} style={markStyle(LABEL_BG[l.tone], '#fff', px(l.text))}>{l.text}</div>)}
     </div>
   );
 }
+const LABEL_BG = { change: 'rgba(60,65,80,0.94)', block: 'rgba(170,20,20,0.92)', cost: 'rgba(20,110,40,0.94)' } as const;
 
 // ── テーマカラー ──────────────────────────────────────────────────────
 export const C = {
@@ -342,7 +344,7 @@ export interface CardSlotProps {
   testId?: string;
   /** 画像だけを180度回す（相手の盤面・対戦設定）。 */
   flipped?: boolean;
-  /** 「能力取得」の印（エナゾーン・トラッシュの一覧）。 */
+  /** 掛かっている効果の印（エナゾーン・トラッシュ・ルリグトラッシュの一覧）。 */
   abilityMark?: AbilityMark;
 }
 
@@ -1553,7 +1555,7 @@ export function PlayerField({ state, cards, isMe, getSigniZoneActions, getLrigDe
           cardNums={zoneModal.isLrigDeck ? state.lrig_deck : zoneModal.cardNums}
           cards={cards}
           onClose={() => setZoneModal(null)}
-          abilityMarks={zoneModal.title === 'エナゾーン' || zoneModal.isTrash ? abilityMarks : undefined}
+          abilityMarks={['エナゾーン', 'トラッシュ', 'ルリグトラッシュ'].includes(zoneModal.title) ? abilityMarks : undefined}
           getCardActions={
             zoneModal.isLrigDeck ? getLrigDeckCardActions :
             zoneModal.isFreeZone  ? getFreeZoneActions :

@@ -50,7 +50,7 @@ export function AttackFieldTrashCostModal(p: AttackFieldTrashCostModalProps) {
                 border: pickBorder(selected, 'pay'),
                 backgroundColor: selected ? PICK_TINT.pay : C.bgButton }}>
                 {card
-                  ? <CardThumb card={card} style={PICK_SIZE} />
+                  ? <CardThumb card={card} num={num} style={PICK_SIZE} />
                   : <span style={{ color: C.text }}>{num}</span>}
               </button>
             );

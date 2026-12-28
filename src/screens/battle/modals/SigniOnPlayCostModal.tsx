@@ -323,7 +323,7 @@ export function SigniOnPlayCostModal(p: SigniOnPlayCostModalProps) {
                               onContextMenu={e => e.preventDefault()}
                               style={pickCardStyle({ selected: isSel, mark: isWild ? '#ffcc00' : undefined })}>
                               {c ? (
-                                <CardThumb card={c} style={{ width: '100%', height: '100%' }} />
+                                <CardThumb card={c} num={num} style={{ width: '100%', height: '100%' }} />
                               ) : (
                                 <div style={{ width: '100%', height: '100%', backgroundColor: C.bgButton,
                                   display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -362,7 +362,7 @@ export function SigniOnPlayCostModal(p: SigniOnPlayCostModalProps) {
                                 return next;
                               })}
                               style={pickCardStyle({ selected: isSel })}>
-                              {c ? <CardThumb card={c} style={{ width: '100%', height: '100%' }} />
+                              {c ? <CardThumb card={c} num={num} style={{ width: '100%', height: '100%' }} />
                                 : <div style={{ fontSize: 7, color: C.textFaint }}>{num}</div>}
                               {isSel && <PickMark />}
                             </div>
@@ -401,7 +401,7 @@ export function SigniOnPlayCostModal(p: SigniOnPlayCostModalProps) {
                               onContextMenu={e => e.preventDefault()}
                               style={pickCardStyle({ selected: isSel, enabled: matchesDiscardFilter })}>
                               {c ? (
-                                <CardThumb card={c} style={{ width: '100%', height: '100%' }} />
+                                <CardThumb card={c} num={num} style={{ width: '100%', height: '100%' }} />
                               ) : (
                                 <div style={{ width: '100%', height: '100%', backgroundColor: C.bgButton,
                                   display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -444,7 +444,7 @@ export function SigniOnPlayCostModal(p: SigniOnPlayCostModalProps) {
                               onContextMenu={e => e.preventDefault()}
                               style={pickCardStyle({ selected: isSel, enabled: matchesEna })}>
                               {c ? (
-                                <CardThumb card={c} style={{ width: '100%', height: '100%' }} />
+                                <CardThumb card={c} num={num} style={{ width: '100%', height: '100%' }} />
                               ) : (
                                 <div style={{ width: '100%', height: '100%', backgroundColor: C.bgButton,
                                   display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -482,7 +482,7 @@ export function SigniOnPlayCostModal(p: SigniOnPlayCostModalProps) {
                               onContextMenu={e => e.preventDefault()}
                               style={pickCardStyle({ selected: isSel, enabled: selectable })}>
                               {c ? (
-                                <CardThumb card={c} style={{ width: '100%', height: '100%' }} />
+                                <CardThumb card={c} num={top} style={{ width: '100%', height: '100%' }} />
                               ) : (
                                 <div style={{ width: '100%', height: '100%', backgroundColor: C.bgButton,
                                   display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -521,7 +521,7 @@ export function SigniOnPlayCostModal(p: SigniOnPlayCostModalProps) {
                               onContextMenu={e => e.preventDefault()}
                               style={pickCardStyle({ selected: isSel, enabled: selectable })}>
                               {c ? (
-                                <CardThumb card={c} style={{ width: '100%', height: '100%' }} />
+                                <CardThumb card={c} num={top} style={{ width: '100%', height: '100%' }} />
                               ) : (
                                 <div style={{ width: '100%', height: '100%', backgroundColor: C.bgButton,
                                   display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -581,7 +581,7 @@ export function SigniOnPlayCostModal(p: SigniOnPlayCostModalProps) {
                                 onContextMenu={e => e.preventDefault()}
                                 style={pickCardStyle({ selected: isSel })}>
                                 {c ? (
-                                  <CardThumb card={c} style={{ width: '100%', height: '100%' }} />
+                                  <CardThumb card={c} num={cn} style={{ width: '100%', height: '100%' }} />
                                 ) : (
                                   <div style={{ width: '100%', height: '100%', backgroundColor: C.bgButton,
                                     display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -623,7 +623,7 @@ export function SigniOnPlayCostModal(p: SigniOnPlayCostModalProps) {
                                 onContextMenu={e => e.preventDefault()}
                                 style={pickCardStyle({ selected: isSel })}>
                                 {c ? (
-                                  <CardThumb card={c} style={{ width: '100%', height: '100%' }} />
+                                  <CardThumb card={c} num={cn} style={{ width: '100%', height: '100%' }} />
                                 ) : (
                                   <div style={{ width: '100%', height: '100%', backgroundColor: C.bgButton,
                                     display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -663,7 +663,7 @@ export function SigniOnPlayCostModal(p: SigniOnPlayCostModalProps) {
                               })}
                               onContextMenu={e => e.preventDefault()}
                               style={pickCardStyle({ selected: isSel })}>
-                              {c ? <CardThumb card={c} style={{ width: '100%', height: '100%' }} /> : null}
+                              {c ? <CardThumb card={c} num={num} style={{ width: '100%', height: '100%' }} /> : null}
                               {isSel && <PickMark label="ビート" />}
                             </div>
                           );
@@ -709,7 +709,7 @@ export function SigniOnPlayCostModal(p: SigniOnPlayCostModalProps) {
                                 return next;
                               })}
                               style={pickCardStyle({ selected: isSel })}>
-                              {c ? <CardThumb card={c} style={{ width: '100%', height: '100%' }} />
+                              {c ? <CardThumb card={c} num={candidate.cardNum} style={{ width: '100%', height: '100%' }} />
                                 : <span style={{ fontSize: 7 }}>{candidate.cardNum}</span>}
                               <span style={{ position: 'absolute', left: 1, bottom: 1, fontSize: 8,
                                 color: '#fff', background: 'rgba(0,0,0,.7)' }}>{zoneName(candidate.zone, true)}</span>

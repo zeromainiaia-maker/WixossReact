@@ -26,7 +26,7 @@ export function SpellCutinOverlays(p: SpellCutinOverlaysProps) {
               return (
                 <>
                   {spellCard && (
-                    <CardThumb card={spellCard} tapZoom style={{ ...CARD_SIZE.pick, borderRadius: 6, margin: '0 auto' }} />
+                    <CardThumb card={spellCard} num={bs.pending_spell.card_num} tapZoom style={{ ...CARD_SIZE.pick, borderRadius: 6, margin: '0 auto' }} />
                   )}
                   <p style={{ color: C.textSub, fontSize: 14, fontWeight: 'bold', margin: 0 }}>
                     {spellCard?.CardName ?? 'スペル'} 発動中
@@ -39,7 +39,7 @@ export function SpellCutinOverlays(p: SpellCutinOverlaysProps) {
                       <div key={`${u.card_num}-${i}`} data-testid="spell-cutin-used"
                         style={{ display: 'flex', alignItems: 'center', gap: 8, backgroundColor: C.bgButton,
                           borderRadius: 6, padding: '6px 8px', textAlign: 'left' }}>
-                        <CardThumb card={c} tapZoom style={{ ...CARD_SIZE.row, borderRadius: 3, flexShrink: 0 }} />
+                        <CardThumb card={c} num={u.card_num} tapZoom style={{ ...CARD_SIZE.row, borderRadius: 3, flexShrink: 0 }} />
                         <span style={{ color: C.textSub, fontSize: 12 }}>相手のカットイン：{c?.CardName ?? u.card_num}</span>
                       </div>
                     );

@@ -68,7 +68,7 @@ export function LifeCrashReplaceModal(p: LifeCrashReplaceModalProps) {
                     onClick={() => setSelected(prev => prev.includes(id) ? prev.filter(x => x !== id)
                       : prev.length >= picker.count ? prev : [...prev, id])}
                     style={pickCardStyle({ selected: isSel })}>
-                    {c ? <CardThumb card={c} style={{ width: '100%', height: '100%' }} />
+                    {c ? <CardThumb card={c} num={id} style={{ width: '100%', height: '100%' }} />
                       : <span style={{ fontSize: 8, color: C.textFaint }}>{id}</span>}
                     {isSel && <PickMark />}
                   </div>

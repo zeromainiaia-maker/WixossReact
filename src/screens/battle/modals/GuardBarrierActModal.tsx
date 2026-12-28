@@ -54,7 +54,7 @@ export function GuardBarrierActModal(p: GuardBarrierActModalProps) {
                     onContextMenu={e => e.preventDefault()}
                     style={pickCardStyle({ selected: isSel, enabled: isGuard })}>
                     {c
-                      ? <CardThumb card={c} style={{ width: '100%', height: '100%' }} />
+                      ? <CardThumb card={c} num={num} style={{ width: '100%', height: '100%' }} />
                       : <div style={{ width: '100%', height: '100%', backgroundColor: C.bgButton,
                           display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                           <span style={{ fontSize: 8, color: C.textFaint }}>{num}</span>

@@ -4494,18 +4494,9 @@ export function calcContinuousBlockedActions(
     if (attackCount >= maxAttacks) cannotAttackSigni.add(topNum);
   }
 
-  // BLOCK_ALL_OPP_ACTIVATE_ABILITY: 相手フィールドにありアクティブ条件(自ターン)が満たされていれば自分のUSE_ACTをブロック
-  for (const stack of fieldSigniStacks(otherState)) {
-    if (!stack?.length) continue;
-    const topNum = stack[stack.length - 1];
-    const has = (effectsMap.get(topNum) ?? []).some(eff =>
-      eff.effectType === 'CONTINUOUS' &&
-      (eff.action as import('../types/effects').StubAction).type === 'STUB' &&
-      (eff.action as import('../types/effects').StubAction).id === 'BLOCK_ALL_OPP_ACTIVATE_ABILITY' &&
-      checkActiveCondition(eff.activeCondition, otherState, ownerState, !isOwnerTurn, cardMap),
-    );
-    if (has) forSelf.add('USE_ACT');
-  }
+  // BLOCK_ALL_OPP_ACTIVATE_ABILITY: 相手の場にあり条件（相手のターン）を満たしていれば、自分の**シグニの**【起】を封じる。
+  // 🔴2026-12-28＝旧は `USE_ACT`（全部の【起】）＝ルリグ・キーの【起】まで使えなかった（原文は「シグニの【起】能力」）。
+  if (signiActivateBlockedByOpponent(ownerState, otherState, isOwnerTurn, effectsMap, cardMap)) forSelf.add('USE_SIGNI_ACT');
 
   // BLOCK_COLORLESS_PLAY: 自フィールドにあれば自分が無色シグニ/スペルをプレイ不可
   for (const stack of fieldSigniStacks(ownerState)) {
@@ -9105,26 +9096,16 @@ export function collectFrozenBanishOverrides(
   return { frozenBanishToDeckBottom, frozenLeaveToTrash };
 }
 
-/**
- * ACCE_COST_REDUCTION: フィールド上にACCE_COST_REDUCTION効果を持つシグニがある場合、
- * アクセ取り付けコストの緑エナを1枚減らす。
- * ownerState のフィールドを走査して軽減量（緑色N枚分）を返す。
- */
-export function collectAcceCostReduction(
-  ownerState: PlayerState,
-  effectsMap: Map<string, import('../types/effects').CardEffect[]>,
-): number {
-  let reduction = 0;
-  for (const stack of fieldSigniStacks(ownerState)) {
+/** 「対戦相手はすべての領域にあるシグニの【起】能力を使用できない」（`WXEX2-54-E1`）が、`state` の持ち主に効いているか。 */
+export function signiActivateBlockedByOpponent(
+  state: PlayerState, opponent: PlayerState, isOwnerTurn: boolean, effectsMap: Map<string, CardEffect[]>, cardMap: Map<string, CardData>,
+): boolean {
+  return fieldSigniStacks(opponent).some(stack => {
     const top = stack?.at(-1);
-    if (!top) continue;
-    for (const eff of (effectsMap.get(top) ?? [])) {
-      if (eff.effectType !== 'CONTINUOUS') continue;
-      const act = eff.action as import('../types/effects').StubAction;
-      if (act.type === 'STUB' && act.id === 'ACCE_COST_REDUCTION') reduction += 1;
-    }
-  }
-  return reduction;
+    return !!top && (effectsMap.get(top) ?? []).some(e => e.effectType === 'CONTINUOUS' && e.action.type === 'STUB'
+      && (e.action as import('../types/effects').StubAction).id === 'BLOCK_ALL_OPP_ACTIVATE_ABILITY'
+      && checkActiveCondition(e.activeCondition, opponent, state, !isOwnerTurn, cardMap));
+  });
 }
 
 /**

@@ -142,7 +142,7 @@ export function CutinModal(p: CutinModalProps) {
                       <div style={{ display: 'flex', alignItems: 'center', gap: 10,
                         padding: '8px 12px', borderRadius: 8, border: C.borderUI,
                         backgroundColor: C.bgButton }}>
-                        <CardThumb card={spellCard} tapZoom style={{ ...CARD_SIZE.list, borderRadius: 4, flexShrink: 0 }} />
+                        <CardThumb card={spellCard} num={bs.pending_spell.card_num} tapZoom style={{ ...CARD_SIZE.list, borderRadius: 4, flexShrink: 0 }} />
                         <div>
                           <p style={{ color: C.text, fontSize: 13, fontWeight: 'bold', margin: '0 0 2px' }}>{spellCard.CardName}</p>
                           <p style={{ color: C.textDim, fontSize: 11, margin: 0 }}>{spellCard.Timing}</p>
@@ -310,7 +310,7 @@ export function CutinModal(p: CutinModalProps) {
                             else if (next.size < underCostModal.count) next.add(key);
                             return next;
                           })} style={pickCardStyle({ selected })}>
-                            {card && <CardThumb card={card} style={{ width: '100%', height: '100%' }} />}
+                            {card && <CardThumb card={card} num={candidate.cardNum} style={{ width: '100%', height: '100%' }} />}
                             {selected && <PickMark />}
                           </div>;
                         })}
@@ -395,7 +395,7 @@ export function CutinModal(p: CutinModalProps) {
                               onContextMenu={e => e.preventDefault()}
                               style={pickCardStyle({ selected: isSel, mark: isWild ? '#ffcc00' : undefined })}>
                               {card
-                                ? <CardThumb card={card} style={{ width: '100%', height: '100%' }} />
+                                ? <CardThumb card={card} num={num} style={{ width: '100%', height: '100%' }} />
                                 : <div style={{ width: '100%', height: '100%', backgroundColor: C.bgButton,
                                     display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                                     <span style={{ fontSize: 8, color: C.textFaint }}>{num}</span>
@@ -433,7 +433,7 @@ export function CutinModal(p: CutinModalProps) {
                             }}
                             style={pickCardStyle({ selected: isSel })}>
                               {exCard
-                                ? <CardThumb card={exCard} style={{ width: '100%', height: '100%' }} />
+                                ? <CardThumb card={exCard} num={id} style={{ width: '100%', height: '100%' }} />
                                 : <div style={{ width: '100%', height: '100%', backgroundColor: C.bgButton,
                                     display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                                     <span style={{ fontSize: 8, color: C.textFaint }}>{id}</span>

@@ -974,9 +974,9 @@ export function execStubPart3(
   }
   // BLOCK_ALL_OPP_ACTIVATE_ABILITY: 全相手起動能力封じ
   if (stub.id === 'BLOCK_ALL_OPP_ACTIVATE_ABILITY') {
-    const newBlockedBAAA = [...(ctx.otherState.blocked_actions ?? []), 'USE_ACT'];
+    const newBlockedBAAA = [...(ctx.otherState.blocked_actions ?? []), 'USE_SIGNI_ACT'];
     return done(addLog({ ...ctx, otherState: { ...ctx.otherState, blocked_actions: newBlockedBAAA } },
-      '相手は起動能力を使用できない'));
+      '相手はシグニの起動能力を使用できない'));
   }
   // ブロック系（engine: 行動ブロック未実装）
   // BLOCK_OPP_SPELL_ACT_NEXT_TURN: 次の対戦相手のターン中、スペルと起動能力を使用できない

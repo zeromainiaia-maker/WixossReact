@@ -27,7 +27,7 @@ export function AcceExcessModal(p: { ctx: BattleModalCtx; excess: AcceExcess | n
               <button key={n} data-testid={`acce-excess-${n}`} disabled={loading} onClick={() => p.onPick(ex.zone, n)}
                 style={{ width: 92, padding: 4, borderRadius: 8, border: C.borderUI, backgroundColor: 'transparent',
                   color: C.textSub, fontSize: 12, cursor: loading ? 'default' : 'pointer' }}>
-                {card && <CardThumb card={card} style={{ width: '100%' }} />}
+                {card && <CardThumb card={card} num={n} style={{ width: '100%' }} />}
                 {card?.CardName ?? n}
               </button>
             );
