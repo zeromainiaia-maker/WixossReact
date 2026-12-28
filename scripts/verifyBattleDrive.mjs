@@ -670,8 +670,8 @@ async function driveB27Orihal(page, H, expectBanish) {
 }
 
 /**
- * 2026-08-28 Sheet1 B27 の実機ドライバ（ヘブンヘブンの味方監視）。
- * 判定は**2段**＝①バトルログに「ヘブンヘブン！」が出たか（＝クロス相方の名前照合が通ったか）
+ * 2026-08-28 Sheet1 B27 の実機ドライバ（ヘブンの味方監視）。
+ * 判定は**2段**＝①バトルログに「ヘブン：」が出たか（＝クロス相方の名前照合が通ったか）
  * ②手札が1枚増えたか（＝`ON_HEAVEN` の `any_ally` 監視が収集されたか）。
  * 🔴旧挙動＝①で止まる（全角/半角のズレでクロス状態にならない）。仮に①が通っても
  *   ②は**ヘブンしたシグニ自身の効果しか集めない**ので永久に不発だった。
@@ -707,29 +707,29 @@ async function driveB27Heaven(page, H, expectDraw) {
       const opened = await H.clickTestId('my-signi-zone-1');
       if (opened) { did = opened; modalOpened = true; }
     }
-    // ⚠ヘブンヘブンは**複数の【自】が同時に積まれる**（監視者のドロー＋ヘブンしたシグニ自身の
+    // ⚠ヘブンは**複数の【自】が同時に積まれる**（監視者のドロー＋ヘブンしたシグニ自身の
     //   【クロス自】）ので `StackOrderModal`（「発動順序を確定」）が挟まる。これを押さないと
     //   `stack=2` のまま永久に進まない（初版で26ティック空振りした）。
     if (!did) did = await H.clickTextOrBtn(['発動順序を確定', '発動する', '確定', '決定', 'OK', 'はい', 'ガードしない', 'しない', 'スキップ', '選ばない']);
     const st = await H.queryState();
     const logs = st?.logTail ?? [];
-    if (logs.some(l => /ヘブンヘブン/.test(String(l)))) heavenSeen = true;
+    if (logs.some(l => /ヘブン/.test(String(l)))) heavenSeen = true;
     const hand = st?.host?.hand ?? 0;
     H.log(`  ${tag}[${s}] -> ${did ?? 'なし'} | attacked=${attacked} heaven=${heavenSeen} hand=${hand0}→${hand} down=${JSON.stringify(st?.host?.signiDown)} pEff=${st?.pendingEffect ?? '-'} stack=${st?.stackLen ?? '-'}`);
     if (heavenSeen && hand > hand0) {
       return expectDraw
-        ? { pass: true, detail: `ヘブンヘブン成立→監視者（ルリグ）の【自】が発火してドロー（hand ${hand0}→${hand}）` }
+        ? { pass: true, detail: `ヘブン成立→監視者（ルリグ）の【自】が発火してドロー（hand ${hand0}→${hand}）` }
         : { pass: false, detail: `🔴対照が引いた＝監視者以外の経路でドローしている（hand ${hand0}→${hand}）` };
     }
     settled = (attacked && heavenSeen && !st?.pendingEffect && !(st?.stackLen > 0)) ? settled + 1 : 0;
     if (settled >= 4) {
-      if (expectDraw) return { pass: false, detail: `🔴ヘブンヘブンは成立したのにドローしない＝ON_HEAVEN の味方監視が収集されていない（hand ${hand0}→${hand}）` };
-      return { pass: true, detail: `対照＝監視者を外すとヘブンヘブンが成立しても引かない（hand ${hand0}→${hand}）` };
+      if (expectDraw) return { pass: false, detail: `🔴ヘブンは成立したのにドローしない＝ON_HEAVEN の味方監視が収集されていない（hand ${hand0}→${hand}）` };
+      return { pass: true, detail: `対照＝監視者を外すとヘブンが成立しても引かない（hand ${hand0}→${hand}）` };
     }
   }
   const fin = await H.queryState();
   if (!heavenSeen) {
-    return { pass: false, detail: `🔴ヘブンヘブンが成立しなかった＝クロス相方の照合が通っていない（down=${JSON.stringify(fin?.host?.signiDown)} logs=${JSON.stringify((fin?.logTail ?? []).slice(-8))}）` };
+    return { pass: false, detail: `🔴ヘブンが成立しなかった＝クロス相方の照合が通っていない（down=${JSON.stringify(fin?.host?.signiDown)} logs=${JSON.stringify((fin?.logTail ?? []).slice(-8))}）` };
   }
   return { pass: false, detail: `決着せず（heaven=${heavenSeen} hand ${hand0}→${fin?.host?.hand ?? '-'} logs=${JSON.stringify((fin?.logTail ?? []).slice(-8))}）` };
 }
@@ -5350,9 +5350,9 @@ const scenarios = {
 
   // 🔑この2本は**2つの修正を1本の線で通す**：
   //   ①クロス相方のカード名照合（全角/半角）＝これが無いと 羅原 Ｈ/Ｏ は**クロス状態にならず**
-  //     そもそもヘブンヘブンが成立しない（ログに「ヘブンヘブン！」が出ない）。
+  //     そもそもヘブンが成立しない（ログに「ヘブン：」が出ない）。
   //   ②ON_HEAVEN の味方監視スコープ＝ヘブンしたシグニ**以外**に載った【自】が発火する。
-  //   ⇒ 判定は「①ログにヘブンヘブンが出た」→「②手札が1枚増えた」の順に見る（どちらで落ちたか分かる）。
+  //   ⇒ 判定は「①ログにヘブンが出た」→「②手札が1枚増えた」の順に見る（どちらで落ちたか分かる）。
   b27heaven: {
     title: 'PR-195（あなたのシグニが《ヘブン》したとき1枚引く＝ヘブンしたシグニ以外の監視／旧は永久に不発）',
     spec: {

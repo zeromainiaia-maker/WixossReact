@@ -1,6 +1,7 @@
 import type { CardData, PendingInteractionDef, PlayerState } from '../../types';
 import type { CardEffect } from '../../types/effects';
 import { cardStrength } from './cpuCardStrength';
+import { pickTrapCards } from './cpuTrapValue';
 import type { CpuSideTarget, CpuTargetMode, CpuTargetSide, CpuTargetSpec } from './cpuDeckPlan';
 import { cpuAttackValueOf } from './cpuBoardEval';
 import { DEFAULT_CPU_POLICY, type CpuPolicy } from './cpuPolicy';
@@ -181,7 +182,7 @@ function isCpuOwned(id: string, cpu: PlayerState): boolean {
   const f = cpu.field;
   const zones: (readonly (string | null | undefined)[] | undefined)[] = [
     cpu.hand, cpu.deck, cpu.energy, cpu.trash, cpu.life_cloth, cpu.lrig_deck, cpu.lrig_trash,
-    f.lrig, f.assist_lrig_l, f.assist_lrig_r, f.free_zone, f.cheer ? [f.cheer] : [], f.cheer_under,
+    f.lrig, f.assist_lrig_l, f.assist_lrig_r, f.free_zone, f.cheer ? [f.cheer] : [], f.cheer_under, f.signi_traps,
     ...f.signi.map(s => s ?? []),
   ];
   return zones.some(z => z?.includes(id));
@@ -359,6 +360,20 @@ export function targetBeatsFrontBy(
   return now ? (before ? 1 : 2) : 0;
 }
 
+/** 選んだ札を自分の【トラップ】にする選択か（このあとゾーンを選ぶ）。 */
+function becomesTrap(inter: { thenAction?: unknown; continuation?: unknown }): boolean {
+  const idOf = (a: unknown) => (a as { type?: string; id?: string } | undefined)?.id;
+  return idOf(inter.thenAction) === 'INTERNAL_ASK_TRAP_ZONE' || idOf(inter.thenAction) === 'INTERNAL_PICK_TO_TRAP' || idOf(inter.continuation) === 'INTERNAL_PTFR_CHOOSE_ZONE';
+}
+/** 🆕2026-12-29（報告 ec2e1184）＝【トラップ】にする札は《トラップアイコン》の効果で選ぶ（`trapValue`）。旧＝乱数か、シグニとしての強さ順。 */
+function pickCpuTrapCards(cands: readonly string[], max: number, upTo: boolean, ctx: CpuInteractionCtx): string[] | null {
+  const policy = ctx.policy ?? DEFAULT_CPU_POLICY;
+  if (policy.trapValue <= 0 || !ctx.effectsOf) return null;
+  const fromHand = cands.length > 0 && cands.every(id => ctx.cpuState.hand.includes(id));
+  return pickTrapCards(cands, max, upTo, ctx.cpuState, { effectsOf: ctx.effectsOf, cardMap: ctx.cardMap, policy },
+    fromHand ? policy.boardWeights.hand : 0, id => cardValue(id, ctx));
+}
+
 export function pickCpuTargets(inter: Inter<'SELECT_TARGET'>, ctx: CpuInteractionCtx): string[] {
   const { cardMap, cpuState } = ctx;
   // 🆕**選んでも場に出せない候補は選ばない**（§5.3 `O-534`・`R-48`①）＝engine が `unplaceableCards` で印を付ける。
@@ -401,6 +416,10 @@ export function pickCpuTargets(inter: Inter<'SELECT_TARGET'>, ctx: CpuInteractio
     return selected;
   }
   const count = typeof inter.count === 'number' ? inter.count : 1;
+  if (becomesTrap(inter)) {
+    const traps = pickCpuTrapCards(candidates, count, !!inter.optional, ctx);
+    if (traps) return traps;
+  }
   // 🔴2026-12-26（`PR-K043-E1`「レベルの合計が７になるように好きな枚数捨ててもよい」）＝払うと決めたあとの「合計がちょうど」の選択はコスト扱い。
   //   旧＝「自分の札を失う」と見て1枚も選ばず、払うと言ったのに何も起きなかった。
   const payingExact = (inter.thenAction as { asCost?: boolean }).asCost === true && inter.selectionConstraint?.totalLevelExact !== undefined;
@@ -556,6 +575,10 @@ export function pickCpuSearch(inter: Inter<'SEARCH'>, ctx: CpuInteractionCtx): s
   const visible = (inter.unplaceableCards ?? []).length > 0
     ? inter.visibleCards.filter(n => !inter.unplaceableCards!.includes(n))
     : inter.visibleCards;
+  if (becomesTrap(inter)) {
+    const traps = pickCpuTrapCards(visible, count, !!inter.optional || !inter.revealedMustPick, ctx);
+    if (traps) return traps;
+  }
   // 🆕2026-12-01（ユーザー指示⑥）＝**持ち主によらず価値の高い順**。
   //   🔴旧＝`deckOwner === 'opponent'` は並べずに先頭＝live の2効果（`WXEX2-29`・`WXK10-091`）はどちらも
   //   「**対戦相手は自分のデッキから**シグニを探して場に出す」（`opponentResponds`）で、CPU が答えるときは **CPU 自身のデッキ**だった。

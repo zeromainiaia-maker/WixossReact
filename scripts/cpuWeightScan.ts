@@ -166,7 +166,7 @@ export const SCAN_KNOBS: readonly ScanKnob[] = [
   { key: 'driveTriggers', base: 1, values: [0] },
   { key: 'spellCountValue', base: 6000, values: [0, 12000] },
   { key: 'trashFuelValue', base: 400, values: [0, 800] },
-  { key: 'removeCost', base: 3000, values: [0, 6000] },
+  { key: 'removeCost', base: 6000, values: [0, 3000] },
   { key: 'multiTargetLookahead', base: 1, values: [0] },
   { key: 'reviveShortCost', base: 3000, values: [0, 6000] },
   { key: 'chargePlannedRemove', base: 1, values: [0] },
@@ -189,6 +189,7 @@ export const SCAN_KNOBS: readonly ScanKnob[] = [
   { key: 'handPickSearch', base: 1, values: [0] },
   { key: 'paidOnPlaySim', base: 1, values: [0] },
   { key: 'attackOrderSim', base: 1, values: [0] },
+  { key: 'trapValue', base: 0.5, values: [0, 0.25, 1] },
   { key: 'discardCountLookahead', base: 1, values: [0] },
   // ── 🆕2026-12-14＝手番の側の手札を上限で切る／使っても手札が減らないスペルの加点。
   { key: 'handLimitCap', base: 1, values: [0] },

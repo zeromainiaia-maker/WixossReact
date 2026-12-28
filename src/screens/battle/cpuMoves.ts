@@ -1,3 +1,5 @@
+import { cpuTrapToHandPicks } from './cpuTrapValue';
+import { payTrapToHandCost } from './trapToHandCost';
 import type { CardData, PlayerState, TurnPhase } from '../../types';
 import { useCostOf } from './useCost';
 import { isResonaType } from '../../utils/cardType';
@@ -953,8 +955,10 @@ export const CPU_SIM_PAYABLE_COST_KEYS: ReadonlySet<string> = new Set([
   //   🔴旧＝載せていなかったので `WX13-002`（ハナレ）の【起】が探索の外＝場が埋まっていても貪欲に撃っていた。
   //   支払いはシグニの【起】の CPU 経路と同じ `autoExceedIndices`（色指定 → 下から）＋`paySelectedExceed`。
   'exceed', 'exceedColors', 'exceedThisLrigOnly',
-  // ⚠**`trashExile`／`fieldTrashGroups`／`beat_signi`／`charmTrashVariable`／`trapToHand` は載せない**＝
-  //   トラッシュ・【ビート】ゾーン・チャーム・トラップの近似をこの盤面模型が持っていない ⇒ その手は探索の外。
+  // 🆕2026-12-29（報告 cba1c0ec の隣）＝【トラップ】を手札に加えるコスト（`WX21-003`）。場の【トラップ】に点が付いた＝払う損も数えられる。
+  'trapToHand',
+  // ⚠**`trashExile`／`fieldTrashGroups`／`beat_signi`／`charmTrashVariable` は載せない**＝
+  //   トラッシュ・【ビート】ゾーン・チャームの近似をこの盤面模型が持っていない ⇒ その手は探索の外。
   // 🆕§5.7 `S-31` ② 第5段＝`fieldDown` は既に写している（上の行）。
   //   ⚠**`underAnySigniTrash`／`multiZoneExile`／`life_crash`／`costSubstitute` は載せない**＝
   //     ルリグの下・下敷き・複数ゾーン・ライフの近似をこの盤面模型が持っていない ⇒ `null`＝その手は探索の外。
@@ -980,6 +984,8 @@ function payCpuSelfCostSim(
   lrigSource?: string,
   /** 🆕2026-12-25＝`fieldDown` でダウンするシグニ（`cpuFieldDownPicks`＝本番と同じ選択）。 */
   fieldDownPicks?: readonly string[],
+  /** 🆕2026-12-29＝`trapToHand` で戻す【トラップ】（`cpuTrapToHandPicks`＝本番と同じ選択）。 */
+  trapPicks?: readonly string[],
 ): PlayerState | null {
   if (!cost) return s;
   for (const k of Object.keys(cost)) {
@@ -1007,6 +1013,11 @@ function payCpuSelfCostSim(
       ...(cost.handBottomDeck === undefined && idx.length > 0
         ? { ...activatedDiscardCostRecord(idx.length, 0, 0, 0), last_activated_discard_level_sum: discardLevelSumOf(out.hand, idx, cardMap) } : {}),
     };
+  }
+  if (cost.trapToHand !== undefined) {
+    const trapPaid = payTrapToHandCost(out, cost.trapToHand, trapPicks);
+    if (!trapPaid) return null;
+    out = trapPaid.state;
   }
   // 🆕2026-12-14＝エクシード（色指定 → 下から＝本番の CPU 経路と同じ選び方）。
   if (cost.exceed !== undefined && cost.exceed > 0) {
@@ -1459,7 +1470,8 @@ function applyCpuMoveOnly(ctx: CpuMoveCtx, move: CpuMove): CpuSimBoard | null {
       if (!src) return null;
       // 🆕§5.7 `S-21`＝ルリグの【起】は `zoneIndex: null`（`down_self` は**ルリグ自身**をダウン）。
       const selfPaid = payCpuSelfCostSim(move.choice.effect.cost, actor, null, ctx.cardMap, getCardNum(src), move.choice.handDiscardIndices, move.choice.energyTrashIndices, move.choice.fieldBanishZones, undefined, move.choice.trashArtsNums, src,
-        cpuFieldDownPicks(move.choice.effect, src, actor, opponent, lctxOf(move.phase)));
+        cpuFieldDownPicks(move.choice.effect, src, actor, opponent, lctxOf(move.phase)),
+        cpuTrapToHandPicks(actor, move.choice.effect.cost?.trapToHand, ctx.lookahead));
       if (!selfPaid) return null;
       const paid = markActivated(payEnergy(selfPaid, move.pool, move.choice.costIndices), move.choice.effect.effectId);
       return simulateEffect(move.choice.effect, src, paid, opponent, lctxOf(move.phase));

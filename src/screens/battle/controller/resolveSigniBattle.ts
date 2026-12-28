@@ -15,7 +15,7 @@ import { fieldSigniStacks, isZoneFrozen } from '../../../engine/cheerZoneView';
 import type {BattleStateRow, BanishDestination, PlayerState, CardData, StackEntry} from '../../../types';
 import { BANISH_DESTINATION_SHORT, battleBanishDestinationOptions, cpuPickBanishDestination } from '../battleBanishDestination';
 import type {CardEffect} from '../../../types/effects';
-import {aliveKeywordGrants, gainsEnergyToDeckBottom, collectOppEnergyColorRestrictions, energyColorRestrictionBlocks, divertRestrictedEnergyPlacements, isBattleBanishImmune, collectBanishPreventShield, consumeBanishPreventShield, isDamageUnreplaceable, leaveToTrashWindowApplies, calcFieldPowers, checkActiveCondition, collectCrossGroups, cardHasCrossIcon, collectFrozenBanishOverrides, collectRiseBanishSubstitutes, banishRedirectAppliesFrom, banishRedirectFrontMatches, banishRedirectHolders, filterIconGated, collectBanishEffectProtectedSigni, collectContinuousGrantedKeywords, collectContinuousAbilitiesRemovedSigni, collectBanishSubstitutes, matchesStateFilter} from '../../../engine/effectEngine';
+import {aliveKeywordGrants, gainsEnergyToDeckBottom, collectOppEnergyColorRestrictions, energyColorRestrictionBlocks, divertRestrictedEnergyPlacements, isBattleBanishImmune, collectBanishPreventShield, consumeBanishPreventShield, isDamageUnreplaceable, leaveToTrashWindowApplies, calcFieldPowers, checkActiveCondition, collectFrozenBanishOverrides, collectRiseBanishSubstitutes, banishRedirectAppliesFrom, banishRedirectFrontMatches, banishRedirectHolders, filterIconGated, collectBanishEffectProtectedSigni, collectContinuousGrantedKeywords, collectContinuousAbilitiesRemovedSigni, collectBanishSubstitutes, matchesStateFilter} from '../../../engine/effectEngine';
 import {battleLeaveMoveOptions, type BattleLeaveMove, removeFromField, cardOf, evalUseCondition, matchesFilter} from '../../../engine/effectExecutor';
 import { banishDestination, sweepPuppets, sweepFacedownAttached } from '../../../engine/execUtils';
 import {initStack, pushToStack} from '../../../engine/effectStack';
@@ -1399,99 +1399,7 @@ export async function resolvePendingSigniBattleFor(
       const restOpZones = (myS.pending_signi_battle.extraOpZones ?? []).filter(z => !!newOpState.field.signi[z]?.length || sideAttackEmptyZoneDealsDamage(myS, myTopNum, battleCardMap));
       const moreBattles = restOpZones.length > 0 && signiStackAt(newMyState, zoneIndex)?.at(-1) === myTopNum;
 
-      // ヘブンヘブン判定: アタッカーダウン後にクロスしている組がダウン状態か確認
-      // Phase 2では my はすでにシグニダウン済みのため my をそのまま使用
-      const heavenEntries: StackEntry[] = [];
-      // 🔴2026-12-14＝《ターン１回》の消費。旧＝ヘブンの収集だけ回数を見ておらず、アップして再びヘブンすると8効果が何度でも発動した。
-      const heavenUsed: string[] = [];
-      const heavenGateOk = (e: import('../../../types/effects').CardEffect, num: string): boolean => {
-        if (!triggerGateOk(mkTrigCtx(), e, myS, newOpState, attackerId, num)) return false;
-        const max = e.usageLimit === 'once_per_turn' ? 1 : e.usageLimit === 'twice_per_turn' ? 2 : Infinity;
-        if (max === Infinity) return true;
-        if (usedCount([...(newMyState.actions_done ?? []), ...heavenUsed], e) >= max) return false;
-        heavenUsed.push(usageIdOf(e));
-        return true;
-      };
-      const attackerCard = battleCardMap.get(myTopNum);
-      if (cardHasCrossIcon(attackerCard) && !moreBattles) {
-        const stateAfterDown: PlayerState = myS;
-        // 🔴2026-12-21（公式FAQ `WX25-P1-054`）＝《ヘブン》するのは**アタックしたシグニとクロスしている組**がダウンしたとき。
-        //   旧＝場のクロス状態のシグニ全部のダウンを求めていた＝《コック》《ヘッケラ》《セイデル》が並ぶと、2体目のアタックでヘブンしなかった。
-        const heavenGroups = collectCrossGroups(stateAfterDown, battleCardMap)
-          .filter(g => g.includes(zoneIndex) && g.every(z => myS.field.signi_down?.[z] ?? false));
-        {
-          const crossZones = [0, 1, 2].filter(z => heavenGroups.some(g => g.includes(z)));
-          if (crossZones.length >= 2) {
-            // ヘブンヘブン成立: 各クロスシグニのON_HEAVENトリガーを収集
-            const heavenZoneNums = crossZones
-              .map(z => (stateAfterDown.field.signi[z] ?? []).at(-1))
-              .filter((n): n is string => !!n);
-            for (const cardNum of heavenZoneNums) {
-              for (const e of liveAutoEffectsOf({ effectsMap, cardMap: battleCardMap }, cardNum, stateAfterDown, newOpState, attackerIsActive)) {
-                if (e.effectType !== 'AUTO' || !e.timing?.includes('ON_HEAVEN')) continue;
-                // 自己スコープ（「**このシグニ**が《ヘブン》したとき」）だけをここで拾う。
-                // 味方監視（`any_ally`）は下の watcher ループが担当＝ここで拾うと二重発火する。
-                if ((e.triggerScope ?? 'self') !== 'self') continue;
-                if (!heavenGateOk(e, cardNum)) continue;
-                heavenEntries.push({
-                  id: generateUUID(),
-                  playerId: attackerId,
-                  cardNum,
-                  effectId: e.effectId,
-                  label: `${battleCardMap.get(cardNum)?.CardName ?? cardNum} の【クロス自】効果（ヘブンヘブン）`,
-                  effect: e,
-                } satisfies StackEntry);
-              }
-            }
-            // 🆕2026-08-28（Sheet1 バッチ）＝**味方監視スコープ（`any_ally`）の ON_HEAVEN**。
-            //   原文「あなたの〔色の〕シグニが《ヘブン》したとき」（全 CSV で12効果）は、**ヘブンした
-            //   クロスシグニ自身ではないカード**（ルリグ6枚＋非クロスのシグニ）に載る。従来この収集は
-            //   `heavenZoneNums`（＝ヘブンしたシグニ）しか見ておらず、**9効果が一度も発火しない死に能力**だった。
-            //   ⚠発火は**ヘブン1回につき1度**（ヘブンしたシグニの体数だけ繰り返さない）＝原文は
-            //     「あなたのシグニが《ヘブン》したとき」であって「1体につき」ではない。
-            //   ⚠`triggerFilter`（「あなたの**赤の**シグニが」＝`WX08-025-E3`）は
-            //     **ヘブンしたシグニのいずれかが一致すれば成立**とする（複数体が同時にヘブンするため）。
-            {
-              const heavenCards = heavenZoneNums.map(n => cardOf(battleCardMap, n));
-              const lrigTopH = stateAfterDown.field.lrig.at(-1);
-              const watcherNumsH = [
-                ...fieldSigniStacks(stateAfterDown).flatMap(stack => stack?.at(-1) ? [stack.at(-1)!] : []),
-                ...(lrigTopH ? [lrigTopH] : []),
-              ];
-              for (const watcherNum of watcherNumsH) {
-                for (const e of liveAutoEffectsOf({ effectsMap, cardMap: battleCardMap }, watcherNum, stateAfterDown, newOpState, attackerIsActive)) {
-                  if (e.effectType !== 'AUTO' || !e.timing?.includes('ON_HEAVEN')) continue;
-                  const scopeH = e.triggerScope ?? 'self';
-                  if (scopeH !== 'any_ally' && scopeH !== 'any') continue;
-                  if (e.triggerFilter?.excludeSelf && heavenZoneNums.every(n => n === watcherNum)) continue;
-                  if (e.triggerFilter) {
-                    const { excludeSelf: _exH, ...restFilterH } = e.triggerFilter;
-                    if (Object.keys(restFilterH).length > 0
-                      && !heavenCards.some(c => matchesFilter(c, restFilterH))) continue;
-                  }
-                  if (!heavenGateOk(e, watcherNum)) continue;
-                  heavenEntries.push({
-                    id: generateUUID(),
-                    playerId: attackerId,
-                    cardNum: watcherNum,
-                    effectId: e.effectId,
-                    label: `${cardOf(battleCardMap, watcherNum)?.CardName ?? watcherNum} の【自】効果（味方がヘブンヘブン）`,
-                    effect: e,
-                  } satisfies StackEntry);
-                }
-              }
-            }
-            if (heavenUsed.length > 0) newMyState.actions_done = [...(newMyState.actions_done ?? []), ...heavenUsed];
-            {
-              appendBattleLogs([`ヘブンヘブン！ ${heavenZoneNums.map(n => battleCardMap.get(n)?.CardName ?? n).join(' & ')}`]);
-              // heaven_state を更新
-              const newHeavenState = [...(myS.field.heaven_state ?? [false, false, false])];
-              crossZones.forEach(z => { newHeavenState[z] = true; });
-              newMyState.field = { ...newMyState.field, heaven_state: newHeavenState };
-            }
-          }
-        }
-      }
+      // 🔴2026-12-29（公式FAQ `WX08-024`・`WX09-016`）＝《ヘブン》の判定と収集は**アタック宣言時**（`performSigniAttack`・`heavenTriggers.ts`）＝ここ（バトルの後）では行わない。
 
       // §5.3 `O-81`＝裏向きで付けられたカードの回収（公開して持ち主の手札へ）。
       // ⚠**トリガー収集より前に置く**＝`WX16-003-E3`（`FACEDOWN_REVEALED_JUST`／`levelEqFacedownRevealed`）は
@@ -1878,7 +1786,7 @@ export async function resolvePendingSigniBattleFor(
       }
 
       // Phase 2のトリガー（ON_BANISHなど。ON_ATTACK_SIGNIはPhase 1で処理済み）
-      const allTriggers = [...(myS.pending_signi_battle.heldTriggers ?? []), ...banishEntries, ...battleBanishEntries, ...trashEntriesSA, ...leaveEntriesSA, ...heavenEntries, ...signiBattleEntries, ...damageEntries, ...charmEntries, ...crashTotalEntries, ...attackEndEntries];
+      const allTriggers = [...(myS.pending_signi_battle.heldTriggers ?? []), ...banishEntries, ...battleBanishEntries, ...trashEntriesSA, ...leaveEntriesSA, ...signiBattleEntries, ...damageEntries, ...charmEntries, ...crashTotalEntries, ...attackEndEntries];
       if (moreBattles) {
         const [nextZone, ...restZones] = restOpZones;
         finalMyState = {

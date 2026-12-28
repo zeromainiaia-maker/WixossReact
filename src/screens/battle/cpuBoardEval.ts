@@ -224,6 +224,8 @@ export function pickCpuAttackZone(p: {
   heavenCrossed?: readonly boolean[];
   /** 🆕2026-12-25（CP-25）＝クロスの組を**後に**殴る（ヘブンでアップするシグニを先に殴らせて2回使う・`heavenForecast`）。 */
   heavenLast?: readonly boolean[];
+  /** 🆕2026-12-29（報告 783962a3）＝クロスの組の中で殴る順番（`heavenForecast` の `seq`）。 */
+  heavenSeq?: readonly number[];
   /**
    * 🆕2026-12-19（CPU観戦の報告 c3ab7f1c）＝アタック時の【自】で**味方のシグニをアップする**。
    *   🔑ほかにアタックできる味方がいれば最後に殴る＝先に殴ってダウンした味方をもう一度使える。
@@ -268,7 +270,10 @@ export function pickCpuAttackZone(p: {
     .map(r => ({ ...r, rank: rank(r) }))
     .filter((r): r is typeof r & { rank: number } => r.rank !== null)
     .sort((a, b) => (a.rank - b.rank) || (b.crashes - a.crashes) || (a.z - b.z));
-  return scored[0]?.z ?? null;
+  const top = scored[0];
+  // 組の中の順番＝先に殴る側がまだ残っていれば、そちらから（とどめになるアタックは入れ替えない）。
+  const lead = p.heavenSeq?.find(z => attackable.includes(z));
+  return top && lead !== undefined && top.rank !== 1 && p.heavenSeq!.includes(top.z) ? lead : top?.z ?? null;
 }
 
 const REMOVAL_ACTION_RE = /"type":"(BANISH|BOUNCE|EXILE|TRASH)"/;

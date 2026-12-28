@@ -21,6 +21,7 @@ import { currentRng, mulberry32, setRng, shuffle } from '../../engine/rng';
 import { effectProtectionCtxFields, effectProtectionMaterials } from './controller/effectProtectionCtx';
 import { makeFillDeployCaps } from './controller/execCtxDeps';
 import { effectValueOf } from './cpuCardStrength';
+import { boardTrapValue } from './cpuTrapValue';
 import { conditionAdjust } from './cpuCondition';
 import { beatPayoffCond, beatProgress } from './cpuBeat';
 import { cpuAttackValueOf, heavenKeywordGrant } from './cpuBoardEval';
@@ -845,7 +846,10 @@ export function evaluateBoard(cpu0: PlayerState, opp0: PlayerState, ctx: Lookahe
   // 🆕2026-12-20（ユーザー指摘）＝クロスのシグニをクロスできないゾーンに置かない（手札の相方を見るのは自分の側だけ）。
   const crossSlot = pol.crossSlotValue > 0
     ? (crossSlotScore(cpu, ctx.cardMap, cpu.hand) - crossSlotScore(opp, ctx.cardMap)) * pol.crossSlotValue : 0;
+  // 🆕2026-12-29（報告 cba1c0ec・ec2e1184）＝設置してある【トラップ】（相手のものは裏向き＝一定の点）。
+  const traps = boardTrapValue(cpu, opp, true, ctx) - boardTrapValue(opp, cpu, false, ctx);
   return fieldValue(cpu) - fieldValue(opp)
+    + traps
     + spellCount + grantedAttack + beat + trashFuel + coins + lrigReady + lrigAgain + rideLoss + crossSlot
     + (openLanes(cpu, opp) - openLanes(opp, cpu) + keywordLanes) * W.openLane
     + (attackerOpenLanes + crashNow.lancerLanes) * W.turnDamage
@@ -1041,7 +1045,7 @@ const CHOICE_DEPTH = 2;
  * ■ 比べるのは**支払いの無い「AかB」だけ**＝断る肢がある形（「する」側を選ぶ）・支払いのある肢・複数選択・カード名の宣言・
  *   相手が選ぶ形は従来どおり（`null` を返す）。
  * ■ 各肢は**最後まで解決して** `evaluateBoard`（CPU＝`ctx.ownerState` の目線）で採点し、**一番高い肢が1つに決まるときだけ**返す
- *   （同点・解決しきれない肢しか無いなら `null`＝従来の選び方）。
+ *   （全部同点・解決しきれない肢しか無いなら `null`＝従来の選び方。一番良い肢が複数で悪い肢もあるなら、良いほうの先頭）。
  */
 function bestChoiceByLookahead(
   pending: PendingInteractionDef, ctx: ExecCtx, lctx: LookaheadCtx,
@@ -1058,14 +1062,15 @@ function bestChoiceByLookahead(
   if (avail.some(isDeclineOption) || avail.some(o => o.costColors?.length || o.coinCost)) return null;
   if (avail.length < 2) return null;
   let best: { id: string; v: number } | null = null;
-  let tied = false;
+  let tied = false, worse = false;
   for (const o of avail) {
     const end = runToDone(resumeChoose(o.id, pending, ctx), ctx, lctx, followUpCost, choiceDepth + 1);
     if (!end) continue;
     const v = evaluateBoard(end.cpu, end.opp, lctx);
-    if (!best || v > best.v) { best = { id: o.id, v }; tied = false; } else if (v === best.v) tied = true;
+    if (!best || v > best.v) { worse ||= !!best; best = { id: o.id, v }; tied = false; } else if (v === best.v) tied = true; else worse = true;
   }
-  return best && !tied ? best.id : null;
+  // 🔴2026-12-29（報告 cba1c0ec）＝一番良い肢が2つあっても、それより悪い肢があるなら良いほうの先頭を取る。旧＝全部の肢から乱数＝悪い肢も選んだ。
+  return best && (!tied || worse) ? best.id : null;
 }
 
 /**
@@ -1091,14 +1096,14 @@ export function pickCpuResponderChoiceByLookahead(pending: PendingInteractionDef
     // 途中の選択は効果の持ち主の目線で答える（持ち主のターンかは CPU のターンの逆）。
     const ownerLctx: LookaheadCtx = { ...lctx, isCpuTurn: !(lctx.isCpuTurn ?? true) };
     let best: { id: string; v: number } | null = null;
-    let tied = false;
+    let tied = false, worse = false;
     for (const o of avail) {
       const end = runToDone(resumeChoose(o.id, pending, hidden), hidden, ownerLctx, undefined, 1);
       if (!end) continue;
       const v = evaluateBoard(end.opp, end.cpu, lctx);   // end.cpu＝持ち主（相手）・end.opp＝CPU
-      if (!best || v > best.v) { best = { id: o.id, v }; tied = false; } else if (v === best.v) tied = true;
+      if (!best || v > best.v) { worse ||= !!best; best = { id: o.id, v }; tied = false; } else if (v === best.v) tied = true; else worse = true;
     }
-    return best && !tied ? best.id : null;
+    return best && (!tied || worse) ? best.id : null;
   } catch {
     return null;
   } finally {
@@ -1367,10 +1372,12 @@ function withTurnDamage(lctx: LookaheadCtx): LookaheadCtx {
 export function pickCpuRearrangeByLookahead(
   pending: PendingInteractionDef, ctx: ExecCtx, lctx: LookaheadCtx,
 ): string[] | null | undefined {
-  if (pending.type !== 'REARRANGE_SIGNI' || pending.mode === 'traps') return undefined;
+  if (pending.type !== 'REARRANGE_SIGNI') return undefined;
+  if (pending.mode === 'traps' && (lctx.policy ?? DEFAULT_CPU_POLICY).trapValue <= 0) return undefined;
   const st = pending.owner === 'self' ? ctx.ownerState : ctx.otherState;
   const ids = pending.signiNums;
-  const tops = [0, 1, 2].map(zi => st.field.signi[zi]?.at(-1) ?? '');
+  // 【トラップ】の並べ替えは、シグニではなく【トラップ】の置き場所を動かす。
+  const tops = [0, 1, 2].map(zi => (pending.mode === 'traps' ? st.field.signi_traps?.[zi] : st.field.signi[zi]?.at(-1)) ?? '');
   const cands: string[][] = [];
   if (pending.mode === 'swap_pair') {
     for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) cands.push([ids[i], ids[j]]);
@@ -1774,7 +1781,9 @@ export function applyLeaveTriggersSim(
   return { cpu, opp };
 }
 
-export interface HeavenForecast { order: 'crossFirst' | 'crossLast' | null; cross: boolean[]; extra: number }
+export interface HeavenForecast { order: 'crossFirst' | 'crossLast' | null; cross: boolean[]; extra: number;
+  /** 🆕2026-12-29（報告 783962a3）＝組の中で殴る順番（ゾーン・順番で割る枚数が変わるときだけ）。例＝ヘブンで自分に【アサシン】を付ける札を最後に。 */
+  seq?: number[] }
 const heavenMemo = new WeakMap<Map<string, CardEffect[]>, { policy: CpuPolicy; byBoard: Map<string, HeavenForecast | null> }>();
 
 /**
@@ -1866,8 +1875,8 @@ export function heavenForecast(
   if (!group) return null;
   const lanesOf = (c: PlayerState, o: PlayerState) => crashLanesOf(c, o, crashCtxOf(ctx, ctx.powersOf!(c, o)));
   const inGroup = start.filter(z => group.includes(z)), outside = start.filter(z => !group.includes(z));
-  // アップも攻撃のキーワードも無く、クロスしていないシグニの正面がもう空いている（か、いない）なら、どの順番でも同じ。
-  if (!kinds.some(k => k.reuse) && outside.every(z => !opp0.field.signi[2 - z]?.length)) return null;
+  // アップも攻撃のキーワードも無く、殴れるシグニの正面がもう空いているなら、どの順番でも同じ。
+  if (!kinds.some(k => k.reuse) && start.every(z => !opp0.field.signi[2 - z]?.length)) return null;
 
   const run = (first: readonly number[]): { crashes: number; left: number } => {
     let cpu = cpu0, opp = opp0, crashes = 0;
@@ -1875,25 +1884,7 @@ export function heavenForecast(
       const r = simulateEffect(e, id, cpu, opp, ctx);
       if (r) { cpu = r.cpu; opp = r.opp; }
     };
-    const attack = (z: number) => {
-      const id = cpu.field.signi[z]?.at(-1);
-      if (!id) return;
-      const down = [...(cpu.field.signi_down ?? [false, false, false])];
-      down[z] = true;
-      cpu = { ...cpu, field: { ...cpu.field, signi_down: down } };
-      for (const e of cpuAttackTriggerEffectsOf(id, 'ON_ATTACK_SIGNI', cpu, opp, ctx)) step(e, id);
-      crashes += lanesOf(cpu, opp)[z].count;
-      const front = opp.field.signi[2 - z]?.at(-1);
-      if (front) {
-        const powers = ctx.powersOf!(cpu, opp);
-        if (scoringPowerOf(id, ctx, powers) >= scoringPowerOf(front, ctx, powers) && !survivesBattle(front, opp, cpu, ctx, 'ATTACK_SIGNI')) {
-          opp = banishDestination(removeFromField(front, opp), cpu, front, { cardMap: ctx.cardMap }).state;
-        }
-      }
-      // 《ヘブン》＝アタックしたシグニとクロスしている組が全部ダウンした（`resolveSigniBattle` と同じ組の見方）。
-      const zones = [...new Set(collectCrossGroups(cpu, ctx.cardMap)
-        .filter(g => g.includes(z) && g.every(x => cpu.field.signi_down?.[x])).flat())].sort();
-      if (zones.length < 2) return;
+    const heaven = (zones: readonly number[]) => {
       const crossIds = zones.map(x => cpu.field.signi[x]!.at(-1)!);
       const at = cpu;
       for (const src of [...crossIds, ...fieldIds(at)].map((id, i) => ({ id, self: i < crossIds.length }))) {
@@ -1914,6 +1905,27 @@ export function heavenForecast(
         }
       }
     };
+    const attack = (z: number) => {
+      const id = cpu.field.signi[z]?.at(-1);
+      if (!id) return;
+      const down = [...(cpu.field.signi_down ?? [false, false, false])];
+      down[z] = true;
+      cpu = { ...cpu, field: { ...cpu.field, signi_down: down } };
+      for (const e of cpuAttackTriggerEffectsOf(id, 'ON_ATTACK_SIGNI', cpu, opp, ctx)) step(e, id);
+      // 《ヘブン》＝アタックしたシグニとクロスしている組が全部ダウンした（`heavenTriggers.ts` と同じ組の見方）。🔴2026-12-29＝割る枚数を数える**前に**解決する（公式FAQ `WX08-024`）。
+      const zones = [...new Set(collectCrossGroups(cpu, ctx.cardMap)
+        .filter(g => g.includes(z) && g.every(x => cpu.field.signi_down?.[x])).flat())].sort();
+      if (zones.length >= 2) heaven(zones);
+      if (!cpu.field.signi[z]?.length) return;
+      crashes += lanesOf(cpu, opp)[z].count;
+      const front = opp.field.signi[2 - z]?.at(-1);
+      if (front) {
+        const powers = ctx.powersOf!(cpu, opp);
+        if (scoringPowerOf(id, ctx, powers) >= scoringPowerOf(front, ctx, powers) && !survivesBattle(front, opp, cpu, ctx, 'ATTACK_SIGNI')) {
+          opp = banishDestination(removeFromField(front, opp), cpu, front, { cardMap: ctx.cardMap }).state;
+        }
+      }
+    };
     const order = [...first, ...start.filter(z => !first.includes(z))];
     for (const z of order) attack(z);
     // ヘブンなどでアップしたシグニの2回目（1周だけ）。
@@ -1921,13 +1933,22 @@ export function heavenForecast(
     const powers = ctx.powersOf!(cpu, opp);
     return { crashes, left: opp.field.signi.filter(z => !!z?.length && scoringPowerOf(z.at(-1)!, ctx, powers) > 0).length };
   };
-  const crossFirst = run(inGroup), crossLast = outside.length > 0 ? run(outside) : crossFirst;
   // 割る枚数が多いほう → 同じなら相手のシグニが少なく残るほう。
-  const better = (crossFirst.crashes - crossLast.crashes) || (crossLast.left - crossFirst.left);
+  type Run = ReturnType<typeof run> & { seq: number[] };
+  const cmp = (a: Run, b: Run) => (a.crashes - b.crashes) || (b.left - a.left);
+  // 組の中の順番も比べる（最後に殴るシグニだけが、ヘブンで得た能力を自分のアタックに使える）。先頭が左から順＝同点ならそれを選ぶ。
+  const seqs = inGroup.length > 1 ? inGroup.map(last => [...inGroup.filter(z => z !== last), last]).reverse() : [inGroup];
+  const bestOf = (order: (seq: number[]) => number[]) =>
+    seqs.map(seq => ({ ...run(order(seq)), seq })).reduce((a, b) => (cmp(b, a) > 0 ? b : a));
+  const crossFirst = bestOf(seq => [...seq, ...outside]);
+  const crossLast = outside.length > 0 ? bestOf(seq => [...outside, ...seq]) : crossFirst;
+  const better = cmp(crossFirst, crossLast);
+  const winner = better >= 0 ? crossFirst : crossLast;
   const now = lanesOf(cpu0, opp0);
   return {
     order: better === 0 ? null : better > 0 ? 'crossFirst' : 'crossLast',
     cross: [0, 1, 2].map(z => group.includes(z)),
+    ...(winner.seq !== seqs[0] ? { seq: winner.seq } : {}),
     extra: Math.max(0, Math.max(crossFirst.crashes, crossLast.crashes) - start.reduce((n, z) => n + now[z].count, 0)),
   };
 }

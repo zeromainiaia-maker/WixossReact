@@ -6952,7 +6952,7 @@ const timingJa: Record<string, string> = {
   ON_MAIN_PHASE_START: 'あなたのメインフェイズ開始時',
   ON_OPP_LIFE_CRASHED: '対戦相手のライフがクラッシュされたとき', ON_OPP_LIFE_BURST_ACTIVATED: '対戦相手のライフバーストが発動したとき', ON_SIGNI_BATTLE: 'このシグニがバトルしたとき',
   ON_SIGNI_DAMAGE: 'このシグニが相手にダメージを与えたとき', ON_LEAVE_FIELD: 'このカードが場を離れたとき',
-  ON_HEAVEN: 'ヘブンヘブン（すべてのクロスシグニがダウン状態でアタックしたとき）',
+  ON_HEAVEN: 'ヘブン（すべてのクロスシグニがダウン状態でアタックしたとき）',
   ON_SPELL_USE: 'あなたがスペルを使用したとき', ON_GUARD: 'あなたが【ガード】したとき',
   ON_ARTS_USE: 'あなたがアーツを使用したとき',
   ON_RISE: 'このシグニがライズされたとき',
@@ -7156,7 +7156,7 @@ function effJa(e: Eff): string {
     if (t === 'ON_HEAVEN' && (e.triggerScope === 'any_ally' || e.triggerScope === 'any')) {
       const fJaH = e.triggerFilter ? filterJa(e.triggerFilter) : '';
       const whoH = e.triggerScope === 'any' ? '' : 'あなたの';
-      s = `${whoH}${fJaH}シグニが《ヘブン》したとき（ヘブンヘブン）`;
+      s = `${whoH}${fJaH}シグニが《ヘブン》したとき`;
     }
     // ON_LEAVE_FIELD の「（あなた/対戦相手の）アタックフェイズの間、」前置き（WX21-004/WX21-027/WX24-P2-077/WX24-P4-070）。
     //   ⚠従来 ON_LEAVE_FIELD だけこの軸を描いておらず、engine は duringAttackPhase/turnOwner を3ループ全部で

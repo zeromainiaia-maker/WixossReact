@@ -33,7 +33,7 @@ export type EffectTiming =
   | 'ON_SELF_REVEAL_FROM_HAND' // あなたが自分の効果によって手札からカードを公開したとき（場のシグニが反応。G198）
   | 'ON_ENERGY_FROM_TRASH' // このカードがトラッシュからエナゾーンに置かれたとき
   | 'ON_BLOOD_CRYSTAL_ARMOR' // シグニが血晶武装状態になったとき
-  | 'ON_HEAVEN'  // このシグニが《ヘブン》したとき（ヘブンヘブン時）
+  | 'ON_HEAVEN'  // このシグニが《ヘブン》したとき（成立の判定は `resolveSigniBattle.ts`）
   | 'ON_ACCE'    // シグニにアクセが付いたとき
   | 'ON_SIGNI_DOWN'             // シグニがダウン状態になったとき（WX05-040/WX14-CB01/WXEX1-42/WXEX2-01/WXK11-015/SPDi43-17〜19）。triggerScope self/any_ally/any・triggerFilter（story/excludeSelf/cardName）・triggerCondition.byEffect（「効果によって」＝アタック/コストのダウンでは発火しない）/duringAttackPhase。engine 配線＝中央diff（効果ダウン）＋performSigniAttack（アタックダウン）＋checkAndApplyContMutations（常時効果ダウン/フリーズ）
   | 'ON_SIGNI_BECOMES_UP'       // シグニ（かセンタールリグ）がアップ状態になったとき（WX12-006/WX20-051）。triggerCondition.upIncludesLrig=センタールリグのアップにも反応（WX20-051）。engine 配線＝中央diff（効果アップのみ＝アップフェイズの一斉アップでは発火しない近似）

@@ -484,7 +484,7 @@ export interface PlayerState {
     cheer_under?:  string[];          // 🆕チアゾーンのシグニの**下**のカード（§5.3 `O-542`(b)＝ユーザー裁定「チアゾーンのシグニも置き先にできる」）。並びは `field.signi` の重なりと同じ＝先頭が一番下。シグニが場を離れるとトラッシュ
     beat_zone?:    string[];          // ビートゾーン（ターン終了時にトラッシュへ、UIはフリーゾーンと共有）
     cross_state?:  boolean[];         // [zone0, zone1, zone2] true=クロス状態
-    heaven_state?: boolean[];         // [zone0, zone1, zone2] true=このターンヘブンヘブン済み
+    heaven_state?: boolean[];         // [zone0, zone1, zone2] true=このターンヘブン済み
   };
   actions_done?: string[];      // このターンに使用済みのアクション（ターン開始時にリセット）
   /**

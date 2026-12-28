@@ -1,3 +1,4 @@
+import { cpuTrapToHandPicks } from '../cpuTrapValue';
 import { arrivedIdentityMaps } from '../../../engine/nameRuleImmunity';
 import { energyAddedIo } from './energyAddedCommit';
 import { quotedNames } from '../../../engine/movedNamesLog';
@@ -494,6 +495,7 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
       trashArtsNums: choice.trashArtsNums,
       // 🆕§5.7 `S-31` ② 第6段＝トラッシュから除外するコスト。
       trashExileIndices: choice.trashExileIndices,
+      trapPicks: cpuTrapToHandPicks(actActor, choice.effect.cost?.trapToHand, cpuMoveCtx(actorState).lookahead),
       fieldDownPicks: cpuFieldDownPicks(choice.effect, choice.sourceCardNum ?? actorState.field.lrig.at(-1) ?? '', actorState, huSt, { ...cpuMoveCtx(actorState).lookahead, turnPhase: gatePhase, isCpuTurn: !oppStep }),
     }, {
       actor: actActor, opponent: huSt,
@@ -1842,6 +1844,7 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
           heavenCrossed: heavenPlan?.order === 'crossFirst' ? heavenPlan.cross
             : heavenPlan?.order === 'crossLast' ? undefined : heavenKeywordGrant(cpuSt, battleCardMap, id => liveEffectsOf(effectsMap, id, cpuSt, huSt))?.crossed,
           heavenLast: heavenPlan?.order === 'crossLast' ? heavenPlan.cross : undefined,
+          heavenSeq: heavenPlan?.seq,
         } : {}),
       } : {}),
     }) ?? -1;

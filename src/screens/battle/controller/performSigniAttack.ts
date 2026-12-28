@@ -17,6 +17,7 @@ import {reduceBattle} from '../controller/battleController';
 import {signiAttackBanHandDiscardCost} from '../signiAttackBan';
 import {canSigniAttack, signiAttackColorlessCost} from '../signiAttackGate';
 import {additionalAttackZones} from '../nonFrontAttack';
+import {collectHeaven} from '../heavenTriggers';
 import type {PerformCtx} from './performCtx';
 
 /**
@@ -241,6 +242,10 @@ export const performSigniAttack = async (zoneIndex: number, p: {
     const attackSelfUsed = attackerSelfUsedIds(attackEntries);
     attackEntries.push(...pureCollectAttackerSelfDelayedTriggers(ctx.trigCtx(), attackerId, newMyState, myTopNum));
 
+    // 《ヘブン》＝アタックしてダウンしたことで組が揃った。「アタックしたとき」と同じく**バトルより先に**解決する（公式FAQ `WX08-024`）。
+    const heaven = isCheerAttack ? null : collectHeaven(newMyState, newOpState, zoneIndex, attackerId, atkTrigCtx, atkTrigCtx.effectsMap, ctx.cardMap);
+    if (heaven) ctx.io.appendLogs([`ヘブン：${heaven.cards.map(n => ctx.cardMap.get(n)?.CardName ?? n).join(' & ')}`]);
+
     // any_ally scope: 味方フィールドの他シグニが持つON_ATTACK_SIGNIへの応答（例: WX01-029）
     const allyAttackRes = pureCollectFieldTriggers(ctx.trigCtx(), 'ON_ATTACK_SIGNI', myTopNum, newMyState, newOpState, attackerId, { sideAttack: isSideAttack || extraOpZones.length > 0 });
     const allyAttackEntries = allyAttackRes.entries;
@@ -385,11 +390,13 @@ export const performSigniAttack = async (zoneIndex: number, p: {
       ...newMyStateDownRec,
       // 🆕2026-10-24＝自分のアタックで誘発した【自】の《ターン1回／2回》も消費する（`attackerSelfUsedIds`）。
       ...(atkUsedMine.length > 0 || atkDownUsedMine.length > 0 || attackSelfUsed.length > 0
-        ? { actions_done: [...(newMyState.actions_done ?? []), ...atkUsedMine, ...atkDownUsedMine, ...attackSelfUsed] } : {}),
+        ? { actions_done: [...(heaven?.state.actions_done ?? newMyState.actions_done ?? []), ...atkUsedMine, ...atkDownUsedMine, ...attackSelfUsed] }
+        : heaven ? { actions_done: heaven.state.actions_done } : {}),
+      ...(heaven ? { field: { ...newMyStateDownRec.field, heaven_state: heaven.state.field.heaven_state } } : {}),
       pending_signi_battle: { zoneIndex, ...(isSideAttack ? { targetOpZone: p.targetOpZone } : {}), ...(extraOpZones.length > 0 ? { extraOpZones } : {}) },
     };
 
-    const allAttackTriggers = [...attackFieldTrashTriggerEntries, ...attackEntries, ...allyAttackEntries, ...opAtkedEntries, ...atkDownRes.entries];
+    const allAttackTriggers = [...attackFieldTrashTriggerEntries, ...attackEntries, ...(heaven?.entries ?? []), ...allyAttackEntries, ...opAtkedEntries, ...atkDownRes.entries];
     if (allAttackTriggers.length > 0) {
       const turnPlayerId = ctx.bs.active_user_id ?? attackerId;
       const existingStack = ctx.bs.effect_stack ?? null;

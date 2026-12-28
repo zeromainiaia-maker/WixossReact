@@ -340,6 +340,7 @@ import { resolveTurnEndForOtherPlayer, resolveTurnEndStepOne } from '../src/scre
 import { applyMulligan } from '../src/screens/battle/mulligan';
 import { buildLrigSetupState } from '../src/screens/battle/lrigSetup';
 import { phaseButtonLabel, resolveNextPhaseAfterMain } from '../src/screens/battle/attackStepPhase';
+import { cpuTrapToHandPicks } from '../src/screens/battle/cpuTrapValue';
 import { CPU_GUARD_KEEP_VALUE, isDeclineOption, pickCpuAllocatePower, pickCpuChoice, pickCpuEmptySigniZone, pickCpuLookReorder, pickCpuSearch, pickCpuVirusZone, pickCpuTargets, targetBeatsFrontBy, targetIntentFor, targetIntentOf, targetIsUp, targetKillableBy } from '../src/screens/battle/cpuInteraction';
 import { deckUnusableReasons, isDeckUsable } from '../src/utils/deckUsable';
 import { assignLrigRole, autoAssignLrigRoles, deckLrigSetupProblem, isStartingLrig, lrigRoleBlockReason, lrigRoleOf, lrigRolesOfRow, pruneLrigRoles, resolveDeckLrigSetup } from '../src/utils/deckLrigSetup';
@@ -35763,7 +35764,7 @@ test('2026-12-25 CP-25 CPU：ヘブンを実際に解決して、クロスの組
   const plan = heavenForecast(me, opp, lctx());
   eq(plan?.order, 'crossFirst', '🔴ヘブンで相手の場を一掃できるのに、クロスの組を先に殴らない');
   eq(JSON.stringify(plan?.cross), JSON.stringify([true, true, false]), 'クロスしている組');
-  eq(plan?.extra, 1, '空いた正面へ右端の1体が通る＝1枚多く割れる');
+  eq(plan?.extra, 2, '正面が空いた、ヘブンさせたシグニ自身と右端の1体が通る＝2枚多く割れる（公式FAQ `WX09-016`＝ヘブンの後にアタックの処理）');
   // 反転＝クロスしていなければ・相手の場が空なら・旧ポリシーなら変えない。
   ok(!heavenForecast(mkState({ signi: ['WX09-016#1', 'WX09-016#2', 'WX09-020#1'] }) as PlayerState, opp, lctx()), 'クロスしていなければ読まない');
   eq(heavenForecast(me, mkState({ signi: [null, null, null], life: 2 }) as PlayerState, lctx())?.order ?? null, null, '相手の場が空なら順番はどちらでも同じ');
@@ -108397,8 +108398,8 @@ asyncTest('2026-12-14 《ヘブン》したときの《ターン１回》は2回
   const L = 'WX25-P1-072', R = 'WX25-P1-073';
   const pair = isCrossZoneActive(mkState({ signi: [L, R, null] }), L, cardMap as Map<string, CardData>) ? [L, R, null] : [R, L, null];
   const heaven = async (done: string[]) => {
-    const me = { ...mkState({ signi: pair, down: [true, true, false] }), actions_done: done, pending_signi_battle: { zoneIndex: 0 } } as unknown as PlayerState;
-    const r = await runBattle1214(me, mkState({}), ctx => resolvePendingSigniBattleFor(me, r0, 'host_state', HOST, GUEST, ctx));
+    const me = { ...mkState({ signi: pair, down: [false, true, false] }), actions_done: done } as unknown as PlayerState;
+    const r = await runBattle1214(me, r0, ctx => performSigniAttackGolden(0, { attacker: me, defender: r0, attackerId: HOST, defenderId: GUEST, attackerKey: 'host_state' } as never, ctx));
     return r;
   };
   const r0 = mkState({});
@@ -109156,9 +109157,9 @@ asyncTest('R-94 クロス状態は相方にも及ぶ・《ヘブン》はクロ�
   eq(cs([DORA, DOS, null], { abilities_removed: [DORA] }), '110', '片方が能力を失っても相方の条件でクロス状態');
   const [COCK, HEK, SEI] = ['WX25-P1-075', 'WX25-P1-054', 'WX25-P1-076'];
   const heaven = async (signi: string[], zone: number, down: boolean[]) => {
-    const me = { ...mkState({ signi, down }), pending_signi_battle: { zoneIndex: zone } } as unknown as PlayerState;
+    const me = mkState({ signi, down: down.map((d, i) => d && i !== zone) }) as PlayerState;
     const them = mkState({});
-    const r = await runBattle1214(me, them, ctx => resolvePendingSigniBattleFor(me, them, 'host_state', HOST, GUEST, ctx));
+    const r = await runBattle1214(me, them, ctx => performSigniAttackGolden(zone, { attacker: me, defender: them, attackerId: HOST, defenderId: GUEST, attackerKey: 'host_state' } as never, ctx));
     return (r.st.host_state.field.heaven_state ?? [false, false, false]).map(Number).join('');
   };
   eq(await heaven([COCK, HEK, SEI], 0, [true, false, false]), '000', 'コックだけではヘブンしない');
@@ -116460,7 +116461,7 @@ test('v1.083 報告c14bea4c: CPU は場が埋まっているとき、《アキ�
     return r.line.some(m => m.kind === 'remove');
   };
   eq(removes(DEFAULT_CPU_POLICY), false, '🔴パワー8000の《アキレウス》をリムーブして 7000 の《スパルタン》を出す');
-  eq(removes(CPU_POLICIES['legacy-fetchtwice']), true, '前提崩れ＝従来の挙動でリムーブしない');
+  eq(removes({ ...CPU_POLICIES['legacy-fetchtwice'], removeCost: 3000 }), true, '前提崩れ＝従来の挙動でリムーブしない');
 }));
 test('v1.083 報告4d7387d4: 公開した札を場が埋まっていて出せないときは、理由をログに残す（《スパルタン》の【出】）', () => withSavedCursor(() => {
   const eff = effectsMap.get('SP27-004')!.find(e => e.effectId === 'SP27-004-E2')!;
@@ -117031,6 +117032,101 @@ test('CPU: サーチは、空きゾーンが埋まるレベル1を、まだ出�
   eq(search(DEFAULT_CPU_POLICY), 'WX18-060#1', '🔴このターン出せない《スノークイーン》を取る');
   eq(search(CPU_POLICIES['legacy-handpick']), 'WX16-025#1', '反転: 旧の判断は強い札');
 });
+
+// 2026-12-29（CPU観戦の報告 cba1c0ec・ec2e1184・783962a3・05a874b5）。
+asyncTest('《ヘブン》したときの【自】はバトルより先に解決する＝《羅石　サンスト》は得た【アサシン】でライフを割る（公式FAQ WX08-024）', async () => {
+  const [MUN, SUN] = [[...cardMap.values()].find(c => c.CardName === '羅石　ムンスト')!.CardNum, 'WX08-024'];
+  const wall = findCard(c => isSigni(c) && c.Power === '15000');
+  const me = mkState({ signi: [MUN, SUN, null], down: [true, false, false] }) as PlayerState;
+  const them = mkState({ signi: [null, wall, null] }) as PlayerState;
+  const r = await runBattle1214(me, them, ctx => performSigniAttackGolden(1, { attacker: me, defender: them, attackerId: HOST, defenderId: GUEST, attackerKey: 'host_state' } as never, ctx));
+  ok(!!r.st.host_state.pending_signi_battle, 'バトルはまだ解決していない');
+  ok(r.ids.some(e => e.effectId === `${SUN}-E3`), '🔴バトルの前にヘブンの【自】が積まれない');
+  eq(JSON.stringify(r.st.host_state.field.heaven_state), JSON.stringify([true, true, false]), 'ヘブンした組');
+  ok(r.logs.some(l => l.startsWith('ヘブン：')), 'ログが「ヘブン：〜」でない');
+  // バトルの解決ではもう集めない（二重に発動しない）。
+  const at = { ...r.st.host_state } as PlayerState;
+  const b = await runBattle1214(at, them, ctx => resolvePendingSigniBattleFor(at, them, 'host_state', HOST, GUEST, ctx));
+  ok(!b.ids.some(e => e.effectId === `${SUN}-E3`), '🔴バトルの後にもう一度発動する');
+});
+
+test('「ヘブンヘブン」という書き方をコードに残さない（報告 05a874b5）', () => {
+  const root = process.cwd(), bad: string[] = [], word = 'ヘブン'.repeat(2);
+  const visit = (d: string) => fs.readdirSync(d, { withFileTypes: true }).forEach(f => {
+    const p = join(d, f.name);
+    if (f.isDirectory()) { if (f.name !== 'archive') visit(p); return; }
+    if (/\.(ts|tsx|mjs)$/.test(f.name) && f.name !== 'goldenTest.ts' && fs.readFileSync(p, 'utf8').includes(word)) bad.push(p);
+  });
+  ['src', 'scripts'].forEach(d => visit(join(root, d)));
+  eq(bad.join(','), '', '🔴「ヘブンヘブン」が残っている');
+});
+
+test('CPU：ヘブンの組は、得た能力を自分のアタックに使える順に殴る（報告 783962a3＝《サンスト》は最後）', () => withSavedCursor(() => {
+  const MUN = [...cardMap.values()].find(c => c.CardName === '羅石　ムンスト')!.CardNum;
+  const wall = findCard(c => isSigni(c) && c.Power === '15000' && (effectsMap.get(c.CardNum) ?? []).every(e => e.effectType === 'ACTIVATED' || e.effectType === 'LIFE_BURST'));
+  const pair = isCrossZoneActive(mkState({ signi: [MUN, 'WX08-024', null] }), 'WX08-024', cardMap as Map<string, CardData>) ? [`${MUN}#1`, 'WX08-024#1', null] : ['WX08-024#1', `${MUN}#1`, null];
+  const sun = pair.indexOf('WX08-024#1');
+  const me = mkState({ signi: pair }) as PlayerState;
+  const opp = mkState({ signi: [null, `${wall}#a`, `${wall}#b`], life: 3 }) as PlayerState;
+  const l = { ...donaLookahead(), turnPhase: 'ATTACK_SIGNI' } as LookaheadCtx;
+  const plan = heavenForecast(me, opp, l);
+  eq(plan?.extra, 1, '🔴ヘブンで得た【アサシン】のぶん（1枚）を見込んでいない');
+  const last = plan?.seq ? plan.seq.at(-1) : 1;
+  eq(last, sun, '🔴《サンスト》が最後でない');
+  // 番号順では《サンスト》が先になる並び（seq を渡したとき）だけ順番が変わる。
+  const zone = (o: object) => pickCpuAttackZone({ attackable: [0, 1], attackerPower: () => 15000, facingPower: () => 12000, crashes: () => 0, benefit: () => true, ...o });
+  eq(zone({}), 0, '順番の指定が無ければ左から');
+  eq(zone({ heavenSeq: [1, 0] }), 1, '🔴組の中の順番を使っていない');
+  eq(zone({ attackable: [0], heavenSeq: [1, 0] }), 0, '先に殴る側が済んだら残り');
+}));
+
+test('CPU：【トラップ】を場の点に数え、札と置き場所を選ぶ（報告 cba1c0ec・ec2e1184）', () => withSavedCursor(() => {
+  const OLD = CPU_POLICIES['legacy-trap'];
+  const [BIG, SMALL, BLANK] = ['WX16-064', 'WX19-059', 'WX15-084']; // バニッシュ／1枚引く／アイコンなし
+  const opp = mkState({ signi: [findCard(isSigni), findCard(isSigni), findCard(isSigni)] }) as PlayerState;
+  const base = { ...mkState({}), hand: [] };
+  const withTraps = (signi_traps: (string | null)[], over: object = {}) => ({ ...base, ...over, field: { ...base.field, signi_traps } }) as PlayerState;
+  const score = (t: (string | null)[], l = donaLookahead()) => evaluateBoard(withTraps(t), opp, l);
+  const none = score([null, null, null]);
+  ok(score([`${BIG}#1`, null, null]) > score([`${SMALL}#1`, null, null]), '🔴強い《トラップアイコン》のほうが低い');
+  ok(score([`${SMALL}#1`, null, null]) > score([`${BLANK}#1`, null, null]) && score([`${BLANK}#1`, null, null]) > none, 'アイコンなし＝少しだけ');
+  eq(score([`${BIG}#1`, null, null], donaLookahead(OLD)), score([null, null, null], donaLookahead(OLD)), '反転: 旧の判断では点が無い');
+  // 相手の【トラップ】は裏向き＝中身で点が変わらない。
+  const hid = (t: string) => evaluateBoard(base as PlayerState, withTraps([t, null, null]), donaLookahead());
+  eq(hid(`${BIG}#1`), hid(`${BLANK}#1`), '🔴相手の裏向きの【トラップ】の中身を見ている');
+  // 置き場所＝すでに【トラップ】があるゾーンを選んで捨てない。
+  const l = donaLookahead();
+  const ctx = { ownerState: withTraps([`${BIG}#1`, null, null], { hand: [`${BIG}#2`] }), otherState: opp, cardMap: l.cardMap, effectsMap: l.effectsMap, logs: [], sourceCardNum: `${BIG}#2`, currentPhase: 'ATTACK_SIGNI' } as unknown as ExecCtx;
+  const ask = executeEffect({ effectId: 'T', effectType: 'AUTO', action: { type: 'STUB', id: 'INTERNAL_ASK_TRAP_ZONE', value: `${BIG}#2` } } as never, ctx);
+  ok(!ask.done, '前提＝ゾーンを尋ねる');
+  const pick = pickCpuChoiceByLookahead((ask as { pending: never }).pending, ctx, { ...l, isCpuTurn: false, turnPhase: 'ATTACK_SIGNI' });
+  ok(pick === 'lpc_trap_zone_1' || pick === 'lpc_trap_zone_2', `🔴【トラップ】の上に置いて捨てる（${pick}）`);
+  // 札選び＝《トラップアイコン》の強い札。設置してある札より弱いだけの札は取らない。
+  const ictx = (own: PlayerState, policy = DEFAULT_CPU_POLICY) => ({ cpuState: own, oppState: opp, cardMap: l.cardMap, effectsOf: l.effectsOf, policy }) as never;
+  const search = (cards: string[], own: PlayerState, extra: object = {}) => pickCpuSearch({ type: 'SEARCH', visibleCards: cards, maxPick: 1,
+    thenAction: { type: 'SEQUENCE', steps: [] }, continuation: { type: 'STUB', id: 'INTERNAL_PTFR_CHOOSE_ZONE' }, ...extra } as never, ictx(own));
+  eq(search([`${BLANK}#3`, `${SMALL}#3`, `${BIG}#3`], withTraps([null, null, null])).join(), `${BIG}#3`, '🔴《トラップアイコン》の強い札を選ばない');
+  eq(search([`${SMALL}#3`], withTraps([`${BIG}#1`, `${BIG}#2`, `${BIG}#4`])).length, 0, '🔴強い【トラップ】の上に弱い札を置く');
+  eq(search([`${SMALL}#3`], withTraps([`${BIG}#1`, `${BIG}#2`, `${BIG}#4`]), { revealedMustPick: true }).length, 1, '必ず選ぶ形では断れない');
+  const hand = (cards: string[]) => { const own = withTraps([null, null, null], { hand: cards });
+    return pickCpuTargets({ type: 'SELECT_TARGET', candidates: cards, count: 1, optional: true, targetScope: 'self_hand', thenAction: { type: 'STUB', id: 'INTERNAL_ASK_TRAP_ZONE' } } as never, ictx(own)).join(); };
+  eq(hand([`${BLANK}#3`, `${BIG}#3`]), `${BIG}#3`, '🔴手札の強い《トラップアイコン》を設置しない');
+  eq(hand([`${BLANK}#3`]), '', 'アイコンの無い札を手札から置いて損をしない');
+  // 「【トラップ】１つを手札に加える」のコスト（《とどめはあーや！Ⅴ》）＝弱い札を戻す・払えば手札に戻る。
+  eq(cpuTrapToHandPicks(withTraps([`${BIG}#1`, `${SMALL}#1`, null]), 1, l)?.join(), `${SMALL}#1`, '🔴強い【トラップ】を戻す');
+}));
+
+test('CPU：札を1枚失って場を少し良くするだけのリムーブはしない（報告 6a3ffb07＝《羅石　タイアイ》を下げて《オロオラ》）', () => withSavedCursor(() => {
+  const removes = (policy: CpuPolicy) => {
+    const me = mkState({ signi: ['WX08-038#g1', null, 'WX11-041#g1'], hand: 0, energy: 0, lrig: ['WD02-005#g1', 'WD02-004#g1', 'WD02-003#g1', 'WX08-009#g1'] }) as PlayerState;
+    me.hand = ['WX11-067#g3', 'WX08-025#g1', 'WX11-041#g2', 'WX08-024#g1', 'WX08-037#g4']; me.energy = ['WD01-017#g1', 'WX08-059#g2', 'WX11-067#g2'];
+    me.lrig_deck = []; me.life_cloth = Array.from({ length: 5 }, (_, i) => `WD01-017#l${i}`); me.actions_done = ['GROW'];
+    const foe = mkState({ signi: ['WX21-036#4', 'WX16-061#1', null], hand: 2, energy: 3 }) as PlayerState;
+    return searchCpuMove(ctx078(me, foe, policy), 'MAIN', { width: 4, depth: 4, pendingSpell: false }).line.some(m => m.kind === 'remove');
+  };
+  eq(removes(DEFAULT_CPU_POLICY), false, '🔴わずかな得のためにリムーブする');
+  eq(removes({ ...DEFAULT_CPU_POLICY, removeCost: 3000 }), true, '反転: 3000 ではリムーブする');
+}));
 
 void (async () => {
 for (const t of asyncTestQueue) {
