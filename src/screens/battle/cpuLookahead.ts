@@ -14,7 +14,7 @@ import { banishDestination, cardOf, matchesFilter, removeFromField, satisfiesSel
 import { grantedEffectsOf, lrigStoreEffects } from '../../engine/grantedStore';
 import { crossSlotScore } from './cpuCrossSlot';
 import { calcFieldPowers, calcContinuousBlockedActions, checkActiveCondition, collectCrossGroups, collectCrossStates, collectHandGuardIconClasses, collectHandLimits, filterIconGated } from '../../engine/effectEngine';
-import { onPlayOriginMatches } from '../../engine/triggerCollect';
+import { collectPlacedSelfOnPlayTriggers, onPlayOriginMatches } from '../../engine/triggerCollect';
 import { currentRng, mulberry32, setRng, shuffle } from '../../engine/rng';
 import { effectProtectionCtxFields, effectProtectionMaterials } from './controller/effectProtectionCtx';
 import { makeFillDeployCaps } from './controller/execCtxDeps';
@@ -943,6 +943,8 @@ function runToDone(
   let end = { cpu: result.ownerState, opp: result.otherState };
   // 🆕2026-12-27（報告 c208935d）＝この効果で【ビート】になったカードの【自】も解決する（`beatValue`）。
   if ((lctx.policy ?? DEFAULT_CPU_POLICY).beatValue > 0 && !lctx.inLeaveTrigger && end.cpu.beat_became_just?.length) end = applyBeatTriggersSim(base.ownerState, end, lctx);
+  // 🆕2026-12-28（報告 a1442961）＝この効果で場に出たシグニの【出】も解決する（`placedTriggers`）。
+  if ((lctx.policy ?? DEFAULT_CPU_POLICY).placedTriggers > 0 && !lctx.inLeaveTrigger) end = applyPlacedTriggersSim(base, end, lctx);
   // 🆕2026-12-19（報告 cf92d815）＝この効果でドライブ状態になったシグニの【自】も解決する（`driveTriggers`）。
   return (lctx.policy ?? DEFAULT_CPU_POLICY).driveTriggers > 0 && !lctx.inLeaveTrigger && end.cpu.drive_became_just?.length
     ? applyDriveTriggersSim(base.ownerState, end, lctx) : end;
@@ -1513,6 +1515,37 @@ function applyBeatTriggersSim(cpu0: PlayerState, after: { cpu: PlayerState; opp:
         const r = simulateEffect(e, src, cpu, opp, { ...lctx, inLeaveTrigger: true });
         if (r) { cpu = r.cpu; opp = r.opp; }
       }
+    }
+  }
+  return { cpu, opp };
+}
+
+/**
+ * 🆕2026-12-28（CPU観戦の報告 a1442961）＝**効果で場に出した自分のシグニの【出】を先読みに入れる**（1段まで）。
+ *   発動するかの規則は実戦と同じ `collectPlacedSelfOnPlayTriggers`（任意の【出】は「払いますか？」に包まれて返る）。
+ * ⚠「【出】能力は発動しない」を含む効果は、どの札に掛かるかを読まず全部数えない。
+ */
+function applyPlacedTriggersSim(base: ExecCtx, after: { cpu: PlayerState; opp: PlayerState }, lctx: LookaheadCtx): { cpu: PlayerState; opp: PlayerState } {
+  const before = base.ownerState;
+  const had = new Set(before.field.signi.flatMap(z => z ?? []));
+  const placed = after.cpu.field.signi.map(z => z?.at(-1)).filter((x): x is string => !!x && !had.has(x));
+  if (placed.length === 0 || !lctx.effectsMap) return after;
+  if (base.sourceCardNum && lctx.effectsOf(base.sourceCardNum).some(e => JSON.stringify(e.action).includes('"suppressOnPlay":true'))) return after;
+  const turnPhase = lctx.turnPhase ?? 'MAIN';
+  const tctx = {
+    hostId: 'opp', guestId: 'cpu', meId: 'cpu', activeUserId: lctx.isCpuTurn ?? true ? 'cpu' : 'opp', turnPhase,
+    effectsMap: lctx.effectsMap, cardMap: lctx.cardMap, genId: () => 'sim',
+  };
+  const sourceIsSigni = !!base.sourceCardNum && cardOf(lctx.cardMap, base.sourceCardNum)?.Type === 'シグニ';
+  let { cpu, opp } = after;
+  for (const id of placed) {
+    if (cpu.field.signi.every(z => z?.at(-1) !== id)) continue;
+    const from = before.hand.includes(id) ? 'hand' : before.trash.includes(id) ? 'trash' : before.energy.includes(id) ? 'energy' : before.deck.includes(id) ? 'deck' : undefined;
+    const { entries, usedGuestIds } = collectPlacedSelfOnPlayTriggers(tctx, id, cpu, opp, 'cpu', { placedByEffect: true, sourceIsSigni, placedFromZone: from });
+    if (usedGuestIds.length) cpu = { ...cpu, actions_done: [...(cpu.actions_done ?? []), ...usedGuestIds] };
+    for (const { effect } of entries) {
+      const r = effect && simulateEffect(effect, id, cpu, opp, { ...lctx, inLeaveTrigger: true });
+      if (r) { cpu = r.cpu; opp = r.opp; }
     }
   }
   return { cpu, opp };

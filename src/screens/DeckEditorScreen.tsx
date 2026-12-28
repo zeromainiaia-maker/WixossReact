@@ -684,9 +684,10 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
         <CpuDeckUploadModal
           deck={roleDeck}
           cards={matchCards}
-          problem={isCpuPlayable(roleDeck, cardMap) ? null
+          problem={isCpuPlayable(roleDeck, cardMap, variantNumIndex) ? null
             : lrigSetupProblem ? `${DECK_LRIG_SETUP_PROBLEM_JA[lrigSetupProblem]}（対戦に出せないデッキはアップロードできません）`
-              : `メインデッキが${current.mainDeck.length}枚です（${MAIN_MAX}枚にするとアップロードできます）`}
+              : current.mainDeck.length !== MAIN_MAX ? `メインデッキが${current.mainDeck.length}枚です（${MAIN_MAX}枚にするとアップロードできます）`
+                : `${DECK_FORMAT_JA[deckFormat]}で使えないカードが${outOfFormat.length}枚入っています（外すとアップロードできます）`}
           onClose={() => setShowUploadModal(false)}
         />
       )}

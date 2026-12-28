@@ -31,6 +31,20 @@ import {
  *   幅・深さは**数値のポリシー**で、A/B（`S-9`）で決める（手で決めない）。
  */
 
+const revealOrTrashMemo = new WeakMap<CardEffect, boolean>();
+/** 「手札から〜を公開するか、このシグニを場からトラッシュに置く」の【出】か（公開する札が手札にあるうちに出す札）。 */
+function isRevealOrTrashOnPlay(e: CardEffect): boolean {
+  let v = revealOrTrashMemo.get(e);
+  if (v === undefined) {
+    const a = e.action as { type?: string; choices?: { condition?: unknown; action?: { type?: string; target?: { filter?: { thisCardOnly?: boolean } } } }[] };
+    v = e.effectType === 'AUTO' && !!e.timing?.includes('ON_PLAY') && a.type === 'CHOOSE'
+      && !!a.choices?.some(c => /"HAND_COUNT_FILTER","owner":"self"/.test(JSON.stringify(c.condition ?? null)))
+      && !!a.choices.some(c => c.action?.type === 'TRASH' && c.action.target?.filter?.thisCardOnly === true);
+    revealOrTrashMemo.set(e, v);
+  }
+  return v;
+}
+
 /** `attackTriggerSim` で数え直す手順の本数。 */
 const ATTACK_TRIGGER_SIM_TOP = 8;
 
@@ -119,6 +133,8 @@ export interface CpuSearchOpts {
   only?: (move: CpuMove) => boolean;
   /** 🆕2026-12-25（CP-14）＝`CpuPolicy.attackTriggerSim`。省略＝0。 */
   attackTriggerSim?: number;
+  /** 🆕2026-12-28＝最初の1手をこれだけに絞る（`searchCpuMove` が自分を呼び直すときだけ使う）。 */
+  rootOnly?: (move: CpuMove) => boolean;
 }
 
 /**
@@ -166,6 +182,7 @@ export function searchCpuMove(ctx: CpuMoveCtx, phase: TurnPhase, opts: CpuSearch
       for (const move of nodeMoves) {
         if (!CPU_SIM_APPLICABLE_KINDS.has(move.kind)) continue;
         if (opts.only && !opts.only(move)) continue;
+        if (d === 0 && opts.rootOnly && !opts.rootOnly(move)) continue;
         if (hasOtherDeploy && heldBack(move)) continue;
         if (d === 0) rootCandidates++;
         if (nodes >= nodeCap) break;
@@ -222,6 +239,21 @@ export function searchCpuMove(ctx: CpuMoveCtx, phase: TurnPhase, opts: CpuSearch
     // 同点は**先に出た手**（`listCpuMoves` の順＝いまの優先順）＝決定論。
     next.sort((a, b) => b.score - a.score);
     beam = next.slice(0, opts.width);
+  }
+  // 🆕2026-12-28（報告 a1442961「先にハニエルを出さないといけない」）＝手札の札を公開しないと場に残らないシグニは、点が同じなら先に出す
+  //   （後に回すと、公開する札をアーツなどで取り直す手順になる）。🔴旧＝置くゾーンが違うだけの手順が途中で落ち、後に出す手順を選んだ。
+  const holds = (m: CpuMove) => m.kind === 'deploy' && ctx.lookahead.effectsOf(m.id).some(isRevealOrTrashOnPlay);
+  if (bestAction && !opts.rootOnly && (ctx.lookahead?.policy ?? DEFAULT_CPU_POLICY).placedTriggers > 0 && !holds(bestAction.line[0])) {
+    let found: CpuSearchResult | null = null;
+    for (const r of roots.filter(x => x.score !== null && holds(x.move))) {
+      const key = describeCpuMove(r.move);
+      const alt = searchCpuMove(ctx, phase, { ...opts, rootOnly: m => describeCpuMove(m) === key });
+      nodes += alt.nodes;
+      if (!alt.move) continue;
+      r.score = alt.score; r.line = alt.line;
+      if (alt.score >= (found?.score ?? bestAction.score)) found = alt;
+    }
+    if (found) return { ...found, nodes, candidates: rootCandidates, applied: rootApplied, roots };
   }
   // 🆕2026-12-25（CP-14）＝上位の手順だけ、アタック時の【自】を実際に解いた差を足して選び直す（「何もしない」にも同じ差を足す）。
   if (opts.attackTriggerSim && seen.length > 0) {

@@ -33,8 +33,8 @@ export function trialVerdict(results: readonly TrialResult[]): 'pass' | 'fail' |
   return wins + (TRIAL_GAMES - results.length) < TRIAL_WINS ? 'fail' : 'continue';
 }
 
-/** CPU に使わせられるデッキか（メイン40枚・最初に出すルリグの指定が正しい）。 */
-export const isCpuPlayable = (d: Deck, cardMap: Map<string, CardData>): boolean => isDeckUsable(d, cardMap);
+/** CPU に使わせられるデッキか（メイン40枚・最初に出すルリグの指定が正しい・フォーマット外のカードが無い）。 */
+export const isCpuPlayable = (d: Deck, cardMap: Map<string, CardData>, variantNumIndex: Map<string, string[]>): boolean => isDeckUsable(d, cardMap, variantNumIndex);
 
 export const toHeadlessDeck = (d: Deck): HeadlessDeck => ({
   lrigDeck: d.lrigDeck, mainDeck: d.mainDeck,

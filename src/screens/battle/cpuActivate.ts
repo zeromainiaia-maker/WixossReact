@@ -31,13 +31,16 @@ import { cpuUseWindowOf, planAllowsUseIn, type CpuDeckPlan } from './cpuDeckPlan
  *   - **支払い内訳を人間が選ぶコストは撃たない**（下の allowlist）。手札の何を捨てるか・場の
  *     どのシグニをトラッシュするかは**盤面評価が要る判断**で、雑に先頭から取ると
  *     「CPU が自分の場を壊す」型の悪手になる。撃たない＝現状（何もしない）と同じで安全側。
- *   - **同じ効果はCPUターンに1回まで**（`cpu_activated_effect_ids_this_turn`・2窓で共通の台帳）。コストの
+ *   - **同じ効果はCPUターンに1回まで**（《ダウン》で使う効果だけ `DOWN_REUSE_CAP` 回）（`cpu_activated_effect_ids_this_turn`・2窓で共通の台帳）。コストの
  *     表現が落ちている効果（`cost` が空になっている parse 事故）を撃つと**無限ループ**になるため、
  *     `usageLimit` に頼らず選択側で必ず止める。⚠この上限を外すときは先にループ試験をすること。
  *   - 優先度は**ゾーン順→効果定義順の決定論**（盤面評価はしない）。CPU の対象選択が
  *     ランダムなのと同じ近似で、「強い順に撃つ」は別バッチ（§8）。
  *   - **`pickCpuMainPhaseActivated` から改名**（2026-08-18 続き552c）＝窓が2つになったため。
  */
+
+/** 《ダウン》で使う【起】を CPU が1ターンに使う回数の上限（場のシグニは3体・アップし直しても歯止めが要る）。 */
+const DOWN_REUSE_CAP = 3;
 
 /**
  * CPU が**支払い内訳を自動で決められる**コストキー。
@@ -736,7 +739,9 @@ export function* iterCpuSigniActivated(p: CpuSigniActivatedPickInput): Generator
       effectsMap, cardMap, effectivePowers: p.effectivePowers, contBlockedSelf: p.contBlockedSelf,
     });
     for (const effect of usable) {
-      if (p.alreadyActivated.includes(effect.effectId)) continue;
+      // 🆕2026-12-28（報告 5154e320）＝《ダウン》で使う効果は、アップし直したシグニ・同じ名前の2体目なら使える（ダウンが歯止め＋回数の上限）。
+      const cap = effect.cost?.down_self && (p.policy ?? DEFAULT_CPU_POLICY).upReuse > 0 ? DOWN_REUSE_CAP : 1;
+      if (p.alreadyActivated.filter(id => id === effect.effectId).length >= cap) continue;
       // 🆕2026-12-08（バグ報告 `65db3568`）＝相手のアタックを止めるだけの効果は自分のターンに撃たない。
       if (p.isMyTurn !== false && onlyDeniesOppAttackThisTurn(effect)) continue;
       if (!cpuCanAutoPayActivatedCost(effect, actor, cardNum)) continue;

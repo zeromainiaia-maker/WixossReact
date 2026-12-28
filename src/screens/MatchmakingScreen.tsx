@@ -104,7 +104,7 @@ export default function MatchmakingScreen({ user, decks, cards, variantCards = [
   // 部屋に入るときは、部屋が指定したフォーマットで使えるデッキだけから選ぶ。
   const joinLimit = intent.kind === 'join' ? parseFormatList(intent.room.guest_format) : [];
   const shownDecks = joinLimit.length > 0 ? ownDecks.filter(d => joinLimit.includes(formatOf(d))) : ownDecks;
-  const pickableDecks = shownDecks.filter(d => isDeckUsable(d, cardMap));
+  const pickableDecks = shownDecks.filter(d => isDeckUsable(d, cardMap, variantNumIndex));
   const [pickedDeckId, setSelectedDeckId] = useState<string>('');
   // 🆕2026-12-27（ユーザー要望）＝最初に選ばれているのは、いちばん最後に使ったデッキ（この部屋で使えるもののうち）。
   const recentDecks = recentDecksOf(recentIds, shownDecks);

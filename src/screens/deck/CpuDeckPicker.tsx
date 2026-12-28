@@ -22,7 +22,7 @@ export type CpuPickMode = 'pick' | 'random';
 export function useCpuDeckPicker(cpuDecks: Deck[], cardMap: Map<string, CardData>, variantNumIndex: Parameters<typeof effectiveDeckFormat>[2]) {
   // 🆕2026-11-29＝「デッキを選ぶ」はルリグタイプ別フォルダ1段（フォーマットはフォルダの中で分ける＝`DeckFormatGroups`）。
   const cpuFolders = useMemo(() => groupDecksByFolder(cpuDecks, cardMap), [cpuDecks, cardMap]);
-  const validCpuDecks = useMemo(() => cpuDecks.filter(d => isDeckUsable(d, cardMap)), [cpuDecks, cardMap]);
+  const validCpuDecks = useMemo(() => cpuDecks.filter(d => isDeckUsable(d, cardMap, variantNumIndex)), [cpuDecks, cardMap, variantNumIndex]);
   const formatOf = (d: Deck) => effectiveDeckFormat(d, cardMap, variantNumIndex);
   const [openFolder, setOpenFolder] = useState<string | null>(null);
   const lastOpened = useLastOpenedFolder(openFolder);
@@ -69,7 +69,7 @@ export function useCpuDeckPicker(cpuDecks: Deck[], cardMap: Map<string, CardData
     : (validCpuDecks.find(d => d.id === deckId)?.name ?? null);
 
   return {
-    cpuFolders, formatOf, openFolder, setOpenFolder, lastOpened, mode, setMode,
+    variantNumIndex, cpuFolders, formatOf, openFolder, setOpenFolder, lastOpened, mode, setMode,
     randomFolderNames, toggleFolder, randomFormats, toggleFormat, startWithFormat, randomDecks, randomFolders,
     deckId, setDeckId, canStart, resolve, summary,
   };
@@ -78,12 +78,12 @@ export function useCpuDeckPicker(cpuDecks: Deck[], cardMap: Map<string, CardData
 export type CpuDeckPickerState = ReturnType<typeof useCpuDeckPicker>;
 
 /** デッキ1つのタイル（サムネイル＋名前）。対戦に使用できないデッキは暗く出し、押しても選べない。 */
-export function DeckTile({ deck, isSelected, color, onClick, cardMap, myUserId, testId }: {
+export function DeckTile({ deck, isSelected, color, onClick, cardMap, variantNumIndex, myUserId, testId }: {
   deck: Deck; isSelected: boolean; color: string; onClick: () => void;
-  cardMap: Map<string, CardData>; myUserId: string; testId?: string;
+  cardMap: Map<string, CardData>; variantNumIndex: Map<string, string[]>; myUserId: string; testId?: string;
 }) {
   const shared = !!deck.userId && deck.userId !== myUserId;
-  const unusableReasons = deckUnusableReasons(deck, cardMap);
+  const unusableReasons = deckUnusableReasons(deck, cardMap, variantNumIndex);
   const usable = unusableReasons.length === 0;
   return (
     <div
@@ -178,7 +178,7 @@ export function CpuDeckPickerBody({ picker, cardMap, variantMap, folderThumbnail
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 12 }}>
               {groupDecks.map(deck => (
                 <DeckTile key={deck.id} deck={deck} isSelected={p.deckId === deck.id} color={accent}
-                  onClick={() => p.setDeckId(deck.id)} cardMap={cardMap} myUserId={myUserId} />
+                  onClick={() => p.setDeckId(deck.id)} cardMap={cardMap} variantNumIndex={p.variantNumIndex} myUserId={myUserId} />
               ))}
             </div>
           )} />

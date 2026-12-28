@@ -95293,17 +95293,22 @@ test('デッキのフォルダ（センターのルリグタイプ別）・種�
 
 test('対戦に使用できないデッキ＝一覧と対戦の選択で暗く出し、理由を添えて選べなくする（2026-12-27 ユーザー要望）', () => {
   const good = UPLOAD_OPPONENT;
-  const why = (d: Parameters<typeof deckUnusableReasons>[0]) => deckUnusableReasons(d, cardMap).join('／');
+  const vni = buildVariantNumIndex(Papa.parse<Record<string, string>>(fs.readFileSync(variantsCsvPath(), 'utf-8').replace(/^\uFEFF/, ''), { header: true, skipEmptyLines: true }).data as unknown as CardData[]);
+  const why = (d: Parameters<typeof deckUnusableReasons>[0]) => deckUnusableReasons(d, cardMap, vni).join('／');
   eq(why(good), '', '使用できるデッキに「使用不可」が出る');
   eq(why({ ...good, mainDeck: good.mainDeck.slice(3) }), 'メインデッキが37枚（3枚不足）', '🔴枚数不足の理由が違う');
   eq(why({ ...good, mainDeck: [...good.mainDeck, good.mainDeck[0]] }), 'メインデッキが41枚（1枚超過）', '枚数超過の理由が違う');
   eq(why({ ...good, centerLrig: null, assistLrigL: null, assistLrigR: null }), 'センタールリグが未設定', '🔴センター未設定の理由が違う');
   eq(why({ mainDeck: [], lrigDeck: [] }), 'メインデッキが0枚（40枚不足）／センタールリグが未設定', '🔴理由が2つあるのに両方出ない');
-  ok(isDeckUsable(good, cardMap) && !isDeckUsable({ ...good, mainDeck: [] }, cardMap), '使用できるかの判定が理由と食い違う');
+  // 🆕2026-12-28（ユーザー要望）＝フォーマット外のカードが入っているデッキも使用できない。「自動」（未設定）は中身に合わせるので当たらない。
+  const DI = 'WXDi-P01-039', mixed = [DI, DI, ...good.mainDeck.slice(2)];
+  eq(why({ ...good, format: 'legacy', mainDeck: mixed }), 'レガシーで使えないカードが2枚', '🔴フォーマット外のカードが入っているのに使用できる');
+  eq(why({ ...good, format: 'legacy' }) + why({ ...good, format: null as never, mainDeck: mixed }) + why({ ...good, format: 'allstar', mainDeck: mixed }), '', '🔴使えるデッキまで使用不可になる');
+  ok(isDeckUsable(good, cardMap, vni) && !isDeckUsable({ ...good, mainDeck: [] }, cardMap, vni), '使用できるかの判定が理由と食い違う');
   const read = (f: string) => fs.readFileSync(join(root, 'src/screens', f), 'utf8');
-  ok(read('DeckListScreen.tsx').includes('deckUnusableReasons(deck, cardMap)'), '🔴デッキ一覧に使用不可が出ない');
+  ok(read('DeckListScreen.tsx').includes('deckUnusableReasons(deck, cardMap, variantNumIndex)'), '🔴デッキ一覧に使用不可が出ない');
   ok(read('deck/CpuDeckPicker.tsx').includes('onClick={usable ? onClick : undefined}'), '🔴使用できないデッキを対戦の画面で選べる');
-  ok(read('deck/CpuDeckPicker.tsx').includes('cpuDecks.filter(d => isDeckUsable(d, cardMap))'), '🔴使用できない CPU デッキがランダムで選ばれる');
+  ok(read('deck/CpuDeckPicker.tsx').includes('cpuDecks.filter(d => isDeckUsable(d, cardMap, variantNumIndex))'), '🔴使用できない CPU デッキがランダムで選ばれる');
   ok(/pickableDecks = shownDecks\.filter\(d => isDeckUsable/.test(read('MatchmakingScreen.tsx')), '🔴使用できないデッキが最初から選ばれる');
   for (const f of ['DebugBattleScreen.tsx', 'SpectateScreen.tsx']) ok(!/isDeckUsable|isCpuPlayable/.test(read(f)) && read(f).includes('shownCpuDecks'), `🔴${f}: 使用できないデッキを一覧から消している（暗く出す）`);
 });
@@ -113989,7 +113994,7 @@ test('2026-12-26 CPUデッキのアップロード：3戦2勝の判定・同名�
   eq(trialVerdict(['win', 'none', 'none']), 'fail', '🔴決着なしを勝ちに数えた');
   eq(trialVerdict(['lose', 'none']), 'fail', '残り全勝でも届かないのに続けた');
   // テストの相手はアプリに保存した専用の写し（だれかのデッキを直しても変わらない）。
-  ok(isCpuPlayable(UPLOAD_OPPONENT, cardMap), '🔴アップロードのテスト相手が対戦に出せない');
+  ok(isCpuPlayable(UPLOAD_OPPONENT, cardMap, buildVariantNumIndex([])), '🔴アップロードのテスト相手が対戦に出せない');
   eq([...UPLOAD_OPPONENT.mainDeck, ...UPLOAD_OPPONENT.lrigDeck].filter(n => !cardMap.has(n)).join(','), '', '🔴テスト相手にカードデータの無い番号がある');
   const editor = fs.readFileSync(join(root, 'src/screens/DeckEditorScreen.tsx'), 'utf8');
   ok(editor.includes('{!preview && <CardSearchPanel') && editor.includes('data-testid="preview-download"'), '🔴見るだけの画面でカードを足せる／ダウンロードのボタンが無い');
@@ -114004,8 +114009,8 @@ asyncTest('2026-12-26 CPUデッキのアップロード：テスト対戦が決�
   const signi = [...cardMap.values()].filter(c => c.Type === 'シグニ' && c.Level === '1' && (c.EffectText ?? '-') === '-').slice(0, 10).map(c => c.CardNum);
   eq(signi.length, 10, '標本のシグニが足りない');
   const deck = { id: 'a', name: 'a', kind: 'cpu', lrigDeck: [center], centerLrig: center, mainDeck: signi.flatMap(n => [n, n, n, n]) } as Deck;
-  ok(isCpuPlayable(deck, cardMap), '標本のデッキが対戦に出せない');
-  ok(!isCpuPlayable({ ...deck, mainDeck: deck.mainDeck.slice(1) }, cardMap), '🔴39枚のデッキでテストできる');
+  ok(isCpuPlayable(deck, cardMap, buildVariantNumIndex([])), '標本のデッキが対戦に出せない');
+  ok(!isCpuPlayable({ ...deck, mainDeck: deck.mainDeck.slice(1) }, cardMap, buildVariantNumIndex([])), '🔴39枚のデッキでテストできる');
   const cards = [...cardMap.values()];
   const before = currentRng();
   let games = 0;
@@ -116053,6 +116058,60 @@ test('v1.077 WX26-P2-019: 相手の＜宇宙＞はレベル１として扱わな
   const m = refreshDeckLevels({ ...c0, cardMap: new InstanceMap(cardMap as Map<string, CardData>), effectsMap, isOwnerTurn: true } as ExecCtx).cardMap;
   ok(matchesFilter(cardOf(m, s3 + '#8'), { level: 1 }, undefined, undefined, undefined, 3), '🔴自分の場の＜宇宙＞をレベル１として扱えない');
   ok(!matchesFilter(cardOf(m, s3 + '#9'), { level: 1 }, undefined, undefined, undefined, 3), '🔴相手の＜宇宙＞まで広がった');
+}));
+
+// ═══ v1.078 CPU観戦の報告2件＋使用できないデッキ ═══
+const ctx078 = (me: PlayerState, foe: PlayerState, policy: CpuPolicy): CpuMoveCtx => {
+  const cm = new InstanceMap<CardData>(cardMap) as Map<string, CardData>, em = new InstanceMap<CardEffect[]>(effectsMap) as Map<string, CardEffect[]>;
+  const all = [...cardMap.values()];
+  return { actor: me, opponent: foe, allCards: all, battleCards: all, cardMap: cm, effectsMap: em, policy, reserveFor: () => undefined,
+    lookahead: { cardMap: cm, effectsOf: id => em.get(id) ?? [], effectsMap: em, turnPhase: 'MAIN', isCpuTurn: true, policy } } as CpuMoveCtx;
+};
+test('v1.078 報告a1442961: CPU は《†ハニエル†》を、公開する＜天使＞が手札にあるうちに先に出す', () => withSavedCursor(() => {
+  const first = (policy: CpuPolicy) => {
+    const me = mkState({ signi: ['WX21-Re08#t', null, null], hand: 0, energy: 6, lrig: ['WX06-001#L'] });
+    me.hand = ['WX06-016#m', 'WX14-075#h']; me.lrig_deck = ['WX06-011#a'];
+    me.deck = Array.from({ length: 12 }, (_, i) => `WX06-016#d${i}`); me.energy = Array.from({ length: 6 }, (_, i) => `WX06-016#e${i}`);
+    me.life_cloth = ['WD01-009#l1', 'WD01-009#l2'];
+    // 報告の盤面＝相手は《Ｃ・Ｍ・Ｒ》《Ｒ・Ｍ・Ｎ》《Ｇ・Ｒ・Ｂ》（小さい《Ｇ・Ｒ・Ｂ》の正面が左）。
+    const foe = mkState({ signi: ['WX05-022#x', 'WD03-009#y', 'WX02-036#z'], hand: 6, lrig: ['WX05-003#L'] }); foe.life_cloth = [];
+    const m = searchCpuMove(ctx078(me, foe, policy), 'MAIN', { width: 4, depth: 4, pendingSpell: false }).move;
+    return m?.kind === 'deploy' ? m.id : `${m?.kind}`;
+  };
+  eq(first(DEFAULT_CPU_POLICY), 'WX14-075#h', '🔴《ムンカルン》を先に出し、《ハニエル》を出せなくする');
+  eq(first(CPU_POLICIES['legacy-upreuse']), 'WX06-016#m', '前提崩れ＝従来の挙動で《ムンカルン》を先に出さない');
+}));
+test('v1.078 報告a1442961: 効果で場に出したシグニの【出】も先読みする（公開できない《†ハニエル†》は残らない）', () => withSavedCursor(() => {
+  const stays = (hand: string[], policy: CpuPolicy) => {
+    const me = mkState({ signi: [null, null, null], hand: 0, lrig: ['WX06-001#L'] });
+    me.hand = hand;
+    const put = { effectId: 'T078', effectType: 'ACTIVATED', duration: 'INSTANT', action: { type: 'ADD_TO_FIELD', owner: 'self',
+      source: { type: 'HAND_CARD', owner: 'self', count: 1, upToCount: false, filter: { cardType: 'シグニ', color: '黒' } } } } as unknown as CardEffect;
+    const r = simulateEffect(put, 'WX06-011#a', me, mkState({}), ctx078(me, mkState({}), policy).lookahead);
+    return !!r?.cpu.field.signi.some(z => z?.at(-1) === 'WX14-075#h');
+  };
+  eq(stays(['WX14-075#h'], DEFAULT_CPU_POLICY), false, '🔴公開する＜天使＞が無いのに場に残ると読む');
+  eq(stays(['WX14-075#h', 'WX06-016#m'], DEFAULT_CPU_POLICY), true, '公開できるのに残らないと読む');
+  eq(stays(['WX14-075#h'], CPU_POLICIES['legacy-upreuse']), true, '前提崩れ＝従来の挙動で残ると読まない');
+}));
+test('v1.078 報告5154e320: CPU の「シグニをアップする」はダウンしているシグニへ・《ダウン》の【起】はアップし直せばもう一度使える', () => withSavedCursor(() => {
+  const pick = (policy: CpuPolicy) => {
+    const me = mkState({ signi: ['WX09-010#r', null, 'WX01-035#a'] });
+    me.field.signi_down = [false, false, true];
+    return pickCpuTargets({ type: 'SELECT_TARGET', candidates: ['WX09-010#r', 'WX01-035#a'], count: 1, optional: false, targetScope: 'self_field',
+      thenAction: { type: 'UP', target: { type: 'SIGNI', owner: 'self', count: 1 } } } as never,
+    { cpuState: me, oppState: mkState({}), cardMap: new InstanceMap<CardData>(cardMap), effectsOf: id => effectsMap.get(getCardNumG(id)) ?? [], policy }).join();
+  };
+  eq(pick(DEFAULT_CPU_POLICY), 'WX01-035#a', '🔴アップしているシグニをアップする');
+  eq(pick(CPU_POLICIES['legacy-upreuse']), 'WX09-010#r', '前提崩れ＝従来の挙動でアップしているシグニを選ばない');
+  const can = (policy: CpuPolicy, used: number, down = false) => {
+    const me = mkState({ signi: ['WX01-035#a', null, null], energy: 0, lrig: ['WD13-003#L'] });
+    me.energy = ['WD01-009#e1', 'WD01-009#e2', 'WD01-009#e3']; me.field.signi_down = [down, false, false];
+    me.cpu_activated_effect_ids_this_turn = Array(used).fill('WX01-035-E1');
+    return listCpuMoves(ctx078(me, mkState({ signi: ['WD01-009#x', null, null] }), policy), 'MAIN', { pendingSpell: false }).some(m => m.kind === 'activate');
+  };
+  eq([can(DEFAULT_CPU_POLICY, 0), can(DEFAULT_CPU_POLICY, 1), can(DEFAULT_CPU_POLICY, 1, true), can(DEFAULT_CPU_POLICY, 3)].join(), 'true,true,false,false', '🔴アップし直した【起】を使えない／ダウンしたまま使う／歯止めが無い');
+  eq(can(CPU_POLICIES['legacy-upreuse'], 1), false, '前提崩れ＝従来の挙動で2回目を使える');
 }));
 
 void (async () => {

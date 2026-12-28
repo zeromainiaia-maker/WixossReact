@@ -50,12 +50,13 @@ interface Props {
 interface SortableDeckCardProps {
   deck: Deck;
   cardMap: Map<string, CardData>;
+  variantNumIndex: Map<string, string[]>;
   isCpuKind: boolean;
   isSortMode: boolean;
   onClick: () => void;
 }
 
-function SortableDeckCard({ deck, cardMap, isCpuKind, isSortMode, onClick }: SortableDeckCardProps) {
+function SortableDeckCard({ deck, cardMap, variantNumIndex, isCpuKind, isSortMode, onClick }: SortableDeckCardProps) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: deck.id });
 
   const style: React.CSSProperties = {
@@ -89,7 +90,7 @@ function SortableDeckCard({ deck, cardMap, isCpuKind, isSortMode, onClick }: Sor
       )}
       {/* 🆕2026-11-29＝アシスト左右があるデッキは3枚（`DeckThumbnail`）。デッキ枚数の行は消した（ユーザー要望）。 */}
       {/* カードデータを読み込むまでは判定しない（全部が使用不可に見えるため）。 */}
-      <DeckThumbnail deck={deck} cardMap={cardMap} marginBottom={12} unusableReasons={cardMap.size > 0 ? deckUnusableReasons(deck, cardMap) : []} />
+      <DeckThumbnail deck={deck} cardMap={cardMap} marginBottom={12} unusableReasons={cardMap.size > 0 ? deckUnusableReasons(deck, cardMap, variantNumIndex) : []} />
       <p style={{ fontSize: '14px', fontWeight: 'bold', margin: 0, overflowWrap: 'anywhere' }}>{deck.name}</p>
     </div>
   );
@@ -233,6 +234,7 @@ export default function DeckListScreen({ decks, cards, variantCards, kind, openF
                     key={deck.id}
                     deck={deck}
                     cardMap={cardMap}
+                    variantNumIndex={variantNumIndex}
                     isCpuKind={isCpuKind}
                     isSortMode={isSortMode}
                     onClick={() => onEditDeck?.(deck.id)}

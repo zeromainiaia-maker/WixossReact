@@ -452,7 +452,9 @@ export function pickCpuTargets(inter: Inter<'SELECT_TARGET'>, ctx: CpuInteractio
     //     このターンはもう使えない＝後ろへ。🔴旧＝《ヘブン》の【ランサー】をアタック済みの《幻獣　ウサ》に渡していた。
     const attackKw = action?.type === 'GRANT_KEYWORD'
       && /ランサー|アサシン|クラッシュ/.test(String((action as { keyword?: unknown }).keyword ?? ''));
-    const wasted = (id: string) => Number((action?.type === 'DOWN' || (attackKw && isCpuOwned(id, cpuState)))
+    // 🆕2026-12-28（報告 5154e320）＝「アップする」は逆＝**既にアップしている札を後ろへ**（`upReuse`）。
+    const upWaste = action?.type === 'UP' && (ctx.policy ?? DEFAULT_CPU_POLICY).upReuse > 0;
+    const wasted = (id: string) => upWaste ? Number(!targetIsAlreadyDown(id, ctx.cpuState, ctx.oppState)) : Number((action?.type === 'DOWN' || (attackKw && isCpuOwned(id, cpuState)))
       && targetIsAlreadyDown(id, ctx.cpuState, ctx.oppState));
     // 🆕2026-12-14（ユーザー指摘）＝【アサシン】【ランサー】は**正面が埋まっている**シグニへ（空いていれば元から通る）・
     //   【ダブル／トリプルクラッシュ】は**正面が空いている**シグニへ渡すと割る枚数が増える。

@@ -46,7 +46,7 @@ export function PlayerDeckPicker({ decks, cardMap, variantMap, variantNumIndex, 
           <section data-testid="recent-decks" style={{ marginBottom: 16, paddingBottom: 16, borderBottom: '1px solid #222' }}>
             <h3 style={{ margin: '0 0 8px', fontSize: 14, color: '#aaa' }}>最近使用したデッキ</h3>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 12 }}>
-              {recentDecks.map(deck => <DeckTile key={deck.id} deck={deck} testId={`recent-deck-${deck.name}`} isSelected={selectedId === deck.id} color={accent} onClick={() => onSelect(deck.id)} cardMap={cardMap} myUserId={myUserId} />)}
+              {recentDecks.map(deck => <DeckTile key={deck.id} deck={deck} testId={`recent-deck-${deck.name}`} isSelected={selectedId === deck.id} color={accent} onClick={() => onSelect(deck.id)} cardMap={cardMap} variantNumIndex={variantNumIndex} myUserId={myUserId} />)}
             </div>
           </section>
         )}
@@ -58,7 +58,7 @@ export function PlayerDeckPicker({ decks, cardMap, variantMap, variantNumIndex, 
           <DeckFolderHeader name={open.name} count={open.decks.length} accent={accent} onBack={() => setOpenFolder(null)} />
           <DeckFormatGroups decks={open.decks} formatOf={formatOf} accent={accent} renderGroup={(_, groupDecks) => (
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 12 }}>
-              {groupDecks.map(deck => <DeckTile key={deck.id} deck={deck} isSelected={selectedId === deck.id} color={accent} onClick={() => onSelect(deck.id)} cardMap={cardMap} myUserId={myUserId} />)}
+              {groupDecks.map(deck => <DeckTile key={deck.id} deck={deck} isSelected={selectedId === deck.id} color={accent} onClick={() => onSelect(deck.id)} cardMap={cardMap} variantNumIndex={variantNumIndex} myUserId={myUserId} />)}
             </div>
           )} />
         </>
