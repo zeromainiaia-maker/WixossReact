@@ -30,11 +30,14 @@ import { getSigniAttackKeywordState } from './signiAttackKeywords';
 import { attackBannedSignis, crashesAreLethal, crashLanesOf, lrigCrashCount, signiAttacksLeft, survivesBattle, zoneCanStillAttack, type CrashLane, type CrashLaneCtx } from './crashLanes';
 import { DEFAULT_CPU_POLICY, type CpuPolicy } from './cpuPolicy';
 import { withPendingSelfLoss } from './cpuPendingLoss';
+import { levelChangeValue, lookaheadView } from './cpuBoardView';
+import { quietGainOf, withQuietGain } from './cpuQuietGain';
 import { guessSpecOf } from './cpuDeclareGuess';
 import { guardableHandIndices } from './guard';
+import { buildRearrangeSigniArrangement } from './rearrangeSigniUi';
 import { fieldDownCandidates, payFieldDownCost } from './fieldDownCost';
 import {
-  isDeclineOption, pickCpuAllocatePower, pickCpuChoice, pickCpuEmptySigniZone, pickRiseOntoZone, pickCpuLookReorder, pickCpuRearrange, pickCpuSearch, pickCpuTargets, pickCpuVirusZone,
+  choiceActionValue, cpuPayForOption, isDeclineOption, pickCpuAllocatePower, pickCpuChoice, pickCpuEmptySigniZone, pickRiseOntoZone, pickCpuLookReorder, pickCpuRearrange, pickCpuSearch, pickCpuTargets, pickCpuVirusZone,
   type CpuInteractionCtx,
 } from './cpuInteraction';
 import { REMOVAL_TYPES, removalTargetExists } from './cpuArts';
@@ -59,6 +62,10 @@ import { acAll } from '../../engine/effectConditions';
  * ⚠**本番の乱数列を消費しない**＝シミュレーション中だけ固定 seed の列に差し替えて戻す。
  */
 export interface LookaheadCtx {
+  /** 🆕2026-12-29＝この先読みの対話に出た札（中身が見えた札・`cpuQuietGain.ts`）。 */
+  seenRefs?: string;
+  /** 🆕2026-12-29＝グロウ用に残すエナ（任意のコスト・支払いのある肢で払うエナの選び方を本番と揃える）。 */
+  energyReserve?: CpuInteractionCtx['energyReserve'];
   /** 🆕2026-12-28＝伏せた山の並びの何通り目か（「引いて残りは捨てる」手の比較用・省略＝0）。 */
   drawSample?: number;
   /** カード番号 → カード（instance ID でも引ける `InstanceMap` を渡す）。 */
@@ -371,7 +378,9 @@ function afterPendingAttack(cpu0: PlayerState, opp0: PlayerState, ctx: Lookahead
  * ⚠**除去圏（「パワー○以下」593効果）の閾値跨ぎは第2段**（未実装＝`S-10` の登録票③）。
  * ⚠**旧挙動は `CPU_POLICIES['legacy-power']` で再現できる**（A/B の A 側）。
  */
-export function evaluateBoard(cpu0: PlayerState, opp0: PlayerState, ctx: LookaheadCtx): number {
+export function evaluateBoard(cpu0: PlayerState, opp0: PlayerState, ctx0: LookaheadCtx): number {
+  // 🆕2026-12-29＝解決の途中で変わったレベル・カードを当てて採点する（`levelAware`）。
+  const ctx = lookaheadView(ctx0, cpu0, opp0);
   // 🆕2026-12-28（報告 c72bd49a）＝このターン中に必ず失う手札・エナ・ライフは、もう無いものとして数える（`pendingSelfLoss`）。
   const settle = (st: PlayerState) => (ctx.policy ?? DEFAULT_CPU_POLICY).pendingSelfLoss > 0
     ? withPendingSelfLoss(st, id => (cardOf(ctx.cardMap, id) ?? ctx.cardMap.get(id))?.Guard === '1') : st;
@@ -857,8 +866,32 @@ export function evaluateBoard(cpu0: PlayerState, opp0: PlayerState, ctx: Lookahe
     cardMap: ctx.cardMap, effectsOf: ctx.effectsOf, policy: ctx.policy, turnPhase: ctx.turnPhase, isCpuTurn: cpuActive, noAttack,
     crash: cctx, cpuLanes, oppLanes, canAttack, guardCost: W.hand + W.guardKept,
   }) : 0;
+  /**
+   * 🆕2026-12-29（`cheerAttack`）＝**チアゾーンのシグニのアタックで倒せる相手のシグニ**（相手のシグニゾーンを1つ選んでアタックする・ライフは割らない・
+   *   アタックした側は落ちない）。このターンにまだアタックできるなら `battleDoomedOpp` と同じ数え方、そうでなければ次のターンの見込み（`nextTurnLoss`）。
+   *   🔴旧＝チアゾーンのシグニは効果の点だけ＝パワーの高いシグニを置く得も、除去される損も見ていなかった。
+   */
+  const cheerAttackOf = (me: PlayerState, them: PlayerState): number => {
+    const id = me.field.cheer;
+    if (!id || isZoneFrozen(me, 3) || (me === cpu ? cpuBanned : oppBanned).has(id) || signiAttacksLeft(me) !== Infinity) return 0;
+    const now = (me === cpu) === cpuActive;
+    const phaseNow = ctx.turnPhase === 'MAIN' || ctx.turnPhase === 'ATTACK_ARTS' || ctx.turnPhase === 'ATTACK_SIGNI' || (me === opp && ctx.turnPhase === 'ATTACK_ARTS_OP');
+    if (now && (noAttack || (phaseNow && me.field.cheer_down))) return 0;
+    const power = scoringPowerOf(id, ctx, powersNow);
+    const best = [0, 1, 2].reduce((max, zi) => {
+      const target = topOf(them, zi), front = topOf(me, 2 - zi);
+      if (!target || cpuAttackValueOf(power, scoringPowerOf(target, ctx, powersNow)) !== 'winBattle' || survives(target, them)) return max;
+      // 正面の自分のシグニがもう倒せるなら、そちらで数えている。
+      if (now && phaseNow && front && canAttack(me, 2 - zi) && cpuAttackValueOf(scoringPowerOf(front, ctx, powersNow), scoringPowerOf(target, ctx, powersNow)) === 'winBattle') return max;
+      return Math.max(max, signiValue(them, zi) + W.openLane - W.energy);
+    }, 0);
+    return best * (now && phaseNow ? guardedHalf : (W.nextTurnLoss ?? 0) * 0.5);
+  };
+  const cheerAttack = pol.cheerAttack > 0 && (cpu.field.cheer || opp.field.cheer) ? (cheerAttackOf(cpu, opp) - cheerAttackOf(opp, cpu)) * pol.cheerAttack : 0;
   return fieldValue(cpu) - fieldValue(opp)
-    + traps + unseen
+    + traps + unseen + cheerAttack
+    + levelChangeValue(cpu, opp, ctx, signiValue)
+    + (quietGainOf(cpu) - quietGainOf(opp))
     + spellCount + grantedAttack + beat + trashFuel + coins + lrigReady + lrigAgain + rideLoss + crossSlot
     + (openLanes(cpu, opp) - openLanes(opp, cpu) + keywordLanes) * W.openLane
     + (attackerOpenLanes + crashNow.lancerLanes) * W.turnDamage
@@ -899,7 +932,8 @@ function turnBoundPower(e: CardEffect): boolean {
  * 🔴旧＝「バニッシュする」は対象がいてもいなくても同じ点＝どの場面でどれを出すかの違いが採点に出なかった。
  * 🔑渡した側の盤面は直前のシグニが解いた後＝先のシグニが除いた相手を、後のシグニがもう一度数えない。
  */
-export function attackTriggerGap(cpu: PlayerState, opp: PlayerState, ctx: LookaheadCtx): number {
+export function attackTriggerGap(cpu: PlayerState, opp: PlayerState, ctx0: LookaheadCtx): number {
+  const ctx = lookaheadView(ctx0, cpu, opp);
   if (ctx.noAttackPhase) return 0;
   const lctx: LookaheadCtx = { ...ctx, turnPhase: 'ATTACK_SIGNI' };
   let c = cpu, o = opp, gap = 0;
@@ -916,6 +950,19 @@ export function attackTriggerGap(cpu: PlayerState, opp: PlayerState, ctx: Lookah
     gap += evaluateBoard(c, o, ctx) - before - effectValueOf(effs, 'field', ctx.policy)
       - conditionAdjust(effs, cpu, ctx.cardMap, ctx.policy) * (ctx.policy ?? DEFAULT_CPU_POLICY).conditionProgressValue;
   }
+  // 🆕2026-12-29（`cheerAttack`）＝チアゾーンのシグニもアタックする（シグニゾーンのシグニの後）＝アタック時の【自】も解く。
+  const cheer = c.field.cheer;
+  if ((ctx.policy ?? DEFAULT_CPU_POLICY).cheerAttack > 0 && cheer && !c.field.cheer_down && !isZoneFrozen(c, 3) && signiAttacksLeft(c) > 0) {
+    const effs = cpuAttackTriggerEffectsOf(cheer, 'ON_ATTACK_SIGNI', c, o, lctx);
+    if (effs.length > 0) {
+      const before = evaluateBoard(c, o, ctx);
+      for (const e of effs) {
+        const after = simulateEffect(e, cheer, c, o, lctx);
+        if (after) { c = after.cpu; o = after.opp; }
+      }
+      gap += evaluateBoard(c, o, ctx) - before - effectValueOf(effs, 'field', ctx.policy);
+    }
+  }
   return gap;
 }
 
@@ -931,7 +978,7 @@ function answer(pending: PendingInteractionDef, ctx: ExecCtx, lctx: LookaheadCtx
   const opponentChooses = 'opponentResponds' in pending && pending.opponentResponds === true;
   const me = opponentChooses ? ctx.otherState : ctx.ownerState;
   const them = opponentChooses ? ctx.ownerState : ctx.otherState;
-  const ictx: CpuInteractionCtx = { cpuState: me, oppState: them, cardMap: lctx.cardMap, effectsOf: lctx.effectsOf, followUpCost };
+  const ictx: CpuInteractionCtx = { cpuState: me, oppState: them, cardMap: lctx.cardMap, effectsOf: lctx.effectsOf, followUpCost, policy: lctx.policy };
   switch (pending.type) {
     case 'SELECT_TARGET': {
       const heuristic = pickCpuTargets(pending, ictx);
@@ -948,12 +995,17 @@ function answer(pending: PendingInteractionDef, ctx: ExecCtx, lctx: LookaheadCtx
     case 'SEARCH': return resumeSearch(pickCpuSearch(pending, ictx), pending, ctx);
     case 'CHOOSE': {
       // 🆕2026-09-27＝「AかB」は各肢を解決して比べる（比べられなければ従来の選び方）。
-      const best = opponentChooses ? null : bestChoiceByLookahead(pending, ctx, lctx, followUpCost, choiceDepth);
-      if (best) return resumeChoose(best, pending, ctx);
+      const best = bestChoiceByLookahead(pending, ctx, lctx, followUpCost, choiceDepth);
+      if (best) {
+        const done1 = resolveChoice(best, pending, ctx, lctx);
+        if (done1) return done1;
+      }
       // 🆕2026-10-26＝「４つから２つまで選ぶ」は組み合わせを解決して比べる（`multiChoiceLookahead`）。
       const bestMulti = opponentChooses ? null : bestMultiChoiceByLookahead(pending, ctx, lctx, followUpCost, choiceDepth);
       if (bestMulti) return resumeChoose(bestMulti, pending, ctx);
-      const picked = pickCpuChoice(pending, ictx);
+      // 🆕2026-12-29＝「する」側が2つ以上あるときは、どれをするかを先に比べる（支払いのある肢も・`choiceAll`）。
+      const accept = choiceAllOn(lctx) && !opponentChooses && !pending.multiSelect ? bestAcceptByLookahead(pending, ctx, lctx, followUpCost, choiceDepth) : null;
+      const picked = (accept && cpuPayForOption(pending.options.find(o => o.id === accept)!, { ...ictx, energyReserve: lctx.energyReserve })) || pickCpuChoice(pending, ictx);
       const id = picked[0] ?? '';
       const opt = pending.options.find(o => o.id === id);
       if (pending.leaveSubstituteAsk || pending.costlessOpponentChoice) return resumeChoose(id, pending, ctx);
@@ -989,8 +1041,16 @@ function answer(pending: PendingInteractionDef, ctx: ExecCtx, lctx: LookaheadCtx
       return resumeSelectVirusZone(pickCpuVirusZone(pending, pending.owner === 'self' ? ctx.ownerState : ctx.otherState, { ...ictx, targetIsCpu: pending.owner === 'self' }), pending, ctx);
     case 'ALLOCATE_POWER': return resumeAllocatePower(pickCpuAllocatePower(pending, { ...ictx, fieldPowers: () => lctx.powersOf?.(ctx.ownerState, ctx.otherState) ?? new Map() }), pending, ctx);
     case 'REARRANGE_SIGNI': {
-      const choice = pickCpuRearrange(pending);
-      return choice ? resumeRearrangeSigni(choice, pending, ctx) : null;
+      if ((lctx.policy ?? DEFAULT_CPU_POLICY).rearrangeSim <= 0) {
+        const choice = pickCpuRearrange(pending);
+        return choice ? resumeRearrangeSigni(choice, pending, ctx) : null;
+      }
+      // 🆕2026-12-29（CP-37 の残り）＝途中に配置し直しがある効果も最後まで解く（旧＝「しない」を選んだ時点で解けない扱い＝
+      //   その効果は探索に入らず、対象も選択肢も比べられなかった）。
+      const best = choiceDepth < CHOICE_DEPTH ? bestRearrange(pending, ctx, lctx, withTurnDamage(lctx), followUpCost, choiceDepth + 1) : undefined;
+      const side = pending.owner === 'self' ? ctx.ownerState : ctx.otherState;
+      const arr = best === undefined ? pickCpuRearrange(pending) : best;
+      return resumeRearrangeSigni(buildRearrangeSigniArrangement(arr, pending.mode, side.field.signi, side.field.signi_traps), pending, ctx);
     }
     case 'REVEAL_CARDS': return resumeRevealCards(pending, ctx);
     default: return null;
@@ -1019,14 +1079,21 @@ function runToDone(
   first: ExecResult, base: ExecCtx, lctx: LookaheadCtx, followUpCost: DeclarationScalingCost | undefined, choiceDepth: number,
 ): { cpu: PlayerState; opp: PlayerState } | null {
   let result = first;
+  const quiet = (lctx.policy ?? DEFAULT_CPU_POLICY).peekSwap > 0;
+  let seen = lctx.seenRefs ?? '';
   for (let step = 0; !result.done; step++) {
     if (step >= STEP_CAP) return null;
-    const next = answer(result.pending, { ...base, ownerState: result.ownerState, otherState: result.otherState, logs: result.logs }, lctx,
+    if (quiet) seen += JSON.stringify(result.pending);
+    const next = answer(result.pending, { ...base, ownerState: result.ownerState, otherState: result.otherState, logs: result.logs }, quiet ? { ...lctx, seenRefs: seen } : lctx,
       followUpCost, choiceDepth);
     if (!next) return null;
     result = next;
   }
   let end = { cpu: result.ownerState, opp: result.otherState };
+  // 🆕2026-12-29＝枚数が変わらない入れ替え（相手の手札・ライフクロス・引いて捨てる）の点（`peekSwap`）。
+  if (quiet) {
+    end = withQuietGain({ cpu: base.ownerState, opp: base.otherState }, end, { cardMap: lctx.cardMap, effectsOf: lctx.effectsOf, policy: lctx.policy, seen });
+  }
   // 🆕2026-12-27（報告 c208935d）＝この効果で【ビート】になったカードの【自】も解決する（`beatValue`）。
   if ((lctx.policy ?? DEFAULT_CPU_POLICY).beatValue > 0 && !lctx.inLeaveTrigger && end.cpu.beat_became_just?.length) end = applyBeatTriggersSim(base.ownerState, end, lctx);
   // 🆕2026-12-28（報告 a1442961）＝この効果で場に出たシグニの【出】も解決する（`placedTriggers`）。
@@ -1038,6 +1105,31 @@ function runToDone(
 
 /** 🆕2026-09-27＝選択肢の先読みの入れ子の上限（肢の中でまた「AかB」が出たら、そこから先は従来の選び方）。 */
 const CHOICE_DEPTH = 2;
+
+const choiceAllOn = (lctx: LookaheadCtx) => (lctx.policy ?? DEFAULT_CPU_POLICY).choiceAll > 0;
+
+/** 肢を1つ選んで解決する（支払いのある肢は本番と同じ選び方で払う・相手が選ぶ形は相手が払う）。払えなければ `null`。 */
+function resolveChoice(id: string, pending: Extract<PendingInteractionDef, { type: 'CHOOSE' }>, ctx: ExecCtx, lctx: LookaheadCtx): ExecResult | null {
+  const opt = pending.options.find(o => o.id === id);
+  if (!opt) return null;
+  if (pending.leaveSubstituteAsk || pending.costlessOpponentChoice) return resumeChoose(id, pending, ctx);
+  const paid = cpuPayForOption(opt, pending.opponentResponds
+    ? { cpuState: ctx.otherState, cardMap: lctx.cardMap } : { cpuState: ctx.ownerState, cardMap: lctx.cardMap, energyReserve: lctx.energyReserve });
+  if (!paid) return null;
+  if (pending.opponentResponds) return resumeOpponentPayOptional(id, paid.slice(1), pending, ctx);
+  return opt.costColors?.length || opt.coinCost ? resumeOptionalCost(id, paid.slice(1), pending, ctx) : resumeChoose(id, pending, ctx);
+}
+
+/** 「する」側の肢が2つ以上ある「してもよい」で、どれをするか（する／しないは呼び出し側が比べる）。 */
+function bestAcceptByLookahead(
+  pending: Extract<PendingInteractionDef, { type: 'CHOOSE' }>, ctx: ExecCtx, lctx: LookaheadCtx,
+  followUpCost: DeclarationScalingCost | undefined, choiceDepth: number,
+): string | null {
+  const avail = pending.options.filter(o => o.available);
+  const accepts = avail.filter(o => !isDeclineOption(o));
+  if (accepts.length < 2 || accepts.length === avail.length) return null;
+  return bestChoiceByLookahead({ ...pending, options: accepts }, ctx, lctx, followUpCost, choiceDepth);
+}
 
 /**
  * 🆕2026-09-27（ユーザー指摘「WDA3 のディノスを CPU が弱く使っている」）＝**「AかB」の選択肢を、各肢を解決した盤面で比べる**。
@@ -1056,22 +1148,31 @@ function bestChoiceByLookahead(
   if ((lctx.policy ?? DEFAULT_CPU_POLICY).choiceLookahead <= 0) return null;   // 旧挙動（`legacy-choice`）
   // 🆕2026-12-15＝カード名の宣言（`nameDeclare`）も比べない＝先読みは相手のデッキの並びまで知って解決する（当て物が当たり放題になる）。
   //   宣言は `cpuDeclareName.ts` が公開情報だけで決める。
-  if (pending.multiSelect || pending.namePool || pending.nameDeclare || pending.opponentResponds || pending.leaveSubstituteAsk || pending.costlessOpponentChoice) return null;
+  if (pending.multiSelect || pending.namePool || pending.nameDeclare) return null;
+  // 🆕2026-12-29（`choiceAll`）＝先読みの中で**相手が選ぶ**形は、相手が自分に一番都合のよい肢を選ぶと読む（旧＝乱数）。
+  const all = choiceAllOn(lctx);
+  const byOpponent = !!pending.opponentResponds;
+  if (!all && (byOpponent || pending.leaveSubstituteAsk || pending.costlessOpponentChoice)) return null;
   // 🔴2026-12-22（報告 21005173）＝当て物の宣言（色・種類・レベル・アイコン）も比べない＝手札や山の実物で解決して当たり放題だった。
   if (guessSpecOf(pending)) return null;
   const avail = pending.options.filter(o => o.available);
-  if (avail.some(isDeclineOption) || avail.some(o => o.costColors?.length || o.coinCost)) return null;
+  if (avail.some(isDeclineOption) && !(all && byOpponent)) return null;
+  if (!all && avail.some(o => o.costColors?.length || o.coinCost)) return null;
   if (avail.length < 2) return null;
   let best: { id: string; v: number } | null = null;
   let tied = false, worse = false;
-  for (const o of avail) {
-    const end = runToDone(resumeChoose(o.id, pending, ctx), ctx, lctx, followUpCost, choiceDepth + 1);
+  // 同点なら効果そのものの点が高い肢（それも同じなら先頭）。
+  const order = !all ? avail : avail.map((o, i) => ({ o, i, s: choiceActionValue(o.action, lctx.policy) * (byOpponent ? -1 : 1) }))
+    .sort((a, b) => b.s - a.s || a.i - b.i).map(x => x.o);
+  for (const o of order) {
+    const first = resolveChoice(o.id, pending, ctx, lctx);
+    const end = first && runToDone(first, ctx, lctx, followUpCost, choiceDepth + 1);
     if (!end) continue;
-    const v = evaluateBoard(end.cpu, end.opp, lctx);
+    const v = evaluateBoard(end.cpu, end.opp, lctx) * (byOpponent ? -1 : 1);
     if (!best || v > best.v) { worse ||= !!best; best = { id: o.id, v }; tied = false; } else if (v === best.v) tied = true; else worse = true;
   }
   // 🔴2026-12-29（報告 cba1c0ec）＝一番良い肢が2つあっても、それより悪い肢があるなら良いほうの先頭を取る。旧＝全部の肢から乱数＝悪い肢も選んだ。
-  return best && (!tied || worse) ? best.id : null;
+  return best && (all || !tied || worse) ? best.id : null;
 }
 
 /**
@@ -1082,10 +1183,12 @@ function bestChoiceByLookahead(
  * ■ 支払いのある肢は比べない（従来どおり）。断る肢も比べる（応答者にとっては本物の選択）。同点なら `null`＝従来の選び方。
  */
 export function pickCpuResponderChoiceByLookahead(pending: PendingInteractionDef, ctx: ExecCtx, lctx: LookaheadCtx): string | null {
+  // 🆕2026-12-29（`choiceAll`）＝CPU が払う肢（「《無》を支払ってもよい」）も、払った盤面と払わない盤面で比べる（旧＝払えるなら必ず払う）。
+  const all = choiceAllOn(lctx);
   if (pending.type !== 'CHOOSE' || pending.multiSelect || pending.namePool || pending.nameDeclare || guessSpecOf(pending)) return null;
   if ((lctx.policy ?? DEFAULT_CPU_POLICY).choiceLookahead <= 0) return null;
   const avail = pending.options.filter(o => o.available);
-  if (avail.length < 2 || avail.some(o => o.costColors?.length || o.coinCost)) return null;
+  if (avail.length < 2 || (!all && avail.some(o => o.costColors?.length || o.coinCost))) return null;
   const prevRng = currentRng();
   setRng(mulberry32(0x5eed));
   try {
@@ -1099,17 +1202,30 @@ export function pickCpuResponderChoiceByLookahead(pending: PendingInteractionDef
     let best: { id: string; v: number } | null = null;
     let tied = false, worse = false;
     for (const o of avail) {
-      const end = runToDone(resumeChoose(o.id, pending, hidden), hidden, ownerLctx, undefined, 1);
+      const paid = all && pending.opponentResponds && !pending.leaveSubstituteAsk && !pending.costlessOpponentChoice
+        ? cpuPayForOption(o, { cpuState: hidden.otherState, cardMap: lctx.cardMap, energyReserve: lctx.energyReserve }) : [o.id];
+      if (!paid) continue;
+      const end = runToDone(paid.length > 1 || (all && pending.opponentResponds && !pending.leaveSubstituteAsk && !pending.costlessOpponentChoice)
+        ? resumeOpponentPayOptional(o.id, paid.slice(1), pending, hidden) : resumeChoose(o.id, pending, hidden), hidden, ownerLctx, undefined, 1);
       if (!end) continue;
       const v = evaluateBoard(end.opp, end.cpu, lctx);   // end.cpu＝持ち主（相手）・end.opp＝CPU
       if (!best || v > best.v) { worse ||= !!best; best = { id: o.id, v }; tied = false; } else if (v === best.v) tied = true; else worse = true;
     }
-    return best && (!tied || worse) ? best.id : null;
+    return best && (all || !tied || worse) ? best.id : null;
   } catch {
     return null;
   } finally {
     setRng(prevRng);
   }
+}
+
+/** 全部の組を試す上限（1組＝効果1つを最後まで解決する）。 */
+const MULTI_COMBO_CAP = 40;
+/** 大きさ `k` の組の数（重複を許すかどうか）。 */
+function multiComboCount(n: number, k: number, repeat: boolean): number {
+  let c = 1;
+  for (let i = 1; i <= k; i++) c = c * ((repeat ? n + k : n + 1) - i) / i;
+  return c;
 }
 
 /**
@@ -1125,27 +1241,48 @@ function bestMultiChoiceByLookahead(
 ): string[] | null {
   if (pending.type !== 'CHOOSE' || choiceDepth >= CHOICE_DEPTH || !pending.multiSelect) return null;
   if ((lctx.policy ?? DEFAULT_CPU_POLICY).multiChoiceLookahead <= 0) return null;
-  if (pending.namePool || pending.allowRepeat || pending.opponentResponds || pending.leaveSubstituteAsk || pending.costlessOpponentChoice) return null;
+  const all = choiceAllOn(lctx);
+  const repeat = !!pending.allowRepeat;
+  if (pending.namePool || (repeat && !all) || pending.opponentResponds || pending.leaveSubstituteAsk || pending.costlessOpponentChoice) return null;
   const avail = pending.options.filter(o => o.available);
   if (avail.some(o => o.costColors?.length || o.coinCost)) return null;
   const ids = avail.filter(o => !isDeclineOption(o)).map(o => o.id);
-  const max = Math.min(pending.count, ids.length);
-  const min = pending.upTo ? 1 : max;
-  if (max < 1 || ids.length > 6) return null;
+  const max = repeat ? (ids.length > 0 ? pending.count : 0) : Math.min(pending.count, ids.length);
+  // 🆕2026-12-29＝「まで」なら1つも選ばないのも比べる（どれも損な盤面・`choiceAll`）。
+  const min = pending.upTo ? (all ? 0 : 1) : max;
+  if (max < 1 || (ids.length > 6 && !all)) return null;
   const combos: string[][] = [];
   const walk = (start: number, cur: string[], size: number) => {
     if (cur.length === size) { combos.push([...cur]); return; }
-    for (let i = start; i < ids.length; i++) walk(i + 1, [...cur, ids[i]], size);
+    for (let i = start; i < ids.length; i++) walk(repeat ? i : i + 1, [...cur, ids[i]], size);
   };
+  const craftGain = craftUseGains(avail, ctx, lctx);
+  const scoreOf = (sel: string[]): number | null => {
+    const end = runToDone(resumeChoose(sel, pending, ctx), ctx, lctx, followUpCost, choiceDepth + 1);
+    return end ? evaluateBoard(end.cpu, end.opp, lctx) + sel.reduce((n, id) => n + (craftGain.get(id) ?? 0), 0) : null;
+  };
+  // 肢が多くて全部の組を試せないときは、一番良い肢を1つずつ足す（足しても良くならなければ止める）。
+  if (ids.length > 6 || multiComboCount(ids.length, max, repeat) > MULTI_COMBO_CAP) {
+    let cur: string[] = [], curV = min === 0 ? scoreOf([]) : null;
+    while (cur.length < max) {
+      let step: { sel: string[]; v: number } | null = null;
+      for (const id of ids) {
+        if (!repeat && cur.includes(id)) continue;
+        const sel = [...cur, id].sort((a, b) => ids.indexOf(a) - ids.indexOf(b));
+        const v = scoreOf(sel);
+        if (v !== null && (!step || v > step.v)) step = { sel, v };
+      }
+      if (!step || (cur.length >= min && curV !== null && step.v <= curV)) break;
+      cur = step.sel; curV = step.v;
+    }
+    return curV === null || cur.length < min ? null : cur;
+  }
   for (let size = max; size >= min; size--) walk(0, [], size);
   if (combos.length < 2) return null;
-  const craftGain = craftUseGains(avail, ctx, lctx);
   let best: { sel: string[]; v: number } | null = null;
   for (const sel of combos) {
-    const end = runToDone(resumeChoose(sel, pending, ctx), ctx, lctx, followUpCost, choiceDepth + 1);
-    if (!end) continue;
-    const v = evaluateBoard(end.cpu, end.opp, lctx) + sel.reduce((n, id) => n + (craftGain.get(id) ?? 0), 0);
-    if (!best || v > best.v) best = { sel, v };
+    const v = scoreOf(sel);
+    if (v !== null && (!best || v > best.v)) best = { sel, v };
   }
   return best?.sel ?? null;
 }
@@ -1374,7 +1511,24 @@ export function pickCpuRearrangeByLookahead(
   pending: PendingInteractionDef, ctx: ExecCtx, lctx: LookaheadCtx,
 ): string[] | null | undefined {
   if (pending.type !== 'REARRANGE_SIGNI') return undefined;
-  if (pending.mode === 'traps' && (lctx.policy ?? DEFAULT_CPU_POLICY).trapValue <= 0) return undefined;
+  const prevRng = currentRng();
+  setRng(mulberry32(0x5eed));
+  try {
+    const seed = boardSeed(ctx.ownerState, ctx.otherState, lctx.turnPhase ?? 'MAIN');
+    const hidden: ExecCtx = {
+      ...ctx, logs: [],
+      ownerState: hideDeckOrder(clone(ctx.ownerState), seed), otherState: hideOpponentCards(clone(ctx.otherState), seed ^ 0x9e3779b9, visibleRefs(pending, ctx)),
+    };
+    return bestRearrange(pending, hidden, lctx, withTurnDamage(lctx), undefined, 0);
+  } catch {
+    return undefined;
+  } finally {
+    setRng(prevRng);
+  }
+}
+
+/** 配置し直しの候補の配置を全部（`null`＝比べない形）。 */
+function rearrangeCandidates(pending: Extract<PendingInteractionDef, { type: 'REARRANGE_SIGNI' }>, ctx: ExecCtx): string[][] {
   const st = pending.owner === 'self' ? ctx.ownerState : ctx.otherState;
   const ids = pending.signiNums;
   // 【トラップ】の並べ替えは、シグニではなく【トラップ】の置き場所を動かす。
@@ -1394,35 +1548,40 @@ export function pickCpuRearrangeByLookahead(
     };
     place(ids.filter(id => tops.includes(id)), free, tops.map(t => (t && !ids.includes(t) ? t : '')));
   }
+  return cands;
+}
+
+/**
+ * 候補の配置ごとに最後まで解決して一番良いものを返す（`null`＝何もしないほうが良い・`undefined`＝比べられない）。
+ * 本番の応答と、効果の途中で配置し直しが出る先読みの両方が使う。
+ */
+function bestRearrange(
+  pending: Extract<PendingInteractionDef, { type: 'REARRANGE_SIGNI' }>, ctx: ExecCtx, lctx: LookaheadCtx, scored: LookaheadCtx,
+  followUpCost: DeclarationScalingCost | undefined, choiceDepth: number,
+): string[] | null | undefined {
+  const policy = lctx.policy ?? DEFAULT_CPU_POLICY;
+  if (pending.mode === 'traps' && policy.trapValue <= 0) return undefined;
+  const cands = rearrangeCandidates(pending, ctx);
   if (cands.length === 0) return undefined;
-  const prevRng = currentRng();
-  setRng(mulberry32(0x5eed));
-  try {
-    const seed = boardSeed(ctx.ownerState, ctx.otherState, lctx.turnPhase ?? 'MAIN');
-    const hidden: ExecCtx = {
-      ...ctx, logs: [],
-      ownerState: hideDeckOrder(clone(ctx.ownerState), seed), otherState: hideOpponentCards(clone(ctx.otherState), seed ^ 0x9e3779b9, visibleRefs(pending, ctx)),
-    };
-    const scored = withTurnDamage(lctx);
-    const score = (arr: string[]) => {
-      const end = runToDone(resumeRearrangeSigni(arr, pending, hidden), hidden, lctx, undefined, 0);
-      return end ? evaluateBoard(end.cpu, end.opp, scored) : null;
-    };
-    let best: { arr: string[]; v: number } | null = null;
-    for (const arr of cands) {
-      const v = score(arr);
-      if (v !== null && (!best || v > best.v)) best = { arr, v };
-    }
-    if (!best) return undefined;
-    if (!pending.optional) return best.arr;
-    // 任意＝何もしない盤面（配置し直しは今の並び・入れ替えは選ばない）より良いときだけ。
-    const stay = evaluateBoard(hidden.ownerState, hidden.otherState, scored);
-    return best.v > stay ? best.arr : null;
-  } catch {
-    return undefined;
-  } finally {
-    setRng(prevRng);
+  const score = (arr: string[]) => {
+    const end = runToDone(resumeRearrangeSigni(arr, pending, ctx), ctx, lctx, followUpCost, choiceDepth);
+    return end ? evaluateBoard(end.cpu, end.opp, scored) : null;
+  };
+  let best: { arr: string[]; v: number } | null = null;
+  for (const arr of cands) {
+    const v = score(arr);
+    if (v !== null && (!best || v > best.v)) best = { arr, v };
   }
+  if (!best) return undefined;
+  if (!pending.optional) return best.arr;
+  // 任意＝何もしない盤面（配置し直しは今の並び・入れ替えは選ばない）より良いときだけ。
+  // 🔴2026-12-29＝続きがある効果（「配置し直してもよい。カードを1枚引く」）は、何もしないほうも続きまで解いて比べる
+  //   （旧＝続きの得まで配置し直しの得に数え、並びを悪くしてでも配置し直した）。
+  const side = pending.owner === 'self' ? ctx.ownerState : ctx.otherState;
+  const stay = (policy.rearrangeSim > 0
+    ? score(buildRearrangeSigniArrangement(null, pending.mode, side.field.signi, side.field.signi_traps)) : null)
+    ?? evaluateBoard(ctx.ownerState, ctx.otherState, scored);
+  return best.v > stay ? best.arr : null;
 }
 
 /**
@@ -1532,7 +1691,7 @@ export function pickCpuAcceptByLookahead(pending: PendingInteractionDef, ctx: Ex
     || pending.leaveSubstituteAsk || pending.costlessOpponentChoice || guessSpecOf(pending)) return null;
   const avail = pending.options.filter(o => o.available);
   const accepts = avail.filter(o => !isDeclineOption(o));
-  if (accepts.length < 2 || accepts.length === avail.length || accepts.some(o => o.costColors?.length || o.coinCost)) return null;
+  if (accepts.length < 2 || accepts.length === avail.length || (!choiceAllOn(lctx) && accepts.some(o => o.costColors?.length || o.coinCost))) return null;
   return pickCpuChoiceByLookahead({ ...pending, options: accepts }, ctx, lctx);
 }
 

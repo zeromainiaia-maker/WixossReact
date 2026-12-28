@@ -6,17 +6,17 @@ PlayerState のキー: 471
 
 
 ## 参考：書き込みの多い順（上位40）
-  2250 読 / 128 書  energy
-  1944 読 /  94 書  deck
-  2638 読 /  91 書  hand
-  2210 読 /  87 書  trash
-  5072 読 /  84 書  field
-   351 読 /  41 書  lrig_deck
+  2270 読 / 128 書  energy
+  1948 読 /  94 書  deck
+  2653 読 /  91 書  hand
+  2225 読 /  87 書  trash
+  5105 読 /  84 書  field
+   353 読 /  41 書  lrig_deck
    287 読 /  35 書  lrig_trash
     64 読 /  32 書  temp_power_mods
    171 読 /  26 書  coins
    383 読 /  23 書  actions_done
-   275 読 /  20 書  life_cloth
+   280 読 /  20 書  life_cloth
    136 読 /  19 書  blocked_actions
     10 読 /  16 書  pending_banish_substitute
      5 読 /  14 書  banish_substitute_choice
@@ -28,9 +28,9 @@ PlayerState のキー: 471
      4 読 /  11 書  cancel_current_signi_attack
     26 読 /  10 書  pending_crashed_cards
      8 読 /  10 書  crash_source_card_num
+    26 読 /  10 書  last_cost_trashed_cards
     12 読 /   9 書  card_class_overrides
      4 読 /   9 書  acce_just_done
-    24 読 /   9 書  last_cost_trashed_cards
     22 読 /   9 書  pending_signi_battle
     11 読 /   9 書  pending_banish_destination
      9 読 /   8 書  pending_crash_causes

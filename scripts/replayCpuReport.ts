@@ -115,6 +115,7 @@ function moveJa(m: CpuMove): string {
     case 'piece': return `ピース ${m.choice.card.CardName}`;
     case 'activate': return `【起】 ${nameOf(m.choice.cardNum)}（${m.choice.effect.effectId}）`;
     case 'lrigActivate': return `ルリグの【起】（${m.choice.effect.effectId}）`;
+    case 'keyActivate': return `キーの【起】（${m.choice.effect.effectId}）`;
     case 'offFieldActivate': return `場以外の【起】（${m.choice.effect.effectId}）`;
     case 'arts': return `アーツ ${m.choice.card.CardName}`;
     case 'spell': return `スペル ${m.choice.card.CardName}`;

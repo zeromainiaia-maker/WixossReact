@@ -23,9 +23,19 @@ export interface CpuKeyActivatedChoice {
 }
 
 /** 入力はルリグ【起】と同じ材料（エナの pool・支払い可否・封じ・予約・ポリシー）＋いまのフェイズ。 */
-export function pickCpuKeyActivated(
-  p: CpuLrigActivatedPickInput & { turnPhase: 'MAIN' | 'ATTACK_ARTS' | 'ATTACK_ARTS_OP' },
-): CpuKeyActivatedChoice | null {
+export type CpuKeyActivatedPickInput = CpuLrigActivatedPickInput & { turnPhase: 'MAIN' | 'ATTACK_ARTS' | 'ATTACK_ARTS_OP' };
+
+/** いま撃つ1つ＝列挙の先頭。 */
+export function pickCpuKeyActivated(p: CpuKeyActivatedPickInput): CpuKeyActivatedChoice | null {
+  return iterCpuKeyActivated(p).next().value ?? null;
+}
+
+/** 🆕2026-12-29＝いま撃てるキーの【起】を全部（探索が1手ずつ比べる）。 */
+export function listCpuKeyActivated(p: CpuKeyActivatedPickInput): CpuKeyActivatedChoice[] {
+  return [...iterCpuKeyActivated(p)];
+}
+
+function* iterCpuKeyActivated(p: CpuKeyActivatedPickInput): Generator<CpuKeyActivatedChoice> {
   const cands = listActivatableKeyEffects({
     my: p.actor, op: p.opponent, phase: p.turnPhase,
     effectsMap: p.effectsMap, cardMap: p.cardMap, blockedSelf: p.blockedSelf, effectivePowers: p.effectivePowers,
@@ -53,7 +63,6 @@ export function pickCpuKeyActivated(
       effectsOf: id => p.effectsMap.get(getCardNum(id)) ?? [], policy: p.policy,
     });
     if (!artsNums) continue;
-    return { keyNum, effect, costIndices, discardIndices, artsNums };
+    yield { keyNum, effect, costIndices, discardIndices, artsNums };
   }
-  return null;
 }

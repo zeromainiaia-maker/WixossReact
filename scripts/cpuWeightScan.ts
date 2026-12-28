@@ -191,6 +191,12 @@ export const SCAN_KNOBS: readonly ScanKnob[] = [
   { key: 'attackOrderSim', base: 1, values: [0] },
   { key: 'trapValue', base: 0.5, values: [0, 0.25, 1] },
   { key: 'unseenValue', base: 1, values: [0, 0.5, 1.5] },
+  { key: 'costSim', base: 1, values: [0] },
+  { key: 'rearrangeSim', base: 1, values: [0] },
+  { key: 'choiceAll', base: 1, values: [0] },
+  { key: 'cheerAttack', base: 1, values: [0] },
+  { key: 'levelAware', base: 1, values: [0] },
+  { key: 'peekSwap', base: 1, values: [0] },
   { key: 'discardCountLookahead', base: 1, values: [0] },
   // ── 🆕2026-12-14＝手番の側の手札を上限で切る／使っても手札が減らないスペルの加点。
   { key: 'handLimitCap', base: 1, values: [0] },

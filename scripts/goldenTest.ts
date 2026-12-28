@@ -305,6 +305,7 @@ import { numberInputChoiceId, parseDeclaredNumberInput } from '../src/screens/ba
 import { processedLevelOf } from '../src/engine/execUtils';
 import { beatProgress } from '../src/screens/battle/cpuBeat';
 import { clearRevealedLevels, recordRevealedLevels, refreshDeckLevels } from '../src/engine/deckLevels';
+import { lookaheadView } from '../src/screens/battle/cpuBoardView';
 import { cpuOnPlayEffectsOf, isHandPick, simPaidOnPlay, pickCpuChoiceByLookahead, pickCpuMultiChoiceByLookahead, pickCpuOptionalCostByLookahead, pickCpuRearrangeByLookahead, pickCpuResponderChoiceByLookahead, pickCpuTargetsByLookahead, scoreCardUseGain, scoreDeploy, simulateEffect, SPELL_GAIN_MIN } from '../src/screens/battle/cpuLookahead';
 import { listCpuRemoves, maxDeployCount, removeSigniSim } from '../src/screens/battle/cpuMoves';
 import { listCpuGrows, listCpuRises, cpuChargeDeployInfo, applyCpuMoveSim, cpuLrigActivatedInput, cpuPlanMoveStep, cpuSigniActivatedInput, listCpuAssistGrows, listCpuMoves, CPU_SIM_APPLICABLE_KINDS, CPU_SIM_PAYABLE_COST_KEYS, describeCpuMove, cpuDeployBudget, cpuDeployPlaceable, cpuHandSignis, type CpuMove, type CpuMoveCtx } from '../src/screens/battle/cpuMoves';
@@ -50263,7 +50264,7 @@ test('キーの【起】: CPU がキーの【起】を選ぶ／キーを失う�
   eq(pickCpuKeyActivated({ ...base, alreadyActivated: (effectsMap.get(KEY) ?? []).map(e => e.effectId), policy: DEFAULT_CPU_POLICY }), null, '同じターンに撃った【起】は選ばない');
   eq(DEFAULT_CPU_POLICY.keyTrashAbility, 0, '既定は 0（キーを温存）');
   const ct = fs.readFileSync('src/screens/battle/controller/cpuTurn.ts', 'utf8');
-  ok(/tryCpuKeyActivated\(newCpuSt, 'MAIN'\)/.test(ct) && /tryCpuKeyActivated\(cpuSt, 'ATTACK_ARTS'\)/.test(ct), '🔴CPU のターンがキーの【起】を試していない');
+  ok(/tryCpuKeyActivated\(newCpuSt, 'MAIN', undefined, /.test(ct) && /tryCpuKeyActivated\(cpuSt, 'ATTACK_ARTS', undefined, /.test(ct), '🔴CPU のターンがキーの【起】を試していない');
 }));
 
 // 🆕2026-10-21（§5.3 `O-545`）＝強制アタックを「対象の1体」に絞る（旧＝相手の全シグニに掛かっていた）。
@@ -78121,8 +78122,8 @@ test('§5.3 O-256: 場→デッキの一番上のコストが live に載り、�
   ok(pay.includes('toDeckTop.push(stack.at(-1)!);') && !/getCardNum\(/.test(pay),
      '🔴デッキへ戻すのは instance id そのまま（getCardNum() で素の番号に潰さない）');
   const bs = battleScreenSource().replace(/\r\n/g, '\n');
-  eq((bs.match(/payFieldToDeckTopCost\(\{/g) ?? []).length, 2,
-     '🔴【出】と【起】の両方で払う（片方だけだと踏み倒せる経路が残る）');
+  eq((bs.match(/payFieldToDeckTopCost\(\{/g) ?? []).length, 3,
+     '🔴【出】と【起】の両方と、CPU の先読み（`cpuMoves`）で払う（片方だけだと踏み倒せる経路が残る）');
   ok(bs.includes('!fieldBanishCostAct && !fieldToDeckTopCostAct && fieldTrashZones.size > 0'),
      '🔴fieldTrash ブロックへ落ちない（落ちるとデッキではなくトラッシュへ行く）');
   const gate = fs.readFileSync(join(root, 'src/screens/battle/signiActivateGate.ts'), 'utf8');
@@ -95485,9 +95486,14 @@ test('§5.6 C-8 CPU の対話応答（純関数）：損得の分かる選択は
   eq(JSON.stringify(paid), JSON.stringify(['pay', 'WD03-009#g9']), '🔴払えるのに支払う肢を選ばない（または支払うエナを付けない）');
   cpu.energy = [];
   eq(JSON.stringify(choose([opt('pay', { costColors: ['青'] }), opt('decline', { declines: true })])), JSON.stringify(['decline']), '🔴払えないのに支払う肢を選んだ（空振りする）');
-  // 🔑「AかB」は seed を変えると両方の分岐を踏む（旧＝先頭固定で片側だけ）。
-  const seen = new Set<string>();
-  for (let seed = 1; seed <= 20; seed++) { rngSetSeed(seed); seen.add(choose([opt('A'), opt('B')])[0]); }
+  // 🔑「AかB」は、先読みで比べられないときも乱数にしない（2026-12-29・`choiceAll`）＝点の高い肢・同点なら先頭。旧（0）は乱数で両方の分岐を踏む。
+  const seen = new Set<string>(), now = new Set<string>();
+  for (let seed = 1; seed <= 20; seed++) {
+    rngSetSeed(seed);
+    seen.add(pickCpuChoice({ type: 'CHOOSE', options: [opt('A'), opt('B')], count: 1 } as never, { ...ctx, policy: CPU_POLICIES['legacy-cp37'] })[0]);
+    now.add(choose([opt('A'), opt('B')])[0]);
+  }
+  eq([...now].join(), 'A', '🔴同点の「AかB」が乱数のまま');
   rngResetG();
   eq(JSON.stringify([...seen].sort()), JSON.stringify(['A', 'B']), '🔴「AかB」で片側の分岐しか踏まない');
   eq(pickCpuChoice({ type: 'CHOOSE', options: [opt('A'), opt('B')], count: 4, multiSelect: true, allowRepeat: true } as never, ctx).length, 4, '🔴繰り返し可の複数選択が目減りした');
@@ -95510,7 +95516,7 @@ test('§5.6 C-8 CPU の対話応答（純関数）：損得の分かる選択は
   //   （画面に残るのは遅延と委譲だけ）。**配線の本数は不変＝較正であって退化ではない。**
   const battle = cpuRespondSource();
   // 🆕2026-09-27＝「AかB」はまず先読み（`pickCpuChoiceByLookahead`）、比べられなければ純関数（較正＝純関数の口は残っている）。
-  ok(/selected = pickCpuTargets\(inter, cpuCtx\)/.test(battle) && /selected = looked \? \[looked\] : lookedMulti \?\? \(accepted \? \[accepted\] : pickCpuChoice\(inter, cpuCtx\)\)/.test(battle), '🔴CPU の対話応答が純関数を通っていない');
+  ok(/selected = pickCpuTargets\(inter, cpuCtx\)/.test(battle) && /selected = looked \? withPay\(looked\) : lookedMulti \?\? \(accepted \? withPay\(accepted\) : pickCpuChoice\(inter, cpuCtx\)\)/.test(battle), '🔴CPU の対話応答が純関数を通っていない');
   ok(!/const firstAvail = inter\.options\.find/.test(battle), '🔴「押せる先頭」の直書きが残っている');
 }));
 
@@ -100893,7 +100899,7 @@ test('2026-09-27 ディノス：公開できなければ「公開する」は選
   }
   // ── ③ 配線＝本番の応答が先読みを通す──
   const respSrc = fs.readFileSync(join(root, 'src/screens/battle/cpuInteractionRespond.ts'), 'utf-8');
-  ok(/selected = looked \? \[looked\] : lookedMulti \?\? \(accepted \? \[accepted\] : pickCpuChoice\(inter, cpuCtx\)\);/.test(respSrc),
+  ok(/selected = looked \? withPay\(looked\) : lookedMulti \?\? \(accepted \? withPay\(accepted\) : pickCpuChoice\(inter, cpuCtx\)\);/.test(respSrc),
     '🔴本番の選択肢の応答が先読みを通っていない');
   ok(SCAN_KNOBS.some(k => k.key === 'choiceLookahead'), '🔴走査表に `choiceLookahead` が無い');
 }));
@@ -101758,7 +101764,7 @@ test('§5.7 S-29 宣言の帰結のコスト：払える対象だけを候補に
   const respondSrc = fs.readFileSync(join(root, 'src/screens/battle/cpuInteractionRespond.ts'), 'utf-8');
   ok(/followUpCost: declarationScalingCost\(/.test(respondSrc), '🔴本番の対象選択に帰結のコストを渡していない');
   const lookSrc = fs.readFileSync(join(root, 'src/screens/battle/cpuLookahead.ts'), 'utf-8');
-  ok(/declarationScalingCost\(effect\)/.test(lookSrc) && /followUpCost \}/.test(lookSrc),
+  ok(/declarationScalingCost\(effect\)/.test(lookSrc) && /followUpCost, policy: lctx\.policy \}/.test(lookSrc),
     '🔴探索の先読みに帰結のコストを渡していない（探索だけ別の対象を選ぶ）');
 
   // ── ⑤ 母集団の記録（増減は ratchet にしない＝新カードで増えるのが正常）──
@@ -115401,7 +115407,7 @@ test('公式FAQ WX22-021: デッキに入っていないカードの名前も宣
 const board = createBoardScene([...cardMap.values()], n => effectsMap.get(n));
 asyncTest('公式FAQ WXDi-P13-051: 効果の中のコストで払ったエナは「対戦相手の効果によってトラッシュに置かれた」と数えない', async () => {
   const v = board.plain(1);
-  const r = await board.scene({ lrig: ['WXDi-P07-007'] }, { signi: ['WXDi-P13-051', null, null], energy: [v, v, v, v] }, [{ push: 'WXDi-P07-007-E3' }], { answer: board.prefer() });
+  const r = await board.scene({ lrig: ['WXDi-P07-007'] }, { signi: ['WXDi-P13-051', null, null], energy: [v, v, v, v] }, [{ push: 'WXDi-P07-007-E3' }], { answer: board.prefer(), policy: CPU_POLICIES['legacy-cp37'] });
   eq(r.B.energy.length < 4, true, '前提＝《無》を払っている');
   ok(!r.logs.some(l => l.includes(`${board.name('WXDi-P13-051')} の【自】`)), '🔴自分で払ったエナで【自】が発動している');
 });
@@ -115952,7 +115958,8 @@ test('v1.076 報告bf6fe6ff: CPU は《メガビュウ》で自分のレベル3�
     return r?.kind === 'effect' ? r.selected.join(',') : `${r?.kind}`;
   };
   eq(pick(DEFAULT_CPU_POLICY, me.hand), 'WDK13-013#h', '🔴自分のレベル3を下げない');
-  eq(pick(CPU_POLICIES['legacy-beatcoin'], me.hand), SIGNI_L2, '前提崩れ＝従来の挙動で相手を選ばない');
+  // 2026-12-29＝レベルの変化そのものの点（`levelAware`）でも自分を選ぶようになった＝両方を切って従来を再現する。
+  eq(pick({ ...CPU_POLICIES['legacy-beatcoin'], levelAware: 0 }, me.hand), SIGNI_L2, '前提崩れ＝従来の挙動で相手を選ばない');
 }));
 
 // ═══ v1.077 場以外のレベルの読み替え（《羅星　モンキーネ》と同じ形・`engine/deckLevels.ts`） ═══
@@ -117190,6 +117197,158 @@ test('2026-12-29 クラフトのアーツ（《改造素材》）を使っても
   ok(watchers.length > 0, '前提崩れ＝普通のアーツで発動するシグニが無い');
   for (const w of watchers) eq(count(w, 'WXK09-TK-01A'), count(w, 'WD01-008'), `🔴${w}：クラフトのアーツだと発動しない`);
 });
+
+// ─── 2026-12-29 CP-37 の残り6項目 ───────────────────────────────────────────
+const cp37 = (isCpuTurn = true, policy: CpuPolicy = DEFAULT_CPU_POLICY, phase = isCpuTurn ? 'MAIN' : 'ATTACK_ARTS_OP') => {
+  const cm = new InstanceMap<CardData>(cardMap), em = new InstanceMap<CardEffect[]>(effectsMap);
+  return { cardMap: cm, effectsOf: (id: string) => em.get(id) ?? [], effectsMap: em, isCpuTurn, turnPhase: phase, policy,
+    powersOf: (c: PlayerState, o: PlayerState) => calcFieldPowers(c, o, isCpuTurn, em, cm, phase as never) } as unknown as LookaheadCtx;
+};
+const V37 = 'WD01-013';
+const mk37 = (o: Partial<PlayerState> = {}, field: Partial<PlayerState['field']> = {}): PlayerState => {
+  const st = mkState({ lrig: ['WD03-003#r'], signi: [null, null, null] });
+  return { ...st, hand: [], energy: [], lrig_deck: [], trash: [], deck: Array.from({ length: 12 }, (_, i) => `${V37}#d${i}`), life_cloth: [`${V37}#l1`, `${V37}#l2`, `${V37}#l3`], ...o, field: { ...st.field, ...field } };
+};
+const OLD37 = () => CPU_POLICIES['legacy-cp37'];
+
+test('CP-37 残り④：途中に配置し直しがある効果8件も先読みで最後まで解ける', () => {
+  const ids = ['WXK10-078-E3', 'WX04-061-E2', 'WX05-046-E1', 'WXDi-P00-063-E1', 'WXK03-043-E1', 'WXK03-072-E2', 'WXDi-P05-016-E1'];
+  let oldNull = 0;
+  for (const id of ids) {
+    const num = id.replace(/-E\d$/, ''), e = effectsMap.get(num)!.find(x => x.effectId === id)!;
+    const me = mk37({}, { signi: [[`${num}#s`], [`${V37}#a`], null] }), foe = mk37({}, { signi: [[`${V37}#b`], [`WD01-012#c`], null] });
+    ok(simulateEffect(e, `${num}#s`, me, foe, cp37()), `🔴${id} が先読みで解けない`);
+    if (!simulateEffect(e, `${num}#s`, me, foe, cp37(true, OLD37()))) oldNull++;
+  }
+  ok(oldNull >= 5, `反転：旧の先読みでは解けない（${oldNull}件）`);
+  // 「配置し直してもよい。カードを1枚引く」＝しなくても1枚引く。
+  const e = effectsMap.get('WX05-046')!.find(x => x.effectId === 'WX05-046-E1')!;
+  const me = mk37({}, { signi: [['WX05-046#s'], null, null] }), foe = mk37({}, { signi: [[`${V37}#b`], null, null] });
+  eq(simulateEffect(e, 'WX05-046#s', me, foe, cp37())!.cpu.hand.length, 1, '🔴続きの「1枚引く」まで解けていない');
+});
+
+test('CP-37 残り⑥：「AかB」「2つまで」を乱数にしない（同じ肢を2回・支払いのある肢・相手が選ぶ形）', () => {
+  const foe = mk37({}, { signi: [[`${V37}#b`], [`WD01-012#c`], null] });
+  const lc = cp37();
+  const ctxOf = (me: PlayerState, them = foe) => ({ ownerState: me, otherState: them, cardMap: lc.cardMap, effectsMap: lc.effectsMap, logs: [], sourceCardNum: `${V37}#a`, currentPhase: 'MAIN', isOwnerTurn: true }) as unknown as ExecCtx;
+  const banish = { type: 'BANISH', target: { type: 'SIGNI', owner: 'opponent', count: 1 } }, draw = { type: 'DRAW', owner: 'self', count: 1 }, lose = { type: 'TRASH', target: { type: 'ENERGY_CARD', owner: 'self', count: 1 } };
+  const opt = (id: string, action: object, o: object = {}) => ({ id, label: id, action, available: true, ...o });
+  const me = mk37({ energy: ['WD01-012#e1', 'WD01-012#e2'] });
+  // 同じ肢を2回＝2体バニッシュできるなら両方バニッシュ。
+  const rep = { type: 'CHOOSE', options: [opt('lose', lose), opt('ban', banish)], count: 2, multiSelect: true, allowRepeat: true, upTo: true } as never;
+  eq(pickCpuMultiChoiceByLookahead(rep, ctxOf(me), lc)?.join(), 'ban,ban', '🔴同じ肢を2回選べない');
+  eq(pickCpuMultiChoiceByLookahead(rep, ctxOf(me), cp37(true, OLD37())), null, '反転：旧は比べない（乱数）');
+  // 「まで」で全部損なら1つも選ばない。
+  eq(pickCpuMultiChoiceByLookahead({ type: 'CHOOSE', options: [opt('a', lose), opt('b', lose)], count: 2, multiSelect: true, upTo: true } as never, ctxOf(me), lc)?.length, 0, '🔴損な肢を「2つまで」選ぶ');
+  // 肢が7つ以上でも、一番良い肢を取る。
+  const many = Array.from({ length: 7 }, (_, i) => opt(`n${i}`, i === 5 ? banish : lose));
+  eq(pickCpuMultiChoiceByLookahead({ type: 'CHOOSE', options: many, count: 2, multiSelect: true, upTo: true } as never, ctxOf(me), lc)?.join(), 'n5', '🔴肢が多いと比べない');
+  // 支払いのある肢＝払って2体目まで落とすほうが良ければ払う肢・払っても得が無ければ払わない肢。
+  const pay = (good: object, free: object) => pickCpuChoiceByLookahead({ type: 'CHOOSE', options: [opt('free', free), opt('pay', good, { costColors: ['無'] })], count: 1 } as never, ctxOf(me), lc);
+  eq(pay(banish, draw), 'pay', '🔴支払いのある肢を比べない');
+  eq(pay(draw, draw), 'free', '🔴同じ効果なのに払う');
+  // 先読みの中で相手が選ぶ形＝相手は自分に都合のよい肢を選ぶ。
+  const e = { effectId: 'x-1', effectType: 'ACTIVATED', action: { type: 'CHOOSE', choose_count: 1, from_count: 2, opponentResponds: true, costlessOpponentChoice: true,
+    choices: [{ choiceId: 'c0', label: '①', action: banish }, { choiceId: 'c1', label: '②', action: draw }] } } as unknown as CardEffect;
+  const r = simulateEffect(e, `${V37}#a`, me, foe, lc)!;
+  eq(r.opp.field.signi.filter(z => z?.length).length, 2, '🔴相手が損な肢（自分のシグニがバニッシュ）を選ぶと読んでいる');
+  eq(r.cpu.hand.length, 1, '相手は1枚引かせるほうを選ぶ');
+  // CPU が払うかを選ぶ形＝《無》1つでシグニ1体を守れるなら払う・1枚引かれるだけなら払わない。
+  const ask = (action: object) => ({ type: 'CHOOSE', opponentResponds: true, count: 1, options: [opt('pay', { type: 'SEQUENCE', steps: [] }, { costColors: ['無'], label: '支払う' }), opt('skip', action, { label: '支払わない' })] }) as never;
+  const owner = mk37({}, { signi: [[`${V37}#b`], null, null] }), mine = mk37({ energy: ['WD01-012#e1'] }, { signi: [[`WD01-012#c`], null, null] });
+  const respond = (action: object) => pickCpuResponderChoiceByLookahead(ask(action), ctxOf(owner, mine), cp37(false));
+  eq(respond(banish), 'pay', '🔴シグニを守れるのに払わない');
+  eq(respond({ type: 'ADD_TO_LIFE', owner: 'opponent', count: 1, fromTop: true }), 'skip', '🔴払わないほうが得なのに払う');
+});
+
+test('CP-37 残り⑤：【チア】のゾーンのシグニが倒せる相手のシグニを数える（ライフは割れない）', () => {
+  const BIG = findCard(c => isSigni(c) && c.Power === '12000' && (effectsMap.get(c.CardNum) ?? []).every(e => e.effectType === 'ACTIVATED' || e.effectType === 'LIFE_BURST')), SMALL = V37;
+  const foe = mk37({}, { signi: [[`${SMALL}#x`], null, null] }), empty = mk37();
+  const gain = (them: PlayerState, cheer: string, over: Partial<PlayerState['field']> = {}, isCpu = true, p = DEFAULT_CPU_POLICY) =>
+    evaluateBoard(mk37({}, { cheer, ...over }), them, cp37(isCpu, p)) - evaluateBoard(mk37({}, { cheer, ...over }), them, cp37(isCpu, { ...p, cheerAttack: 0 }));
+  ok(gain(foe, `${BIG}#1`) > 0, '🔴倒せる相手がいるのに0点');
+  eq(gain(foe, `${BIG}#1`, {}, true, OLD37()), 0, '反転：旧は0点');
+  eq(gain(empty, `${BIG}#1`), 0, '🔴相手のシグニがいないのに点が付く（ライフは割れない）');
+  eq(gain(foe, `${BIG}#1`, { cheer_down: true }), 0, 'アタックを終えたら0点');
+  ok(gain(foe, `${BIG}#1`, {}, false) > 0 && gain(foe, `${BIG}#1`, {}, false) < gain(mk37({ hand: [] }, { signi: [[`${SMALL}#x`], null, null] }), `${BIG}#1`), '次のターンの分は小さく数える');
+  eq(gain(foe, `${BIG}#1`, { signi: [null, null, [`${BIG}#2`]] }), 0, '正面の自分のシグニで倒せる相手は二重に数えない');
+  ok(evaluateBoard(mk37(), mk37({}, { cheer: `${BIG}#1` }), cp37()) < evaluateBoard(mk37(), mk37({}, { cheer: `${BIG}#1` }), cp37(true, { ...DEFAULT_CPU_POLICY, cheerAttack: 0 })) + 1, '相手側は減点');
+});
+
+test('CP-37 残り①：基本レベルの変更・カードの入れ替わりを採点と次の手に反映する', () => {
+  // 同じカードになる＝変わった後の札の点。
+  //   （パワーは従来から変わっていた＝変わっていなかったのは能力の点）。
+  const RICH = 'WXDi-P07-041', effOnly = (p: CpuPolicy) => {
+    const flat = (st: PlayerState) => evaluateBoard(st, foe, { ...cp37(true, p), powersOf: () => new Map([[`${V37}#a`, 5000], ['WD01-012#x', 5000]]) });
+    return flat(changed) - flat(same);
+  };
+  const foe = mk37({}, { signi: [[`WD01-012#x`], null, null] });
+  const same = mk37({}, { signi: [[`${V37}#a`], null, null] }), changed = { ...same, card_identity_overrides_this_turn: { [`${V37}#a`]: RICH } };
+  ok(evaluateBoard(changed, foe, cp37()) > evaluateBoard(same, foe, cp37()), '🔴強いカードになったのに点が増えない');
+  eq(effOnly(OLD37()), 0, '反転：旧は変わった後の能力が0点');
+  eq(lookaheadView(cp37(), changed, foe).effectsOf(`${V37}#a`).length, effectsMap.get(RICH)!.length, '🔴変わった後のカードの能力を見ていない');
+  // 相手のシグニのレベルが下がり、手札の「レベル３以下をバニッシュ」が当たるようになる。
+  const L4 = findCard(c => isSigni(c) && c.Level === '4' && !(effectsMap.get(c.CardNum) ?? []).length) || findCard(c => isSigni(c) && c.Level === '4');
+  const opp4 = mk37({}, { signi: [[`${L4}#x`], null, null] });
+  const holder = (o: Partial<PlayerState> = {}) => mk37({ hand: ['WDK11-014#h'], ...o });
+  const lowered = { attack_phase_level_overrides: { [`${L4}#x`]: 1 } };
+  ok(evaluateBoard(holder(lowered), opp4, cp37()) > evaluateBoard(holder(), opp4, cp37()), '🔴除去が当たるようになったのに0点');
+  eq(evaluateBoard(mk37(lowered), opp4, cp37()), evaluateBoard(mk37(), opp4, cp37()), 'レベルを使う札が無ければ0点');
+  // 相手のシグニのレベルがセンターを超える＝ルール処理で場を離れる。
+  const raised = { attack_phase_level_overrides: { [`${V37}#y`]: 5 } }, opp1 = mk37({}, { signi: [[`${V37}#y`], null, null] });
+  ok(evaluateBoard(mk37(raised), opp1, cp37()) > evaluateBoard(mk37(), opp1, cp37()), '🔴上限を超えて失うシグニを数えない');
+  ok(evaluateBoard({ ...opp1, ...raised }, mk37(), cp37()) < evaluateBoard(opp1, mk37(), cp37()), '🔴自分のシグニを上限の外にしても損と見ない');
+});
+
+test('CP-37 残り③：相手の手札・ライフクロスの入れ替えと、引いて捨てる取り替えに点が付く（見えた札だけ）', () => {
+  const lc = cp37();
+  const BURST = findCard(c => isSigni(c) && c.LifeBurst === '1'), PLAIN = findCard(c => isSigni(c) && c.LifeBurst !== '1' && c.Color !== '無');
+  const gain = (e: CardEffect, src: string, me: PlayerState, foe: PlayerState, p = DEFAULT_CPU_POLICY) => {
+    const l = cp37(true, p), r = simulateEffect(e, src, me, foe, l);
+    ok(r, `前提崩れ＝${e.effectId} が解けない`);
+    return evaluateBoard(r!.cpu, r!.opp, l) - evaluateBoard(me, foe, l);
+  };
+  const eff = (id: string) => effectsMap.get(id.replace(/-E\d$/, ''))!.find(x => x.effectId === id)!;
+  // 相手の手札を見て1枚を山の下へ（強い札を選ぶ）。
+  const strong = findCard(c => isSigni(c) && c.Power === '15000' && c.Color !== '無');
+  const foe = mk37({ hand: [`${V37}#h1`, `${strong}#h2`, `${V37}#h3`], deck: Array.from({ length: 12 }, (_, i) => `${i % 2 ? strong : V37}#d${i}`) });
+  const seat = mk37({}, { signi: [null, ['WDK09-017#s'], null] });
+  ok(gain(eff('WDK09-017-E1'), 'WDK09-017#s', seat, foe) > 0, '🔴相手の強い札を入れ替えても0点');
+  eq(gain(eff('WDK09-017-E1'), 'WDK09-017#s', seat, foe, OLD37()), 0, '反転：旧は0点');
+  // ライフクロス1枚 → 手札・手札1枚 → ライフクロス＝ライフバーストを持つ札を入れるほうが良い。
+  const swap = (hand: string) => gain(eff('WX02-019-E1'), 'WX02-019#s', mk37({ hand: [hand], life_cloth: [`${PLAIN}#l1`, `${PLAIN}#l2`] }), mk37());
+  ok(swap(`${BURST}#h`) > swap(`${PLAIN}#h`), '🔴ライフバーストの札を入れても同じ点');
+  // 中身の分からない札どうしの入れ替えは、結果のデッキの中身で点が変わらない（山の実物を見ない）。
+  const blind = (top: string) => gain(eff('WX10-069-E1'), 'WX10-069#s', mk37({}, { signi: [['WX10-069#s'], null, null] }), mk37({ deck: Array.from({ length: 8 }, (_, i) => `${top}#d${i}`) }));
+  eq(blind(BURST), blind(PLAIN), '🔴相手の山の中身で点が変わる（見えていない札を見ている）');
+  void lc;
+});
+
+test('CP-37 残り②：【起】のコストを全部先読みで払い、キーの【起】も探索の手になる', () => withSavedCursor(() => {
+  // 払えないコストの種類が無い＝シグニ・ルリグ・キーの【起】のコストの種類は全部、先読みの一覧に載っている。
+  const src = fs.readFileSync('src/screens/battle/cpuMoves.ts', 'utf8');
+  const known = new Set([...src.matchAll(/const CPU_SIM_(?:PAYABLE|EXTRA)_COST_KEYS[^[]*\[([\s\S]*?)\]\)/g)].flatMap(m => [...m[1].matchAll(/'([A-Za-z_]+)'/g)].map(x => x[1])));
+  ok(known.size > 20, '前提崩れ＝一覧が読めない');
+  for (const k of ['removeOppVirus', 'acceTrash', 'charmTrash', 'charmTrashSelf', 'charmTrashVariable', 'underAnySigniTrash', 'beat_signi', 'collab', 'fieldToLrigTrash', 'lifeTrash', 'attachedOrUnderTrash', 'trashArtsFromLrigDeck', 'deckTrashFromBottom'])
+    ok(known.has(k), `🔴【起】のコスト ${k} が先読みで払えない`);
+  // 【チャーム】を好きな枚数払う【起】（《WXK10-082》）＝枚数ごとに候補が出て、払った枚数と同じレベルの相手を落とす。
+  const lv2 = findCard(c => isSigni(c) && c.Level === '2' && !(effectsMap.get(c.CardNum) ?? []).length);
+  const me = mk37({ lrig_deck: [] }, { signi: [['WXK10-082#s'], [`${V37}#a`], null], signi_charms: [`${V37}#c1`, `${V37}#c2`, null] });
+  const foe = mk37({}, { signi: [null, [`${lv2}#x`], null] });
+  const moves = listCpuMoves(ctx078(me, foe, DEFAULT_CPU_POLICY), 'MAIN', { pendingSpell: false }).filter(m => m.kind === 'activate') as Extract<CpuMove, { kind: 'activate' }>[];
+  eq(moves.map(m => m.choice.charmTrashVarCount).sort().join(), '1,2', '🔴【チャーム】の枚数ごとの候補が無い');
+  const two = applyCpuMoveSim(ctx078(me, foe, DEFAULT_CPU_POLICY), moves.find(m => m.choice.charmTrashVarCount === 2)!);
+  ok(two && !two.opp.field.signi[1]?.length, '🔴2枚払ってもレベル2をバニッシュできない');
+  eq(two!.cpu.field.signi_charms?.filter(Boolean).length ?? 0, 0, '🔴【チャーム】を払っていない');
+  // キーの【起】＝探索の手として出て、コインを払って解ける。
+  const keyMe = mk37({ coins: 2 }, { key_piece: 'WXK10-006' }), keyFoe = mk37({}, { signi: [[`${lv2}#x`], null, null] });
+  const keys = (p: CpuPolicy) => listCpuMoves(ctx078(keyMe, keyFoe, p), 'MAIN', { pendingSpell: false }).filter(m => m.kind === 'keyActivate');
+  ok(keys(DEFAULT_CPU_POLICY).length > 0, '🔴キーの【起】が探索の候補に無い');
+  eq(keys(OLD37()).length, 0, '反転：旧は探索に入らない');
+  const done = applyCpuMoveSim(ctx078(keyMe, keyFoe, DEFAULT_CPU_POLICY), keys(DEFAULT_CPU_POLICY)[0]);
+  ok(done && (done.cpu.coins ?? 0) < 2, '🔴コインを払っていない');
+  ok(!done!.opp.field.signi[0]?.length, '🔴キーの【起】を解いていない');
+}));
 
 void (async () => {
 for (const t of asyncTestQueue) {

@@ -1,7 +1,7 @@
 import type { CardData, PlayerState } from '../../types';
 import { CHEER_ZONE, signiStackAt } from '../../engine/cheerZone';
 import type { CardEffect, EffectCost } from '../../types/effects';
-import { addNColorToCost, canAddEnergyTrashIndex, canAddHandDiscardSigniIndex, canAddTrashExileIndex, energyCostToString, energyTrashCostSatisfied, handDiscardSigniCostSatisfied, parseGrowCost, trashExileCostSatisfied, type WholeEnergyCostSubstituteOption } from './costs';
+import { addNColorToCost, canAddEnergyTrashIndex, canAddHandDiscardSigniIndex, canAddTrashExileIndex, ownCharmCandidates, energyCostToString, energyTrashCostSatisfied, handDiscardSigniCostSatisfied, parseGrowCost, trashExileCostSatisfied, type WholeEnergyCostSubstituteOption } from './costs';
 import { fieldTrashGroupsSatisfied, fieldTrashGroupsSelectableZones, fieldTrashSelectableZones } from './fieldLimit';
 import { trashArtsFromLrigDeckCandidates } from './artsTrashCost';
 import { isImmovableArtsFromLrigDeck } from '../../engine/execUtils';
@@ -116,7 +116,7 @@ export const CPU_AUTO_PAYABLE_COST_KEYS: ReadonlySet<keyof EffectCost> = new Set
   //   `trashExile`＝トラッシュから選ぶ（`pickCpuTrashExileIndices`）。
   //   `fieldTrashGroups`＝場から組で選ぶ（`pickCpuFieldTrashZones`）。
   //   `beat_signi`＝**支払い側が自動で選ぶ**（`payBeatSigniCost` のレベル昇順）＝この回に gate を同じ解析へ揃えた。
-  //   `charmTrashVariable`＝可変枚数は**最低枚数だけ**払う（`charmTrashVarCount` は CPU 経路では 0 なので下で渡す）。
+  //   `charmTrashVariable`＝🔴2026-12-29＝枚数ごとに候補を並べる（`charmTrashVarCount`）。旧＝枚数を渡しておらず、撃っても何も起きなかった。
   'discardGroups',
   'discardVariable',
   'discardUpTo',
@@ -125,6 +125,10 @@ export const CPU_AUTO_PAYABLE_COST_KEYS: ReadonlySet<keyof EffectCost> = new Set
   'fieldTrashGroups',
   'beat_signi',
   'charmTrashVariable',
+  // 🆕2026-12-29＝他のコストの付随情報（`signiActivateGate` が検算済み・支払いも配線済み）。旧＝載せ忘れで CPU が一度も撃たなかった
+  //   （`WXK07-073-E2`「このシグニの【チャーム】１枚」・`WXK05-025-E2`「デッキの一番下」）。
+  'charmTrashSelf',
+  'deckTrashFromBottom',
 ]);
 
 /**
@@ -334,6 +338,8 @@ export interface CpuActivatedChoice {
   discardLevelSum?: number;
   /** 🆕§5.7 `S-31` ② 第6段＝トラッシュから除外する index（`trashExile`。`.self` は空）。 */
   trashExileIndices: Set<number>;
+  /** 🆕2026-12-29＝`charmTrashVariable` で置く【チャーム】の枚数（枚数ごとに別の候補）。 */
+  charmTrashVarCount?: number;
 }
 
 /**
@@ -717,6 +723,12 @@ export function onlyDeniesOppAttackThisTurn(effect: CardEffect): boolean {
   });
 }
 
+/** 「【チャーム】をN枚以上トラッシュに置く」の枚数の候補（1枚も置かない形は効果が無いので出さない・払えないなら空）。 */
+function charmVarCounts(min: number, actor: PlayerState): number[] {
+  const have = ownCharmCandidates(actor).length, from = Math.max(1, min);
+  return Array.from({ length: Math.max(0, have - from + 1) }, (_, i) => from + i);
+}
+
 /**
  * 🆕§5.7 `S-15`＝CPU が**いま撃てる**場のシグニ【起】を**全部**、ゾーン順→効果定義順で列挙する（遅延評価）。
  * `pickCpuSigniActivated` はこの先頭を取るだけ＝「列挙」と「選ぶ」を割った（探索 `S-16` が全候補を要る）。
@@ -784,7 +796,10 @@ export function* iterCpuSigniActivated(p: CpuSigniActivatedPickInput): Generator
         effectsOf: id => effectsMap.get(getCardNum(id)) ?? [], policy: p.policy,
       });
       if (!trashExileIndices) continue;
-      for (const discardIndices of discardSets) yield { zoneIndex, cardNum, effect, costIndices, discardIndices, energyTrashIndices, fieldTrashZones, underTrashKeys, trashExileIndices,
+      const charmVar = effect.cost?.charmTrashVariable;
+      const charmCounts = charmVar ? charmVarCounts(charmVar.min, actor) : [undefined];
+      for (const discardIndices of discardSets) for (const charmTrashVarCount of charmCounts) yield { zoneIndex, cardNum, effect, costIndices, discardIndices, energyTrashIndices, fieldTrashZones, underTrashKeys, trashExileIndices,
+        ...(charmTrashVarCount !== undefined ? { charmTrashVarCount } : {}),
         ...(discardSets.length > 1 ? { discardLevelSum: discardLevelSumOf(actor.hand, discardIndices, cardMap) } : {}) };
     }
   }

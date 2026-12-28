@@ -2,6 +2,7 @@ import type { PlayerState, TurnPhase } from '../../types';
 import type { CardEffect } from '../../types/effects';
 import { attackTriggerGap, evaluateBoard, oneShotWhiffPenalty, surplusHandGain, surplusHandPenalty, weakTargetArtsPenalty } from './cpuLookahead';
 import { cardUseEffects } from './cardUseEffects';
+import { lookaheadView } from './cpuBoardView';
 import { isGuardDeployHeldBack } from './cpuBoardEval';
 import { DEFAULT_CPU_POLICY } from './cpuPolicy';
 import { costWaitGap } from './cpuUseTimeCost';
@@ -173,7 +174,7 @@ export function searchCpuMove(ctx: CpuMoveCtx, phase: TurnPhase, opts: CpuSearch
   for (let d = 0; d < opts.depth; d++) {
     const next: Node[] = [];
     for (const node of beam) {
-      const nodeCtx: CpuMoveCtx = { ...ctx, actor: node.board.cpu, opponent: node.board.opp };
+      const nodeCtx: CpuMoveCtx = viewedMoveCtx({ ...ctx, actor: node.board.cpu, opponent: node.board.opp });
       const nodeMoves = listCpuMoves(nodeCtx, phase, { pendingSpell: opts.pendingSpell });
       // 🔑**ほかに出せるシグニがあるときだけ**温存する＝出せるのが【ガード】だけなら場を空けない
       //   （硬い禁止は自己対戦で弱くなった＝場が空いてシグニのアタックで削られる分が上回る）。
@@ -365,4 +366,11 @@ export function listSearchableCpuMoves(ctx: CpuMoveCtx, phase: TurnPhase, pendin
 /** 探索の文脈を、ある盤面へ差し替える（`cpuTurnAction` から使う小道具）。 */
 export function withBoard(ctx: CpuMoveCtx, cpu: PlayerState, opp: PlayerState): CpuMoveCtx {
   return { ...ctx, actor: cpu, opponent: opp };
+}
+
+/** 🆕2026-12-29＝手順の途中で変わったレベル・カードを、次の手の列挙にも当てる（`cpuBoardView.ts`）。 */
+function viewedMoveCtx(ctx: CpuMoveCtx): CpuMoveCtx {
+  const lookahead = lookaheadView(ctx.lookahead, ctx.actor, ctx.opponent);
+  return lookahead === ctx.lookahead ? ctx
+    : { ...ctx, lookahead, cardMap: lookahead.cardMap, effectsMap: lookahead.effectsMap ?? ctx.effectsMap };
 }

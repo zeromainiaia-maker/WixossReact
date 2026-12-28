@@ -6,12 +6,13 @@ import { isResonaType } from '../../utils/cardType';
 import { CHEER_ZONE } from '../../engine/cheerZone';
 import { effectivePowerOf } from './cpuBoardEval';
 import { pickCpuAttackGeometry } from './nonFrontAttack';
-import type { CardEffect } from '../../types/effects';
+import type { CardEffect, EffectCost } from '../../types/effects';
 import {
   calcContinuousBlockedActions, calcFieldPowers, isBattleBanishImmune, collectForcePlaceFrontZones,
   collectGrowCostReductions, collectGrowPayOptions, growPayCandidateHandIndices,
 } from '../../engine/effectEngine';
-import { banishDestination, getCardNum, cardOf, getRiseRequirement, removeFromField } from '../../engine/execUtils';
+import { addVirusJust, banishDestination, beatSigniCostCount, getCardNum, cardOf, getRiseRequirement, payBeatSigniCost, removeFromField } from '../../engine/execUtils';
+import { activateCostZeroApplies } from './activateCostZero';
 import { applyCoinGain } from '../../engine/coinGain';
 import {
   collectAssistOnPlayTriggers, collectDrawTriggers, collectEffectSpellUseTriggers, collectOppLifeCrashedTriggers, collectSigniBanishOppByEffectTriggers,
@@ -25,12 +26,21 @@ import { canSigniAttack, collectForcedAttackZones } from './signiAttackGate';
 import { centerLrigAttackBlock } from './lrigAttackGate';
 import { battleOutcome } from './battleOutcome';
 import { payDeckTrashCost } from './deckTrashCost';
-import { payUnderSelfTrash } from './underAnySigniCost';
+import { payUnderAnySigniTrash, payUnderSelfTrash } from './underAnySigniCost';
 import {
   applyGrowCostReduction, colorlessPayableColorsOf, isEnergyPaymentSelectionValid,
   autoExceedIndices, parseCoinCost, parseGrowCost, paySelectedExceed,
-  activatedDiscardCostRecord,
+  activatedDiscardCostRecord, handDiscardHistoryRecord, payAcceTrash, payCharmTrash, payRemoveOppVirus,
 } from './costs';
+import { attachedOrUnderCostCandidates, payAttachedOrUnderTrash } from './attachedOrUnderCost';
+import { exileLrigFromLrigDeckCandidates } from './artsTrashCost';
+import { payFieldBanishCost } from './fieldBanishCost';
+import { payFieldToDeckTopCost } from './fieldToDeckTopCost';
+import { payFieldTrashCost } from './fieldTrashCost';
+import { payLifeOnPlayCost } from './lifeCost';
+import { payMultiZoneExileCost } from './multiZoneExileCost';
+import { effectiveCoinCost } from './lrigActivateGate';
+import { listCpuKeyActivated, type CpuKeyActivatedChoice } from './cpuKeyActivate';
 import { cpuHandDiscardOrder, cpuLrigLevelOf } from './cpuHandLimit';
 import { withCpuBet } from './cpuBet';
 import { cardUseEffects } from './cardUseEffects';
@@ -126,6 +136,8 @@ export type CpuMove =
   //   手が自分で持つ＝適用側が入力を組み直さない（組み直すと「列挙したときと違う pool で払う」ズレが出る）。
   | { kind: 'activate'; choice: CpuActivatedChoice; pool: EnergyPayEntry[]; phase: 'MAIN' | 'ATTACK_ARTS' }
   | { kind: 'lrigActivate'; choice: CpuLrigActivatedChoice; pool: EnergyPayEntry[]; phase: 'MAIN' | 'ATTACK_ARTS' }
+  /** 🆕2026-12-29（CP-37 の残り）＝キーの【起】も1手として比べる（旧＝撃てるものを決まった順で必ず撃つ）。 */
+  | { kind: 'keyActivate'; choice: CpuKeyActivatedChoice; pool: EnergyPayEntry[]; phase: 'MAIN' | 'ATTACK_ARTS' }
   | { kind: 'offFieldActivate'; choice: CpuOffFieldChoice; pool: EnergyPayEntry[]; phase: 'MAIN' | 'ATTACK_ARTS' }
   | { kind: 'arts'; choice: CpuArtsCandidate; pool: EnergyPayEntry[]; turnPhase: TurnPhase }
   | { kind: 'spell'; choice: CpuSpellChoice; pool: EnergyPayEntry[] }
@@ -783,6 +795,7 @@ export function listCpuActivateMoves(ctx: CpuMoveCtx, phase: 'MAIN' | 'ATTACK_AR
   return [
     ...listCpuSigniActivated(signiIn).map(choice => ({ kind: 'activate' as const, choice, pool: signiIn.pool, phase })),
     ...listCpuLrigActivated(lrigIn).map(choice => ({ kind: 'lrigActivate' as const, choice, pool: lrigIn.pool, phase })),
+    ...(policyOf(ctx).costSim > 0 ? listCpuKeyActivated({ ...lrigIn, turnPhase: phase }).map(choice => ({ kind: 'keyActivate' as const, choice, pool: lrigIn.pool, phase })) : []),
     ...listCpuOffFieldActivated(offIn).map(choice => ({ kind: 'offFieldActivate' as const, choice, pool: offIn.pool, phase })),
   ];
 }
@@ -864,8 +877,8 @@ export function listCpuMoves(ctx: CpuMoveCtx, phase: TurnPhase, opts: { pendingS
 export const CPU_MOVE_PRIORITY: Readonly<Partial<Record<TurnPhase, readonly CpuMoveKind[]>>> = {
   ENERGY: ['energy'],
   GROW: ['grow'],
-  MAIN: ['deploy', 'remove', 'assistGrow', 'resona', 'rise', 'piece', 'activate', 'lrigActivate', 'offFieldActivate', 'arts', 'spell'],
-  ATTACK_ARTS: ['arts', 'piece', 'activate', 'lrigActivate', 'offFieldActivate'],
+  MAIN: ['deploy', 'remove', 'assistGrow', 'resona', 'rise', 'piece', 'activate', 'lrigActivate', 'keyActivate', 'offFieldActivate', 'arts', 'spell'],
+  ATTACK_ARTS: ['arts', 'piece', 'activate', 'lrigActivate', 'keyActivate', 'offFieldActivate'],
   ATTACK_SIGNI: ['signiAttack'],
   ATTACK_LRIG: ['lrigAttack'],
 };
@@ -938,14 +951,9 @@ export const CPU_SIM_PAYABLE_COST_KEYS: ReadonlySet<string> = new Set([
   // 🆕§5.7 `S-31` ② 第2段＝エナ・場から払うコスト（🔴払わせないと探索には「タダ」に見える）。
   'energyTrash', 'fieldTrash',
   // 🆕§5.7 `S-31` ② 第3段＝自分の盤面・デッキから払うコスト。
-  //   ⚠**`removeOppVirus`／`exceedColors`／`fieldBanish`／`fieldToDeckTop` は載せない**＝
-  //     相手の盤面・ルリグの下・エナ／デッキの上への行き先をこの近似は持っていない。
-  //     載せないと `payCpuSelfCostSim` が `null` を返す＝**その手は探索の外**（＝従来の優先順で撃つ）。
-  //     🔑「払い方を知らないなら探索に入れない」＝タダで撃てると誤って採点するより安全側。
+  //   🔑「払い方を知らないなら探索に入れない」＝タダで撃てると誤って採点するより安全側（残りのキーは下の `CPU_SIM_EXTRA_COST_KEYS`）。
   'underSelfTrash', 'charmTrash', 'selfPowerDown', 'deckTrash',
   // 🆕§5.7 `S-31` ② 第4段＝この回に支払いを新設したキー（下の `payCpuSelfCostSim` が写す）。
-  //   ⚠**`fieldToLrigTrash` は載せない**＝行き先（ルリグトラッシュ）をこの近似が持っていない
-  //     ＝`null` を返して**その手は探索の外**（従来の優先順で撃つ）。
   'selfToDeckBottom', 'chargeCounterRemove', 'trashArtsFromLrigDeck',
   // 🆕§5.7 `S-31` ② 第6段＝手札から払う残りのキー（**支払いの形は `discard` と同じ**＝本番が選んだ index を落とす）。
   //   ⚠**`handBottomDeck` は行き先がデッキの一番下**だが、探索の採点は「手札から減った」ことだけを見るので
@@ -957,12 +965,33 @@ export const CPU_SIM_PAYABLE_COST_KEYS: ReadonlySet<string> = new Set([
   'exceed', 'exceedColors', 'exceedThisLrigOnly',
   // 🆕2026-12-29（報告 cba1c0ec の隣）＝【トラップ】を手札に加えるコスト（`WX21-003`）。場の【トラップ】に点が付いた＝払う損も数えられる。
   'trapToHand',
-  // ⚠**`trashExile`／`fieldTrashGroups`／`beat_signi`／`charmTrashVariable` は載せない**＝
-  //   トラッシュ・【ビート】ゾーン・チャームの近似をこの盤面模型が持っていない ⇒ その手は探索の外。
-  // 🆕§5.7 `S-31` ② 第5段＝`fieldDown` は既に写している（上の行）。
-  //   ⚠**`underAnySigniTrash`／`multiZoneExile`／`life_crash`／`costSubstitute` は載せない**＝
-  //     ルリグの下・下敷き・複数ゾーン・ライフの近似をこの盤面模型が持っていない ⇒ `null`＝その手は探索の外。
 ]);
+
+/**
+ * 🆕2026-12-29（CP-37 の残り）＝**残りのコストも本番と同じ支払い関数で払って先読みする**（`costSim`・0＝従来＝探索の外）。
+ * 🔴旧＝相手の【ウィルス】を取り除く・トラッシュから除外する・【アクセ】を外すなど約30効果は撃つ前後を比べず、
+ *   メインフェイズでは探索がある限り一度も撃たない／アタックフェイズでは決まった順で必ず撃つ、のどちらかだった。
+ * ⚠`costSubstitute`・`nonColorlessPayOnly` はエナの払い方の宣言＝CPU は素のコストを払う（ここでは何もしない）。
+ */
+export const CPU_SIM_EXTRA_COST_KEYS: ReadonlySet<string> = new Set([
+  'removeOppVirus', 'trashExile', 'acceTrash', 'underAnySigniTrash', 'beat_signi', 'fieldTrashGroups', 'fieldToLrigTrash',
+  'fieldBanish', 'fieldToDeckTop', 'bounceSelf', 'fieldExileSelf', 'multiZoneExile', 'charmTrashVariable', 'charmTrashSelf',
+  'deckTrashFromBottom', 'collab', 'exileLrigFromLrigDeck', 'energyTrashColorAll', 'life_crash', 'lifeTrash', 'attachedOrUnderTrash',
+  'costSubstitute', 'nonColorlessPayOnly',
+]);
+
+/** `payCpuSelfCostSim` に渡す、エナの支払いと相手の盤面（`opp` は支払いで書き換わる）。渡さない＝従来の近似。 */
+interface CostSimExt {
+  opp: PlayerState;
+  effect: CardEffect;
+  pool: readonly EnergyPayEntry[];
+  costIndices: ReadonlySet<number>;
+  coinCost: number;
+  turnPhase: TurnPhase;
+  powers?: Map<string, number>;
+  trashExileIndices?: ReadonlySet<number>;
+  charmTrashVarCount?: number;
+}
 
 /**
  * 【起】の「エナ以外」を探索用の盤面へ写す（払えなければ `null`）。
@@ -986,13 +1015,42 @@ function payCpuSelfCostSim(
   fieldDownPicks?: readonly string[],
   /** 🆕2026-12-29＝`trapToHand` で戻す【トラップ】（`cpuTrapToHandPicks`＝本番と同じ選択）。 */
   trapPicks?: readonly string[],
+  /** 🆕2026-12-29＝エナの支払い・相手の盤面・残りのコスト（`costSim`）。渡すとエナもここで払う（呼び出し元は払わない）。 */
+  ext?: CostSimExt,
 ): PlayerState | null {
-  if (!cost) return s;
+  if (!cost) {
+    if (!ext) return s;
+    const plain = planEnergyPayment(s, ext.pool, ext.costIndices);
+    return plain.applyTo({ ...s, trash: [...s.trash, ...plain.paidNums] });
+  }
   for (const k of Object.keys(cost)) {
     if ((cost as Record<string, unknown>)[k] === undefined) continue;
-    if (!CPU_SIM_PAYABLE_COST_KEYS.has(k)) return null;   // ⚠allowlist＝知らないコストは探索の外へ
+    if (!CPU_SIM_PAYABLE_COST_KEYS.has(k) && !(ext && CPU_SIM_EXTRA_COST_KEYS.has(k))) return null;   // ⚠allowlist＝知らないコストは探索の外へ
   }
   let out = s;
+  /** コストでトラッシュへ送った札（`last_cost_trashed_cards`＝「この方法で〜をトラッシュに置いた場合」）。 */
+  const costTrashed: string[] = [];
+  if (ext) {
+    // トラッシュの添字は支払う前のもの＝最初に除外する。
+    if (cost.trashExile?.self) out = { ...out, trash: out.trash.filter(n => n !== sourceCardNum), excluded: [...(out.excluded ?? []), sourceCardNum] };
+    else if (cost.trashExile) {
+      const ex = ext.trashExileIndices ?? new Set<number>();
+      if (ex.size < (cost.trashExile.count ?? 1)) return null;
+      out = { ...out, trash: out.trash.filter((_, i) => !ex.has(i)), excluded: [...(out.excluded ?? []), ...[...ex].map(i => s.trash[i])] };
+    }
+    // エナは添字がずれないよう、色のコストと「エナゾーンから〜をトラッシュ」を一度に払う（本番と同じ）。
+    if (cost.energyTrash && (energyTrashIndices?.size ?? 0) < (cost.energyTrash.count ?? 0)) return null;
+    const plan = planEnergyPayment(out, ext.pool, ext.costIndices, energyTrashIndices);
+    const paidEnergy = [...plan.paidNums, ...plan.extraEnergyNums];
+    out = plan.applyTo({ ...out, trash: [...out.trash, ...paidEnergy], last_cost_energy_trash_count: energyTrashIndices?.size ?? 0 });
+    costTrashed.push(...paidEnergy);
+    if (cost.energyTrashColorAll) {
+      const color = cost.energyTrashColorAll;
+      const gone = out.energy.filter(n => cardOf(cardMap, n)?.Color?.includes(color));
+      out = { ...out, energy: out.energy.filter(n => !gone.includes(n)), trash: [...out.trash, ...gone], last_energy_trash_color_count: gone.length };
+      costTrashed.push(...gone);
+    }
+  }
   // 🆕§5.7 `S-31` ②＝手札を捨てるコスト（**本番が選んだ index をそのまま払う**）。
   if (cost.discard !== undefined || cost.handDiscardSigni !== undefined
     || cost.discardGroups !== undefined || cost.discardVariable !== undefined
@@ -1004,10 +1062,18 @@ function payCpuSelfCostSim(
     const idx = [...(handDiscardIndices ?? [])];
     if (idx.length < need) return null;   // ⚠選べていないなら探索の外（タダで撃たせない）
     const drop = new Set(idx);
+    const gone = idx.map(i => out.hand[i]).filter((n): n is string => !!n);
+    const toBottom = !!ext && cost.handBottomDeck !== undefined;
+    if (!toBottom) costTrashed.push(...gone);
+    const first = ext && !toBottom && gone[0] ? cardOf(cardMap, gone[0]) : undefined;
+    const firstLv = parseInt(first?.Level ?? '', 10);
     out = {
       ...out,
       hand: out.hand.filter((_, i) => !drop.has(i)),
-      trash: [...out.trash, ...idx.map(i => out.hand[i]).filter((n): n is string => !!n)],
+      ...(toBottom ? { deck: [...out.deck, ...gone] } : { trash: [...out.trash, ...gone] }),
+      ...(ext && !toBottom ? handDiscardHistoryRecord(out, gone) : {}),
+      ...(first ? { last_discarded_signi_power: parseInt(first.Power ?? '0', 10) || undefined,
+        ...(isNaN(firstLv) ? {} : { last_discarded_signi_level: firstLv }), last_discarded_signi_class: first.CardClass ?? out.last_discarded_signi_class } : {}),
       // 🔴2026-12-27＝捨てた枚数とレベルの合計も本番（`performSigniActivated`）と同じに書く＝旧は書かず、
       //   「捨てたシグニのレベルの合計と同じレベルの相手のシグニ」を対象に取る【起】（`WDK13-011`）がいつも空振りに見えていた。
       ...(cost.handBottomDeck === undefined && idx.length > 0
@@ -1027,7 +1093,7 @@ function payCpuSelfCostSim(
     out = exPaid;
   }
   // 🆕§5.7 `S-31` ② 第2段＝エナから落とすコスト（**本番が選んだ index をそのまま払う**）。
-  if (cost.energyTrash !== undefined) {
+  if (cost.energyTrash !== undefined && !ext) {
     const idx = [...(energyTrashIndices ?? [])];
     if (idx.length < (cost.energyTrash.count ?? 0)) return null;
     const drop = new Set(idx);
@@ -1038,7 +1104,15 @@ function payCpuSelfCostSim(
     };
   }
   // 🆕§5.7 `S-31` ② 第2段＝場からトラッシュするコスト。
-  if (cost.fieldTrash !== undefined) {
+  if (ext && (cost.fieldTrash || cost.fieldTrashGroups || cost.fieldToLrigTrash)) {
+    const zones = [...(fieldTrashZones ?? [])];
+    const need = cost.fieldTrashGroups?.reduce((n, g) => n + g.count, 0) ?? cost.fieldToLrigTrash?.count
+      ?? (cost.fieldTrash?.upToCount ? 0 : cost.fieldTrash?.count ?? 0);
+    if (zones.length < need || zones.some(zi => !out.field.signi[zi]?.length)) return null;
+    const before = out.last_cost_trashed_cards;
+    out = payFieldTrashCost({ state: out, zones, cost, cardMap, effectivePowers: ext.powers }).state;
+    if (out.last_cost_trashed_cards !== before) costTrashed.push(...(out.last_cost_trashed_cards ?? []).filter(n => !(before ?? []).includes(n)));
+  } else if (cost.fieldTrash !== undefined) {
     const zones = [...(fieldTrashZones ?? [])];
     if (zones.length < (cost.fieldTrash.upToCount ? 0 : (cost.fieldTrash.count ?? 0))) return null;
     let cur = out;
@@ -1059,6 +1133,7 @@ function payCpuSelfCostSim(
       cost.underSelfTrash.filter, cost.underSelfTrash.selectionConstraint);
     if (!paidUnder) return null;
     out = paidUnder.state;
+    costTrashed.push(...paidUnder.moved);
   }
   // 🆕§5.7 `S-31` ② 第3段＝チャームをトラッシュするコスト（**支払い側と同じ軸**＝先頭ゾーンから自動）。
   if (cost.charmTrash !== undefined && cost.charmTrash > 0) {
@@ -1105,11 +1180,12 @@ function payCpuSelfCostSim(
       lrig_trash: [...out.lrig_trash, ...nums],
     };
   }
-  if (cost.coin !== undefined) {
-    if ((out.coins ?? 0) < cost.coin) return null;
+  const coin = ext?.coinCost ?? cost.coin;
+  if (coin !== undefined && coin > 0) {
+    if ((out.coins ?? 0) < coin) return null;
     // ⚠**`coins_paid_this_turn` も必ず加算する**＝`COINS_PAID_THIS_TURN` 条件がこれを読む
     //   （golden `task12(cxvi)` が「払ったのに累計へ加算しない経路」を全数で見張っている）。
-    out = { ...out, coins: (out.coins ?? 0) - cost.coin, coins_paid_this_turn: (out.coins_paid_this_turn ?? 0) + cost.coin };
+    out = { ...out, coins: (out.coins ?? 0) - coin, coins_paid_this_turn: (out.coins_paid_this_turn ?? 0) + coin };
   }
   if (cost.down_self) {
     if (zoneIndex === null) {
@@ -1147,7 +1223,13 @@ function payCpuSelfCostSim(
     signi[zoneIndex] = null;
     const down = [...(out.field.signi_down ?? [false, false, false])];
     down[zoneIndex] = false;
-    out = { ...out, trash: [...out.trash, ...stack], field: { ...out.field, signi, signi_down: down } };
+    // 🆕2026-12-29＝離れるときの後始末（下のカード・【チャーム】・【アクセ】）は本番と同じ `removeFromField`。
+    if (ext) {
+      const selfLv = parseInt(cardOf(cardMap, sourceCardNum)?.Level ?? '', 10);
+      const left = removeFromField(sourceCardNum, out);
+      out = { ...left, trash: [...left.trash, sourceCardNum], last_field_trash_level: isNaN(selfLv) ? out.last_field_trash_level : selfLv };
+      costTrashed.push(sourceCardNum);
+    } else out = { ...out, trash: [...out.trash, ...stack], field: { ...out.field, signi, signi_down: down } };
   }
   if (cost.trash_key) {
     // 🔴**果を見分けるのは共有の純関数**（`removeKeyToLrigTrash`）＝`key_piece` を無条件に `null` にすると
@@ -1156,8 +1238,96 @@ function payCpuSelfCostSim(
     if (!k.removed) return null;   // ⚠見つからなければ探索の外へ（fail-closed）
     out = { ...out, field: k.field, lrig_trash: k.lrigTrash };
   }
-  if (cost.discardAll) out = { ...out, hand: [], trash: [...out.trash, ...out.hand] };
+  const allHand = cost.discardAll ? out.hand : [], allEnergy = cost.energyTrashAll ? out.energy : [];
+  costTrashed.push(...allHand, ...allEnergy);
+  if (cost.discardAll) out = { ...out, hand: [], trash: [...out.trash, ...out.hand], ...(ext ? handDiscardHistoryRecord(out, allHand) : {}) };
   if (cost.energyTrashAll) out = { ...out, energy: [], trash: [...out.trash, ...out.energy] };
+  if (!ext) return out;
+  if (cost.discardAll || cost.energyTrashAll) out = { ...out, ...activatedDiscardCostRecord(handDiscardIndices?.size ?? 0, allHand.length, allEnergy.length, 0) };
+  const paid = payCpuExtraCostSim(cost, out, zoneIndex, cardMap, sourceCardNum, ext, costTrashed, fieldTrashZones, underTrashKeys, lrigSource);
+  return paid && { ...paid, last_cost_trashed_cards: costTrashed };
+}
+
+/** `CPU_SIM_EXTRA_COST_KEYS` の支払い（すべて本番の `perform*Activated` と同じ支払い関数・自動の選び方も同じ）。 */
+function payCpuExtraCostSim(
+  cost: EffectCost, s: PlayerState, zoneIndex: number | null, cardMap: Map<string, CardData>, sourceCardNum: string,
+  ext: CostSimExt, costTrashed: string[], fieldZones?: ReadonlySet<number>, underKeys?: ReadonlySet<string>, lrigSource?: string,
+): PlayerState | null {
+  let out = s;
+  if (cost.removeOppVirus) {
+    const op = payRemoveOppVirus(ext.opp, cost.removeOppVirus);
+    if (!op) return null;
+    ext.opp = op;
+    out = { ...out, opp_virus_removed_just: addVirusJust(out.opp_virus_removed_just, cost.removeOppVirus) };
+  }
+  if (cost.acceTrash) {
+    const r = payAcceTrash(out, cost.acceTrash);
+    if (!r) return null;
+    out = r.state;
+  }
+  if (cost.charmTrashVariable) {
+    const n = ext.charmTrashVarCount ?? 0;
+    if (n < cost.charmTrashVariable.min) return null;
+    const r = n > 0 ? payCharmTrash(out, n) : { state: out };
+    if (!r) return null;
+    out = { ...r.state, last_charm_trash_count: n };
+  }
+  if (cost.underAnySigniTrash) {
+    const r = payUnderAnySigniTrash(out, underKeys ?? new Set(), cost.underAnySigniTrash.count);
+    if (!r) return null;
+    out = r.state;
+    costTrashed.push(...r.moved);
+  }
+  if (cost.attachedOrUnderTrash) {
+    const n = cost.attachedOrUnderTrash.count;
+    const r = payAttachedOrUnderTrash(out, new Set(attachedOrUnderCostCandidates(out).slice(0, n)), n);
+    if (!r) return null;
+    out = r.state;
+    costTrashed.push(...r.moved);
+  }
+  if (cost.multiZoneExile) {
+    const r = payMultiZoneExileCost(out, cost.multiZoneExile, cardMap);
+    if (!r) return null;
+    out = r.state;
+  }
+  if (cost.fieldBanish) {
+    const r = payFieldBanishCost({ my: out, op: ext.opp, zones: fieldZones ?? [], cost: cost.fieldBanish, cardMap, turnPhase: ext.turnPhase });
+    if (!r) return null;
+    out = r.state;
+  }
+  if (cost.fieldToDeckTop) {
+    const r = payFieldToDeckTopCost({ my: out, zones: fieldZones ?? [], cost: cost.fieldToDeckTop, cardMap });
+    if (!r) return null;
+    out = r.state;
+  }
+  if (beatSigniCostCount(cost.beat_signi) > 0) {
+    const r = payBeatSigniCost(out, lrigSource ?? sourceCardNum, cardMap, cost.beat_signi!);
+    if (!r.ok) return null;
+    out = r.state;
+  }
+  if (cost.collab) {
+    if ((out.liver_tokens ?? 0) < cost.collab) return null;
+    out = { ...out, liver_tokens: (out.liver_tokens ?? 0) - cost.collab };
+  }
+  if (cost.exileLrigFromLrigDeck) {
+    const picks = exileLrigFromLrigDeckCandidates(out, cost.exileLrigFromLrigDeck, cardMap).slice(0, cost.exileLrigFromLrigDeck.count);
+    if (picks.length < cost.exileLrigFromLrigDeck.count) return null;
+    out = { ...out, lrig_deck: out.lrig_deck.filter(n => !picks.includes(n)), excluded: [...(out.excluded ?? []), ...picks] };
+  }
+  if (cost.life_crash || cost.lifeTrash) {
+    const r = payLifeOnPlayCost(out, { life_crash: cost.life_crash, lifeTrash: cost.lifeTrash });
+    if (!r) return null;
+    // クラッシュした札はチェックゾーンを通ってエナゾーンへ行く（先読みではバーストを解かずに直行＝`crashLifeSim` と同じ近似）。
+    const crashed = cost.life_crash ? out.life_cloth.slice(out.life_cloth.length - cost.life_crash) : [];
+    out = cost.life_crash
+      ? { ...out, life_cloth: r.state.life_cloth, trash: r.state.trash, energy: [...out.energy, ...crashed] } : r.state;
+  }
+  // 効果元が場を離れるコストは最後（ゾーンの番号・下のカードを使うコストより後）。
+  if (cost.bounceSelf || cost.fieldExileSelf) {
+    if (zoneIndex === null) return null;
+    const left = removeFromField(sourceCardNum, out);
+    out = cost.bounceSelf ? { ...left, hand: [...left.hand, sourceCardNum] } : { ...left, excluded: [...(left.excluded ?? []), sourceCardNum] };
+  }
   return out;
 }
 
@@ -1380,6 +1550,13 @@ function applyCpuMoveOnly(ctx: CpuMoveCtx, move: CpuMove): CpuSimBoard | null {
   const markActivated = (s: PlayerState, key: string): PlayerState =>
     ({ ...s, cpu_activated_effect_ids_this_turn: [...(s.cpu_activated_effect_ids_this_turn ?? []), key] });
   const lctxOf = (turnPhase: TurnPhase): LookaheadCtx => ({ ...ctx.lookahead, turnPhase });
+  /** 【起】の支払いを本番と同じ関数で全部払う材料（`costSim` 0＝渡さない＝従来の近似）。 */
+  const costExt = (mv: Extract<CpuMove, { kind: 'activate' | 'lrigActivate' | 'keyActivate' }>, coinCost: number): CostSimExt | undefined => policyOf(ctx).costSim <= 0 ? undefined : {
+    opp: opponent, effect: mv.choice.effect, pool: mv.pool, costIndices: mv.choice.costIndices, coinCost, turnPhase: mv.phase,
+    powers: ctx.lookahead.powersOf?.(actor, opponent),
+    trashExileIndices: 'trashExileIndices' in mv.choice ? mv.choice.trashExileIndices : undefined,
+    charmTrashVarCount: 'charmTrashVarCount' in mv.choice ? mv.choice.charmTrashVarCount : undefined,
+  };
   /** カードの `ACTIVATED` を順に解決する（1つでも解けなければ null＝先読みで判断しない）。 */
   const resolveActivated = (id: string, cpu: PlayerState, opp: PlayerState, turnPhase: TurnPhase): CpuSimBoard | null => {
     const acts = cardUseEffects(ctx.lookahead.effectsOf(id));
@@ -1458,23 +1635,34 @@ function applyCpuMoveOnly(ctx: CpuMoveCtx, move: CpuMove): CpuSimBoard | null {
     case 'activate': {
       // 🆕§5.7 `S-21`＝**エナ以外の宣言コストも払う**（【起】の 569効果）。
       //   🔴旧はエナしか払わず、**《ダウン》も「自分をトラッシュ」もタダに見えていた**。
+      const ext = costExt(move, activateCostZeroApplies(actor, move.choice.cardNum) ? 0 : (move.choice.effect.cost?.coin ?? 0));
       const selfPaid = payCpuSelfCostSim(move.choice.effect.cost, actor, move.choice.zoneIndex, ctx.cardMap, move.choice.cardNum, move.choice.discardIndices, move.choice.energyTrashIndices, move.choice.fieldTrashZones, move.choice.underTrashKeys, undefined, undefined,
-        cpuFieldDownPicks(move.choice.effect, move.choice.cardNum, actor, opponent, lctxOf(move.phase)));
+        cpuFieldDownPicks(move.choice.effect, move.choice.cardNum, actor, opponent, lctxOf(move.phase)), undefined, ext);
       if (!selfPaid) return null;
-      const paid = markActivated(payEnergy(selfPaid, move.pool, move.choice.costIndices), move.choice.effect.effectId);
-      return simulateEffect(move.choice.effect, move.choice.cardNum, paid, opponent, lctxOf(move.phase));
+      const paid = markActivated(ext ? selfPaid : payEnergy(selfPaid, move.pool, move.choice.costIndices), move.choice.effect.effectId);
+      return simulateEffect(move.choice.effect, move.choice.cardNum, paid, ext?.opp ?? opponent, lctxOf(move.phase));
     }
     case 'lrigActivate': {
       // 🆕2026-09-28＝アシストルリグの【起】は発生源がそのアシストルリグ（`sourceCardNum`）。
       const src = move.choice.sourceCardNum ?? actor.field.lrig.at(-1);
       if (!src) return null;
       // 🆕§5.7 `S-21`＝ルリグの【起】は `zoneIndex: null`（`down_self` は**ルリグ自身**をダウン）。
+      const ext = costExt(move, effectiveCoinCost(move.choice.effect, actor));
       const selfPaid = payCpuSelfCostSim(move.choice.effect.cost, actor, null, ctx.cardMap, getCardNum(src), move.choice.handDiscardIndices, move.choice.energyTrashIndices, move.choice.fieldBanishZones, undefined, move.choice.trashArtsNums, src,
         cpuFieldDownPicks(move.choice.effect, src, actor, opponent, lctxOf(move.phase)),
-        cpuTrapToHandPicks(actor, move.choice.effect.cost?.trapToHand, ctx.lookahead));
+        cpuTrapToHandPicks(actor, move.choice.effect.cost?.trapToHand, ctx.lookahead), ext);
       if (!selfPaid) return null;
-      const paid = markActivated(payEnergy(selfPaid, move.pool, move.choice.costIndices), move.choice.effect.effectId);
-      return simulateEffect(move.choice.effect, src, paid, opponent, lctxOf(move.phase));
+      const paid = markActivated(ext ? selfPaid : payEnergy(selfPaid, move.pool, move.choice.costIndices), move.choice.effect.effectId);
+      return simulateEffect(move.choice.effect, src, paid, ext?.opp ?? opponent, lctxOf(move.phase));
+    }
+    case 'keyActivate': {
+      const { keyNum, effect } = move.choice;
+      const ext = costExt(move, effectiveCoinCost(effect, actor));
+      if (!ext) return null;
+      const selfPaid = payCpuSelfCostSim(effect.cost, actor, null, ctx.cardMap, keyNum, move.choice.discardIndices, undefined, undefined, undefined,
+        move.choice.artsNums, undefined, undefined, undefined, ext);
+      if (!selfPaid) return null;
+      return simulateEffect(effect, keyNum, markActivated(selfPaid, effect.effectId), ext.opp, lctxOf(move.phase));
     }
     case 'offFieldActivate': {
       // 支払いは `cpuOffFieldActivate` の `paidBoard`（トラッシュ／手札それぞれ本番と同じ支払い関数）。
@@ -1579,7 +1767,7 @@ function applyCpuMoveOnly(ctx: CpuMoveCtx, move: CpuMove): CpuSimBoard | null {
 
 /** 探索用の適用ができる手の種類（できないものは従来の優先順に委ねる＝上の `applyCpuMoveSim`）。 */
 export const CPU_SIM_APPLICABLE_KINDS: ReadonlySet<CpuMoveKind> =
-  new Set<CpuMoveKind>(['energy', 'grow', 'deploy', 'remove', 'assistGrow', 'resona', 'rise', 'piece', 'activate', 'lrigActivate', 'offFieldActivate', 'arts', 'spell', 'signiAttack', 'lrigAttack']);
+  new Set<CpuMoveKind>(['energy', 'grow', 'deploy', 'remove', 'assistGrow', 'resona', 'rise', 'piece', 'activate', 'lrigActivate', 'keyActivate', 'offFieldActivate', 'arts', 'spell', 'signiAttack', 'lrigAttack']);
 
 /**
  * 🆕**その手が作戦データ（`S-2`）のどの「手」に当たるか**（§5.7 `S-14`・2026-09-21）。
@@ -1596,6 +1784,7 @@ export function cpuPlanMoveStep(m: CpuMove, st: PlayerState): { num: string; use
     case 'resona': case 'rise': return { num: m.card.CardNum, use: 'deploy' };
     // 🆕2026-09-25＝**どの【起】か**（`effectId`）も返す＝コンボの手が効果を名指ししたときに別の【起】へ加点しない。
     case 'activate': case 'offFieldActivate': return { num: getCardNum(m.choice.cardNum), use: 'activate', effectId: m.choice.effect?.effectId };
+    case 'keyActivate': return { num: getCardNum(m.choice.keyNum), use: 'activate', effectId: m.choice.effect.effectId };
     case 'lrigActivate': {
       const top = m.choice.sourceCardNum ?? st.field.lrig.at(-1);
       return top ? { num: getCardNum(top), use: 'activate', effectId: m.choice.effect?.effectId } : null;
@@ -1625,7 +1814,8 @@ export function describeCpuMove(m: CpuMove): string {
     case 'resona': return `resona:${m.card.CardNum}@${m.zone}`;
     case 'rise': return `rise:${m.card.CardNum}@${m.zone}`;
     case 'piece': return `piece:${m.choice.card.CardNum}`;
-    case 'activate': return `activate:${m.choice.effect.effectId}@${m.choice.zoneIndex}${m.choice.discardLevelSum !== undefined ? `+lv${m.choice.discardLevelSum}` : ''}`;
+    case 'activate': return `activate:${m.choice.effect.effectId}@${m.choice.zoneIndex}${m.choice.discardLevelSum !== undefined ? `+lv${m.choice.discardLevelSum}` : ''}${m.choice.charmTrashVarCount !== undefined ? `+charm${m.choice.charmTrashVarCount}` : ''}`;
+    case 'keyActivate': return `keyActivate:${m.choice.effect.effectId}`;
     case 'lrigActivate': return `lrigActivate:${m.choice.effect.effectId}`;
     case 'offFieldActivate': return `offFieldActivate:${m.choice.effect.effectId}@${m.choice.zone}`;
     case 'arts': return `arts:${m.choice.card.CardNum}${payLabel(m.choice.useCostPayKeys)}${declareLabel(m.choice.declare)}`;

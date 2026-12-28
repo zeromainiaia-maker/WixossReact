@@ -55,7 +55,7 @@ export function rigSide(s0: PlayerState, t: TargetSet, cardMap: Map<string, Card
 
 const moveEffect = (m: CpuMove): { card?: string; effectId?: string } => {
   switch (m.kind) {
-    case 'activate': case 'lrigActivate': case 'offFieldActivate': return { effectId: m.choice.effect.effectId };
+    case 'activate': case 'lrigActivate': case 'offFieldActivate': case 'keyActivate': return { effectId: m.choice.effect.effectId };
     case 'arts': return { card: m.choice.card.CardNum };
     case 'piece': return { card: m.choice.card.CardNum };
     case 'spell': return { card: m.choice.card.CardNum };

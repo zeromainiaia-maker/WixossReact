@@ -44,6 +44,7 @@ import {
 import { effectProtectionCtxFields, effectProtectionMaterials } from '../src/screens/battle/controller/effectProtectionCtx';
 import { InstanceMap } from '../src/screens/battle/battleUtils';
 import { evaluateBoard, simulateEffect } from '../src/screens/battle/cpuLookahead';
+import { quietGainOf } from '../src/screens/battle/cpuQuietGain';
 import { DEFAULT_CPU_POLICY } from '../src/screens/battle/cpuPolicy';
 import { cardCsvRelPaths } from './cardDataFiles.mjs';   // 🆕2026-10-01 カード CSV はパック別（public/data/CardDatas/）
 
@@ -1518,7 +1519,9 @@ if (FAQ_FILE) {
           }
         }
         const sim = simulateEffect(eff, num, ctx.ownerState, ctx.otherState, scoreCtx(ctx, 'MAIN'));
-        runs.push({ v, status: ap.status, detail: ap.detail, d: Math.round(diff(score(a, b))), keys, sim: sim !== null });
+        // 枚数が変わらない入れ替えの点は、先読みの盤面にだけ載る（`cpuQuietGain.ts`）。
+        const quiet = sim ? Math.abs(quietGainOf(sim.cpu)) + Math.abs(quietGainOf(sim.opp)) : 0;
+        runs.push({ v, status: ap.status, detail: ap.detail, d: Math.round(Math.max(diff(score(a, b)), quiet)), keys, sim: sim !== null });
       } catch (e) { runs.push({ v, status: 'CRASH', detail: (e as Error).message, d: 0, keys: [], sim: false }); }
     }
     lines.push(JSON.stringify({ id: eff.effectId, type: eff.effectType, card: num, raw: abilityBlockTextOf(cardMap.get(num)!, eff.effectId as string).trim(), runs }));

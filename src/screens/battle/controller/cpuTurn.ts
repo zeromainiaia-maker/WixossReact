@@ -44,7 +44,7 @@ import {performAssistGrow as performAssistGrowImpl} from './performAssistGrow';
 import {performLrigAttack as performLrigAttackImpl} from './performLrigAttack';
 import {performLrigActivated as performLrigActivatedImpl} from './performLrigActivated';
 import {performKeyActivated as performKeyActivatedImpl} from './performKeyActivated';
-import {pickCpuKeyActivated} from '../cpuKeyActivate';
+import {listCpuKeyActivated, pickCpuKeyActivated, type CpuKeyActivatedChoice} from '../cpuKeyActivate';
 import {performSigniActivated as performSigniActivatedImpl} from './performSigniActivated';
 import {performSummonSigni as performSummonSigniImpl} from './performSummonSigni';
 import {performGuardResponse as performGuardResponseImpl} from './performGuardResponse';
@@ -439,6 +439,7 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
       underTrashKeys: choice.underTrashKeys,
       // 🆕§5.7 `S-31` ② 第6段＝トラッシュから除外するコスト（`trashExile`）。
       trashExileIndices: choice.trashExileIndices,
+      charmTrashVarCount: choice.charmTrashVarCount,
       // 🆕2026-12-25（CP-25）＝ダウンするシグニ（先読みと同じ選択）。
       fieldDownPicks: cpuFieldDownPicks(choice.effect, choice.cardNum, actorState, huSt, { ...cpuMoveCtx(actorState).lookahead, turnPhase: gatePhase, isCpuTurn: !oppStep }),
     }, {
@@ -510,12 +511,16 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
    * 🆕2026-10-21＝CPU のキーの【起】を1つぶん試す（撃ったら `true`）。
    * ⚠**判定は `keyActivateGate`・実行は `performKeyActivated`＝どちらも人間と同じ関数**。
    * ⚠**安全弁**＝実行より先に台帳（`cpu_activated_effect_ids_this_turn`）へ刻む（実行側は支払い不能で黙って false を返しうる）。
-   * ⚠探索（`listCpuMoves`）の外の手＝自分のターンの MAIN／ATTACK_ARTS だけ（人間のボタンも自分のターンだけ）。
+   * ⚠自分のターンの MAIN／ATTACK_ARTS だけ（人間のボタンも自分のターンだけ）。
+   * 🆕2026-12-29＝探索が選んだ手は `preset`・探索が比べたあとは先読みで解けない手だけ（`unsearchableOnly`）。
    */
-  const tryCpuKeyActivated = async (actorState: PlayerState, phase: 'MAIN' | 'ATTACK_ARTS'): Promise<boolean> => {
+  const tryCpuKeyActivated = async (actorState: PlayerState, phase: 'MAIN' | 'ATTACK_ARTS', preset?: CpuKeyActivatedChoice, unsearchableOnly = false): Promise<boolean> => {
     const input = cpuLrigActivatedInput(cpuMoveCtx(actorState), phase);
-    const choice = pickCpuKeyActivated({ ...input, turnPhase: phase });
+    const choice = preset ?? (unsearchableOnly
+      ? listCpuKeyActivated({ ...input, turnPhase: phase }).find(c => cpuUnsearchable(actorState, { kind: 'keyActivate', choice: c, pool: input.pool, phase })) ?? null
+      : pickCpuKeyActivated({ ...input, turnPhase: phase }));
     if (!choice) return false;
+    d.observeChoice?.({ kind: 'keyActivate', choice, pool: input.pool, phase });
     appendBattleLogs([`[CPU] キーの【起】を発動: ${battleCardMap.get(choice.keyNum)?.CardName ?? choice.keyNum}`]);
     const actActor: PlayerState = {
       ...actorState,
@@ -830,6 +835,7 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
     switch (move.kind) {
       case 'activate': return tryCpuSigniActivated(actorState, phase, move.choice);
       case 'lrigActivate': return tryCpuLrigActivated(actorState, phase, move.choice);
+      case 'keyActivate': return tryCpuKeyActivated(actorState, phase, move.choice);
       case 'offFieldActivate': return tryCpuOffFieldActivated(actorState, phase, move.choice);
       case 'arts': return tryCpuUseArts(actorState, phase, pickCpuOffensiveArts,
         { card: move.choice.card, check: move.choice.check, kind: move.choice.kinds[0] ?? 'removal', costIndices: move.choice.costIndices, betCoins: move.choice.betCoins,
@@ -1620,7 +1626,7 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
     // 🆕§5.6 `C-7`＝キー → ピース（1回ごとに state が動く＝再実行で次へ進む）。
     if (!cpuMainSkipped && cpuHuSt === huSt && await tryCpuKeyPiece(newCpuSt, 'MAIN')) return;
     // 🆕2026-10-21＝キーの【起】（旧＝CPU には撃つ経路が無かった）。
-    if (!cpuMainSkipped && cpuHuSt === huSt && await tryCpuKeyActivated(newCpuSt, 'MAIN')) return;
+    if (!cpuMainSkipped && cpuHuSt === huSt && await tryCpuKeyActivated(newCpuSt, 'MAIN', undefined, cpuSearchOn && cpuPolicy.costSim > 0)) return;
 
     // ── §8／§6.4 O-1: CPU がメインフェイズに場のシグニの【起】を能動使用する ──────────
     // ⚠`cpuHuSt` が書き換わっている間は撃たない＝`performSigniActivated` は相手 state を
@@ -1699,7 +1705,7 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
     //     「打たない」なら撃たない。⚠解けない【起】・アーツ・ピース・キー・アシストグロウは従来の順のまま。
     const aaSearchOn = cpuPolicy.attackArtsSearch > 0 && cpuPolicy.searchWidth > 0 && cpuPolicy.searchDepth > 0;
     if (aaSearchOn) {
-      const aaMoves = (m: CpuMove) => m.kind === 'activate' || m.kind === 'lrigActivate' || m.kind === 'offFieldActivate';
+      const aaMoves = (m: CpuMove) => m.kind === 'activate' || m.kind === 'lrigActivate' || m.kind === 'offFieldActivate' || m.kind === 'keyActivate';
       const searchedAA = searchCpuMove(cpuMoveCtx(cpuSt), 'ATTACK_ARTS', {
         width: cpuPolicy.searchWidth, depth: cpuPolicy.searchDepth, pendingSpell: false, only: aaMoves,
       });
@@ -1709,7 +1715,7 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
     if (await tryCpuUseArts(cpuSt, 'ATTACK_ARTS', pickCpuOffensiveArts)) return;
     // 🆕§5.6 `C-7`＝Timing が「アタックフェイズ」のピース（MAIN で使えなかった札）。
     if (await tryCpuKeyPiece(cpuSt, 'ATTACK_ARTS')) return;
-    if (await tryCpuKeyActivated(cpuSt, 'ATTACK_ARTS')) return;
+    if (await tryCpuKeyActivated(cpuSt, 'ATTACK_ARTS', undefined, aaSearchOn && cpuPolicy.costSim > 0)) return;
     // 🆕2026-09-26 `S-37`＝「攻め」と書いたアシストルリグを自分のアタックフェイズにグロウする。
     if (await tryCpuAssistGrow(cpuSt, 'ATTACK_ARTS')) return;
     // §8／§6.4 O-1 (c)＝《アタックフェイズアイコン》付きシグニ【起】（`timing:['ATTACK_ARTS']`）。

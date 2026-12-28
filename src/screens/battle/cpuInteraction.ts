@@ -1,6 +1,6 @@
 import type { CardData, PendingInteractionDef, PlayerState } from '../../types';
-import type { CardEffect } from '../../types/effects';
-import { cardStrength } from './cpuCardStrength';
+import type { CardEffect, EffectAction } from '../../types/effects';
+import { cardStrength, effectValueOf } from './cpuCardStrength';
 import { pickTrapCards } from './cpuTrapValue';
 import type { CpuSideTarget, CpuTargetMode, CpuTargetSide, CpuTargetSpec } from './cpuDeckPlan';
 import { cpuAttackValueOf } from './cpuBoardEval';
@@ -514,16 +514,43 @@ export function isDeclineOption(o: { id: string; label: string; declines?: boole
   return /^スキップ$|(しない|支払わない|使わない|出さない|引かない|払わない)$/.test(o.label.trim());
 }
 
+/** 肢の効果そのものの点（盤面は見ない＝先読みで比べられないとき・同点のときの順番に使う）。 */
+export function choiceActionValue(action: EffectAction | undefined, policy?: CpuPolicy): number {
+  if (!action) return 0;
+  return effectValueOf([{ effectId: '', effectType: 'ACTIVATED', action } as unknown as CardEffect], 'field', policy);
+}
+
+/**
+ * 肢を選ぶときの答え（`[肢ID, ...支払うエナの instanceId]`）。払えない・グロウ用のエナを崩すなら `null`（＝その肢は選ばない）。
+ * ⚠支払いのある肢は**肢IDだけでは払えない**（タスク12(cii)）＝支払うエナの instanceId を後ろに付ける。
+ */
+export function cpuPayForOption(
+  opt: { id: string; costColors?: string[] }, ctx: Pick<CpuInteractionCtx, 'cpuState' | 'cardMap' | 'energyReserve'>,
+): string[] | null {
+  if (!opt.costColors?.length) return [opt.id];
+  const paid = selectOptionalCostEnergy(opt.costColors, payOrderedState(ctx.cpuState, ctx.energyReserve), ctx.cardMap);
+  if (paid && !reserveKeptAfterPaying(ctx.energyReserve, ctx.cpuState.energy, paid)) return null;
+  return paid ? [opt.id, ...paid] : null;
+}
+
 /**
  * 選択肢の選び方。戻り値は `handleEffectInteraction` へそのまま渡す形
  * （支払いのある肢は `[肢ID, ...支払うエナの instanceId]`）。
  * - カード名の宣言（`namePool`・`nameDeclare`）＝🆕2026-12-15 効果の狙いで選ぶ（`cpuDeclareName.ts`）。
  *   読めない・点数が付かないときは従来どおり（全カードからは名前順の先頭・選択肢は乱数）。旧挙動＝`legacy-declarename`。
- * - 複数選択＝押せる肢から**乱数で** `count` 個（`allowRepeat` は巡回して埋める）。
+ * - 複数選択＝押せる肢から**効果の点の高い順に**（旧＝乱数・`choiceAll` 0）`count` 個（`allowRepeat` は巡回して埋める）。
  * - 断る肢（`isDeclineOption`）がある＝**する側**を選ぶ。支払いがあれば払えるときだけ（払えなければ断る）。
- * - それ以外（「AかB」）＝押せる肢から**乱数**。
+ * - それ以外（「AかB」）＝押せる肢から効果の点の高い順（旧＝**乱数**・`choiceAll` 0）。
  */
 export function pickCpuChoice(inter: Inter<'CHOOSE'>, ctx: CpuInteractionCtx): string[] {
+  // 🆕2026-12-29（CP-37 の残り・`choiceAll`）＝先読みで比べられなかったときも乱数にしない＝肢の効果の点の高い順
+  //   （相手の効果を選ばされる形は、相手にとって低い順）。同点は先頭。
+  const pol = ctx.policy ?? DEFAULT_CPU_POLICY;
+  const ordered = <T extends { action?: EffectAction }>(xs: readonly T[]): T[] => {
+    if (pol.choiceAll <= 0) return rngShuffle([...xs]);
+    const sign = inter.opponentResponds ? -1 : 1;
+    return xs.map((x, i) => ({ x, i, v: sign * choiceActionValue(x.action, pol) })).sort((a, b) => b.v - a.v || a.i - b.i).map(e => e.x);
+  };
   if (isNameDeclareChoose(inter) && (ctx.policy ?? DEFAULT_CPU_POLICY).declareNameSmart > 0) {
     const named = pickCpuDeclaredName(inter, ctx);
     if (named) return [named];
@@ -536,30 +563,23 @@ export function pickCpuChoice(inter: Inter<'CHOOSE'>, ctx: CpuInteractionCtx): s
   if (inter.multiSelect) {
     if (inter.allowRepeat && avail.length > 0) {
       // 「同じ選択肢を２回以上選んでもよい」（§6.4 O-29）＝肢の数より多く選べるので巡回して埋める（過少にしない）。
-      const order = rngShuffle(avail);
+      const order = ordered(avail);
       return Array.from({ length: inter.count }, (_, i) => order[i % order.length].id);
     }
-    return rngShuffle(avail).slice(0, inter.count).map(o => o.id);
+    return ordered(avail).slice(0, inter.count).map(o => o.id);
   }
   if (avail.length === 0) return inter.options[0] ? [inter.options[0].id] : [];
   const declineOpt = avail.find(isDeclineOption);
   const acceptOpts = avail.filter(o => !isDeclineOption(o));
-  const payFor = (opt: typeof avail[number]): string[] | null => {
-    if (!opt.costColors?.length) return [opt.id];
-    // ⚠支払いのある肢は**肢IDだけでは払えない**（タスク12(cii)）＝支払うエナの instanceId を後ろに付ける。
-    //   選べないのに `available` だった場合は null（＝その肢は選ばない）。
-    const paid = selectOptionalCostEnergy(opt.costColors, payOrderedState(ctx.cpuState, ctx.energyReserve), ctx.cardMap);
-    if (paid && !reserveKeptAfterPaying(ctx.energyReserve, ctx.cpuState.energy, paid)) return null;
-    return paid ? [opt.id, ...paid] : null;
-  };
+  const payFor = (opt: typeof avail[number]): string[] | null => cpuPayForOption(opt, ctx);
   if (declineOpt && acceptOpts.length > 0) {
-    for (const opt of rngShuffle(acceptOpts)) {
+    for (const opt of ordered(acceptOpts)) {
       const answer = payFor(opt);
       if (answer) return answer;
     }
     return [declineOpt.id];
   }
-  for (const opt of rngShuffle(avail)) {
+  for (const opt of ordered(avail)) {
     const answer = payFor(opt);
     if (answer) return answer;
   }

@@ -13,7 +13,7 @@ import { DEFAULT_CPU_POLICY, type CpuPolicy } from './cpuPolicy';
 import { cpuDeployGain, type CpuMoveCtx } from './cpuMoves';
 import { searchCpuMove, withBoard } from './cpuSearch';
 import {
-  isDeclineOption, pickCpuAllocatePower, pickCpuChoice, pickCpuEmptySigniZone, pickRiseOntoZone, pickCpuLookReorder, pickCpuRearrange,
+  cpuPayForOption, isDeclineOption, pickCpuAllocatePower, pickCpuChoice, pickCpuEmptySigniZone, pickRiseOntoZone, pickCpuLookReorder, pickCpuRearrange,
   pickCpuSearch, pickCpuTargets, pickCpuVirusZone, targetIntentFor, type CpuInteractionCtx,
 } from './cpuInteraction';
 import { declarationScalingCost } from './cpuDeclarationCost';
@@ -198,7 +198,9 @@ export function decideCpuInteractionResponse(
     cardMap: d.cardMap, effectsOf: id => d.effectsMap.get(id) ?? [], effectsMap: d.effectsMap,
     powersOf: (c, o) => calcFieldPowers(c, o, cpuTurn, d.effectsMap, d.cardMap, d.turnPhase ?? 'MAIN'),
     turnPhase: d.turnPhase ?? 'MAIN', isCpuTurn: cpuTurn, policy: d.policy,
-    noAttackPhase: cpuTurn && d.turnCount === 1,
+    noAttackPhase: cpuTurn && d.turnCount === 1, energyReserve: cpuCtx.energyReserve,
+    // この対話で CPU に見えている札（中身を評価してよい札・`cpuQuietGain.ts`）。
+    seenRefs: JSON.stringify([inter, resumeSourceCtx(pe).lastProcessedCards ?? [], pe.storedTargetCards ?? []]),
   });
   // 🆕2026-12-19＝自分のメインフェイズの続きを読むための材料（召喚・【起】などの列挙は本番と同じ `cpuMoves`）。
   // 🆕2026-12-28（報告 7e2d30fa）＝グロウフェイズも（このあとメインフェイズがある）。🔴旧＝《コードピルルク・E》の【出】で3枚引けるのに、
@@ -251,7 +253,9 @@ export function decideCpuInteractionResponse(
       ? pickCpuMultiChoiceByLookahead(inter, lookCtx(), lookLctx()) : null;
     // 🆕2026-12-28（報告 575a8608）＝「してもよい」の する側が2つ以上あるなら、どれをするかを先読みで決める（する／しないは下で比べる）。
     const accepted = !looked && !lookedMulti && pe.sourcePlayerId === d.cpuPlayerId ? pickCpuAcceptByLookahead(inter, lookCtx(), lookLctx()) : null;
-    selected = looked ? [looked] : lookedMulti ?? (accepted ? [accepted] : pickCpuChoice(inter, cpuCtx));
+    // 支払いのある肢は、払うエナも付けて答える。
+    const withPay = (id: string): string[] => { const o = inter.options.find(x => x.id === id); return (o && cpuPayForOption(o, cpuCtx)) ?? [id]; };
+    selected = looked ? withPay(looked) : lookedMulti ?? (accepted ? withPay(accepted) : pickCpuChoice(inter, cpuCtx));
     // 🆕2026-10-26＝任意のコストは払った盤面と断った盤面を比べ、断るほうが高ければ断る（`optionalCostLookahead`）。
     const declined = !looked && !lookedMulti && pe.sourcePlayerId === d.cpuPlayerId
       ? pickCpuOptionalCostByLookahead(inter, selected, lookCtx(), {
