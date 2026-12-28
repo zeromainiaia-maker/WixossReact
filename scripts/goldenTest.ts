@@ -479,6 +479,7 @@ import { oppVirusChoiceNeeded, payRemoveOppVirus, payCharmTrash, payAcceTrash, o
 import { payTrapToHandCost } from '../src/screens/battle/trapToHandCost';
 import { cardCsvRelPaths, cardCsvPaths, variantsCsvPath, tokenCsvPath, packCsvPaths, cardDataIndex, packOf, CARD_DATA_DIR } from './cardDataFiles.mjs';   // 🆕2026-10-01 カード CSV はパック別（public/data/CardDatas/）
 import { shouldGoToStartOnSignIn } from '../src/utils/authNav';
+import { withPendingSelfLoss } from '../src/screens/battle/cpuPendingLoss';
 import { collectAbilityMarks, collectFieldMarks } from '../src/screens/battle/fieldMarks';
 import { dropShadowedTargets as dropShadowedTargets1219 } from '../src/engine/execUtils';
 import { isBattleBanishImmune as isBattleBanishImmune603, applyLevelReferenceAliases, withPlacingCardLevelOverride } from '../src/engine/effectEngine';
@@ -35455,7 +35456,10 @@ test('2026-12-25 CP-19：ルリグのアタックを捨てる損を採点が数�
   const W = DEFAULT_CPU_POLICY.boardWeights;
   eq(loss('lrigAttackReady=1', 'MAIN', 0), W.life - W.energy, '🔴相手の手札が0枚なら通る＝ライフ1枚ぶん');
   eq(loss('lrigAttackReady=1', 'MAIN', 3), 0.5 * (W.life - W.energy) + 0.5 * W.hand, '🔴相手の手札があれば、ガードの1枚と半々');
-  eq(loss('lrigAttackReady=1', 'ATTACK_LRIG', 3), 0, '⚠アタックの解決中は数えない');
+  // 🆕2026-12-28（v1.083・`lrigUpValue`）＝ルリグアタックステップでも、アップしていればもう1回殴れる。旧挙動は 0。
+  eq(loss('lrigUpValue=0', 'ATTACK_LRIG', 3), 0, '前提崩れ＝旧の採点はルリグアタックステップで数えない');
+  eq(loss('lrigUpValue=1', 'ATTACK_LRIG', 3), 0.5 * (W.life - W.energy) + 0.5 * W.hand, '🔴アップしているルリグのもう1回のアタックを数えない');
+  eq(loss('lrigUpValue=1', 'ATTACK_SIGNI', 3), 0, '⚠シグニアタックの解決中は数えない');
   eq(loss('lrigAttackReady=1', 'MAIN', 0, { lrig_attack_limit_this_turn: 0 } as Partial<PlayerState>), 0, '🔴アタックできないルリグに点を付けない');
 }));
 
@@ -116086,7 +116090,9 @@ test('v1.078 報告a1442961: CPU は《†ハニエル†》を、公開する�
     return m?.kind === 'deploy' ? m.id : `${m?.kind}`;
   };
   eq(first(DEFAULT_CPU_POLICY), 'WX14-075#h', '🔴《ムンカルン》を先に出し、《ハニエル》を出せなくする');
-  eq(first(CPU_POLICIES['legacy-upreuse']), 'WX06-016#m', '前提崩れ＝従来の挙動で《ムンカルン》を先に出さない');
+  // ⚠2026-12-28＝《ムンカルン》のライフバーストのサーチを1枚ぶんで数えるようになり（`fetchOnce`）、旧挙動の再現には両方戻す。
+  eq(first(patchCpuPolicy(DEFAULT_CPU_POLICY, 'fetchOnce=0')), 'WX14-075#h', '🔴`upReuse` だけで《ハニエル》を先に出せない');
+  eq(first(patchCpuPolicy(CPU_POLICIES['legacy-upreuse'], 'fetchOnce=0')), 'WX06-016#m', '前提崩れ＝従来の挙動で《ムンカルン》を先に出さない');
 }));
 test('v1.078 報告a1442961: 効果で場に出したシグニの【出】も先読みする（公開できない《†ハニエル†》は残らない）', () => withSavedCursor(() => {
   const stays = (hand: string[], policy: CpuPolicy) => {
@@ -116334,6 +116340,137 @@ test('v1.081 《相英の理論　アインシュタイン》＝アタックフ�
   ok(lost('MAIN'), 'メインフェイズは表記の合計9＝守られない');
   ok(!lost('ATTACK_SIGNI'), '🔴アタックフェイズは11にできる＝ルリグの効果を受けない');
 });
+
+// ═══ v1.083 CPU観戦の報告3件（印・デメリットつきのドロー・サーチの選び方）═══
+test('v1.083 報告efc24461: 「エナゾーンにあるカードは【マルチエナ】を持つ」は場のシグニに「能力取得」の印を出さない', () => {
+  for (const src of ['WX01-027', 'WX05-006', 'WXK02-022']) {
+    const isSigni = cardMap.get(src)!.Type === 'シグニ';
+    const me = mkState({ signi: [isSigni ? src : 'WD01-009', 'WD01-012', null], ...(isSigni ? {} : { lrig: [src] }) }), op = mkState({});
+    const kw = collectContinuousGrantedKeywords(me, op, true, effectsMap, cardMap as Map<string, CardData>);
+    ok(!Object.values(kw).flat().includes('マルチエナ'), `🔴${src}：場のカードに【マルチエナ】を付けた`);
+    const marks = collectAbilityMarks(me, op, true, cardMap as Map<string, CardData>, effectsMap, effectsMap, kw);
+    ok(!Object.values(marks).some(m => m.gained), `🔴${src}：能力取得の印が出る`);
+  }
+});
+test('v1.083 報告c72bd49a: このターン中に必ず失う手札・エナ・ライフを採点で数えない（対象の5枚）', () => withSavedCursor(() => {
+  const after = (id: string, effectId: string) => {
+    const me = mkState({ signi: [null, null, null], hand: 4, energy: 3, lrig: ['WX11-003#L'] });
+    me.life_cloth = ['WD01-009#l1', 'WD01-009#l2'];
+    const eff = effectsMap.get(id)!.find(e => e.effectId === effectId)!;
+    const inst = JSON.stringify(eff.action).match(/\{"type":"(?:INSTALL_DELAYED_TRIGGER|DELAY_TO_THIS_TURN_END)".*/);
+    ok(!!inst, `前提崩れ＝${effectId} に予約が無い`);
+    let node: unknown;
+    const walk = (v: unknown): void => { if (!v || typeof v !== 'object' || node) return; const t = (v as { type?: string }).type;
+      if (t === 'INSTALL_DELAYED_TRIGGER' || t === 'DELAY_TO_THIS_TURN_END') { node = v; return; } Object.values(v).forEach(walk); };
+    walk(eff.action);
+    const r = simulateEffect({ ...eff, action: node } as CardEffect, `${id}#s`, me, mkState({}), ctx078(me, mkState({}), DEFAULT_CPU_POLICY).lookahead)!;
+    const s = withPendingSelfLoss(r.cpu, () => false);
+    return [s.hand.length, s.energy.length, s.life_cloth.length].join('/');
+  };
+  eq([after('WX11-003', 'WX11-003-E3'), after('WX05-045', 'WX05-045-E1'), after('WXEX2-40', 'WXEX2-40-E3'), after('WXDi-P05-007', 'WXDi-P05-007-E3'), after('WD06-008', 'WD06-008-E1')].join(' '),
+    '0/3/2 0/3/2 2/3/2 0/0/2 4/3/1', '🔴あとで失う分の読み取り（手札/エナ/ライフ）');
+  const g = mkState({ hand: 0 }); g.hand = ['a', 'G', 'b']; g.pending_own_turn_end_effects = [{ sourceCardNum: 'x', action: { type: 'TRASH', target: { type: 'HAND_CARD', owner: 'self', count: 2 } } }] as never;
+  eq(withPendingSelfLoss(g, id => id === 'G').hand.join(), 'G', '【ガード】は最後まで残す');
+}));
+test('v1.083 報告c72bd49a: CPU は場がそろっていて手札に【ガード】があるとき、《花代・肆》の「3枚引いて手札をすべて捨てる」を使わない', () => withSavedCursor(() => {
+  const uses = (signi: (string | null)[], hand: string[], policy: CpuPolicy) => {
+    const me = mkState({ signi, hand: 0, energy: 0, lrig: ['WX11-003#g'] });
+    me.field.lrig = ['WD02-005#1', 'WD02-004#1', 'WD02-003#1', 'WX18-011#1', 'WX11-003#1']; me.hand = hand; me.lrig_deck = [];
+    me.energy = ['WD01-017#e1', 'WX02-032#e2'];
+    me.life_cloth = ['WX09-017#l1', 'WD01-017#l2'];
+    // 報告の山（残り14枚＋引いた3枚）
+    me.deck = ['WX02-032', 'WX13-070', 'WX13-067', 'WX02-033', 'WX01-029', 'WX09-027', 'WX09-017', 'WD01-017', 'WX09-027', 'WX01-029', 'WX02-033', 'WD01-017', 'WX13-070', 'WX13-067', 'WD01-017', 'WD04-017', 'WX02-033'].map((n, i) => `${n}#d${i}`);
+    const foe = mkState({ signi: [null, null, null], hand: 1, energy: 6, lrig: ['WD01-005#o'] }); foe.life_cloth = Array.from({ length: 5 }, (_, i) => `WD01-009#o${i}`);
+    const r = searchCpuMove(ctx078(me, foe, policy), 'MAIN', { width: 4, depth: 4, pendingSpell: false });
+    ok(r.roots.some(x => x.move.kind === 'lrigActivate' && x.move.choice.effect.effectId === 'WX11-003-E3'), '前提崩れ＝3ドローが候補に無い');
+    return r.line.some(m => m.kind === 'lrigActivate' && m.choice.effect.effectId === 'WX11-003-E3');
+  };
+  const FULL = ['WX01-029#a', 'WX02-032#b', 'WX13-071#c'], GUARDS = ['WD04-017#g1', 'WD04-017#g2'];
+  eq(uses(FULL, GUARDS, DEFAULT_CPU_POLICY), false, '🔴【ガード】2枚ごと手札をすべて捨てる3ドローを使う');
+  eq(uses(FULL, GUARDS, CPU_POLICIES['legacy-pendingloss']), true, '前提崩れ＝従来の挙動で使わない');
+  eq(uses([null, null, null], [], DEFAULT_CPU_POLICY), true, '🔴手札も場も空なのに3ドローを使わない');
+}));
+test('v1.083 報告e9d62f61: サーチ1枚を2枚ぶんで数えない＝《ブルナク》で《ミカガミ》より《ハスタル》を取る', () => withSavedCursor(() => {
+  const pick = (policy: CpuPolicy) => pickCpuSearch({ type: 'SEARCH', visibleCards: ['WX02-030#1', 'WX05-051#1', 'WX09-Re08#1', 'WX05-049#1'], maxPick: 2, optional: true,
+    thenAction: { type: 'SEQUENCE', steps: [{ type: 'REVEAL' }, { type: 'ADD_TO_HAND', owner: 'self' }] } } as never,
+  { cpuState: mkState({ signi: ['WX05-047', null, 'WX01-027'], lrig: ['WX19-001'] }), oppState: mkState({}), cardMap: new InstanceMap<CardData>(cardMap), effectsOf: id => effectsMap.get(getCardNumG(id)) ?? [], policy }).map(getCardNumG).join();
+  eq(pick(DEFAULT_CPU_POLICY), 'WX05-049,WX09-Re08', '🔴パワー1000の《ミカガミ》を取る');
+  eq(pick(CPU_POLICIES['legacy-fetchtwice']), 'WX05-049,WX02-030', '前提崩れ＝従来の挙動で《ミカガミ》を取らない');
+  const search = (id: string, policy: CpuPolicy) => cardFeatures(effectsMap.get(id)!.filter(e => e.effectType === 'ACTIVATED'), 'deploy', policy).search;
+  eq([search('WX05-049', DEFAULT_CPU_POLICY), search('WX05-049', CPU_POLICIES['legacy-fetchtwice'])].join(), '0.8,1.6', '探して手札に加える＝1枚ぶん');
+}));
+
+test('v1.083 報告c14bea4c: CPU は場が埋まっているとき、《アキレウス》をリムーブして《スパルタン》に替えない', () => withSavedCursor(() => {
+  const removes = (policy: CpuPolicy) => {
+    const me = mkState({ signi: ['WX19-031#4', 'WX19-032#3', 'WX10-057#3'], hand: 0, energy: 0 });
+    me.field.lrig = ['WD01-005#1', 'WX19-013#1', 'WX19-012#1', 'WX18-007#1']; me.field.signi_down = [false, false, true];
+    me.hand = ['WD01-017#4', 'SP27-004#2']; me.energy = ['WX19-023#4', 'WX19-032#1', 'WX16-Re06#3', 'WX19-032#2']; me.lrig_deck = [];
+    me.life_cloth = Array.from({ length: 6 }, (_, i) => `WD01-017#l${i}`);
+    me.deck = ['WX19-031#2', 'WX16-Re06#2', 'SP27-004#1', 'WX10-057#2', 'WX19-031#1', 'WD01-016#3', 'WX19-023#2', 'WD01-017#3', 'WX10-059#4', 'WX10-057#4', 'WX10-059#3'];
+    const foe = mkState({ signi: ['WX15-062#g1', null, 'WX20-049#g1'], hand: 2, energy: 7, lrig: ['WXK01-029#g1'] }); foe.field.signi_down = [true, false, true];
+    foe.life_cloth = Array.from({ length: 4 }, (_, i) => `WD01-009#o${i}`);
+    const r = searchCpuMove(ctx078(me, foe, policy), 'MAIN', { width: 4, depth: 4, pendingSpell: false });
+    ok(r.roots.some(x => x.move.kind === 'remove' && x.move.id === 'WX19-031#4'), '前提崩れ＝リムーブが候補に無い');
+    return r.line.some(m => m.kind === 'remove');
+  };
+  eq(removes(DEFAULT_CPU_POLICY), false, '🔴パワー8000の《アキレウス》をリムーブして 7000 の《スパルタン》を出す');
+  eq(removes(CPU_POLICIES['legacy-fetchtwice']), true, '前提崩れ＝従来の挙動でリムーブしない');
+}));
+test('v1.083 報告4d7387d4: 公開した札を場が埋まっていて出せないときは、理由をログに残す（《スパルタン》の【出】）', () => withSavedCursor(() => {
+  const eff = effectsMap.get('SP27-004')!.find(e => e.effectId === 'SP27-004-E2')!;
+  const log = (signi: (string | null)[]) => {
+    const ctx = mkCtx({ signi }, {}, 'SP27-004'); ctx.ownerState = { ...ctx.ownerState, deck: ['WX19-031', 'WX16-Re06', 'WD01-016', 'WD01-017'] };
+    const r = executeEffect(eff, ctx);
+    if (r.done || r.pending.type !== 'SEARCH') { ok(false, '前提崩れ＝札を選ぶ対話が出ない'); return ''; }
+    return resumeSearch([], r.pending, { ...ctx, ownerState: r.ownerState, otherState: r.otherState, logs: [] }).logs.join('|');
+  };
+  ok(log(['SP27-004', 'WX19-032', 'WX10-057']).includes('空きシグニゾーンがないため小剣　ミカムネを場に出せない'), `🔴${log(['SP27-004', 'WX19-032', 'WX10-057'])}`);
+  ok(log(['SP27-004', null, null]).includes('場に出さなかった'), '出せるのに選ばなかったとき');
+}));
+test('v1.083 報告aa252225: アタックフェイズに場へ出す1体は、出した盤面で比べる（《サンジュー》3000 でなく《アキレウス》8000）', () => withSavedCursor(() => {
+  const CPU = 'CPU_OPPONENT', im = new InstanceMap<CardData>(cardMap);
+  const eff = effectsMap.get('SP27-004')!.find(e => e.effectId === 'SP27-004-E1')!;
+  const pick = (policy: CpuPolicy, turnPhase: string, active: string) => {
+    const me = mkState({ signi: [null, 'WX19-032#3', null], hand: 0, energy: 6 }); me.field.lrig = ['WX18-007#1']; me.hand = ['WD01-017#4'];
+    me.deck = ['WX10-057#2', 'WX19-031#1', 'WD01-016#3', 'WD01-017#3', 'WX10-059#4']; me.trash = ['SP27-004#2'];
+    const foe = mkState({ signi: ['WX15-062#g1', 'WX18-082#g1', 'WX20-049#g1'], hand: 2, energy: 6, lrig: ['WXK01-029#g1'] }); foe.field.signi_down = [true, false, true];
+    const res = executeEffect(eff, { ...mkCtx({}, {}, 'SP27-004#2'), ownerState: me, otherState: foe, cardMap: im });
+    if (res.done || res.pending.type !== 'SEARCH') { ok(false, '前提崩れ＝札を選ぶ対話が出ない'); return ''; }
+    const r = decideCpuInteractionResponse({ sourcePlayerId: CPU, sourceCardNum: 'SP27-004#2', effectId: 'SP27-004-E1', interaction: res.pending } as never, {
+      hostId: 'HUMAN', cpuPlayerId: CPU, hostState: res.otherState, guestState: res.ownerState, cards: [...cardMap.values()], cardMap: im, effectsMap: new InstanceMap(effectsMap),
+      cpuPlan: normalizeCpuDeckPlan(null), policy, activePlayerId: active, turnPhase, turnCount: 6,
+    } as never);
+    return r?.kind === 'effect' ? getCardNumG(r.selected[0] ?? '') : `${r?.kind}`;
+  };
+  eq(pick(DEFAULT_CPU_POLICY, 'ATTACK_ARTS_OP', CPU), 'WX19-031', '🔴自分のターンのアーツステップで弱い札を出す');
+  eq(pick(DEFAULT_CPU_POLICY, 'ATTACK_SIGNI', 'HUMAN'), 'WX19-031', '🔴相手のアタック中に弱い札を出す');
+  eq(pick(CPU_POLICIES['legacy-fieldsearch'], 'ATTACK_ARTS_OP', CPU), 'WX10-057', '前提崩れ＝従来の挙動で《サンジュー》を出さない');
+  eq(pick(DEFAULT_CPU_POLICY, 'MAIN', CPU), 'WX10-057', 'メインフェイズは従来どおり（【起】をこれから使える）');
+}));
+test('v1.083 報告c14bea4c の隣: CPU はとどめになるとき《アキレウス》をトラッシュに置いてルリグをもう一度アタックさせる', () => withSavedCursor(() => {
+  const im = new InstanceMap<CardData>(cardMap), effectsOf = (id: string) => effectsMap.get(getCardNumG(id)) ?? [];
+  const eff = effectsMap.get('WX19-031')![0];
+  const uses = (policy: CpuPolicy, life: number) => {
+    const me = mkState({ signi: ['WX19-031#s', null, null], hand: 2 }); me.field.lrig = ['WX18-007#1']; me.field.lrig_down = true;
+    const foe = mkState({ signi: [null, null, null], hand: 0 }); foe.life_cloth = Array.from({ length: life }, (_, i) => `WD01-009#o${i}`);
+    const ctx: ExecCtx = { ...mkCtx({}, {}, 'WX19-031#s'), ownerState: me, otherState: foe, cardMap: im };
+    const res = executeEffect(eff, ctx);
+    if (res.done || res.pending.type !== 'CHOOSE') { ok(false, '前提崩れ＝トラッシュに置くか聞かない'); return false; }
+    const after = { ...ctx, ownerState: res.ownerState, otherState: res.otherState };
+    const picked = pickCpuChoice(res.pending, { cpuState: me, oppState: foe, cardMap: im, effectsOf });
+    return pickCpuOptionalCostByLookahead(res.pending, picked, after, { cardMap: im, effectsOf, effectsMap, turnPhase: 'ATTACK_LRIG', isCpuTurn: true, policy }) === null;
+  };
+  eq(uses(DEFAULT_CPU_POLICY, 0), true, '🔴とどめを刺せるのに断る');
+  eq(uses(CPU_POLICIES['legacy-lrigup'], 0), false, '前提崩れ＝従来の挙動で断らない');
+  // メインフェイズの決着の計算でも、ルリグの2回目のアタックとして数える。
+  const lethal = (n: string, policy: CpuPolicy) => {
+    const me = mkState({ signi: [`${n}#s`, null, null], hand: 0 }); me.field.lrig = ['WX18-007#1'];
+    const foe = mkState({ signi: [null, null, null], hand: 0 }); foe.life_cloth = ['WD01-009#o0', 'WD01-009#o1'];
+    const ctx = (p: CpuPolicy) => ({ cardMap: im, effectsOf, effectsMap, powersOf: (c: PlayerState, o: PlayerState) => calcFieldPowers(c, o, true, effectsMap, im, 'MAIN'), turnPhase: 'MAIN' as const, isCpuTurn: true, policy: p });
+    return evaluateBoard(me, foe, ctx(policy)) - evaluateBoard(me, foe, ctx({ ...policy, lethalValue: 0 })) > 0;
+  };
+  eq([lethal('WX19-031', DEFAULT_CPU_POLICY), lethal('WX19-021', DEFAULT_CPU_POLICY), lethal('SP27-004', DEFAULT_CPU_POLICY), lethal('WX19-031', CPU_POLICIES['legacy-lrigup'])].join(), 'true,true,false,false', '🔴ライフ2をシグニ1体＋ルリグ2回で倒しきれる');
+}));
 
 void (async () => {
 for (const t of asyncTestQueue) {

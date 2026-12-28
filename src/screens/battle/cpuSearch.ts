@@ -5,6 +5,7 @@ import { cardUseEffects } from './cardUseEffects';
 import { isGuardDeployHeldBack } from './cpuBoardEval';
 import { DEFAULT_CPU_POLICY } from './cpuPolicy';
 import { costWaitGap } from './cpuUseTimeCost';
+import { isDrawThenDiscard } from './cpuPendingLoss';
 import {
   applyCpuMoveSim, listCpuGrows, listCpuMoves, CPU_SIM_APPLICABLE_KINDS, describeCpuMove,
   type CpuMove, type CpuMoveCtx, type CpuSimBoard,
@@ -191,6 +192,19 @@ export function searchCpuMove(ctx: CpuMoveCtx, phase: TurnPhase, opts: CpuSearch
         if (d === 0) roots.push({ move, score: null, line: [move] });
         if (!after) continue;
         if (d === 0) rootApplied++;
+        // 🆕2026-12-28（報告 c72bd49a）＝何を引くかで決まる手は、最初の1手としてだけ・引きを何通りか試して比べる。
+        if ((ctx.lookahead?.policy ?? DEFAULT_CPU_POLICY).pendingSelfLoss > 0 && isDrawThenDiscard(node.board.cpu, after.cpu)) {
+          if (d > 0) continue;
+          const sampled = drawThenDiscardScore(ctx, phase, opts, move);
+          if (sampled === null) continue;
+          const score = sampled + (opts.moveBonus?.(move, node.board) ?? 0);
+          roots[roots.length - 1].score = score;
+          if (!bestAction || score > bestAction.score) {
+            bestAction = { board: after, line: [move], score, risk: after.risk ?? 0, bonus: 0, surplus: 0, root: roots.length - 1 };
+            if (opts.attackTriggerSim) seen.push(bestAction);
+          }
+          continue;
+        }
         // 🆕§5.7 `S-17` 第3段＝**期待損は手順に沿って累積する**（2回ライフを割れば2回ぶん背負う）。
         const risk = node.risk + (after.risk ?? 0);
         // 🆕§5.7 `S-14`＝作戦データの加点は**打つ前の盤面**（`node.board`）で測る（手札・場の条件を見るため）。
@@ -318,6 +332,24 @@ export function plannedRemoveZone(ctx: CpuMoveCtx, opts: CpuSearchOpts): number 
 /** 使ったときに札を選んで手札に加える効果か（サーチ・公開して選ぶ・トラッシュなどからの回収。ドローは含まない）。 */
 export function picksCardToHand(e: CardEffect): boolean {
   return e.effectType === 'ACTIVATED' && /"type":"(?:ADD_TO_HAND|TRANSFER_TO_HAND|REVEAL_AND_PICK|LOOK_PICK_CHAIN)"/.test(JSON.stringify(e.action));
+}
+
+/** 「引いて、残った手札はこのターン中に捨てる」手で試す引きの数。 */
+const DRAW_SAMPLES = 5;
+
+/**
+ * 🆕2026-12-28（報告 c72bd49a）＝「引いて、残った手札はこのターン中に捨てる」手の点数＝**引きを `DRAW_SAMPLES` 通り試し、それぞれ続きを探索した点の真ん中**。
+ * 🔴旧＝伏せた山の1通りだけを読み、たまたま引いた札を出す手順で「得」と判断していた。
+ */
+function drawThenDiscardScore(ctx: CpuMoveCtx, phase: TurnPhase, opts: CpuSearchOpts, move: CpuMove): number | null {
+  const scores: number[] = [];
+  for (let i = 0; i < DRAW_SAMPLES; i++) {
+    const after = applyCpuMoveSim({ ...ctx, lookahead: { ...ctx.lookahead, drawSample: i } }, move);
+    if (!after) continue;
+    const rest = searchCpuMove(withBoard(ctx, after.cpu, after.opp), phase, { ...opts, depth: opts.depth - 1, nodeCap: 100, rootOnly: undefined });
+    scores.push(rest.score - (after.risk ?? 0));
+  }
+  return scores.length > 0 ? scores.sort((a, b) => a - b)[Math.floor((scores.length - 1) / 2)] : null;
 }
 
 /** 探索が選んだ手順の表示（ログ・golden 用）。 */

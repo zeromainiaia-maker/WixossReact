@@ -25,6 +25,7 @@ import { cpuAttackValueOf, heavenKeywordGrant } from './cpuBoardEval';
 import { getSigniAttackKeywordState } from './signiAttackKeywords';
 import { attackBannedSignis, crashesAreLethal, crashLanesOf, lrigCrashCount, signiAttacksLeft, survivesBattle, zoneCanStillAttack, type CrashLane, type CrashLaneCtx } from './crashLanes';
 import { DEFAULT_CPU_POLICY, type CpuPolicy } from './cpuPolicy';
+import { withPendingSelfLoss } from './cpuPendingLoss';
 import { guessSpecOf } from './cpuDeclareGuess';
 import { guardableHandIndices } from './guard';
 import { fieldDownCandidates, payFieldDownCost } from './fieldDownCost';
@@ -54,6 +55,8 @@ import { acAll } from '../../engine/effectConditions';
  * ⚠**本番の乱数列を消費しない**＝シミュレーション中だけ固定 seed の列に差し替えて戻す。
  */
 export interface LookaheadCtx {
+  /** 🆕2026-12-28＝伏せた山の並びの何通り目か（「引いて残りは捨てる」手の比較用・省略＝0）。 */
+  drawSample?: number;
   /** カード番号 → カード（instance ID でも引ける `InstanceMap` を渡す）。 */
   cardMap: Map<string, CardData>;
   /** instance ID → そのカードの効果（付与を含む）。 */
@@ -141,6 +144,24 @@ function attackSpellCountOf(e: CardEffect): number {
     spellCountMemo.set(e, v);
   }
   return v;
+}
+
+/**
+ * 🆕2026-12-28（報告 c14bea4c）＝**場のシグニが「あなたのセンタールリグがアタックしたとき、そのルリグをアップする」を持つ数**
+ *   （《大盾　アキレウス》＝自分をトラッシュに置く・《極盾　アイアース》＝支払いなし）＝1体につきルリグのアタックが1回増える。
+ */
+function signiLrigReattacks(st: PlayerState, effectsOf: (id: string) => readonly CardEffect[]): number {
+  const upsLrig = (a: unknown): boolean => {
+    const n = a as { type?: string; target?: { type?: string; owner?: string }; steps?: { type?: string; id?: string; then?: unknown }[] };
+    if (n?.type === 'UP') return n.target?.type === 'LRIG' && n.target.owner === 'self';
+    return n?.type === 'SEQUENCE' && n.steps?.length === 2 && n.steps[0].type === 'STUB' && n.steps[0].id === 'OPTIONAL_TRASH_SELF'
+      && n.steps[1].type === 'CONDITIONAL' && upsLrig(n.steps[1].then);
+  };
+  return st.field.signi.reduce((sum, z) => {
+    const top = z?.at(-1);
+    return sum + (top && effectsOf(top).some(e => e.effectType === 'AUTO' && !!e.timing?.includes('ON_ATTACK_LRIG')
+      && e.triggerScope === 'any_ally' && !acAll(e) && !e.cost && upsLrig(e.action) && usedCount(st.actions_done, e) === 0) ? 1 : 0);
+  }, 0);
 }
 
 /** センタールリグが「アタックしたとき、このルリグをアップする」（支払い・条件なし）を持つか。 */
@@ -303,7 +324,11 @@ export const guardLifeScale = (life: number): number => (life <= 0 ? 8 : life ==
  * ⚠**除去圏（「パワー○以下」593効果）の閾値跨ぎは第2段**（未実装＝`S-10` の登録票③）。
  * ⚠**旧挙動は `CPU_POLICIES['legacy-power']` で再現できる**（A/B の A 側）。
  */
-export function evaluateBoard(cpu: PlayerState, opp: PlayerState, ctx: LookaheadCtx): number {
+export function evaluateBoard(cpu0: PlayerState, opp0: PlayerState, ctx: LookaheadCtx): number {
+  // 🆕2026-12-28（報告 c72bd49a）＝このターン中に必ず失う手札・エナ・ライフは、もう無いものとして数える（`pendingSelfLoss`）。
+  const settle = (st: PlayerState) => (ctx.policy ?? DEFAULT_CPU_POLICY).pendingSelfLoss > 0
+    ? withPendingSelfLoss(st, id => (cardOf(ctx.cardMap, id) ?? ctx.cardMap.get(id))?.Guard === '1') : st;
+  const cpu = settle(cpu0), opp = settle(opp0);
   // 🆕§5.7 `S-9`＝席ごとのポリシー（無ければ既定）。⚠`BOARD_WEIGHTS` を直接読むと A/B が効かない。
   const W = ctx.policy?.boardWeights ?? BOARD_WEIGHTS;
   const powersNow = ctx.powersOf?.(cpu, opp);
@@ -558,7 +583,8 @@ export function evaluateBoard(cpu: PlayerState, opp: PlayerState, ctx: Lookahead
     if (me.field.lrig.length > 0 && !me.field.lrig_down && !me.field.lrig_frozen && !riding(me)) {
       const n = cpuLanes ? lrigCrashCount(me, them, cctx) : 1;
       // 🆕2026-12-19（報告 e8e0792d）＝アタック時に自分をアップするルリグは2回殴れる（`lrigReattack`）。
-      const times = (ctx.policy ?? DEFAULT_CPU_POLICY).lrigReattack > 0 && lrigReattacks(me, ctx.effectsOf) ? 2 : 1;
+      const times = (ctx.policy ?? DEFAULT_CPU_POLICY).lrigReattack > 0
+        ? 1 + Number(lrigReattacks(me, ctx.effectsOf)) + ((ctx.policy ?? DEFAULT_CPU_POLICY).lrigUpValue > 0 ? signiLrigReattacks(me, ctx.effectsOf) : 0) : 1;
       for (let i = 0; i < times; i++) { total += 1; crashes.push(n); }
     }
     return { lancerLanes, total, crashes, signiCrashes };
@@ -759,13 +785,21 @@ export function evaluateBoard(cpu: PlayerState, opp: PlayerState, ctx: Lookahead
     && centerLrigAttackBlock(cpu) === null
     ? pol.lrigAttackReady * (opp.hand.length > 0 ? 0.5 * (W.life - W.energy) + 0.5 * W.hand : W.life - W.energy)
     : 0;
+  // 🆕2026-12-28（報告 c14bea4c の隣）＝**ルリグアタックステップでもルリグがアップしていればもう1回殴れる**（`lrigUpValue`）。
+  //   🔴旧＝アタック前の場面でしか数えず、「アタックしたとき〜してもよい。そうした場合、ルリグをアップする」（《大盾　アキレウス》ほか）を
+  //     コストを払う損だけと見て必ず断っていた。
+  const lrigAgain = pol.lrigUpValue > 0 && cpuActive && !noAttack && ctx.turnPhase === 'ATTACK_LRIG' && cpu.field.lrig.length > 0 && !riding(cpu)
+    && centerLrigAttackBlock(cpu) === null
+    ? pol.lrigUpValue * (opp.life_cloth.length === 0 ? pol.lethalValue * guardedHalf
+      : opp.hand.length > 0 ? 0.5 * (W.life - W.energy) + 0.5 * W.hand : W.life - W.energy)
+    : 0;
   const rideLoss = pol.lrigAttackReady <= 0 && pol.driveTriggers > 0 && preAttackNow && riding(cpu) && !cpu.field.lrig_down && !cpu.field.lrig_frozen
     ? -W.turnDamage * guardedHalf : 0;
   // 🆕2026-12-20（ユーザー指摘）＝クロスのシグニをクロスできないゾーンに置かない（手札の相方を見るのは自分の側だけ）。
   const crossSlot = pol.crossSlotValue > 0
     ? (crossSlotScore(cpu, ctx.cardMap, cpu.hand) - crossSlotScore(opp, ctx.cardMap)) * pol.crossSlotValue : 0;
   return fieldValue(cpu) - fieldValue(opp)
-    + spellCount + grantedAttack + beat + trashFuel + coins + lrigReady + rideLoss + crossSlot
+    + spellCount + grantedAttack + beat + trashFuel + coins + lrigReady + lrigAgain + rideLoss + crossSlot
     + (openLanes(cpu, opp) - openLanes(opp, cpu) + keywordLanes) * W.openLane
     + (attackerOpenLanes + crashNow.lancerLanes) * W.turnDamage
     + lethal
@@ -1357,6 +1391,54 @@ export function pickCpuTargetsByLookahead(
 }
 
 /**
+ * 🆕2026-12-28（報告 aa252225）＝**アタックフェイズと相手のターンに、公開した札・デッキから「1体を場に出す」札を、出した盤面で比べて選ぶ**（`fieldSearchLookahead`）。
+ * 🔴旧＝札の価値だけで選び、《大盾　スパルタン》がバニッシュされたとき、パワー8000の《アキレウス》でなく
+ *   もう使えないメインフェイズの【起】の点が高い《サンジュー》（3000）を出して、次のアタックでそのまま失った。
+ * ⚠自分のメインフェイズまでは従来どおり（【出】・【起】をこれから使える＝続きまで読まないと比べられない）。【出】を持つ札から持たない札へは替えない。
+ */
+export function pickCpuFieldSearchByLookahead(
+  pending: PendingInteractionDef, ctx: ExecCtx, lctx: LookaheadCtx, heuristic: string[],
+): string[] | null {
+  if ((lctx.policy ?? DEFAULT_CPU_POLICY).fieldSearchLookahead <= 0) return null;
+  if (lctx.isCpuTurn !== false && !lctx.turnPhase?.startsWith('ATTACK')) return null;
+  if (pending.type !== 'SEARCH' || pending.thenAction?.type !== 'ADD_TO_FIELD' || pending.maxPick !== 1 || heuristic.length !== 1
+    || pending.handOrField || pending.handOrEnergy || pending.opponentResponds || pending.selectionConstraint) return null;
+  const blocked = new Set(pending.unplaceableCards ?? []);
+  const hasOnPlay = (id: string) => lctx.effectsOf(id).some(e => !!e.timing?.includes('ON_PLAY') && e.effectType === 'AUTO');
+  const seen = new Set([heuristic[0].split('#')[0]]);
+  const others = pending.visibleCards.filter(id => {
+    const num = id.split('#')[0];
+    return blocked.has(id) || seen.has(num) || (hasOnPlay(heuristic[0]) && !hasOnPlay(id)) ? false : !!seen.add(num);
+  }).slice(0, TARGET_CANDIDATE_CAP);
+  if (others.length === 0) return null;
+  const prevRng = currentRng();
+  try {
+    const seed = boardSeed(ctx.ownerState, ctx.otherState, lctx.turnPhase ?? 'MAIN');
+    const score = (id: string): number | null => {
+      setRng(mulberry32(0x5eed));
+      const hidden: ExecCtx = {
+        ...ctx, logs: [],
+        ownerState: hideDeckOrder(clone(ctx.ownerState), seed), otherState: hideOpponentCards(clone(ctx.otherState), seed ^ 0x9e3779b9, visibleRefs(pending, ctx)),
+      };
+      const end = runToDone(resumeSearch([id], pending, hidden), hidden, lctx, undefined, 1);
+      return end ? evaluateBoard(end.cpu, end.opp, lctx) : null;
+    };
+    const base = score(heuristic[0]);
+    if (base === null) return null;
+    let best: { id: string; v: number } | null = null;
+    for (const id of others) {
+      const v = score(id);
+      if (v !== null && v > base && (!best || v > best.v)) best = { id, v };
+    }
+    return best ? [best.id] : null;
+  } catch {
+    return null;
+  } finally {
+    setRng(prevRng);
+  }
+}
+
+/**
  * 🆕2026-09-27＝**本番の応答で「AかB」を先読みで選ぶ**（`cpuInteractionRespond`）。比べられなければ `null`＝従来の選び方。
  * ⚠**本番の盤面は書き換えない・本番の乱数列を消費しない・山の順序を見ない**（`simulateEffect` と同じ規律）。
  */
@@ -1385,7 +1467,7 @@ export function simulateEffect(
   effect: CardEffect, sourceId: string, cpu: PlayerState, opp: PlayerState, lctx: LookaheadCtx,
 ): { cpu: PlayerState; opp: PlayerState } | null {
   // 🔴山の順序は見てはいけない（`hideDeckOrder`）＝seed は見えている情報だけから作る。
-  const seed = boardSeed(cpu, opp, lctx.turnPhase ?? 'MAIN');
+  const seed = (boardSeed(cpu, opp, lctx.turnPhase ?? 'MAIN') + Math.imul(lctx.drawSample ?? 0, 0x632be5ab)) >>> 0;
   const first = simulateEffectOnce(effect, sourceId, cpu, opp, lctx, seed, 0x5eed);
   /**
    * 🆕2026-10-26＝**山札の並び・相手の手札の中身で結果が変わる効果は N 通り試して、点数が真ん中の結果を使う**（`deckSamples`）。

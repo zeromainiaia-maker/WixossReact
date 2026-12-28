@@ -15570,6 +15570,11 @@ export function applyRefreshOnDone(
 function notPlacedReason(place: AddToFieldAction, cands: string[], unplaceable: string[] | undefined, ctx: ExecCtx): string {
   const owner: Owner = place.owner === 'opponent' ? 'opponent' : 'self';
   const isPublic = cands.length > 0 && cands.every(n => logCardLabel(ctx, n, '') !== '');
+  // 🔴2026-12-28（報告 4d7387d4）＝場が埋まっているときの公開は、選べる枚数が0枚になるだけで「出せない札」の印が付かない
+  //   ＝理由が出ず「場に出さなかった」（出せたのに出さなかった）と読めた。空きゾーンの有無は公開情報＝非公開の札なら名前を書かずに理由だけ出す。
+  if (cands.length > 0 && openSigniZones(ownerState(owner, ctx)).length === 0) {
+    return `空きシグニゾーンがないため${isPublic ? `${[...new Set(cands.map(n => logCardLabel(ctx, n)))].join('・')}を` : ''}場に出せない`;
+  }
   if (!isPublic || !cands.every(n => unplaceable?.includes(n))) return '場に出さなかった';
   const names = (ns: string[]) => [...new Set(ns.map(n => logCardLabel(ctx, n)))].join('・');
   if ((ownerState(owner, ctx).blocked_actions ?? []).includes('PLACE_SIGNI')) return `自分の効果によってシグニを場に出せないため${names(cands)}を場に出せない`;

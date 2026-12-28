@@ -105,9 +105,10 @@ function countOf(node: Node): number {
 }
 
 /** アクションの木を歩いて特徴量を足す。`mult`＝この枝の重み（「そうした場合」「以下から1つ」は割り引く）。 */
-function walk(node: unknown, mult: number, f: CardFeatures, kw0: Readonly<Record<string, number>>): void {
+/** `once`＝探す・公開して選ぶの中の「手札に加える」を別の1枚として数えない（`fetchOnce`）／`fetched`＝いまその中にいる。 */
+function walk(node: unknown, mult: number, f: CardFeatures, kw0: Readonly<Record<string, number>>, once: boolean, fetched = false): void {
   if (!node || typeof node !== 'object') return;
-  if (Array.isArray(node)) { node.forEach(n => walk(n, mult, f, kw0)); return; }
+  if (Array.isArray(node)) { node.forEach(n => walk(n, mult, f, kw0, once, fetched)); return; }
   const n = node as Node;
   const type = typeof n.type === 'string' ? n.type : '';
   const owner = ownerOf(n);
@@ -128,6 +129,7 @@ function walk(node: unknown, mult: number, f: CardFeatures, kw0: Readonly<Record
     }
   } else if (type === 'DRAW' && self) f.draw += asNumber(n.count, 1) * mult;
   else if (ENERGY.has(type) && self) f.energy += countOf(n) * mult;
+  else if (fetched && (type === 'ADD_TO_HAND' || type === 'TRANSFER_TO_HAND')) { /* 探した札を手札に加えるだけ＝もう数えた */ }
   else if (SEARCH.has(type) && self && zone !== 'SIGNI') f.search += countOf(n) * mult;
   else if (type === 'ADD_TO_FIELD' && self) f.summon += mult;
   else if (DISRUPT.has(type) && opp) f.disrupt += countOf(n) * mult;
@@ -149,7 +151,7 @@ function walk(node: unknown, mult: number, f: CardFeatures, kw0: Readonly<Record
       : type === 'CHOOSE' ? mult * 0.6
         : mult;
     if (CONTAINERS.has(type) || key === 'steps' || key === 'then' || key === 'else' || key === 'options' || key === 'action' || key === 'thenAction') {
-      walk(child, childMult, f, kw0);
+      walk(child, childMult, f, kw0, once, fetched || (once && (type === 'SEARCH' || type === 'REVEAL_AND_PICK')));
     }
   }
 }
@@ -173,7 +175,7 @@ function timingWeight(e: CardEffect, context: StrengthContext): number {
 export function cardFeatures(effects: readonly CardEffect[], context: StrengthContext, policy?: CpuPolicy): CardFeatures {
   const f = emptyFeatures();
   const kw = policy?.keywordValues ?? KEYWORD_VALUE;
-  for (const e of effects) walk(e.action, timingWeight(e, context), f, kw);
+  for (const e of effects) walk(e.action, timingWeight(e, context), f, kw, (policy ?? DEFAULT_CPU_POLICY).fetchOnce > 0);
   return f;
 }
 

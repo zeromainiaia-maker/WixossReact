@@ -14,7 +14,7 @@ import {
   pickCpuSearch, pickCpuTargets, pickCpuVirusZone, targetIntentFor, type CpuInteractionCtx,
 } from './cpuInteraction';
 import { declarationScalingCost } from './cpuDeclarationCost';
-import { pickCpuChoiceByLookahead, pickCpuMultiChoiceByLookahead, pickCpuRearrangeByLookahead, pickCpuResponderChoiceByLookahead, pickCpuOptionalCostByLookahead, pickCpuTargetsByLookahead, type LookaheadCtx } from './cpuLookahead';
+import { pickCpuChoiceByLookahead, pickCpuMultiChoiceByLookahead, pickCpuRearrangeByLookahead, pickCpuResponderChoiceByLookahead, pickCpuOptionalCostByLookahead, pickCpuTargetsByLookahead, pickCpuFieldSearchByLookahead, type LookaheadCtx } from './cpuLookahead';
 import type { ExecCtx } from '../../engine/effectExecutor';
 import { effectProtectionCtxFields, effectProtectionMaterials, lookingDeckCards } from './controller/effectProtectionCtx';
 import { makeFillDeployCaps } from './controller/execCtxDeps';
@@ -264,6 +264,8 @@ export function decideCpuInteractionResponse(
   } else if (inter.type === 'SEARCH') {
     if (inMyMain && (d.policy ?? DEFAULT_CPU_POLICY).searchDeployNow > 0) cpuCtx.deployGain = id => cpuDeployGain(moveCtx(), id);
     selected = pickCpuSearch(inter, cpuCtx);
+    // 🆕2026-12-28（報告 aa252225）＝アタックフェイズ・相手のターンに場へ出す1体は、出した盤面で比べる（`fieldSearchLookahead`）。
+    if (pe.sourcePlayerId === d.cpuPlayerId) selected = pickCpuFieldSearchByLookahead(inter, lookCtx(), lookLctx(), selected) ?? selected;
   } else if (inter.type === 'LOOK_AND_REORDER') {
     // 🆕2026-12-01＝見た順のまま戻すのをやめ、良い札を上へ・要らない札をトラッシュ／下へ（`pickCpuLookReorder`）。
     //   戻す先の向き（`destOwner`）は効果の持ち主から見た向き＝CPU の置き場かどうかをここで解決する。

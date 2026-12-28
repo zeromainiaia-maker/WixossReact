@@ -179,6 +179,10 @@ export const SCAN_KNOBS: readonly ScanKnob[] = [
   { key: 'weakTargetArtsCost', base: 5000, values: [0, 10000] },
   { key: 'oneShotHandKeep', base: 3, values: [0, 4] },
   { key: 'oneShotWhiffCost', base: 2500, values: [0, 5000] },
+  { key: 'pendingSelfLoss', base: 1, values: [0] },
+  { key: 'fetchOnce', base: 1, values: [0] },
+  { key: 'lrigUpValue', base: 1, values: [0, 0.5] },
+  { key: 'fieldSearchLookahead', base: 1, values: [0] },
   { key: 'discardCountLookahead', base: 1, values: [0] },
   // ── 🆕2026-12-14＝手番の側の手札を上限で切る／使っても手札が減らないスペルの加点。
   { key: 'handLimitCap', base: 1, values: [0] },

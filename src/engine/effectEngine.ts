@@ -5942,6 +5942,9 @@ export function collectContinuousGrantedKeywords(
           if (lrigTops.includes(srcNum)) add(srcNum, gk.keyword);
           continue;
         }
+        // 🔴2026-12-28（報告 efc24461）＝「あなたのエナゾーンにあるカードは【マルチエナ】を持つ」（`WX01-027`・`WX05-006`・`WXK02-022`）は場のシグニの能力ではない
+        //   （エナの側は `enaMulti.ts` が読む）。旧＝自分の場のシグニ全部に付けていて「能力取得」の印が出た。
+        if (gk.target.type === 'ENERGY_CARD') continue;
         const targetsAll = gk.target.count === 'ALL';
         for (let zoneIdx = 0; zoneIdx < ownerState.field.signi.length; zoneIdx++) {
           const num = ownerState.field.signi[zoneIdx]?.at(-1);

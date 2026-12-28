@@ -31,7 +31,7 @@ live JSON の STUB id 種類 : 603（総ノード 4085 件）
         消費: src\engine\effectExecutor.ts:9306 / src\engine\effectExecutor.ts:9323 / src\engine\naturalTrap.ts:41 …他2箇所
     19件  19枚  OPTIONAL_TRASH_SELF
         カード: PR-319, WX06-CB01, WX06-CB03, WX13-056, WX14-042, WX19-031 …他13枚
-        消費: src\engine\effectExecutor.ts:312 / src\engine\effectExecutor.ts:8889
+        消費: src\engine\effectExecutor.ts:312 / src\engine\effectExecutor.ts:8889 / src\screens\battle\cpuLookahead.ts:157
      7件   7枚  OPTIONAL_LRIG_UNDER_COST
         カード: WXDi-P04-009, WXDi-P05-009, WXDi-P06-009, WXDi-CP02-001, WXDi-CP02-002, WXDi-CP02-003 …他1枚
         消費: src\engine\effectExecutor.ts:312 / src\engine\effectExecutor.ts:8631
@@ -43,7 +43,7 @@ live JSON の STUB id 種類 : 603（総ノード 4085 件）
         消費: src\screens\battle\allZoneBurst.ts:24 / src\screens\battle\allZoneBurst.ts:42 / src\screens\battle\controller\colorChange.ts:216 …他1箇所
      4件   4枚  BATTLE_BANISH_PREVENT_LOSE_ABILITY
         カード: WX13-031, WX15-010, WX16-001, WXK04-068
-        消費: src\engine\effectEngine.ts:6758
+        消費: src\engine\effectEngine.ts:6761
      4件   4枚  DAMAGE_REPLACE_BY_COST
         カード: SPDi44-12, WX24-P3-005, WX24-P4-021, WX25-P1-014
         消費: src\screens\battle\lifeCrashReplace.ts:59
@@ -55,7 +55,7 @@ live JSON の STUB id 種類 : 603（総ノード 4085 件）
         消費: src\engine\deckLevels.ts:45 / src\engine\deckLevels.ts:49 / src\engine\deckLevels.ts:145
      3件   3枚  CONVERT_ENERGY_COLOR
         カード: WXEX1-54, WXEX1-56, WXEX2-56
-        消費: src\engine\effectEngine.ts:6264
+        消費: src\engine\effectEngine.ts:6267
      3件   3枚  EFFECT_LEAVE_PREVENT_LOSE_SELF_ABILITY
         カード: WX25-P2-071, WX25-P3-055, WX25-P2-TK04
         消費: src\engine\effectExecutor.ts:1127
@@ -76,7 +76,7 @@ live JSON の STUB id 種類 : 603（総ノード 4085 件）
         消費: src\engine\effectExecutor.ts:312 / src\engine\effectExecutor.ts:8918
      2件   2枚  TREAT_AS_CLASS_ALL_ZONES
         カード: WX25-CP1-094, WX26-CP1-100
-        消費: src\data\sourceTextPayloads.ts:30 / src\data\sourceTextPayloads.ts:61 / src\engine\effectEngine.ts:9574
+        消費: src\data\sourceTextPayloads.ts:30 / src\data\sourceTextPayloads.ts:61 / src\engine\effectEngine.ts:9577
      1件   1枚  ATTACK_WHILE_DOWN
         カード: WX22-022
         消費: src\screens\battle\signiAttackGate.ts:116
@@ -88,7 +88,7 @@ live JSON の STUB id 種類 : 603（総ノード 4085 件）
         消費: src\engine\deckLevels.ts:66
      1件   1枚  DAMAGE_NOT_REPLACEABLE
         カード: WX26-P2-058
-        消費: src\engine\effectEngine.ts:8192
+        消費: src\engine\effectEngine.ts:8195
      1件   1枚  DAMAGE_REPLACE_TRASH_SELF_KEY
         カード: PR-K085
         消費: src\screens\battle\lifeCrashReplace.ts:87
@@ -103,13 +103,13 @@ live JSON の STUB id 種類 : 603（総ノード 4085 件）
         消費: src\engine\effectExecutor.ts:2147
      1件   1枚  ENERGY_COST_SUBSTITUTE_WHOLE
         カード: WX09-032
-        消費: src\engine\effectEngine.ts:9435
+        消費: src\engine\effectEngine.ts:9438
      1件   1枚  GRANT_ALL_ZONE_TRAP_ICON
         カード: WXEX2-66
         消費: src\engine\execUtils.ts:2242
      1件   1枚  GRANT_QUOTED_ATTACK_FLIP
         カード: WXDi-P05-069
-        消費: src\engine\effectEngine.ts:9380
+        消費: src\engine\effectEngine.ts:9383
      1件   1枚  GUARD_ALT_HAND_REPLACE
         カード: WX24-P4-026
         消費: src\engine\effectExecutor.ts:14396
@@ -118,7 +118,7 @@ live JSON の STUB id 種類 : 603（総ノード 4085 件）
         消費: src\engine\effectExecutor.ts:14398
      1件   1枚  INFECTED_NO_UP
         カード: WX19-077
-        消費: src\engine\effectEngine.ts:7149
+        消費: src\engine\effectEngine.ts:7152
      1件   1枚  KEY_GAINS_ATTACK_PHASE_ICON
         カード: WXK08-005
         消費: src\screens\battle\keyPieceUseGate.ts:142
@@ -139,7 +139,7 @@ live JSON の STUB id 種類 : 603（総ノード 4085 件）
         消費: src\engine\effectEngine.ts:5343
      1件   1枚  OPP_TURN_ARTS_COST_REDUCTION_ONCE
         カード: WXK03-071
-        消費: src\engine\effectEngine.ts:6372
+        消費: src\engine\effectEngine.ts:6375
      1件   1枚  POWER_CAP
         カード: WX22-022
         消費: src\engine\effectEngine.ts:3628 / src\screens\battle\signiAttackGate.ts:25 / src\screens\battle\signiAttackGate.ts:172
