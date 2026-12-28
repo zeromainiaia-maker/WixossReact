@@ -85,7 +85,8 @@ export function createBoardScene(cards: CardData[], effectsOf: (num: string) => 
     const settle = async () => {
       for (let i = 0; i < 80; i++) {
         const [h, g] = [row.host_state.field, row.guest_state.field];
-        const busy = row.effect_stack || row.pending_effect || row.pending_spell || h.check || g.check || h.lrig_attacked || g.lrig_attacked;
+        const busy = row.effect_stack || row.pending_effect || row.pending_spell || h.check || g.check || h.lrig_attacked || g.lrig_attacked
+          || row.host_state.pending_signi_battle || row.guest_state.pending_signi_battle;   // 2026-12-28＝CPU 側のアタックは解決待ちのまま終わっていた
         const { kind, m } = await step();
         if (kind === 'idle' || kind === 'finished' || (kind === 'cpu' && !busy)) return;
         take(m);

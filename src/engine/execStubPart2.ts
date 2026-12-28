@@ -5070,12 +5070,10 @@ export function execStubPart2(
     // keyword_grants に追加（保護系も含む）
     let newOwnerIGKTT = ctx.ownerState;
     const grantsIGKTT = { ...(newOwnerIGKTT.keyword_grants ?? {}) };
-    grantsIGKTT[targetCnIGKTT] = [...new Set([...(grantsIGKTT[targetCnIGKTT] ?? []), kwIGKTT])];
+    // 🔴2026-12-28（`WXK04-002-E3`③④⑤）＝守りは**判定が読む形**で積む。旧＝選択肢の名前（「バニッシュ不可」等）のまま積んでいて、どこも読まず効いていなかった。
+    const storedIGKTT = ({ バニッシュ不可: 'バニッシュされない', ダウン不可: 'PROTECTION:DOWN:opponent', バウンス不可: 'PROTECTION:BOUNCE:opponent' } as Record<string, string>)[kwIGKTT] ?? kwIGKTT;
+    grantsIGKTT[targetCnIGKTT] = [...new Set([...(grantsIGKTT[targetCnIGKTT] ?? []), storedIGKTT])];
     newOwnerIGKTT = { ...newOwnerIGKTT, keyword_grants: grantsIGKTT };
-    // 保護系は専用フラグも設定
-    if (kwIGKTT === 'バニッシュ不可') {
-      // otherState.abilities_removed から除外 + banish_redirect 相当フラグなし → keyword_grantsで管理
-    }
     return done(addLog({ ...ctx, ownerState: newOwnerIGKTT },
       `${ctx.cardMap.get(targetCnIGKTT)?.CardName ?? targetCnIGKTT}に【${kwIGKTT}】付与`));
   }

@@ -658,6 +658,11 @@ export function hasShadowLrig(
   return hasKeyword(cardNum, 'シャドウ（ルリグ）', cardMap, keywordGrants, undefined, extraGrants);
 }
 
+/** 効果で得た「バニッシュされない」（発生源を問わない＝バトル・効果・ルール処理のすべてを防ぐ）か。「対戦相手の効果によって」は含まない。 */
+export function isUnlimitedBanishGrant(kw: string): boolean {
+  return kw === 'バニッシュされない' || /^PROTECTION:(?:[^:]*,)?BANISH(?:,[^:]*)?:any$/.test(kw);
+}
+
 /**
  * シグニがバニッシュ耐性（バニッシュされない）を持つかチェックする。
  * effects.json 未登録カードは EffectText の直接検索でフォールバックする。
@@ -670,7 +675,10 @@ export function hasBanishResist(
   /** 能力を失っている＝印刷の「バニッシュされない」は見ない（付与は呼び出し側が残るものだけ渡す＝`aliveKeywordGrants`）。 */
   lostPrinted?: boolean,
 ): boolean {
-  if (lostPrinted) return [keywordGrants, extraGrants].some(g => g?.[cardNum]?.includes('バニッシュされない'));
+  // 🔴2026-12-28＝効果で得た「バニッシュされない」は書き方が2つある（キーワードと `GRANT_PROTECTION`）＝どちらも発生源を問わない守り。
+  //   旧＝キーワードのほうしか見ず、`GRANT_PROTECTION` で得た10枚（`WX08-029`・`WXEX1-04` ほか）がパワー0以下でバニッシュされていた。
+  if ([keywordGrants, extraGrants].some(g => g?.[cardNum]?.some(isUnlimitedBanishGrant))) return true;
+  if (lostPrinted) return false;
   if (hasKeyword(cardNum, 'バニッシュされない', cardMap, keywordGrants, undefined, extraGrants)) return true;
   // effects.json 未登録カード用フォールバック（『』内の引用テキストは除外：条件付き付与の誤検知防止）
   const card = cardMap.get(cardNum);

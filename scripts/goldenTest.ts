@@ -261,6 +261,7 @@ import { makeRuleChecks } from '../src/screens/battle/controller/ruleChecks';
 import { recordEffectSpellUse } from '../src/engine/execUtils';
 import { holdUsingCard, releaseUsingCard } from '../src/engine/usingCards';
 import { createBoardScene } from './boardScene';
+import { banishProtectionCases, missingFromTable } from './banishProtectionCases';
 import { lrigActivateCostOf, useCostIncreases, useCostOf } from '../src/screens/battle/useCost';
 import { createHeadlessMatch, mirrorSeats } from '../src/screens/battle/controller/headlessMatch';
 import { withCostDiscardTriggers } from '../src/screens/battle/costDiscardTriggers';
@@ -116173,6 +116174,38 @@ asyncTest('v1.079 報告b9b341ae: アタック時の【自】でパワー0以下
   const logs = r.logs.join('\n');
   eq((logs.match(/はパワー0以下のためバニッシュ/g) ?? []).length, 2, `🔴ルール処理でバニッシュされない\n${logs}`);
   ok(!/（\d+）vs .*（-?\d+）/.test(logs), `🔴パワー0以下のシグニとバトルした\n${logs}`);
+});
+
+asyncTest('v1.080 「バニッシュされない」＝防ぐ原因だけを防ぐ（全数は npm run census:banish）', async () => {
+  const all = [...cardMap.values()], t = banishProtectionCases(all, n => effectsMap.get(n));
+  eq(missingFromTable(all, t.cases).join(' '), '', '原文に「バニッシュされない」を持つ札は全部 scripts/banishProtectionCases.ts の表にある');
+  // v1.080 で直した札と、防ぐ対象の種類ごとの代表
+  const pick = ['WX08-029', 'WX16-006', 'WX21-015', 'WXK04-002', 'WXEX2-47', 'WDK12-007', 'WXK07-038', 'WXK04-064', 'WXDi-P03-074', 'WXDi-P10-046', 'WX13-031'];
+  for (const c of t.cases.filter(x => pick.includes(x.card))) {
+    for (const [k, bd] of [c.on, ...(c.off ?? [])].entries()) {
+      eq(t.diffOf(c, k === 0, bd, (await t.probe(bd)).bits), '', `${c.card}${c.note ?? ''}（${k ? `条件なし${k}` : '守られる盤面'}）`);
+    }
+  }
+});
+
+asyncTest('v1.080 《優羽莉Ｌｖ４’》の④⑤＝対戦相手の効果でダウンしない・手札に戻らない', async () => {
+  const mk = (type: string): CardEffect => ({ effectId: 'WD01-013-E99', effectType: 'ACTIVATED', timing: ['MAIN'], duration: 'INSTANT', mandatory: true, parseStatus: 'MANUAL',
+    action: { type, target: { type: 'SIGNI', owner: 'opponent', count: 'ALL', filter: { cardType: 'シグニ' } } } } as unknown as CardEffect);
+  for (const [type, label] of [['DOWN', 'ダウンしない'], ['BOUNCE', '手札に戻らない']]) {
+    const sc = createBoardScene([...cardMap.values()], n => n === 'WD01-013' ? [mk(type)] : effectsMap.get(n));
+    const kw = type === 'DOWN' ? 'ダウン不可' : 'バウンス不可';
+    for (const guard of [true, false]) {
+      const r = await sc.scene({ signi: [null, 'WD01-010#S', null] }, {}, [...(guard ? [{ push: 'WXK04-002-E3' }] : []), { push: 'WD01-013-E99', by: 'B' as const }], { active: 'B', answer: sc.prefer([], kw) });
+      eq(!!r.A.field.signi[1] && !r.A.field.signi_down?.[1], guard, `「${label}」を${guard ? '得た' : '得ていない'}シグニ`);
+    }
+  }
+});
+
+asyncTest('v1.080 《＃エディソン＃》＝アタックフェイズの間はレベル１～９として数え、【自】英知＝12 が発動する', async () => {
+  const sc = createBoardScene([...cardMap.values()], n => effectsMap.get(n));
+  const go = async (a: string[]) => (await sc.scene({ signi: [...a, null] }, { signi: [null, sc.plain(3), null] }, [{ atk: 0 }], { active: 'A', phase: 'ATTACK_SIGNI' })).B.field.signi[1];
+  eq(await go(['WX21-029', 'WX21-029']), null, '表記の合計は10でも12にできる');
+  ok(!!await go(['WX21-029', sc.plain(1)]), '1体だけなら最大9＝発動しない');
 });
 
 void (async () => {

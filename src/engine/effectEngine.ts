@@ -541,13 +541,16 @@ function checkActiveConditionBase(
       //   「【英知＝６】と【英知＝７】と【英知＝８】はすべてその条件を満たす」）。
       const eichiLevelOverrides = ownerState.attack_phase_level_overrides ?? {};
       const eichiOptions = ownerState.eichi_level_options ?? {};
+      const inAttackPhaseEichi = turnPhase === 'ATTACK_ARTS' || turnPhase === 'ATTACK_ARTS_OP' || turnPhase === 'ATTACK_SIGNI' || turnPhase === 'ATTACK_LRIG';
       let eichiSums = new Set<number>([0]);
       for (const stack of fieldSigniStacks(ownerState)) {
         const top = stack?.at(-1);
         if (!top) continue;
         const card = cardMap.get(top);
         if (!card?.CardClass?.includes('英知')) continue;
-        const opts = eichiOptions[top] ?? [eichiLevelOverrides[top] ?? (parseInt(card.Level ?? '0') || 0)];
+        // 🔴2026-12-28（`WXEX2-47`）＝読み替えは**ここで**見る。旧＝効果を解決する側の盤面にだけ外から足していた＝
+        //   相手の効果・バトル・ルール処理から守るときと、パワーの計算では読み替えが無いものとして数えていた。
+        const opts = eichiOptions[top] ?? (ownerState.abilities_removed?.includes(top) ? undefined : eichiLevelOptionsOf(card, inAttackPhaseEichi)) ?? [eichiLevelOverrides[top] ?? (parseInt(card.Level ?? '0') || 0)];
         const next = new Set<number>();
         for (const base of eichiSums) for (const o of opts) next.add(base + o);
         eichiSums = next;
@@ -4957,6 +4960,22 @@ export function isEffectDamagePreventedByOpp(args: {
 }
 
 /**
+ * 「【英知】能力の条件がこのシグニのレベルを参照する場合、このシグニのレベルは…であるとして扱う」＝取りうるレベルの一覧（無ければ `undefined`）。
+ * 「アタックフェイズの間」を明記している札（`WX21-029`・`WXEX2-47`）はその間だけ。もう1枚は `WX20-044-CB`。
+ */
+function eichiLevelOptionsOf(card: CardData | undefined, inAttackPhase: boolean): number[] | undefined {
+  const txt = card?.EffectText ?? '';
+  if (!txt.includes('であるとして扱う') || (/アタックフェイズの間/.test(txt) && !inAttackPhase)) return undefined;
+  const num = (s: string) => parseInt(s.replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)), 10);
+  // 形1: 「レベルはN～Mであるとして扱う」＝N..M のどれでも
+  const range = txt.match(/レベルは([０-９\d]+)～([０-９\d]+)であるとして扱う/);
+  if (range) return Array.from({ length: num(range[2]) - num(range[1]) + 1 }, (_v, i) => num(range[1]) + i);
+  // 形2: 「レベルはAでありBでありCであるとして扱う」＝列挙
+  const listed = txt.match(/レベルは((?:[０-９\d]+であり)+[０-９\d]+)であるとして扱う/);
+  return listed ? [...new Set([...listed[1].matchAll(/[０-９\d]+/g)].map(x => num(x[0])))] : undefined;
+}
+
+/**
  * ATTACK_PHASE_LEVEL_OVERRIDE: 【英知】条件の判定でだけレベルを読み替えるシグニを収集する。
  * CardNum → **取りうるレベル群**（`number[]`）を返す。
  *
@@ -4973,7 +4992,6 @@ export function collectAttackPhaseLevelOverrides(
   turnPhase?: string,
 ): Record<string, number[]> {
   const overrides: Record<string, number[]> = {};
-  const toHW = (s: string) => s.replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0));
   const inAttackPhase = ['ATTACK_ARTS', 'ATTACK_ARTS_OP', 'ATTACK_SIGNI', 'ATTACK_LRIG'].includes(turnPhase ?? '');
   for (const stack of fieldSigniStacks(state)) {
     const top = stack?.at(-1);
@@ -4982,24 +5000,8 @@ export function collectAttackPhaseLevelOverrides(
       if (eff.effectType !== 'CONTINUOUS') continue;
       const act = eff.action as import('../types/effects').StubAction;
       if (act.type !== 'STUB' || act.id !== 'ATTACK_PHASE_LEVEL_OVERRIDE') continue;
-      const txt = (cardMap.get(top)?.EffectText ?? '') + ' ' + (cardMap.get(top)?.BurstText ?? '');
-      // 「アタックフェイズの間」を明記している札はその位相でだけ有効
-      if (/アタックフェイズの間/.test(txt) && !inAttackPhase) continue;
-      // 形1: 「レベルはN～Mであるとして扱う」＝N..M のどれでも
-      const range = txt.match(/レベルは([０-９\d]+)～([０-９\d]+)であるとして扱う/);
-      if (range) {
-        const lo = parseInt(toHW(range[1])), hi = parseInt(toHW(range[2]));
-        if (!isNaN(lo) && !isNaN(hi) && hi >= lo) {
-          overrides[top] = Array.from({ length: hi - lo + 1 }, (_v, i) => lo + i);
-        }
-        continue;
-      }
-      // 形2: 「レベルはAでありBでありCであるとして扱う」＝列挙（WX20-044-CB）
-      const enumM = txt.match(/レベルは((?:[０-９\d]+であり)+[０-９\d]+)であるとして扱う/);
-      if (enumM) {
-        const vals = [...enumM[1].matchAll(/[０-９\d]+/g)].map(x => parseInt(toHW(x[0]))).filter(n => !isNaN(n));
-        if (vals.length > 0) overrides[top] = [...new Set(vals)];
-      }
+      const opts = eichiLevelOptionsOf(cardMap.get(top), inAttackPhase);
+      if (opts) overrides[top] = opts;
     }
   }
   return overrides;
@@ -6873,9 +6875,10 @@ export function collectBanishEffectProtectedSigni(
       // 「基本パワーはNになり、このシグニはバニッシュされない」は
       // SEQUENCE[POWER_SET, GRANT_PROTECTION]。SEQUENCE は分岐を持たない＝各 step が同時に効いている。
       // 🔴2026-12-21（§5.3 `O-603`）＝旧は `POWER_SET` を含む形だけ＝「【ダブルクラッシュ】と「バニッシュされない」を得る」（`WXEX2-07-E1`）が効いていなかった。
-      const protectionActions = eff.action.type === 'SEQUENCE'
-        ? eff.action.steps.filter((step): step is GrantProtectionAction => step.type === 'GRANT_PROTECTION')
-        : eff.action.type === 'GRANT_PROTECTION' ? [eff.action as GrantProtectionAction] : [];
+      // 🔴2026-12-28（`WX21-015-E1`）＝【常】でキーワードとして得る「バニッシュされない」も同じ守り。旧＝バトルだけが見ていた。
+      const protectionActions = (eff.action.type === 'SEQUENCE' ? eff.action.steps : [eff.action]).flatMap((step): GrantProtectionAction[] =>
+        step.type === 'GRANT_PROTECTION' ? [step]
+          : step.type === 'GRANT_KEYWORD' && step.keyword === 'バニッシュされない' ? [{ type: 'GRANT_PROTECTION', target: step.target, from: ['BANISH'], sourceOwner: 'any', duration: 'PERMANENT' }] : []);
       for (const gp of protectionActions) {
       // 🔴2026-12-06（§5.8 `WX13-029`）＝ルール処理（power<=0）は**発生源を問わない「バニッシュされない」でも防ぐ**（公式FAQ＝
       //   `WD20-011`・`WXEX2-07`・`WX12-037`「パワー0以下になってもルール処理でバニッシュされず場に残る」）。

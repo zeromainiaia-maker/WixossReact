@@ -869,8 +869,7 @@ export function collectOptionalNoCostOnPlayForGrow(
     if (eff.effectType !== 'AUTO' || !eff.timing?.includes('ON_PLAY')) continue;
     if (eff.mandatory !== false || eff.cost) continue;
     if (eff.activeCondition && !checkActiveCondition(
-      eff.activeCondition, controllerState, otherState, isOwnerTurn, cardMap, sourceCardNum,
-    )) continue;
+      eff.activeCondition, controllerState, otherState, isOwnerTurn, cardMap, sourceCardNum, undefined, undefined, turnPhase as TurnPhase)) continue;
     if (eff.condition && !evalUseCondition(
       eff.condition, controllerState, otherState, cardMap, sourceCardNum, turnPhase, effectivePowers,
     )) continue;
@@ -945,8 +944,7 @@ export function collectPlacedSelfOnPlayTriggers(
       if (!wrapped) continue;
     }
     if (eff.activeCondition && !checkActiveCondition(
-      eff.activeCondition, controllerState, otherState, isOwnerTurn, ctx.cardMap, placedInstanceId,
-    )) continue;
+      eff.activeCondition, controllerState, otherState, isOwnerTurn, ctx.cardMap, placedInstanceId, undefined, undefined, ctx.turnPhase as TurnPhase)) continue;
     if (eff.condition && !evalUseCondition(
       eff.condition, controllerState, otherState, ctx.cardMap, placedInstanceId, ctx.turnPhase, ctx.effectivePowers,
     )) continue;
@@ -981,7 +979,7 @@ export function collectRiseTriggers(
       if ((eff.triggerScope ?? 'self') !== 'self') continue;
       const needName = eff.triggerCondition?.risenByNameContains;
       if (needName && !riserName.includes(needName)) continue;
-      if (eff.activeCondition && !checkActiveCondition(eff.activeCondition, my, op, ownerId === ctx.activeUserId, ctx.cardMap, under)) continue;
+      if (eff.activeCondition && !checkActiveCondition(eff.activeCondition, my, op, ownerId === ctx.activeUserId, ctx.cardMap, under, undefined, undefined, ctx.turnPhase as TurnPhase)) continue;
       entries.push({
         id: ctx.genId(), playerId: ownerId, cardNum: under, effectId: eff.effectId,
         label: `${cardOf(ctx.cardMap, under)?.CardName ?? getCardNum(under)} の【自】効果（ライズされたとき）`,
@@ -1058,7 +1056,7 @@ function triggerAbilityConditionsOk(
 ): boolean {
   const isOwnerTurn = ctx.activeUserId === ownerId;
   if (filterIconGated([eff], owner, srcNum, ctx.cardMap).length === 0) return false;
-  if (eff.activeCondition && !checkActiveCondition(eff.activeCondition, owner, other, isOwnerTurn, ctx.cardMap, srcNum)) return false;
+  if (eff.activeCondition && !checkActiveCondition(eff.activeCondition, owner, other, isOwnerTurn, ctx.cardMap, srcNum, undefined, undefined, ctx.turnPhase as TurnPhase)) return false;
   return !eff.condition || evalUseCondition(eff.condition, owner, other, ctx.cardMap, srcNum, ctx.turnPhase, ctx.effectivePowers, ctx.effectsMap);
 }
 
@@ -1799,7 +1797,7 @@ export function collectAnyZoneTrashSelfTriggers(
           if (Object.keys(filter).length > 0 && !matchesFilter(cardOf(ctx.cardMap, trashedCardNum), filter)) continue;
         }
         if (!mainPhaseGateOk(eff, ctx, trashedPlayerId) || !attackPhaseGateOk(eff, ctx)) continue;
-        if (eff.activeCondition && otherState && !checkActiveCondition(eff.activeCondition, ownerState, otherState, ownerIsTurn, ctx.cardMap, topNum)) continue;
+        if (eff.activeCondition && otherState && !checkActiveCondition(eff.activeCondition, ownerState, otherState, ownerIsTurn, ctx.cardMap, topNum, undefined, undefined, ctx.turnPhase as TurnPhase)) continue;
         if (eff.condition && (!otherState || !evalUseCondition(eff.condition, ownerState, otherState, ctx.cardMap, topNum, ctx.turnPhase, ctx.effectivePowers))) continue;
         if (eff.usageLimit && usedCount(ownerState.actions_done, eff) > 0) continue;
         entries.push({
@@ -2080,7 +2078,7 @@ export function collectBanishTriggers(
         for (const ab of g.abilities) {
           if (ab.effectType !== 'AUTO' || !ab.timing?.includes('ON_BANISH')) continue;
           if (!mainPhaseGateOk(ab, ctx, banishedPlayerId)) continue;
-          if (ab.activeCondition && !checkActiveCondition(ab.activeCondition, ownerAfter, otherAfter, isBanishedOwnerTurn, ctx.cardMap, banishedCardNum)) continue;
+          if (ab.activeCondition && !checkActiveCondition(ab.activeCondition, ownerAfter, otherAfter, isBanishedOwnerTurn, ctx.cardMap, banishedCardNum, undefined, undefined, ctx.turnPhase as TurnPhase)) continue;
           const frontNum = otherAfter.field.signi[2 - zi]?.at(-1); // 正面（前ゾーン 2-zi）の相手シグニ
           entries.push({
             id: ctx.genId(), playerId: banishedPlayerId, cardNum: banishedCardNum, effectId: ab.effectId,
@@ -2157,7 +2155,7 @@ export function collectBanishTriggers(
     if (eff.triggerCondition?.banishedFromCenterZone && banishedZone !== 1) continue;
     // activeCondition チェック（「対戦相手のターンの間」等）
     const isBanishedOwnerTurn = ctx.activeUserId === banishedPlayerId;
-    if (!checkActiveCondition(eff.activeCondition, banishedOwnerIsMe ? myAfterState : opAfterState, banishedOwnerIsMe ? opAfterState : myAfterState, isBanishedOwnerTurn, ctx.cardMap, banishedCardNum)) continue;
+    if (!checkActiveCondition(eff.activeCondition, banishedOwnerIsMe ? myAfterState : opAfterState, banishedOwnerIsMe ? opAfterState : myAfterState, isBanishedOwnerTurn, ctx.cardMap, banishedCardNum, undefined, undefined, ctx.turnPhase as TurnPhase)) continue;
     const cardName = ctx.cardMap.get(banishedCardNum)?.CardName ?? banishedCardNum;
     for (const effect of leaveFieldEffects(ctx.cardMap, eff, banishedView, banishedUnder)) entries.push({
       id: ctx.genId(), playerId: banishedPlayerId, cardNum: banishedCardNum, effectId: eff.effectId,
@@ -2595,7 +2593,7 @@ export function collectLeaveFieldTriggers(
       if (!mainPhaseGateOk(eff, ctx, oppId)) continue;
       // leftStateFilter（「対戦相手の**凍結状態の**シグニが場を離れたとき」WXEX1-30/WXDi-P03-040）: 離脱直前の状態で絞る。
       if (!leftStateOk(eff.triggerCondition?.leftStateFilter)) continue;
-      if (eff.activeCondition && !checkActiveCondition(eff.activeCondition, oppStateAfter, ownerStateAfter, oppIsTurn, ctx.cardMap, topNum)) continue;
+      if (eff.activeCondition && !checkActiveCondition(eff.activeCondition, oppStateAfter, ownerStateAfter, oppIsTurn, ctx.cardMap, topNum, undefined, undefined, ctx.turnPhase as TurnPhase)) continue;
       if (eff.condition && !evalUseCondition(eff.condition, oppStateAfter, ownerStateAfter, ctx.cardMap, topNum, ctx.turnPhase, ctx.effectivePowers)) continue;
       if (!oppLimitOk(eff)) continue;
       for (const effect of leaveFieldEffects(ctx.cardMap, eff, leftCard, leftUnder, ownerStateAfter.facedown_revealed_just ?? [])) entries.push({
@@ -2712,7 +2710,7 @@ export function collectDrawTriggers(
       // drawByDrawerOwnEffect（「あなたの効果1つによってあなたが…引いたとき」WXK10-040）: 自分の効果による
       // ドローのみ（相手効果に引かされた場合・通常ドローでは発火しない。execDraw が記録する last_draw_by_own_effect）。
       if (eff.triggerCondition?.drawByDrawerOwnEffect && !drawerState.last_draw_by_own_effect) continue;
-      if (eff.activeCondition && !checkActiveCondition(eff.activeCondition, drawerState, otherState, isDrawerTurn, ctx.cardMap, topNum)) continue;
+      if (eff.activeCondition && !checkActiveCondition(eff.activeCondition, drawerState, otherState, isDrawerTurn, ctx.cardMap, topNum, undefined, undefined, ctx.turnPhase as TurnPhase)) continue;
       if (eff.condition && !evalUseCondition(eff.condition, drawerState, otherState, ctx.cardMap, topNum, ctx.turnPhase, ctx.effectivePowers)) continue;
       // 🔴2026-12-26（公式FAQ `WX20-026`）＝「カードを１枚引いたとき」は**引いた枚数ぶん**誘発する（2枚引けば2回）。
       //   旧＝何枚引いても1回。「１枚以上引いたとき」（`drawBatchOnce`）だけが1回。
@@ -2765,7 +2763,7 @@ export function collectOppDrawTriggers(
       // 「対戦相手が【自分の効果で】引いたとき」限定（PR-423）＝drawer が自身の効果で引いた場合のみ発火。
       // reactor 自身の効果で drawer を引かせた場合（drawer.last_draw_by_own_effect=false）は誤発火しない。
       if (eff.triggerCondition?.drawByDrawerOwnEffect && !drawerState.last_draw_by_own_effect) continue;
-      if (eff.activeCondition && !checkActiveCondition(eff.activeCondition, reactorState, drawerState, reactorIsTurn, ctx.cardMap, topNum)) continue;
+      if (eff.activeCondition && !checkActiveCondition(eff.activeCondition, reactorState, drawerState, reactorIsTurn, ctx.cardMap, topNum, undefined, undefined, ctx.turnPhase as TurnPhase)) continue;
       if (eff.condition && !evalUseCondition(eff.condition, reactorState, drawerState, ctx.cardMap, topNum, phase, ctx.effectivePowers)) continue;
       const cardName = ctx.cardMap.get(topNum)?.CardName ?? topNum;
       const times = eff.triggerCondition?.drawBatchOnce ? 1 : Math.max(1, drawnCount);
@@ -2848,7 +2846,7 @@ export function collectMillTriggers(
         });
         if (!srcOk) continue;
       }
-      if (eff.activeCondition && !checkActiveCondition(eff.activeCondition, controllerState, otherState, isControllerTurn, ctx.cardMap, topNum)) continue;
+      if (eff.activeCondition && !checkActiveCondition(eff.activeCondition, controllerState, otherState, isControllerTurn, ctx.cardMap, topNum, undefined, undefined, ctx.turnPhase as TurnPhase)) continue;
       if (eff.condition && !evalUseCondition(eff.condition, controllerState, otherState, ctx.cardMap, topNum, ctx.turnPhase, ctx.effectivePowers)) continue;
       if (!limitOk(eff)) continue;
       const cardName = ctx.cardMap.get(topNum)?.CardName ?? topNum;
@@ -2893,7 +2891,7 @@ export function collectMillTriggers(
     if (turnOwner === 'opponent' && isControllerTurn) continue;
     if (!mainPhaseGateOk(eff, ctx, controllerId)) continue;
     if (eff.triggerCondition?.milledSourceStory || eff.triggerCondition?.milledSourceFilter) continue;
-    if (eff.activeCondition && !checkActiveCondition(eff.activeCondition, controllerState, otherState, isControllerTurn, ctx.cardMap, '')) continue;
+    if (eff.activeCondition && !checkActiveCondition(eff.activeCondition, controllerState, otherState, isControllerTurn, ctx.cardMap, '', undefined, undefined, ctx.turnPhase as TurnPhase)) continue;
     if (eff.condition && !evalUseCondition(eff.condition, controllerState, otherState, ctx.cardMap, '', ctx.turnPhase, ctx.effectivePowers)) continue;
     if (!limitOk(eff)) continue;
     entries.push({
@@ -2953,7 +2951,7 @@ export function collectCharmToTrashTriggers(
         : scope === 'any_opp' ? charmsFromOppField
         : charmsFromControllerField + charmsFromOppField;
       if (relevant < (eff.triggerCondition?.minCount ?? 1)) continue;
-      if (eff.activeCondition && !checkActiveCondition(eff.activeCondition, controllerState, otherState, isControllerTurn, ctx.cardMap, topNum)) continue;
+      if (eff.activeCondition && !checkActiveCondition(eff.activeCondition, controllerState, otherState, isControllerTurn, ctx.cardMap, topNum, undefined, undefined, ctx.turnPhase as TurnPhase)) continue;
       if (eff.condition && !evalUseCondition(eff.condition, controllerState, otherState, ctx.cardMap, topNum, ctx.turnPhase, ctx.effectivePowers)) continue;
       // 🔴2026-12-26＝「【チャーム】１枚が…置かれたとき」も置かれた枚数ぶん（旧＝同時に2枚でも1回）。「N枚以上」は1回。
       const cardName = ctx.cardMap.get(topNum)?.CardName ?? topNum;
@@ -3075,7 +3073,7 @@ export function collectAttackEndTriggers(
     // 🆕§5.3 `O-181` 軸(b)＝「アタックによってライフクロスを1枚以上クラッシュしたとき」。
     // 🔴**未提供（undefined）は「分からない」＝発火させない**（fail-closed）。
     if (eff.triggerCondition?.attackCrashedLife && options.crashedLife !== true) return;
-    if (eff.activeCondition && !checkActiveCondition(eff.activeCondition, attackerState, defenderState, isAttackerTurn, ctx.cardMap, sourceNum)) return;
+    if (eff.activeCondition && !checkActiveCondition(eff.activeCondition, attackerState, defenderState, isAttackerTurn, ctx.cardMap, sourceNum, undefined, undefined, ctx.turnPhase as TurnPhase)) return;
     if (eff.condition && !evalUseCondition(eff.condition, attackerState, defenderState, ctx.cardMap, sourceNum, ctx.turnPhase, ctx.effectivePowers)) return;
     if (!limitOk(eff)) return;
     seen.add(key);
@@ -3186,7 +3184,7 @@ export function collectDefenderLrigAttackEndTriggers(
     for (const eff of survivingEffects(removed, topNum, effsOf(ctx, topNum) ?? [])) {
       if (eff.effectType !== 'AUTO' || !eff.triggerCondition?.lrigAttackNoDamage) continue;
       if (eff.triggerScope !== 'any' && eff.triggerScope !== 'any_opp') continue;
-      if (eff.activeCondition && !checkActiveCondition(eff.activeCondition, defenderState, attackerState, isDefTurn, ctx.cardMap, topNum)) continue;
+      if (eff.activeCondition && !checkActiveCondition(eff.activeCondition, defenderState, attackerState, isDefTurn, ctx.cardMap, topNum, undefined, undefined, ctx.turnPhase as TurnPhase)) continue;
       if (eff.condition && !evalUseCondition(eff.condition, defenderState, attackerState, ctx.cardMap, topNum, ctx.turnPhase, ctx.effectivePowers)) continue;
       if (!limitOk(eff)) continue;
       entries.push({
@@ -3247,7 +3245,7 @@ export function collectAbilityActivatedTriggers(
       if (tc.activatedAbilityKind && tc.activatedAbilityKind !== kind) continue;
       if (tc.activatedAbilityEichi && !hasEichi) continue;
       if (tc.activatedAbilityFromFieldSigni && !fromFieldSigni) continue;
-      if (eff.activeCondition && !checkActiveCondition(eff.activeCondition, watcherState, otherState, isWatcherTurn, ctx.cardMap, topNum)) continue;
+      if (eff.activeCondition && !checkActiveCondition(eff.activeCondition, watcherState, otherState, isWatcherTurn, ctx.cardMap, topNum, undefined, undefined, ctx.turnPhase as TurnPhase)) continue;
       if (eff.condition && !evalUseCondition(eff.condition, watcherState, otherState, ctx.cardMap, topNum, ctx.turnPhase, ctx.effectivePowers)) continue;
       if (!limitOk(eff)) continue;
       const cardName = cardOf(ctx.cardMap, topNum)?.CardName ?? topNum;
@@ -3286,7 +3284,7 @@ export function collectCoinGainedTriggers(
         : scope === 'any_opp' ? gainedByOpp
         : gainedBySelf + gainedByOpp;
       if (relevant < (eff.triggerCondition?.minCount ?? 1)) continue;
-      if (eff.activeCondition && !checkActiveCondition(eff.activeCondition, watcherState, otherState, isWatcherTurn, ctx.cardMap, topNum)) continue;
+      if (eff.activeCondition && !checkActiveCondition(eff.activeCondition, watcherState, otherState, isWatcherTurn, ctx.cardMap, topNum, undefined, undefined, ctx.turnPhase as TurnPhase)) continue;
       if (eff.condition && !evalUseCondition(eff.condition, watcherState, otherState, ctx.cardMap, topNum, ctx.turnPhase, ctx.effectivePowers)) continue;
       if (!limitOk(eff)) continue;
       const cardName = cardOf(ctx.cardMap, topNum)?.CardName ?? topNum;
@@ -3324,7 +3322,7 @@ export function collectAcceToTrashTriggers(
         : scope === 'any_opp' ? acceFromOppField
         : acceFromControllerField + acceFromOppField;
       if (relevant < (eff.triggerCondition?.minCount ?? 1)) continue;
-      if (eff.activeCondition && !checkActiveCondition(eff.activeCondition, controllerState, otherState, isControllerTurn, ctx.cardMap, topNum)) continue;
+      if (eff.activeCondition && !checkActiveCondition(eff.activeCondition, controllerState, otherState, isControllerTurn, ctx.cardMap, topNum, undefined, undefined, ctx.turnPhase as TurnPhase)) continue;
       if (eff.condition && !evalUseCondition(eff.condition, controllerState, otherState, ctx.cardMap, topNum, ctx.turnPhase, ctx.effectivePowers)) continue;
       if (!limitOk(eff)) continue;
       const cardName = ctx.cardMap.get(topNum)?.CardName ?? topNum;
@@ -3371,7 +3369,7 @@ export function collectAttachedTriggers(
       if (eff.triggerFilter && !attachedHosts.some(h =>
         (scope === 'self' ? h.hostNum === topNum : true)
         && matchesFilter(cardOf(ctx.cardMap, h.hostNum), eff.triggerFilter))) continue;
-      if (eff.activeCondition && !checkActiveCondition(eff.activeCondition, controllerState, otherState, isControllerTurn, ctx.cardMap, topNum)) continue;
+      if (eff.activeCondition && !checkActiveCondition(eff.activeCondition, controllerState, otherState, isControllerTurn, ctx.cardMap, topNum, undefined, undefined, ctx.turnPhase as TurnPhase)) continue;
       if (eff.condition && !evalUseCondition(eff.condition, controllerState, otherState, ctx.cardMap, topNum, ctx.turnPhase, ctx.effectivePowers)) continue;
       if (!limitOk(eff)) continue;
       const cardName = ctx.cardMap.get(topNum)?.CardName ?? topNum;
@@ -3416,7 +3414,7 @@ export function collectEnergyToTrashTriggers(
       if (eff.effectType !== 'AUTO' || !eff.timing?.includes('ON_ENERGY_TO_TRASH')) continue;
       if (!effectCauseMatches(eff, controllerId, causeOwnerId)) continue;
       if (relevantCount(eff) < (eff.triggerCondition?.minCount ?? 1)) continue;
-      if (eff.activeCondition && !checkActiveCondition(eff.activeCondition, controllerState, otherState, isControllerTurn, ctx.cardMap, topNum)) continue;
+      if (eff.activeCondition && !checkActiveCondition(eff.activeCondition, controllerState, otherState, isControllerTurn, ctx.cardMap, topNum, undefined, undefined, ctx.turnPhase as TurnPhase)) continue;
       if (eff.condition && !evalUseCondition(eff.condition, controllerState, otherState, ctx.cardMap, topNum, ctx.turnPhase, ctx.effectivePowers)) continue;
       if (!limitOk(eff)) continue;
       const cardName = ctx.cardMap.get(topNum)?.CardName ?? topNum;
@@ -3441,7 +3439,7 @@ export function collectEnergyToTrashTriggers(
     for (const eff of grantedStoreWatchers(controllerState, 'ON_ENERGY_TO_TRASH', ['self', 'any_ally', 'any']).map(w => w.effect)) {
       if (!effectCauseMatches(eff, controllerId, causeOwnerId)) continue;
       if (relevantCount(eff) <= 0) continue;
-      if (eff.activeCondition && !checkActiveCondition(eff.activeCondition, controllerState, otherState, isControllerTurn, ctx.cardMap, lrigTop)) continue;
+      if (eff.activeCondition && !checkActiveCondition(eff.activeCondition, controllerState, otherState, isControllerTurn, ctx.cardMap, lrigTop, undefined, undefined, ctx.turnPhase as TurnPhase)) continue;
       if (eff.condition && !evalUseCondition(eff.condition, controllerState, otherState, ctx.cardMap, lrigTop, ctx.turnPhase, ctx.effectivePowers)) continue;
       if (!limitOk(eff)) continue;
       entries.push({
@@ -3494,7 +3492,7 @@ export function collectRefreshTriggers(
         : owner === 'opponent' ? refreshedByOpp
         : refreshedByController + refreshedByOpp;
       if (relevant <= 0) continue;
-      if (eff.activeCondition && !checkActiveCondition(eff.activeCondition, controllerState, otherState, isControllerTurn, ctx.cardMap, topNum)) continue;
+      if (eff.activeCondition && !checkActiveCondition(eff.activeCondition, controllerState, otherState, isControllerTurn, ctx.cardMap, topNum, undefined, undefined, ctx.turnPhase as TurnPhase)) continue;
       if (eff.condition && !evalUseCondition(eff.condition, controllerState, otherState, ctx.cardMap, topNum, ctx.turnPhase, ctx.effectivePowers)) continue;
       if (!limitOk(eff)) continue;
       const cardName = ctx.cardMap.get(topNum)?.CardName ?? topNum;
@@ -3666,7 +3664,7 @@ export function collectMoveToDeckTriggers(
         : owner === 'opponent' ? (fromField ? movedToOppDeckFromField : movedToOppDeck)
         : (fromField ? movedToControllerDeckFromField + movedToOppDeckFromField : movedToControllerDeck + movedToOppDeck);
       if (relevant < minCount) continue;
-      if (eff.activeCondition && !checkActiveCondition(eff.activeCondition, controllerState, otherState, isControllerTurn, ctx.cardMap, topNum)) continue;
+      if (eff.activeCondition && !checkActiveCondition(eff.activeCondition, controllerState, otherState, isControllerTurn, ctx.cardMap, topNum, undefined, undefined, ctx.turnPhase as TurnPhase)) continue;
       if (eff.condition && !evalUseCondition(eff.condition, controllerState, otherState, ctx.cardMap, topNum, ctx.turnPhase, ctx.effectivePowers)) continue;
       if (!limitOk(eff)) continue;
       const cardName = ctx.cardMap.get(topNum)?.CardName ?? topNum;
@@ -3785,7 +3783,7 @@ export function collectSigniDownUpTriggers(
         const to = eff.triggerCondition?.turnOwner;
         if (to === 'self' && !watcherIsTurn) continue;
         if (to === 'opponent' && watcherIsTurn) continue;
-        if (eff.activeCondition && !checkActiveCondition(eff.activeCondition, watcherState, otherState, watcherIsTurn, ctx.cardMap, topNum)) continue;
+        if (eff.activeCondition && !checkActiveCondition(eff.activeCondition, watcherState, otherState, watcherIsTurn, ctx.cardMap, topNum, undefined, undefined, ctx.turnPhase as TurnPhase)) continue;
         if (eff.condition && !evalUseCondition(eff.condition, watcherState, otherState, ctx.cardMap, topNum, ctx.turnPhase, ctx.effectivePowers)) continue;
         const max = eff.usageLimit === 'once_per_turn' ? 1 : eff.usageLimit === 'twice_per_turn' ? 2 : Infinity;
         for (const grp of changedByOwner) {
@@ -3882,7 +3880,7 @@ export function collectHandAddedTriggers(
     if (to === 'opponent' && watcherIsTurn) return false;
     if (eff.triggerCondition?.byOpponentEffect && causeOwnerId === watcherId) return false;
     if (eff.triggerCondition?.byOwnEffect && causeOwnerId !== watcherId) return false;
-    if (eff.activeCondition && !checkActiveCondition(eff.activeCondition, watcherState, otherState, watcherIsTurn, ctx.cardMap, topNum)) return false;
+    if (eff.activeCondition && !checkActiveCondition(eff.activeCondition, watcherState, otherState, watcherIsTurn, ctx.cardMap, topNum, undefined, undefined, ctx.turnPhase as TurnPhase)) return false;
     if (eff.condition && !evalUseCondition(eff.condition, watcherState, otherState, ctx.cardMap, topNum, ctx.turnPhase, ctx.effectivePowers)) return false;
     return true;
   };
@@ -4020,7 +4018,7 @@ export function collectTrashAddedTriggers(
     if (to === 'opponent' && watcherIsTurn) return false;
     if (eff.triggerCondition?.byOpponentEffect && (causeOwnerId === undefined || causeOwnerId === watcherId)) return false;
     if (eff.triggerCondition?.byOwnEffect && causeOwnerId !== watcherId) return false;
-    if (eff.activeCondition && !checkActiveCondition(eff.activeCondition, watcherState, otherState, watcherIsTurn, ctx.cardMap, topNum)) return false;
+    if (eff.activeCondition && !checkActiveCondition(eff.activeCondition, watcherState, otherState, watcherIsTurn, ctx.cardMap, topNum, undefined, undefined, ctx.turnPhase as TurnPhase)) return false;
     if (eff.condition && !evalUseCondition(eff.condition, watcherState, otherState, ctx.cardMap, topNum, ctx.turnPhase, ctx.effectivePowers)) return false;
     return true;
   };
@@ -4109,7 +4107,7 @@ export function collectEnergyAddedSelfTriggers(
         const ownerIsTurn = grp.ownerId === ctx.activeUserId;
         if (eff.triggerCondition.turnOwner === 'self' && !ownerIsTurn) continue;
         if (eff.triggerCondition.turnOwner === 'opponent' && ownerIsTurn) continue;
-        if (eff.activeCondition && !checkActiveCondition(eff.activeCondition, ownerState, otherState, ownerIsTurn, ctx.cardMap, moved.cardNum)) continue;
+        if (eff.activeCondition && !checkActiveCondition(eff.activeCondition, ownerState, otherState, ownerIsTurn, ctx.cardMap, moved.cardNum, undefined, undefined, ctx.turnPhase as TurnPhase)) continue;
         if (eff.condition && !evalUseCondition(eff.condition, ownerState, otherState, ctx.cardMap, moved.cardNum, ctx.turnPhase, ctx.effectivePowers)) continue;
         const max = eff.usageLimit === 'once_per_turn' ? 1 : eff.usageLimit === 'twice_per_turn' ? 2 : Infinity;
         const used = usedCount(ownerState.actions_done, eff)
@@ -4135,7 +4133,7 @@ export function collectEnergyAddedSelfTriggers(
         const causeLimited = !!(eff.triggerCondition?.byOwnEffect || eff.triggerCondition?.byOpponentEffect || eff.triggerCondition?.byEffect);
         if (!causeLimited || !effectCauseMatches(eff, grp.ownerId, causeOwnerId)) continue;
         const ownerIsTurn = grp.ownerId === ctx.activeUserId;
-        if (eff.activeCondition && !checkActiveCondition(eff.activeCondition, ownerState, otherState, ownerIsTurn, ctx.cardMap, topNum)) continue;
+        if (eff.activeCondition && !checkActiveCondition(eff.activeCondition, ownerState, otherState, ownerIsTurn, ctx.cardMap, topNum, undefined, undefined, ctx.turnPhase as TurnPhase)) continue;
         if (eff.condition && !evalUseCondition(eff.condition, ownerState, otherState, ctx.cardMap, topNum, ctx.turnPhase, ctx.effectivePowers)) continue;
         const max = eff.usageLimit === 'once_per_turn' ? 1 : eff.usageLimit === 'twice_per_turn' ? 2 : Infinity;
         const used = usedCount(ownerState.actions_done, eff)
@@ -4167,7 +4165,7 @@ export function collectEnergyAddedSelfTriggers(
       const hostNum = w.cardNum;
       if (!hostNum) continue;
       const ownerIsTurn = grp.ownerId === ctx.activeUserId;
-      if (eff.activeCondition && !checkActiveCondition(eff.activeCondition, ownerState, otherState, ownerIsTurn, ctx.cardMap, hostNum)) continue;
+      if (eff.activeCondition && !checkActiveCondition(eff.activeCondition, ownerState, otherState, ownerIsTurn, ctx.cardMap, hostNum, undefined, undefined, ctx.turnPhase as TurnPhase)) continue;
       if (eff.condition && !evalUseCondition(eff.condition, ownerState, otherState, ctx.cardMap, hostNum, ctx.turnPhase, ctx.effectivePowers)) continue;
       const max = eff.usageLimit === 'once_per_turn' ? 1 : eff.usageLimit === 'twice_per_turn' ? 2 : Infinity;
       const used = usedCount(ownerState.actions_done, eff)
@@ -4216,7 +4214,7 @@ export function collectEnergyToFieldTriggers(
         const to = eff.triggerCondition?.turnOwner;
         if (to === 'self' && !watcherIsTurn) continue;
         if (to === 'opponent' && watcherIsTurn) continue;
-        if (eff.activeCondition && !checkActiveCondition(eff.activeCondition, watcherState, otherState, watcherIsTurn, ctx.cardMap, topNum)) continue;
+        if (eff.activeCondition && !checkActiveCondition(eff.activeCondition, watcherState, otherState, watcherIsTurn, ctx.cardMap, topNum, undefined, undefined, ctx.turnPhase as TurnPhase)) continue;
         if (eff.condition && !evalUseCondition(eff.condition, watcherState, otherState, ctx.cardMap, topNum, ctx.turnPhase, ctx.effectivePowers)) continue;
         const max = eff.usageLimit === 'once_per_turn' ? 1 : eff.usageLimit === 'twice_per_turn' ? 2 : Infinity;
         for (const grp of placedByOwner) {
@@ -4278,7 +4276,7 @@ export function collectLifeClothAddedTriggers(
         const to = eff.triggerCondition?.turnOwner;
         if (to === 'self' && !watcherIsTurn) continue;
         if (to === 'opponent' && watcherIsTurn) continue;
-        if (eff.activeCondition && !checkActiveCondition(eff.activeCondition, watcherState, otherState, watcherIsTurn, ctx.cardMap, topNum)) continue;
+        if (eff.activeCondition && !checkActiveCondition(eff.activeCondition, watcherState, otherState, watcherIsTurn, ctx.cardMap, topNum, undefined, undefined, ctx.turnPhase as TurnPhase)) continue;
         if (eff.condition && !evalUseCondition(eff.condition, watcherState, otherState, ctx.cardMap, topNum, ctx.turnPhase, ctx.effectivePowers)) continue;
         const cardName = cardOf(ctx.cardMap, topNum)?.CardName ?? topNum;
         for (const addedNum of added) {
@@ -4320,7 +4318,7 @@ export function collectSigniCrashTotalTriggers(
   for (const eff of survivingEffects(removed, signiNum, effsOf(ctx, signiNum) ?? [])) {
     if (eff.effectType !== 'AUTO' || !eff.timing?.includes('ON_SIGNI_CRASHED_LIFE_TOTAL')) continue;
     if (total < (eff.triggerCondition?.crashedTotalThisTurn ?? 1)) continue;
-    if (eff.activeCondition && !checkActiveCondition(eff.activeCondition, controllerState, otherState, isControllerTurn, ctx.cardMap, signiNum)) continue;
+    if (eff.activeCondition && !checkActiveCondition(eff.activeCondition, controllerState, otherState, isControllerTurn, ctx.cardMap, signiNum, undefined, undefined, ctx.turnPhase as TurnPhase)) continue;
     if (eff.condition && !evalUseCondition(eff.condition, controllerState, otherState, ctx.cardMap, signiNum, ctx.turnPhase, ctx.effectivePowers)) continue;
     if (!limitOk(eff)) continue;
     entries.push({
@@ -4362,7 +4360,7 @@ export function collectOppResourceLossTriggers(
       const minCount = eff.triggerCondition?.minCount ?? 1;
       // どちらか一方でも閾値に達していれば発火（OR）。両方起きても entry は1つ＝この1回の走査で畳まれる。
       if (handDiscarded < minCount && energyTrashed < minCount) continue;
-      if (eff.activeCondition && !checkActiveCondition(eff.activeCondition, controllerState, otherState, isControllerTurn, ctx.cardMap, topNum)) continue;
+      if (eff.activeCondition && !checkActiveCondition(eff.activeCondition, controllerState, otherState, isControllerTurn, ctx.cardMap, topNum, undefined, undefined, ctx.turnPhase as TurnPhase)) continue;
       if (eff.condition && !evalUseCondition(eff.condition, controllerState, otherState, ctx.cardMap, topNum, ctx.turnPhase, ctx.effectivePowers)) continue;
       if (!limitOk(eff)) continue;
       entries.push({
@@ -4406,7 +4404,7 @@ export function collectLifeClothMovedTriggers(
         const to = eff.triggerCondition?.turnOwner;
         if (to === 'self' && !watcherIsTurn) continue;
         if (to === 'opponent' && watcherIsTurn) continue;
-        if (eff.activeCondition && !checkActiveCondition(eff.activeCondition, watcherState, otherState, watcherIsTurn, ctx.cardMap, topNum)) continue;
+        if (eff.activeCondition && !checkActiveCondition(eff.activeCondition, watcherState, otherState, watcherIsTurn, ctx.cardMap, topNum, undefined, undefined, ctx.turnPhase as TurnPhase)) continue;
         if (eff.condition && !evalUseCondition(eff.condition, watcherState, otherState, ctx.cardMap, topNum, ctx.turnPhase, ctx.effectivePowers)) continue;
         for (const event of movedByOwner) {
           const owner = event.ownerId === watcherId ? 'self' : 'opponent';
@@ -4496,7 +4494,7 @@ export function collectOppEnergyAddedTriggers(
         const to = eff.triggerCondition?.turnOwner;
         if (to === 'self' && !watcherIsTurn) continue;
         if (to === 'opponent' && watcherIsTurn) continue;
-        if (eff.activeCondition && !checkActiveCondition(eff.activeCondition, watcherState, otherState, watcherIsTurn, ctx.cardMap, topNum)) continue;
+        if (eff.activeCondition && !checkActiveCondition(eff.activeCondition, watcherState, otherState, watcherIsTurn, ctx.cardMap, topNum, undefined, undefined, ctx.turnPhase as TurnPhase)) continue;
         if (eff.condition && !evalUseCondition(eff.condition, watcherState, otherState, ctx.cardMap, topNum, ctx.turnPhase, ctx.effectivePowers)) continue;
         const cardName = cardOf(ctx.cardMap, topNum)?.CardName ?? topNum;
         for (const addedNum of added) {
@@ -4781,7 +4779,7 @@ export function collectLrigAttackGuardedTriggers(
         //   （バリア等でダメージが消えた場合は未配線＝過少側へ fail-closed。§5.4(ii) に登録）。
         if (!eff.triggerCondition?.lrigAttackGuarded && !eff.triggerCondition?.lrigAttackNoDamage) continue;
         if (!acceptScope(eff.triggerScope)) continue;
-        if (eff.activeCondition && !checkActiveCondition(eff.activeCondition, st, otherSt, ownerId === ctx.activeUserId, ctx.cardMap, srcNum)) continue;
+        if (eff.activeCondition && !checkActiveCondition(eff.activeCondition, st, otherSt, ownerId === ctx.activeUserId, ctx.cardMap, srcNum, undefined, undefined, ctx.turnPhase as TurnPhase)) continue;
         if (eff.condition && !evalUseCondition(eff.condition, st, otherSt, ctx.cardMap, srcNum, ctx.turnPhase, ctx.effectivePowers)) continue;
         if (!ok(eff)) continue;
         const cardName = cardOf(ctx.cardMap, srcNum)?.CardName ?? srcNum;
@@ -5611,7 +5609,7 @@ export function collectAttackerSelfTriggers(
     .filter(e => !e.kizunaIcon || isKizunaActive(myState, attackerNum, ctx.cardMap))
     .filter(e => attackerSelfTriggerFilterOk(e, attackerCard, effectivePowers?.get(attackerNum)))
     // 🔴2026-12-14＝英知・ドライブ（`activeCondition`・13効果）。旧＝この経路だけ見ておらず、英知が揃っていなくても発動した。
-    .filter(e => !e.activeCondition || checkActiveCondition(e.activeCondition, myState, opState, true, ctx.cardMap, attackerNum, effectivePowers))
+    .filter(e => !e.activeCondition || checkActiveCondition(e.activeCondition, myState, opState, true, ctx.cardMap, attackerNum, effectivePowers, undefined, ctx.turnPhase as TurnPhase))
     .filter(e => !e.condition || evalUseCondition(e.condition, myState, opState, ctx.cardMap, attackerNum, ctx.turnPhase, effectivePowers, ctx.effectsMap))
     .filter(limitOkAS)
     .map(e => ({
@@ -5727,8 +5725,7 @@ export function collectKeyPlacedSelfOnPlayTriggers(
       if (!wrapped) continue;
     }
     if (eff.activeCondition && !checkActiveCondition(
-      eff.activeCondition, myState, opState, isOwnerTurn, ctx.cardMap, keyNum,
-    )) continue;
+      eff.activeCondition, myState, opState, isOwnerTurn, ctx.cardMap, keyNum, undefined, undefined, ctx.turnPhase as TurnPhase)) continue;
     if (eff.condition && !evalUseCondition(
       eff.condition, myState, opState, ctx.cardMap, keyNum, ctx.turnPhase, ctx.effectivePowers,
     )) continue;
@@ -6327,7 +6324,7 @@ export function collectTurnTriggers(
   if (myLrigNum) {
     for (const eff of (effsOf(ctx, myLrigNum) ?? [])) {
       if (eff.effectType !== 'AUTO' || !eff.timing?.includes(timing)) continue;
-      if (eff.activeCondition && !checkActiveCondition(eff.activeCondition, myState, opState, true, ctx.cardMap, myLrigNum)) continue;
+      if (eff.activeCondition && !checkActiveCondition(eff.activeCondition, myState, opState, true, ctx.cardMap, myLrigNum, undefined, undefined, ctx.turnPhase as TurnPhase)) continue;
       if (!limitOkMy(eff)) continue;
       const cardName = ctx.cardMap.get(myLrigNum)?.CardName ?? myLrigNum;
       entries.push({
@@ -6345,7 +6342,7 @@ export function collectTurnTriggers(
         if (eff.effectType !== 'AUTO' || !eff.timing?.includes(timing)) continue;
         const scope = eff.triggerScope ?? 'self';
         if (own ? !isOwnTurnScope(scope) : scope !== 'any_opp' && scope !== 'any' && !eff.triggerCondition?.anyTurn) continue;
-        if (eff.activeCondition && !checkActiveCondition(eff.activeCondition, st, other, own, ctx.cardMap, num)) continue;
+        if (eff.activeCondition && !checkActiveCondition(eff.activeCondition, st, other, own, ctx.cardMap, num, undefined, undefined, ctx.turnPhase as TurnPhase)) continue;
         if (eff.condition && !evalUseCondition(eff.condition, st, other, ctx.cardMap, num, ctx.turnPhase, ctx.effectivePowers)) continue;
         if (!limitOk(eff)) continue;
         entries.push({
@@ -6429,7 +6426,7 @@ export function collectTurnTriggers(
       if (eff.effectType !== 'AUTO' || !eff.timing?.includes(timing)) continue;
       const scope = eff.triggerScope ?? 'self';
       if (scope !== 'any_opp' && scope !== 'any') continue;
-      if (eff.activeCondition && !checkActiveCondition(eff.activeCondition, opState, myState, false, ctx.cardMap, opLrigNumTurn)) continue;
+      if (eff.activeCondition && !checkActiveCondition(eff.activeCondition, opState, myState, false, ctx.cardMap, opLrigNumTurn, undefined, undefined, ctx.turnPhase as TurnPhase)) continue;
       if (!limitOkOp(eff)) continue;
       const cardName = ctx.cardMap.get(opLrigNumTurn)?.CardName ?? opLrigNumTurn;
       entries.push({
