@@ -116828,6 +116828,34 @@ test('v1.088 「グロウできない」は効果によるグロウも止める�
 });
 
 
+// 2026-12-28＝使ったピースは除外される＝「このゲームの間に《連邦生徒会》か《クロノス報道部》を使用している」は置き場ではなく使用の記録で判定する。
+asyncTest('v1.088 WXDi-CP02-001《ティーパーティー》＝先に《連邦生徒会》か《クロノス報道部》を使っていれば（除外されていても）使えて、効果を全部解決して除外', async () => {
+  const sc = createBoardScene([...cardMap.values()], n => effectsMap.get(n)), T = 'WXDi-CP02-001';
+  const all = [...cardMap.values()], lrig = (color: string) => all.find(c => c.Type === 'ルリグ' && c.Level === '3' && c.Color === color)!.CardNum;
+  const as = (color: string) => all.find(c => c.Type === 'アシストルリグ' && c.Level === '1' && c.Color === color)!.CardNum;
+  const students = all.filter(c => c.Type === 'シグニ' && c.CardNum.startsWith('WXDi-CP02') && c.Level === '1').slice(0, 5).map(c => c.CardNum);
+  const yes = sc.prefer();
+  // エクシードの「する」だけを指定し、絆の相手は CPU の選択のまま（選んだ生徒と得た絆が同じかを見る）
+  const answer = (pe: { interaction?: unknown }, res: unknown, row: unknown) => JSON.stringify(pe.interaction ?? pe).includes('ルリグ下のカード4枚') ? yes(pe, res, row) : res;
+  const go = (first: string | null, center = lrig('白'), under = 4) => sc.scene({ lrig: [...Array.from({ length: under }, (_, i) => `WD01-003#u${i}`), center],
+    lrigDeck: [...(first ? [first] : []), T], deck: students, field: { assist_lrig_l: [`${as('赤')}#91`], assist_lrig_r: [`${as('青')}#92`] } }, {},
+    [...(first ? [{ piece: first }] : []), { piece: T }], { answer });
+  const has = (xs: string[] | undefined) => (xs ?? []).some(x => x.startsWith(T));
+  for (const first of ['WXDi-CP02-005', 'WXDi-CP02-006']) {
+    const r = await go(first), A = r.A;
+    ok(has(A.excluded) && !has(A.lrig_trash) && !has(A.lrig_deck), `🔴${first} のあと：使えない／除外されない`);
+    ok((A.excluded ?? []).some(x => x.startsWith(first)), '前提＝先に使ったピースも除外されている');
+    ok(A.field.free_zone.some(x => cardMap.get(x.split('#')[0])?.CardName.includes('シグニバリア')), '【シグニバリア】1つ');
+    eq(A.lrig_trash.length, 4, 'ルリグの下から4枚'); eq(A.bonds.length, 2, '🔴絆を獲得しない');
+    const picked = r.logs.slice(r.logs.lastIndexOf('絆を獲得する生徒を選ぶ')).find(l => l.includes('選択: '))!.split('選択: ')[1];
+    ok(r.logs.at(-1)!.startsWith(`${picked}との絆`), `🔴選んだ生徒（${picked}）と違う絆を得た（${r.logs.at(-1)}）`);
+  }
+  const short = (await go('WXDi-CP02-005', undefined, 3)).A;
+  ok(has(short.excluded) && short.lrig_trash.length === 0 && short.bonds.length === 1, '下が3枚なら払えず絆も得ない（ほかは解決する）');
+  for (const [first, center, why] of [[null, lrig('白'), 'どちらも使っていない'], ['WXDi-P01-008', lrig('白'), '別のピースを使った'], ['WXDi-CP02-005', lrig('緑'), '白のルリグがいない']] as const)
+    ok(has((await go(first, center)).A.lrig_deck), `🔴${why}のに使えた`);
+});
+
 void (async () => {
 for (const t of asyncTestQueue) {
   const t0 = performance.now(), failsBefore = fails.length;
