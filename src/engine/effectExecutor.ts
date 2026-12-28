@@ -53,7 +53,7 @@ import { payLrigDownCost } from '../screens/battle/lrigDownCost';
 import { resolveLrigDamageShield } from '../screens/battle/lrigDamageShield';
 import { damageDefenseAskOptions, effectDamageReplaceContext, effectDamageSourceOf, oppEffectDamagePrevented, resolveDamageDefense } from '../screens/battle/effectDamage';
 import { expireMissedNextReplacements, lifeCrashPayPicker } from '../screens/battle/lifeCrashReplace';
-import { effectiveLrigClass, meetsRestriction } from '../screens/battle/growLogic';
+import { effectiveLrigClass, growForbidden, meetsRestriction } from '../screens/battle/growLogic';
 import { collectReturnableAssistLrigTops } from './assistLrig';
 import { acceCardsAt, allAcceCards, charmsOnField, clearLeavingCharms, cloneAcceSlots, normalizeAcceSlot } from '../utils/acce';
 import { withMovedCardNames } from './movedNamesLog';
@@ -14654,6 +14654,7 @@ function executeActionInner(actionIn: EffectAction, ctx: ExecCtx): ExecResult {
     //   （使った側には何も出ない）、CPU が使うと何も起きなかった。
     case 'GROW_FREE': {
       if (ctx.isOwnerTurn === false) return done(addLog(ctx, '自分のターンではないためグロウできない'));
+      if (growForbidden(ctx.ownerState)) return done(addLog(ctx, 'グロウできない'));
       return done(addLog({ ...ctx, ownerState: { ...ctx.ownerState,
         pending_effect_grow: { free: true, ...(action.levelFilter === 'same' ? { sameLevel: true } : {}) } } },
         'センタールリグをグロウコストを支払わずにグロウする'));

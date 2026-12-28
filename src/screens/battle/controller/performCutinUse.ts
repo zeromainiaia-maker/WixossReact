@@ -21,7 +21,7 @@ import { recordActivatedUsage } from '../cutinCandidates';
 import { markActivation } from '../activationGlow';
 import { finalizeUsedCardPlacement } from '../spellPlacement';
 import { holdUsingCard } from '../../../engine/usingCards';
-import { isCraftNum } from '../../../engine/resonaZone';
+import { isCraftNum, isExiledAfterUse } from '../../../engine/resonaZone';
 import { effectiveCoinCost } from '../lrigActivateGate';
 import { coinLedger } from '../../../engine/coinAbilityNegation';
 import { completePieceCutinResponseAfterEffects } from '../pieceCutinCommit';
@@ -127,7 +127,7 @@ export const performCutinUse = async (
           lrig_deck: newLrigDeckPC,
           lrig_trash: [...p.actor.lrig_trash, cutinInstanceId],
           trash: [...p.actor.trash, ...piecePay.paidNums],
-        }), p.opponent, cutinInstanceId, { craft: isCraftNum(cutinInstanceId, ctx.cardMap) });
+        }), p.opponent, cutinInstanceId, { exile: isExiledAfterUse(cutinInstanceId, ctx.cardMap) });
         ctx.io.appendLogs([`[カットイン] ${cutinCard.CardName}を使用`]);
         const stateKeyPC: PlayerStateKey = p.actorIsHost ? 'host_state' : 'guest_state';
         const completed = await completePieceCutinResponseAfterEffects<BattleStateRow>({
@@ -384,7 +384,7 @@ export const performCutinUse = async (
         : undefined;
       if (effectUseCounteredToResponder) cutinPaid = putEffectUse(cutinPaid);
       // ルリグデッキのアーツ・ピースは、処理が終わるまでチェックゾーンに置く。
-      if (source === 'lrig_deck') [cutinPaid, newCasterState] = holdUsingCard(cutinPaid, newCasterState, cutinInstanceId, { craft: isCraftNum(cutinInstanceId, ctx.cardMap) });
+      if (source === 'lrig_deck') [cutinPaid, newCasterState] = holdUsingCard(cutinPaid, newCasterState, cutinInstanceId, { exile: isExiledAfterUse(cutinInstanceId, ctx.cardMap) });
       // カットイン使用・スペル打ち消しログ（打ち消すのは `shouldCounterSpell` のときだけ）
       const counterSpellName = ctx.cardMap.get(card_num)?.CardName ?? card_num;
       // 🔴2026-12-22＝旧は「[自分]」固定＝CPU のカットインが画面に「[自分]」と出ていた。

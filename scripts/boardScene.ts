@@ -12,6 +12,8 @@ import type { CardEffect } from '../src/types/effects';
 import { createHeadlessMatch } from '../src/screens/battle/controller/headlessMatch';
 import { performSigniAttack } from '../src/screens/battle/controller/performSigniAttack';
 import { performLrigAttack } from '../src/screens/battle/controller/performLrigAttack';
+import { performKeyPiece } from '../src/screens/battle/controller/performKeyPiece';
+import { performGrow } from '../src/screens/battle/controller/performGrow';
 import { performSpell } from '../src/screens/battle/controller/performSpell';
 import { performSummonSigni } from '../src/screens/battle/controller/performSummonSigni';
 import { calcContinuousBlockedActions } from '../src/engine/effectEngine';
@@ -30,6 +32,7 @@ export type SceneAct =
   | { push: string; by?: Seat; trig?: string }
   | { atk: number; by?: Seat } | { latk: true; by?: Seat }
   | { summon: number; zone: number; by?: Seat } | { spell: number; cost?: number[]; by?: Seat }
+  | { piece: string; by?: Seat }
   | { phase: string; active?: Seat } | { steps: number }
   | { edit: (row: any) => void };
 export interface SceneOpts { active?: Seat; phase?: string; seed?: number; answer?: (pe: any, res: any, row: any) => any }
@@ -69,7 +72,7 @@ export function createBoardScene(cards: CardData[], effectsOf: (num: string) => 
       pending_spell: null, pending_effect: null, effect_stack: null, winner_id: null,
     };
     // 使うカードだけを渡す（全カードだと1手ごとの準備に時間がかかる）
-    const text = JSON.stringify([row, acts.map(x => 'push' in x ? x.push : 'edit' in x ? String(x.edit) : '')]);
+    const text = JSON.stringify([row, acts.map(x => 'push' in x ? x.push : 'piece' in x ? x.piece : 'edit' in x ? String(x.edit) : '')]);
     const used = new Set([...text.matchAll(/[A-Z][A-Za-z0-9]*-(?:[A-Za-z0-9]+-)*[A-Za-z0-9]+/g)].map(m => cardNumOfEffect(m[0])));
     const few = [...byNum.values()].filter(c => used.has(c.CardNum) || /-TK/.test(c.CardNum))
       .map(c => ({ ...c, effects: effectsOf(c.CardNum) ?? [] }));
@@ -114,6 +117,8 @@ export function createBoardScene(cards: CardData[], effectsOf: (num: string) => 
           const seat = { attacker: r[key], defender: r[other], actor: r[key], opponent: r[other], attackerId: id, defenderId: isA ? SEAT_B : SEAT_A, actorId: id, opponentId: isA ? SEAT_B : SEAT_A, attackerKey: key, actorKey: key, isActorTurn: row.active_user_id === id } as any;
           if ('atk' in act) await performSigniAttack(act.atk, seat, ctx);
           else if ('latk' in act) await performLrigAttack(seat, ctx);
+          else if ('piece' in act) await performKeyPiece(byNum.get(act.piece)!, new Set(), { ...seat, energyPayPool: [], coinNeeded: 0,
+            growForMayu: (c: any, idx: any, opt: any) => performGrow(c, idx, opt, { ...seat, energyPayPool: [], onCostOnPlay: 'auto' }, ctx) }, ctx);
           else if ('spell' in act) {
             const energyPayPool = r[key].energy.map((c: string, i: number) => ({ cardNum: c, num: c, source: 'energy', kind: 'energy', index: i, instanceId: c }));
             await performSpell(byNum.get(baseOf(r[key].hand[act.spell]))!, { costIndices: new Set(act.cost ?? []), handIdx: act.spell },

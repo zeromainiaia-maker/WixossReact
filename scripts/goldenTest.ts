@@ -261,6 +261,8 @@ import { CPU_PLAYER_ID as CPU_ID_O607 } from '../src/screens/battle/battleUtils'
 import { makeRuleChecks } from '../src/screens/battle/controller/ruleChecks';
 import { recordEffectSpellUse } from '../src/engine/execUtils';
 import { holdUsingCard, releaseUsingCard } from '../src/engine/usingCards';
+import { canFlipGrowTo } from '../src/screens/battle/growLogic';
+import { isExiledAfterUse } from '../src/engine/resonaZone';
 import { createBoardScene } from './boardScene';
 import { banishProtectionCases, missingFromTable } from './banishProtectionCases';
 import { effectImmunityCases, immunityMissing } from './effectImmunityCases';
@@ -12298,7 +12300,7 @@ test('collectLrigAttackDefenderTriggers: 防御側の付与AUTO を any_opp/any 
   const disabled = { ...mkDef([mkGranted('any_opp')]), lrig_abilities_disabled: true } as unknown as PlayerState;
   eq(run1(disabled).entries.length, 0, 'lrig_abilities_disabled 時は拾わない');
 });
-// ── §3 (cxxiii)・続き475g: ピースは「使用＝1回払って即解決→ルリグトラッシュ」。
+// ── §3 (cxxiii)・続き475g: ピースは「使用＝1回払って即解決→ゲームから除外」。
 // ⚠実行経路は `BattleScreen.executeKeyPiece`（React）なので golden では踏めない。ここで固定するのは
 //   **その実装が前提にしている live データの形**＝崩れると実機が無言で壊れる。
 test('§3 (cxxiii) ピース: 母集団の形（ACTIVATED＋印刷Cost と同額の cost.energy）が崩れていない', () => {
@@ -45049,7 +45051,7 @@ test('WXDi-P13-003A-E1: actual moves gate the same-instance B-face center grow',
     eq(noPayoff.movedCount, 4, 'short payment counts four actual moves');
     ok(!noPayoff.canGrow, 'fewer than five does not unlock payoff');
     eq(noPayoff.state.field.key_piece, null, '裏返さないピースがキーの枠に残っている');
-    ok(noPayoff.state.lrig_trash.includes(piece), '使い終わったピースはルリグトラッシュへ');
+    ok(!!noPayoff.state.excluded?.includes(piece) && !noPayoff.state.lrig_trash.includes(piece), '使い終わったピースはゲームから除外');
     eq(noPayoff.state.card_identity_overrides?.[piece], undefined, 'failed threshold leaves identity unchanged');
 
     const missing = mkState({ lrig: ['center-lrig'], signi: [null, null, null] });
@@ -46619,15 +46621,22 @@ test('§6.4 O-10（続き515）: チェックゾーン裏返し→無償グロ�
   eq(act.id, 'CHECK_ZONE_FLIP_FREE_GROW', 'defer は解体済み');
   eq(act.value, bSide?.CardName, 'グロウ先はカード名で載る（engine が cardMap で解決）');
   // 対照＝このターン未グロウなら予約が立つ。
-  const ctx = mkCtx({ lrig: ['WXDi-P16-001A'] }, {}, 'WXDi-P16-001A');
-  ctx.ownerState.lrig_trash = ['WXDi-P16-001A'];
+  const lrig3 = [...cardMap.values()].find(c => c.Type === 'ルリグ' && c.Level === '3' && (c.CardClass ?? '').includes('ウムル'))!.CardNum;
+  const ctx = mkCtx({ lrig: [lrig3] }, {}, 'WXDi-P16-001A');
+  ctx.ownerState.excluded = ['WXDi-P16-001A'];
   const ok1 = run(act as unknown as EffectAction, ctx);
   // 🆕2026-10-24＝**予約は裏返す前の個体番号のまま**＋その個体を裏面として扱う印（夢限と同じ規約）。
   //   旧＝素のカード番号（'WXDi-P16-001B'）を入れていた＝個体番号の無いルリグが現れ、ピースの個体は消えた（自己対戦の `NEW`）。
   eq(ok1.ownerState.pending_flip_grow_card, 'WXDi-P16-001A', '🔴グロウ予約が裏返す前の個体ではない（個体番号が消える）');
   eq(ok1.ownerState.card_identity_overrides?.['WXDi-P16-001A'], 'WXDi-P16-001B', '🔴裏返した個体を裏面（ウトゥルス）として扱う印が無い');
-  ok(!ok1.ownerState.lrig_trash.includes('WXDi-P16-001A'),
-     '⚠裏返して**ルリグになる**ので、自分自身はルリグトラッシュに残さない');
+  ok(!ok1.ownerState.excluded!.includes('WXDi-P16-001A'),
+     '⚠裏返して**ルリグになる**ので、自分自身は除外の置き場に残さない');
+  const other3 = [...cardMap.values()].find(c => c.Type === 'ルリグ' && c.Level === '3' && c.CardClass === '花代')!.CardNum;
+  for (const bad of [other3, 'WD01-002']) {
+    const ng = run(act as unknown as EffectAction, { ...ctx, ownerState: { ...ctx.ownerState, field: { ...ctx.ownerState.field, lrig: [bad] } } } as ExecCtx).ownerState;
+    eq(ng.pending_flip_grow_card, undefined, `🔴グロウの条件を満たさない（${bad}）のにグロウした（公式FAQ）`);
+    ok(!!ng.excluded?.includes('WXDi-P16-001A'), 'ピースは除外のまま');
+  }
   // 🔴負方向＝このターン既にグロウしていれば何も起きない。
   const grown = { ...ctx, ownerState: { ...ctx.ownerState, lrig_grew_this_turn: true } } as ExecCtx;
   eq(run(act as unknown as EffectAction, grown).ownerState.pending_flip_grow_card, undefined,
@@ -75342,7 +75351,7 @@ test('§5.3 O-69: 「この方法でN枚以上」は5通りの正準形で配線
   // ⑤専用ハンドラの中で数える形＝JSON には条件が出ない。**ハンドラ側を凍結する**
   //   （`WXDi-P13-003A-E1` は「この方法でカードが5枚以上トラッシュに置かれた場合」だけがグロウの条件）。
   const mayu = fs.readFileSync(join(root, 'src/screens/battle/mayuEncounter.ts'), 'utf8');
-  ok(/const canGrow = movedCount >= 5;/.test(mayu),
+  ok(/const canGrow = movedCount >= 5 && growAllowed;/.test(mayu),
     '⑤ハンドラ内の枚数ゲート（消えると無条件グロウ＝過剰実行へ戻る）');
 }));
 
@@ -76343,9 +76352,11 @@ test('2026-10-21 ターン終了の4経路が「ターンを終える側のこ�
     ok(/clearEndingPlayerTurnState\(/.test(fs.readFileSync(join(root, f), 'utf8').replace(/export function clearEndingPlayerTurnState\(/, '')), `🔴${k} のターン終了が共有の一覧を通らない`);
   const dirty = { ...mkState(), no_grow: true, prevent_lrig_damage: true, next_spell_cost_reduction: 1, draw_limit: 1, suppress_life_burst: true } as unknown as PlayerState;
   const cleared = clearEndingPlayerTurnState(dirty) as unknown as Record<string, unknown>;
-  for (const k of ['no_grow', 'prevent_lrig_damage', 'next_spell_cost_reduction', 'draw_limit', 'suppress_life_burst']) eq(cleared[k], undefined, `${k} が消えない`);
+  for (const k of ['prevent_lrig_damage', 'next_spell_cost_reduction', 'draw_limit', 'suppress_life_burst']) eq(cleared[k], undefined, `${k} が消えない`);
   const forced = applyForcedTurnEnd(dirty, mkState());
-  eq((forced.activeAfter as unknown as Record<string, unknown>).no_grow, undefined, '🔴強制終了で「このターン」の状態が残る');
+  eq((forced.activeAfter as unknown as Record<string, unknown>).prevent_lrig_damage, undefined, '🔴強制終了で「このターン」の状態が残る');
+  // 🔴2026-12-28＝`no_grow` は「このゲームの間、グロウできない」（`WX10-011`）だけが立てる＝ターンの境界で消さない（旧＝次のターンからグロウできた）。
+  eq(cleared.no_grow, true, '🔴「このゲームの間」のグロウ不可がターン終了で消えた');
   // ⚠ターン終了時の除外の予約は、消す前に処理する（強制終了でも予約が消えない）。
   const withExile = { ...mkState({ signi: ['WD01-012#9', null, null] }), pending_exile_nums: ['WD01-012#9'] } as PlayerState;
   ok((applyForcedTurnEnd(withExile, mkState()).activeAfter.excluded ?? []).includes('WD01-012#9'), '強制終了でターン終了時の除外が失われた');
@@ -111570,7 +111581,7 @@ test('2026-12-24 R-135: 「〜の場合」のピース3枚は条件を満たさ�
   const lrig = (color: string) => cards0.find(c => c.Type === 'アシストルリグ' && c.Color === color)!.CardNum;
   const cm = cardMap as Map<string, CardData>;
   const me = (life: number, grown: boolean): PlayerState => ({ ...mkState({ life, lrig: ['WD01-001'], assistL: [lrig('青')], assistR: [lrig('緑')] }), actions_done: grown ? ['GROW'] : [] });
-  const black = (grown: boolean): PlayerState => ({ ...mkState({ lrig: ['WD01-001'], assistL: [lrig('黒')], assistR: [lrig('白')] }), actions_done: grown ? ['GROW'] : [] });
+  const black = (grown: boolean): PlayerState => ({ ...mkState({ lrig: [cards0.find(c => c.Type === 'ルリグ' && c.Level === '3' && c.CardClass === 'ウムル')!.CardNum], assistL: [lrig('黒')], assistR: [lrig('白')] }), actions_done: grown ? ['GROW'] : [] });
   for (const [num, met, unmet] of [['WXDi-P01-004', me(0, false), me(2, false)], ['WXDi-P13-003A', black(false), black(true)], ['WXDi-P16-001A', black(false), black(true)]] as const) {
     const effs = effectsMap.get(num)!;
     const use = (st: PlayerState) => evalUseCondition(effs[0].condition!, st, mkState({}), cm, num, 'MAIN');
@@ -116757,6 +116768,65 @@ test('v1.087 対話の途中の効果は、個体の行に無くても番号の�
   const e = { effectId: 'WXDi-P13-004A-E1' } as CardEffect, m = new Map<string, CardEffect[]>([['WXDi-P13-004A', [e]], ['WXDi-P13-004A#950', []]]);
   eq(pendingSourceEffect(m, { sourceCardNum: 'WXDi-P13-004A#950', effectId: 'WXDi-P13-004A-E1' }), e, '🔴見つからない');
 });
+
+// 🆕2026-12-28 v1.088（ユーザー決定・公式FAQ `WXDi-P04-053`・`WXDi-D01-011`・`WXDi-P13-004A` ほか・RULES R-50）＝使い終わったピースはゲームから除外。
+asyncTest('v1.088 ピースは使用後ゲームから除外（ルリグトラッシュには置かない）・裏返せなかったピースも除外', async () => {
+  const sc = createBoardScene([...cardMap.values()], n => effectsMap.get(n)), P = sc.plain(1);
+  const lv = (level: string, cls: string) => [...cardMap.values()].find(c => c.Type === 'ルリグ' && c.Level === level && c.CardClass === cls)!.CardNum;
+  const assist = (color: string) => [...cardMap.values()].find(c => c.Type === 'アシストルリグ' && c.Color === color)!.CardNum;
+  const go = (piece: string, a: object, center = lv('3', 'タマ')) => sc.scene({ lrig: [center], lrigDeck: [piece],
+    field: { assist_lrig_l: [`${assist('白')}#81`], assist_lrig_r: [`${assist('黒')}#82`] }, ...a }, {}, [{ piece }]);
+  const has = (xs: string[] | undefined, n: string) => (xs ?? []).some(x => x.startsWith(n));
+  const gone = (s: PlayerState, n: string, why: string) => {
+    ok(has(s.excluded, n), `🔴${why}：除外されていない`); ok(!has(s.lrig_trash, n), `🔴${why}：ルリグトラッシュに置かれた`);
+    eq((s.using_cards ?? []).length + (s.field.check_rest ?? []).length, 0, `${why}：チェックゾーンに残らない`);
+  };
+  const normal = await go('WXDi-P01-008', {});
+  gone(normal.A, 'WXDi-P01-008', 'ふつうのピース'); eq(normal.A.hand.length, 1, '効果は解決する'); eq(normal.A.energy.length, 1, '効果は解決する');
+  eq(normal.A.game_pieces_used_nums?.join(), 'WXDi-P01-008', '使った記録は残る');
+  // 《UNKNOWN》＝手から使って場に出る／出せなければ除外
+  const both = { hand: ['WXDi-P13-004B'] };
+  const flip = await go('WXDi-P13-004A', both);
+  ok(flip.A.field.signi.some(z => has(z ?? [], 'WXDi-P13-004A')), '場に出る'); ok(!has(flip.A.excluded, 'WXDi-P13-004A'), '🔴場と除外の両方にある');
+  gone((await go('WXDi-P13-004A', { ...both, signi: [P, P, P] })).A, 'WXDi-P13-004A', '空きが無い《UNKNOWN》');
+  // 《NEXT GATE》＝条件を満たせばグロウ（予約）、満たさなければ除外（公式FAQ）
+  const start = { actions_done: ['ENERGY'] }, gateB = { hand: ['WXDi-P16-001B'], state: start };
+  const gate = (await go('WXDi-P16-001A', gateB, lv('3', 'ウムル'))).A;
+  ok(!!gate.pending_flip_grow_card || has(gate.field.lrig, 'WXDi-P16-001A'), '前提＝グロウする'); ok(!has(gate.excluded, 'WXDi-P16-001A'), '🔴ルリグになったのに除外にもある');
+  gone((await go('WXDi-P16-001A', gateB, lv('3', '花代'))).A, 'WXDi-P16-001A', 'ルリグタイプの違う《NEXT GATE》');
+  // 《未知の邂逅》＝手札とエナはトラッシュに置くが、グロウの条件を満たさなければ除外
+  const five = { hand: ['WXDi-P13-003B', P, P], energy: [P, P], state: start };
+  const mayu = (await go('WXDi-P13-003A', five)).A;
+  ok(has(mayu.field.lrig, 'WXDi-P13-003A'), '前提＝＜タマ＞レベル3ならグロウする'); ok(!has(mayu.excluded, 'WXDi-P13-003A'), '🔴ルリグになったのに除外にもある');
+  eq(mayu.game_pieces_used_nums?.join(), 'WXDi-P13-003A', '🔴《未知の邂逅》を使った記録が残らない');
+  const hanayo = (await go('WXDi-P13-003A', five, lv('3', '花代'))).A;
+  gone(hanayo, 'WXDi-P13-003A', 'ルリグタイプの違う《未知の邂逅》'); eq(hanayo.trash.length, 5, '手札とエナはトラッシュへ');
+});
+
+test('v1.088 使用後に除外されるのはピースとクラフトだけ・カットインや効果で使っても同じ置き方を通る', () => {
+  for (const [n, want] of [['WXDi-P01-008', true], ['WXDi-P05-006#3', true], ['WXDi-P16-TK01', true], ['WD01-007#1', false], ['WD01-018', false]] as const) eq(isExiledAfterUse(n, cardMap), want, n);
+  const hold = (n: string) => { const s = { ...mkState({}), lrig_trash: [n] } as PlayerState;
+    return holdUsingCard(s, mkState({}), n, { exile: isExiledAfterUse(n, cardMap) })[0].using_cards![0].place; };
+  eq(hold('WXDi-P05-006#3'), 'excluded', '🔴ピース'); eq(hold('WD01-007#1'), 'lrig_trash', 'アーツは従来どおり');
+  for (const f of ['src/screens/battle/controller/performKeyPiece.ts', 'src/screens/battle/controller/performCutinUse.ts', 'src/screens/battle/controller/performArts.ts', 'src/engine/execStubPart2.ts']) {
+    const calls = fs.readFileSync(join(root, f), 'utf8').split('holdUsingCard(').slice(1);
+    ok(calls.length > 0 && calls.every(c => c.slice(0, 500).includes('exile: isExiledAfterUse(')), `🔴${f} が使用後の置き場を共有の判定で決めていない`);
+  }
+});
+
+// 公式FAQ `WX10-011`＝「グロウできない」なら《ゲット・グロウ》などの効果でもグロウできない。
+test('v1.088 「グロウできない」は効果によるグロウも止める・《駆馬炎鞭》はゲームの間続く', () => {
+  const act = effectsMap.get('WX03-024')!.find(e => e.effectId === 'WX03-024-E1')!.action;
+  const go = (state: object) => { const c = mkCtx({}, {}, 'WX03-024'); return run(act, { ...c, isOwnerTurn: true, ownerState: { ...c.ownerState, ...state } } as ExecCtx).ownerState; };
+  ok(!!go({}).pending_effect_grow, '前提＝ふだんはグロウする');
+  eq(go({ no_grow: true }).pending_effect_grow, undefined, '🔴《駆馬炎鞭》のあとにグロウした');
+  eq(go({ blocked_actions: ['GROW'] }).pending_effect_grow, undefined, '🔴「対戦相手はグロウできない」（`WX08-014`）の間にグロウした');
+  const tama3 = [...cardMap.values()].find(c => c.Type === 'ルリグ' && c.Level === '3' && c.CardClass === 'タマ')!.CardNum;
+  const my = mkState({ lrig: [tama3] });
+  ok(canFlipGrowTo(my, 'WXDi-P13-003B', cardMap, effectsMap) && !canFlipGrowTo({ ...my, no_grow: true }, 'WXDi-P13-003B', cardMap, effectsMap), '裏返してのグロウも同じ');
+  for (const f of ['phaseAdvance.ts', 'endDiscard.ts', 'cpuTurn.ts']) ok(!/no_grow: undefined/.test(fs.readFileSync(join(root, 'src/screens/battle/controller', f), 'utf8')), `🔴${f} がターンの境界で消している`);
+});
+
 
 void (async () => {
 for (const t of asyncTestQueue) {

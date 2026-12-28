@@ -71,7 +71,7 @@ export function KeyUseModal(p: KeyUseModalProps) {
               const canAfford = energyOk && addOk && my.coins >= coinNeeded && (coinNeeded === 0 || coinPayableFor(my, 'key'));
               return (
                 <>
-                  {/* ピースは「セット」ではなく**使用**（1回払って即解決→ルリグトラッシュ。§3 (cxxiii)・続き475g）。 */}
+                  {/* ピースは「セット」ではなく**使用**（1回払って即解決→ゲームから除外。§3 (cxxiii)・続き475g）。 */}
                   <ModalTitle>{isPieceCardType(card.Type) ? 'ピースを使用' : 'キーにセット'}</ModalTitle>
                   <ModalCardHead card={card}>
                     <p style={{ color: C.textDim, fontSize: 11, margin: 0 }}>

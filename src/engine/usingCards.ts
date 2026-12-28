@@ -4,7 +4,7 @@ import type { PlayerState, UsingCard } from '../types';
  * **使用中のカードをチェックゾーンに置いておく**（2026-12-27・ユーザー指示）。
  *
  * アーツ・ピースは使ったら効果の処理が終わるまで使った側のチェックゾーンにあり、終わってからルリグトラッシュ
- * （アンコールならルリグデッキ・クラフトは除外）へ移る。旧＝使った瞬間に行き先へ置いていた。
+ * （アンコールならルリグデッキ・ピースとクラフトは除外＝`isExiledAfterUse`）へ移る。旧＝使った瞬間に行き先へ置いていた。
  * - 札は `field.check_rest` に置く（チェックゾーンの枚数・表示・置き場の走査がそのまま効く）。
  * - 行き先は `using_cards` に控える。片付けは `reduceBattle` の `settleUsingCards` が全部の書き込みで行う。
  * - 「このカードをルリグデッキに戻す」など自分を動かす効果は、実行の直前に `releaseUsingCard` で行き先へ置いてから動かす（`execStub`）。
@@ -19,14 +19,14 @@ export const markUsedInCheck = (s: PlayerState, id: string): PlayerState =>
   ({ ...s, last_used_in_check: { id, n: (s.last_used_in_check?.n ?? 0) + 1 } });
 
 /** もう行き先に置いてある使用カードを、使った側のチェックゾーンへ移す（どこにも見つからなければ何もしない）。 */
-export function holdUsingCard(user: PlayerState, other: PlayerState, id: string, opts: { by?: string; craft?: boolean; /** 使った印は付け済み（窓を開いたとき） */ marked?: boolean } = {}): Pair {
+export function holdUsingCard(user: PlayerState, other: PlayerState, id: string, opts: { by?: string; exile?: boolean; /** 使った印は付け済み（窓を開いたとき） */ marked?: boolean } = {}): Pair {
   for (const mine of [true, false]) {
     const st = mine ? user : other;
     const at = PLACES.find(z => (st[z] ?? []).includes(id));
     if (!at) continue;
     const taken: PlayerState = { ...st, [at]: (st[at] ?? []).filter((_, i, xs) => i !== xs.lastIndexOf(id)) };
     const u = mine ? taken : user;
-    const mark: UsingCard = { id, place: opts.craft && at !== 'lrig_deck' ? 'excluded' : at,
+    const mark: UsingCard = { id, place: opts.exile && at !== 'lrig_deck' ? 'excluded' : at,
       ...(mine ? {} : { ownerIsOpponent: true }), ...(opts.by && opts.by !== id ? { by: opts.by } : {}) };
     return [
       { ...(opts.marked ? u : markUsedInCheck(u, id)), using_cards: [...(u.using_cards ?? []).filter(c => c.id !== id), mark],

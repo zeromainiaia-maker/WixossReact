@@ -560,7 +560,6 @@ export function clearEndingPlayerTurnState(state: PlayerState): PlayerState {
     power0_banish_to_trash: undefined,
     power0_banish_to_trash_opp_only: undefined,
     double_power_minus_sources: undefined,
-    no_grow: undefined,
     suppress_life_burst: undefined,
     suppress_life_burst_once_source: undefined,
     prevent_lrig_damage: undefined,

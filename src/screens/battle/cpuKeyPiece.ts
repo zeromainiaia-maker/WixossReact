@@ -11,6 +11,7 @@ import { energyPoolCardNums } from './energyPaySource';
 import { cpuUseWindowOf, planAllowsUseIn, type CpuDeckPlan } from './cpuDeckPlan';
 import { type KeyPieceUseCheck, fieldWithKeyPlaced, listUsableKeyPieces } from './keyPieceUseGate';
 import { MAYU_ENCOUNTER_A } from './mayuEncounter';
+import { canFlipGrowTo } from './growLogic';
 import { evalUseCondition, getCardNum } from '../../engine/effectExecutor';
 
 /**
@@ -59,8 +60,15 @@ export function cpuCanHandleKeyPiece(card: CardData, effects: readonly CardEffec
  */
 export function pieceWouldDoNothing(card: CardData, effects: readonly CardEffect[], p: Pick<CpuKeyPiecePickInput, 'actor' | 'opponent' | 'cardMap' | 'turnPhase' | 'effectivePowers' | 'effectsMap'>): boolean {
   if (!isPieceType(card.Type) || effects.length === 0) return false;
+  // 裏返してグロウするピース＝グロウの条件（レベル・ルリグタイプ）を満たさなければ除外されるだけ。
+  const flipFails = (a: unknown): boolean => {
+    const s = a as { type?: string; id?: string; value?: unknown };
+    if (s.type !== 'STUB' || s.id !== 'CHECK_ZONE_FLIP_FREE_GROW') return false;
+    const back = [...p.cardMap.values()].find(c => c.Type === 'ルリグ' && c.CardName === s.value);
+    return !back || !canFlipGrowTo(p.actor, back.CardNum, p.cardMap, p.effectsMap);
+  };
   return effects.every(e => e.effectType === 'ACTIVATED' && e.action.type === 'CONDITIONAL' && !e.action.else
-    && !evalUseCondition(e.action.condition, p.actor, p.opponent, p.cardMap, card.CardNum, p.turnPhase, p.effectivePowers, p.effectsMap));
+    && (flipFails(e.action.then) || !evalUseCondition(e.action.condition, p.actor, p.opponent, p.cardMap, card.CardNum, p.turnPhase, p.effectivePowers, p.effectsMap)));
 }
 
 export interface CpuKeyPieceChoice {

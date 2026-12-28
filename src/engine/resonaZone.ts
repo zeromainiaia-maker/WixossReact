@@ -1,4 +1,5 @@
 import type { CardData, PlayerState } from '../types';
+import { isPieceType } from '../utils/cardType';
 import type { CardEffect, StubAction } from '../types/effects';
 import { pairedFaceOf } from '../utils/deckBuildLimits';
 
@@ -98,6 +99,14 @@ const RESONA_ILLEGAL_ZONES = ['hand', 'trash', 'deck', 'energy'] as const;
 export function isCraftNum(num: string, cardMap: Map<string, CardData>): boolean {
   const h = num.indexOf('#');
   return ((cardMap.get(num) ?? cardMap.get(h > 0 ? num.slice(0, h) : num))?.Type ?? '').includes('クラフト');
+}
+/**
+ * 使い終わったら（ルリグトラッシュではなく）ゲームから除外されるカードか＝ピースとクラフト。
+ * 🆕2026-12-28（ユーザー決定・公式FAQ `WXDi-P04-053`「ピースは使用後はゲームから除外されます。ルリグトラッシュには置かれません」・RULES `R-50`）。
+ */
+export function isExiledAfterUse(num: string, cardMap: Map<string, CardData>): boolean {
+  const h = num.indexOf('#');
+  return isCraftNum(num, cardMap) || isPieceType((cardMap.get(num) ?? cardMap.get(h > 0 ? num.slice(0, h) : num))?.Type);
 }
 /** ルリグデッキの中の「カード」（クラフトを除く）。 */
 export const lrigDeckCardsOf = (state: PlayerState, cardMap: Map<string, CardData>): string[] =>

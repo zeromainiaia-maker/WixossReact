@@ -206,7 +206,7 @@ export function pushRow(row: BattleStateRow, d: Drill): BattleStateRow {
   else if (/REVEAL/.test(tm)) src = me.hand.find(isT) ?? src;
   else if (!src && /シグニ|レゾナ/.test(t.Type)) { src = pull(['hand', 'deck', 'trash', 'lrig_deck']); if (src) { if (me.field.signi[1]?.length) me.trash.push(...me.field.signi[1]!); me.field.signi[1] = [src]; } }
   else if (!src && t.Type === 'キー') { src = pull(['lrig_deck']); if (src) me.field.key_piece = src; }
-  else if (!src) { src = pull(['hand', 'lrig_deck', 'deck']); if (src) (/ルリグ|アーツ|ピース/.test(t.Type) ? me.lrig_trash : me.trash).push(src); }
+  else if (!src) { src = pull(['hand', 'lrig_deck', 'deck']); if (src && /ピース/.test(t.Type)) me.excluded = [...(me.excluded ?? []), src]; else if (src) (/ルリグ|アーツ/.test(t.Type) ? me.lrig_trash : me.trash).push(src); }
   const own = me.field.signi.flatMap(z => z?.at(-1) ?? []), opp = op.field.signi.flatMap(z => z?.at(-1) ?? []);
   const scope = d.effect.triggerScope ?? 'self', trig = /opp/.test(scope) ? opp[0] : /any/.test(scope) ? own.find(id => id !== src) ?? src : src;
   const oppTurn = /相手のターン|対戦相手のアタックフェイズ/.test(text) && !/ON_PLAY/.test(tm) && d.variant % 2 === 1;

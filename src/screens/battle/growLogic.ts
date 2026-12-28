@@ -366,6 +366,14 @@ export function listGrowCandidates(p: {
     );
 }
 
+/** 「グロウできない」を受けているか（効果によるグロウも、アシストルリグのグロウもできない＝公式FAQ `WX10-011`。グロウフェイズのスキップは含まない）。 */
+export const growForbidden = (s: PlayerState): boolean => !!s.no_grow || !!s.blocked_actions?.includes('GROW');
+
+/** ピースを裏返した面（`backNum`）へグロウできるか＝通常のグロウの条件が要る（公式FAQ `WXDi-P13-003A`・`WXDi-P16-001A`）。 */
+export function canFlipGrowTo(my: PlayerState, backNum: string, cardMap: Map<string, CardData>, effectsMap: Map<string, CardEffect[]>): boolean {
+  return !growForbidden(my) && listGrowCandidates({ my: { ...my, lrig_deck: [backNum] }, cardMap, effectsMap }).length > 0;
+}
+
 /** グロウが**いま封じられていないか**（静的封じ＋CONTINUOUS＋`no_grow`＋消化済み）。 */
 export function canGrowNow(my: PlayerState, blockedSelf: Set<string>): boolean {
   if (my.actions_done?.includes('GROW')) return false;

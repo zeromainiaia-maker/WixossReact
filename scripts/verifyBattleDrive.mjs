@@ -17660,10 +17660,10 @@ scenarios.energyPayKeyUseDeductsSelectedOnly = {
       last = st;
       // 続き475g：**ピースはキーゾーンへ行かない**（§3 (cxxiii)＝使用＝即解決→ルリグトラッシュ）。
       //   旧判定 `keyPiece === V04_KEY_PIECE` は新実装では永久に false になるので、
-      //   「ルリグデッキを離れてルリグトラッシュへ入った」で観測する。本シナリオの主題は
+      //   「ルリグデッキを離れて除外へ入った」で観測する。本シナリオの主題は
       //   **V-04 のエナ支払い funnel（選んだ1枚だけが trash へ）**なのでそこは変えない。
       const pieceSet = st.host.lrigDeck === before.host.lrigDeck - 1
-        && (st.host.lrigTrashCards ?? []).includes(V04_KEY_PIECE);
+        && (st.host.excludedCards ?? []).includes(V04_KEY_PIECE);
       if (!pieceSet) continue;
       if (JSON.stringify(st.host.energyCards) === JSON.stringify(before.host.energyCards)) {
         return { pass: false, st, detail: `【applyTo呼び忘れ疑い】ピースは使用済みだがエナが1枚も減らない（energy=${JSON.stringify(st.host.energyCards)} trash=${JSON.stringify(st.host.trashCards)}）` };
@@ -17671,9 +17671,9 @@ scenarios.energyPayKeyUseDeductsSelectedOnly = {
       const selectedOnly = JSON.stringify(st.host.energyCards) === JSON.stringify([V04_REG_ENERGY_KEEP])
         && st.host.trashCards.includes(V04_REG_ENERGY_PAY) && !st.host.trashCards.includes(V04_REG_ENERGY_KEEP);
       return { pass: selectedOnly, st,
-        detail: `KeyUseModal実描画=${modalVisible}・keycost=2/title付き0/titleなし2→${picked}→${set}・ピース使用（ルリグトラッシュへ）=${pieceSet}・energy ${JSON.stringify(before.host.energyCards)}→${JSON.stringify(st.host.energyCards)}・index1だけtrash=${selectedOnly}` };
+        detail: `KeyUseModal実描画=${modalVisible}・keycost=2/title付き0/titleなし2→${picked}→${set}・ピース使用（除外へ）=${pieceSet}・energy ${JSON.stringify(before.host.energyCards)}→${JSON.stringify(st.host.energyCards)}・index1だけtrash=${selectedOnly}` };
     }
-    return { pass: false, st: last, detail: `ピース支払い完了を観測できない（lrigTrash=${JSON.stringify(last?.host?.lrigTrashCards)} keyPiece=${JSON.stringify(last?.host?.keyPiece)} lrigDeck=${last?.host?.lrigDeck} energy=${JSON.stringify(last?.host?.energyCards)} trash=${JSON.stringify(last?.host?.trashCards)}）` };
+    return { pass: false, st: last, detail: `ピース支払い完了を観測できない（excluded=${JSON.stringify(last?.host?.excludedCards)} keyPiece=${JSON.stringify(last?.host?.keyPiece)} lrigDeck=${last?.host?.lrigDeck} energy=${JSON.stringify(last?.host?.energyCards)} trash=${JSON.stringify(last?.host?.trashCards)}）` };
   },
 };
 // ── /続き472：PLAN §7 V-04 ──
@@ -26479,7 +26479,7 @@ const PIECE_USE_PLAIN = 'WD01-013#7004';             // 非ディソナ＝候補
 const PIECE_USE_ENERGY = 'WD01-013#7005';
 
 scenarios.pieceUseResolvesAndGoesToLrigTrash = {
-  title: 'WXDi-P12-004（ピース使用＝エナ1枚を1回だけ払って効果が即解決し、キーゾーンではなくルリグトラッシュへ）',
+  title: 'WXDi-P12-004（ピース使用＝エナ1枚を1回だけ払って効果が即解決し、キーゾーンではなくゲームから除外）',
   spec: {
     hostSet: {
       'field.lrig': ['WD01-001#7000'],
@@ -26542,7 +26542,7 @@ scenarios.pieceUseResolvesAndGoesToLrigTrash = {
       if (!did) did = await H.clickBtn('発動順序を確定', { exact: true });
       const st = await H.queryState();
       last = st;
-      H.log(`  pieceUse[${s}] -> ${did ?? 'なし'} | action=${actionClicked} energy=${energyPicked} used=${used} picked=${picked.size}/${confirmed} cands=${JSON.stringify(candSnapshot)} hHand=${JSON.stringify(st?.host?.handCards)} hEnergy=${st?.host?.energy} hTrash=${JSON.stringify(st?.host?.trashCards)} lrigDeck=${JSON.stringify(st?.host?.lrigDeckCards)} lrigTrash=${JSON.stringify(st?.host?.lrigTrashCards)} keyPiece=${st?.host?.keyPiece ?? '-'} pEff=${st?.pendingEffect ?? '-'} stack=${st?.stackLen ?? '-'}`);
+      H.log(`  pieceUse[${s}] -> ${did ?? 'なし'} | action=${actionClicked} energy=${energyPicked} used=${used} picked=${picked.size}/${confirmed} cands=${JSON.stringify(candSnapshot)} hHand=${JSON.stringify(st?.host?.handCards)} hEnergy=${st?.host?.energy} hTrash=${JSON.stringify(st?.host?.trashCards)} lrigDeck=${JSON.stringify(st?.host?.lrigDeckCards)} excluded=${JSON.stringify(st?.host?.lrigTrashCards)} keyPiece=${st?.host?.keyPiece ?? '-'} pEff=${st?.pendingEffect ?? '-'} stack=${st?.stackLen ?? '-'}`);
       const settled = used && confirmed && st?.pendingEffect == null && (st?.stackLen ?? 0) === 0;
       if (settled) {
         // 🔑**候補は《ディソナアイコン》の2枚だけ**（非ディソナが混ざったら filter 脱落）
@@ -26553,17 +26553,17 @@ scenarios.pieceUseResolvesAndGoesToLrigTrash = {
         const plainStayed = (st.host.trashCards ?? []).includes(PIECE_USE_PLAIN);
         // 🔴**エナは1回だけ**＝1→0。旧実装でも 1→0 になるが、その場合は効果が走らない（recovered=false）。
         const paidOnce = st.host.energy === 0;
-        const inLrigTrash = (st.host.lrigTrashCards ?? []).includes(PIECE_USE_CARD);
+        const isExiled = (st.host.excludedCards ?? []).includes(PIECE_USE_CARD);
         const notInKeyZone = !st.host.keyPiece;
         const leftLrigDeck = !(st.host.lrigDeckCards ?? []).includes(PIECE_USE_CARD);
-        const pass = candOk && recovered && plainStayed && paidOnce && inLrigTrash && notInKeyZone && leftLrigDeck;
+        const pass = candOk && recovered && plainStayed && paidOnce && isExiled && notInKeyZone && leftLrigDeck;
         return { pass, st,
           detail: pass
-            ? `ピース使用＝エナ 1→0（1回払い）・候補は《ディソナアイコン》2枚だけ=${JSON.stringify(candSnapshot)}・2枚を手札へ回収・非ディソナはトラッシュ残存・**ピースはルリグトラッシュへ**（keyPiece=${st.host.keyPiece ?? 'null'}）`
-            : `【(cxxiii)回帰】candOk=${candOk} recovered=${recovered} plainStayed=${plainStayed} paidOnce=${paidOnce}(energy=${st.host.energy}) inLrigTrash=${inLrigTrash} notInKeyZone=${notInKeyZone}(keyPiece=${st.host.keyPiece ?? 'null'}) leftLrigDeck=${leftLrigDeck} hand=${JSON.stringify(st.host.handCards)}` };
+            ? `ピース使用＝エナ 1→0（1回払い）・候補は《ディソナアイコン》2枚だけ=${JSON.stringify(candSnapshot)}・2枚を手札へ回収・非ディソナはトラッシュ残存・**ピースはゲームから除外**（keyPiece=${st.host.keyPiece ?? 'null'}）`
+            : `【(cxxiii)回帰】candOk=${candOk} recovered=${recovered} plainStayed=${plainStayed} paidOnce=${paidOnce}(energy=${st.host.energy}) isExiled=${isExiled} notInKeyZone=${notInKeyZone}(keyPiece=${st.host.keyPiece ?? 'null'}) leftLrigDeck=${leftLrigDeck} hand=${JSON.stringify(st.host.handCards)}` };
       }
     }
-    return { pass: false, detail: `ピース使用 完走タイムアウト（action=${actionClicked} energy=${energyPicked} used=${used} picked=${picked.size}/${confirmed} hHand=${JSON.stringify(last?.host?.handCards)} hEnergy=${last?.host?.energy} lrigTrash=${JSON.stringify(last?.host?.lrigTrashCards)} keyPiece=${last?.host?.keyPiece ?? '-'} pEff=${last?.pendingEffect ?? '-'} stack=${last?.stackLen ?? '-'}）` };
+    return { pass: false, detail: `ピース使用 完走タイムアウト（action=${actionClicked} energy=${energyPicked} used=${used} picked=${picked.size}/${confirmed} hHand=${JSON.stringify(last?.host?.handCards)} hEnergy=${last?.host?.energy} excluded=${JSON.stringify(last?.host?.excludedCards)} keyPiece=${last?.host?.keyPiece ?? '-'} pEff=${last?.pendingEffect ?? '-'} stack=${last?.stackLen ?? '-'}）` };
   },
 };
 
@@ -26904,7 +26904,7 @@ async function v14QueryBattleState(page) {
       // 🆕2026-12-22（§5.3 `O-605`）＝制限は得た能力として付与の表にある。
       attackFieldTrashCosts: Object.fromEntries(Object.entries(s.granted_effects ?? {}).map(([n, es]) => [n, es.find(e => e.action?.id === 'GAINED_ATTACK_BAN')?.action.gainedBan.unlessPayFieldTrash])),
       hand: s.hand ?? [], trash: s.trash ?? [], energy: s.energy ?? [], deck: s.deck ?? [], life: s.life_cloth ?? [],
-      lrig: s.field?.lrig ?? [], lrigDeck: s.lrig_deck ?? [], lrigTrash: s.lrig_trash ?? [],
+      lrig: s.field?.lrig ?? [], lrigDeck: s.lrig_deck ?? [], lrigTrash: s.lrig_trash ?? [], excluded: s.excluded ?? [],
       actionsDone: s.actions_done ?? [], gameActionsDone: s.game_actions_done ?? [],
       lrigGranted: (s.lrig_granted_auto_effects ?? []).map(e => ({ effectId: e.effectId, permanentGrant: e.permanentGrant === true })),
       gameGranted: (s.game_granted_effects ?? []).map(e => e.effectId),
@@ -27450,14 +27450,14 @@ scenarios.v14PermanentPlayerGrantSurvivesHumanEndNoDiscard = {
       if (!did) did = await H.stdStep(['発動順序を確定', '確定', '決定', 'OK', 'はい']);
       const st = await v14QueryBattleState(page); last = st;
       const granted = (st?.host?.gameGranted ?? []).includes('WXDi-P03-003-E1-GRANT');
-      const moved = (st?.host?.lrigTrash ?? []).includes('WXDi-P03-003#8343');
+      const moved = (st?.host?.excluded ?? []).includes('WXDi-P03-003#8343');
       const logSeen = (st?.logs ?? []).some(l => l.includes('プレイヤー付与能力（このゲームの間）'));
       if (actionClicked && granted && moved && logSeen && !st?.pendingEffect && (st?.stackLen ?? 0) === 0) { ready = st; break; }
     }
-    if (!ready) return { pass: false, detail: `player付与の成立前提を観測できず（action=${actionClicked} grants=${JSON.stringify(last?.host?.gameGranted)} lrigTrash=${JSON.stringify(last?.host?.lrigTrash)} logs=${JSON.stringify(last?.logs)}）` };
+    if (!ready) return { pass: false, detail: `player付与の成立前提を観測できず（action=${actionClicked} grants=${JSON.stringify(last?.host?.gameGranted)} excluded=${JSON.stringify(last?.host?.excluded)} logs=${JSON.stringify(last?.logs)}）` };
     const ended = await v14FinishHumanEndNoDiscard(page, H);
     const remains = (ended.state?.host?.gameGranted ?? []).includes('WXDi-P03-003-E1-GRANT');
-    return { pass: ended.clicked && remains, detail: ended.clicked && remains ? 'ピース使用実ログ＋game_granted_effects格納＋ルリグトラッシュ移動を観測後、human END(no-discard)を跨いで残存' : `ターン跨ぎでplayer付与が消失（clicked=${ended.clicked} grants=${JSON.stringify(ended.state?.host?.gameGranted)}）` };
+    return { pass: ended.clicked && remains, detail: ended.clicked && remains ? 'ピース使用実ログ＋game_granted_effects格納＋ゲームからの除外を観測後、human END(no-discard)を跨いで残存' : `ターン跨ぎでplayer付与が消失（clicked=${ended.clicked} grants=${JSON.stringify(ended.state?.host?.gameGranted)}）` };
   },
 };
 
@@ -33289,9 +33289,9 @@ scenarios.v58fCpuAutoPassesTeamPieceCutin = {
       const st = await H.queryState();
       const tail = st?.logTail ?? [];
       if (!sawCutinWindowOpenLog && tail.some(l => l.includes('の使用にカットインできる'))) sawCutinWindowOpenLog = true;
-      H.log(`  v58f[${s}] -> ${did ?? 'なし'} | pSpell=${st?.pendingSpell ?? '-'} pEff=${st?.pendingEffect ?? '-'} cutinLog=${sawCutinWindowOpenLog} hLrigTrash=${st?.host?.lrigTrashCards} logTail末尾=${JSON.stringify(tail.slice(-2))}`);
+      H.log(`  v58f[${s}] -> ${did ?? 'なし'} | pSpell=${st?.pendingSpell ?? '-'} pEff=${st?.pendingEffect ?? '-'} cutinLog=${sawCutinWindowOpenLog} hExcluded=${st?.host?.excludedCards} logTail末尾=${JSON.stringify(tail.slice(-2))}`);
       if (sawCutinWindowOpenLog && !st?.pendingSpell && !st?.pendingEffect && usedBtn) {
-        return { pass: true, detail: `窓が開き（カットイン候補実在）→CPUが自動パス→ピースが解決完了（デッドロックなし）＝hLrigTrash=${st.host.lrigTrashCards}` };
+        return { pass: true, detail: `窓が開き（カットイン候補実在）→CPUが自動パス→ピースが解決完了（デッドロックなし）＝hExcluded=${st.host.excludedCards}` };
       }
     }
     const fin = await H.queryState();
@@ -33365,17 +33365,17 @@ scenarios.v58bNoTeamMatchSkipsCutinWindow = {
       const st = await H.queryState();
       const tail = st?.logTail ?? [];
       if (tail.some(l => l.includes('の使用にカットインできる'))) sawCutinWindowOpenLog = true;
-      H.log(`  v58b[${s}] -> ${did ?? 'なし'} | pSpell=${st?.pendingSpell ?? '-'} pEff=${st?.pendingEffect ?? '-'} cutinLog=${sawCutinWindowOpenLog} hLrigTrash=${st?.host?.lrigTrashCards} logTail末尾=${JSON.stringify(tail.slice(-2))}`);
+      H.log(`  v58b[${s}] -> ${did ?? 'なし'} | pSpell=${st?.pendingSpell ?? '-'} pEff=${st?.pendingEffect ?? '-'} cutinLog=${sawCutinWindowOpenLog} hExcluded=${st?.host?.excludedCards} logTail末尾=${JSON.stringify(tail.slice(-2))}`);
       // 🔴🆕**2026-09-14＝「使用」を押した直後に判定していた＝空振りで緑になっていた**（vacuous pass）。
       //   クリックと同じティックの `queryState` は**まだ何も反映していない**ので、
       //   `usedBtn && !pendingSpell && !pendingEffect` は**押した瞬間に必ず真**になる（実測＝3秒で PASS・
-      //   `hLrigTrash` が空＝ピースは1度も解決していなかった）。
-      //   ⇒ **ピースが実際にルリグトラッシュへ行ったこと**を決着の条件にする（§4.4 罠3 の「負方向は空振りしうる」）。
-      const resolvedV58b = (st?.host?.lrigTrashCards ?? []).some(n => String(n).startsWith('WXDi-P04-002'));
+      //   `hExcluded` が空＝ピースは1度も解決していなかった）。
+      //   ⇒ **ピースが実際にゲームから除外されたこと**を決着の条件にする（§4.4 罠3 の「負方向は空振りしうる」）。
+      const resolvedV58b = (st?.host?.excludedCards ?? []).some(n => String(n).startsWith('WXDi-P04-002'));
       if (usedBtn && resolvedV58b && !st?.pendingSpell && !st?.pendingEffect) {
         return {
           pass: !sawCutinWindowOpenLog,
-          detail: `窓ログ=${sawCutinWindowOpenLog}（期待false）・ピースは窓を開かずに解決＝hLrigTrash=${JSON.stringify(st.host.lrigTrashCards)}`,
+          detail: `窓ログ=${sawCutinWindowOpenLog}（期待false）・ピースは窓を開かずに解決＝hExcluded=${JSON.stringify(st.host.excludedCards)}`,
         };
       }
     }
@@ -69402,7 +69402,7 @@ scenarios.v236BurstSuppressAllTurn = {
   drive: (page, H) => driveV236(page, H, false, 'v236-all'),
 };
 
-// 2026-12-24（RULES R-135）＝グロウ済みでも《未知の邂逅》は使えて、手札もエナも動かずピースだけルリグトラッシュへ。
+// 2026-12-24（RULES R-135）＝グロウ済みでも《未知の邂逅》は使えて、手札もエナも動かずピースだけゲームから除外。
 scenarios.mayuEncounterAlreadyGrown = {
   title: 'WXDi-P13-003A（グロウ済み）＝使えるが何も起きない',
   spec: { ...scenarios.mayuEncounterFreeGrow.spec, hostSet: { ...scenarios.mayuEncounterFreeGrow.spec.hostSet, actions_done: ['GROW'], card_identity_overrides: {} } },
@@ -69416,8 +69416,8 @@ scenarios.mayuEncounterAlreadyGrown = {
       if (!did) did = await H.clickBtn('使用', { exact: true });
       if (!did) did = await H.stdStep();
       const h = (await H.queryState())?.host;
-      H.log(`  grown[${i}] -> ${did ?? 'なし'} | hand=${h?.hand} energy=${h?.energy} lrigTop=${h?.lrigTop} lrigTrash=${JSON.stringify(h?.lrigTrashCards)}`);
-      if (JSON.stringify(h?.lrigTrashCards ?? '').includes('WXDi-P13-003A')) {
+      H.log(`  grown[${i}] -> ${did ?? 'なし'} | hand=${h?.hand} energy=${h?.energy} lrigTop=${h?.lrigTop} excluded=${JSON.stringify(h?.excludedCards)}`);
+      if (JSON.stringify(h?.excludedCards ?? '').includes('WXDi-P13-003A')) {
         await page.waitForTimeout(1500);
         const f = (await H.queryState())?.host;
         const modalOpen = await page.getByRole('button', { name: '使用', exact: true }).isVisible().catch(() => false);
@@ -72525,7 +72525,7 @@ async function c2Query(page) {
       handCards: g.hand ?? [], lrig: g.field?.lrig ?? [], assistL: g.field?.assist_lrig_l ?? [], assistR: g.field?.assist_lrig_r ?? [],
       lrigDeck: g.lrig_deck ?? [], fieldSigni: g.field?.signi ?? [null, null, null], trash: g.trash ?? [],
       // §5.6 `C-7`＝キー・ピースの観測点。
-      keyPiece: g.field?.key_piece ?? null, coins: g.coins ?? 0, lrigTrash: g.lrig_trash ?? [],
+      keyPiece: g.field?.key_piece ?? null, coins: g.coins ?? 0, lrigTrash: g.lrig_trash ?? [], excluded: g.excluded ?? [],
     };
   }, { SUPA_URL, ANON });
   return { ...base, cpu: extra };
@@ -72780,9 +72780,9 @@ scenarios.c7cpupiece = {
   },
   async drive(page, H) {
     return c5WatchCpuMain(page, H, 'c7piece',
-      st => (st.cpu.lrigTrash ?? []).includes('WXDi-P00-006#c7p') && st.host.hand === 1
+      st => (st.cpu.excluded ?? []).includes('WXDi-P00-006#c7p') && st.host.hand === 1
         && ['WX04-080#c7h1', 'WX04-080#c7h2'].some(n => (st.host.trash ?? []).includes(n)),
-      st => `CPU がピースを使用（ルリグトラッシュ=${JSON.stringify(st.cpu.lrigTrash)}・人間の手札=${st.host.hand}（期待1））・log=${JSON.stringify((st.logs ?? []).filter(l => /ピース|ケルベロス|トラッシュへ/.test(l)))}`);
+      st => `CPU がピースを使用（除外=${JSON.stringify(st.cpu.excluded)}・人間の手札=${st.host.hand}（期待1））・log=${JSON.stringify((st.logs ?? []).filter(l => /ピース|ケルベロス|トラッシュへ/.test(l)))}`);
   },
 };
 // 🔑**判別力＝反転**＝同じピースを**ルリグ1体**で持たせる＝「ピースはあなたの場にルリグが３体いると使用できる」で使えない。
@@ -74452,8 +74452,8 @@ try {
         lrigTrash: (s.lrig_trash ?? []).length,
         // §5.3 O-121: このターンに**この側が**相手シグニをバニッシュした台帳（by / byEffect）。
         oppBanishLedger: s.opp_signi_banished_this_turn ?? null,
-        lrigTrashCards: s.lrig_trash ?? [],   // 続き475g：ピースが「使用後ルリグトラッシュへ」行くことの観測用
-        excludedCards: s.excluded ?? [],      // 続き586：V-58(d) COUNTER_TEAM_PIECE_AND_EXILE の観測用
+        lrigTrashCards: s.lrig_trash ?? [],
+        excludedCards: s.excluded ?? [],      // 使用後のピース・打ち消したピース（V-58(d)）の観測用
         lrigUnder: Math.max(0, (s.field?.lrig ?? []).length - 1),
         lrigTop: (s.field?.lrig ?? []).at(-1) ?? null,
         lrigDeck: (s.lrig_deck ?? []).length,

@@ -4025,8 +4025,7 @@ function evalConditionBase(cond: Condition, ctxIn: ExecCtx): boolean {
     case 'LRIG_DECK_COUNT':
       return cmp(lrigDeckCardsOf(st(cond.owner), ctx.cardMap).length, cond.operator, cond.value);   // クラフトは「カード」に数えない
     case 'LRIG_TRASH_COUNT': {
-      // 【使用条件】「このゲームの間に〈ピース〉を使用している」にも流用する。
-      // 使用済みピースは通常 lrig_trash に入る近似であり、ゲームから除外されたピースはここに残らず偽陰性になりうる。
+      // ⚠使ったピースは除外される＝ここには入らない（「ピースを使用している」は `GAME_PIECE_USED`）。
       const types = cond.cardType
         ? (Array.isArray(cond.cardType) ? cond.cardType : [cond.cardType])
         : null;

@@ -1109,7 +1109,7 @@ export interface PlayerState {
   next_assist_grow_mods?: { ignoreLrigType?: boolean; reduction?: { color: string; count: number }[] };
   /** 🆕2026-12-24＝「このターン、次にルリグをグロウする場合、コストは〜減る」（`WXDi-P09-001`）。次のグロウ1回（センター／アシスト）で消す。 */
   next_grow_cost_reduction?: { color: string; count: number }[];
-  // このターンまたは次のターン、グロウできない
+  /** このゲームの間、グロウできない（`WX10-011`）。⚠ターンの境界で消さない（ターン限定の封じは `blocked_actions` の `GROW`）。 */
   no_grow?: boolean;
   /**
    * このターン、ライフバースト発動を抑制（**クラッシュされた側**の state に立つ）。

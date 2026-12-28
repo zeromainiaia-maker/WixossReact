@@ -1,5 +1,5 @@
 import { holdUsingCard, idleCheckRest, releaseUsingCard } from './usingCards';
-import { isCraftNum } from './resonaZone';
+import { isExiledAfterUse } from './resonaZone';
 import { usageIdOf, usedCount } from './usageKey';
 import { resetUsageForNewLrig } from './grantedStore';
 import { askEffectUsePayment, canUseByEffect, cannotUseByEffect } from './effectUseGate';
@@ -37,7 +37,7 @@ import { allAcceCards, charmsOnField } from '../utils/acce';
 import { lrigDeckCardsOf } from './resonaZone';
 import { applyCoinGain, COIN_CAP_LOG } from './coinGain';
 import { consumeDeclaredGuardRestrictLevel } from '../screens/battle/turnScopedState';
-import { effectiveLrigClass, meetsRestriction } from '../screens/battle/growLogic';
+import { effectiveLrigClass, growForbidden, meetsRestriction } from '../screens/battle/growLogic';
 import { energyCostToString, parseGrowCost, remainingNextArtsReductions } from '../screens/battle/costs';
 // 🆕§5.3 `O-350`＝`USE_OWN_LRIG_ABILITY_FREE` の候補に**付与されたエクシード能力**を含めるための funnel。
 import { collectGrantedLrigEffects, isPlayerGrantedEffect } from '../screens/battle/lrigActivateGate';
@@ -4483,7 +4483,7 @@ export function execStubPart2(
       const execCtxPF = recordEffectSpellUse({ ...newCtxPF, ownerState: stateAfterPF, otherState: stateOtherAfterPF }, cnPF, oppOwnedPF);
       // 使ったアーツは処理が終わるまでチェックゾーンに置く（対話で止まった続きは `settleUsingCards` が片付ける）。
       const [heldOwnPF, heldOppPF] = cardPF.Type === 'アーツ'
-        ? holdUsingCard(execCtxPF.ownerState, execCtxPF.otherState, cnPF, { by: ctx.sourceCardNum, craft: isCraftNum(cnPF, ctx.cardMap) })
+        ? holdUsingCard(execCtxPF.ownerState, execCtxPF.otherState, cnPF, { by: ctx.sourceCardNum, exile: isExiledAfterUse(cnPF, ctx.cardMap) })
         : [execCtxPF.ownerState, execCtxPF.otherState];
       const resPF = exec(mainEffPF.action, addLog({ ...execCtxPF, ownerState: heldOwnPF, otherState: heldOppPF }, `${cardPF.CardName}を${stub.ownCostIncreasePaid ? '' : 'コストなしで'}使用`));
       if (!resPF.done) return resPF;
@@ -4908,6 +4908,7 @@ export function execStubPart2(
   // ⚠**payload が無ければ何もしない（fail-closed）**＝旧既定（全グロウ無料）へ倒さない。
   // 表示: CONDITIONAL_FREE_GROW: ルリグデッキの指定したルリグへその場でグロウする（コストは payload 次第）
   if (stub.id === 'CONDITIONAL_FREE_GROW') {
+    if (growForbidden(ctx.ownerState)) return done(addLog(ctx, 'グロウできない'));
     const specCFG = stub.growFromLrigDeck;
     if (!specCFG || specCFG.cardNames.length === 0) {
       return done(addLog(ctx, 'グロウ先の指定が無いため何もしない'));

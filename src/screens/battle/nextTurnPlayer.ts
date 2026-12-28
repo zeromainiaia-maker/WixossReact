@@ -7,7 +7,7 @@ import { clearUntilOppTurnEffects } from './untilOppTurn';
  * 🆕2026-12-22（報告 0a08d5f5「ターン終了時までの効果が残っている」）＝**このターン限りの項目**（ターンを終えない側のぶん）。
  * 🔴旧＝ターンを終える側（`clearEndingPlayerTurnState`）だけが消していた＝**相手のターンに使ったアーツ・ガードステップの効果・
  *   ライフバースト**が残し、相手の state に立てる「このターン、対戦相手は…」も、もう1ターン効き続けた。
- * ⚠**次の自分のターンのために相手が積むもの**（`draw_limit`・`no_grow`・`signi_attack_cost`・`lrig_limit_mod` など）は入れない
+ * ⚠**次の自分のターンのために相手が積むもの**（`draw_limit`・`signi_attack_cost`・`lrig_limit_mod` など）は入れない
  *   ＝入れると効くべきターンの前に消える。
  */
 export const THIS_TURN_ONLY_FIELDS = [

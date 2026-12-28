@@ -1,6 +1,6 @@
 import type { CardData, PlayerState, TurnPhase } from '../../types';
 import { cardOf } from '../../engine/execUtils';
-import { lrigClassesCompatible } from './growLogic';
+import { growForbidden, lrigClassesCompatible } from './growLogic';
 
 /**
  * アシストルリグのグロウ候補（§5.6 `C-5`・2026-09-17）。
@@ -71,7 +71,7 @@ export function listAssistGrowCandidates(p: {
     (phase === 'MAIN' && isOwnerTurn) ||
     (phase === 'ATTACK_ARTS' && isOwnerTurn) ||
     (phase === 'ATTACK_ARTS_OP' && !isOwnerTurn);
-  if (!canGrowPhase) return [];
+  if (!canGrowPhase || growForbidden(state)) return [];
   return state.lrig_deck
     .map(num => cardOf(cardMap, num))
     .filter((c): c is CardData => {

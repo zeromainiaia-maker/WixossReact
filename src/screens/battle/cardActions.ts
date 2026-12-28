@@ -435,7 +435,7 @@ export function lrigDeckCardActions(c: CardActionCtx, h: CardActionHandlers, car
     });
     if (keyCheck.usable) {
       actions.push({
-        // ピースは「セット」ではなく**使用**（1回払って即解決→ルリグトラッシュ）。
+        // ピースは「セット」ではなく**使用**（1回払って即解決→ゲームから除外）。
         label: keyCheck.isPiece ? 'ピースを使用' : 'キーにセット',
         color: '#cc8800',
         onClick: () => { openKeyModal(cardData); },

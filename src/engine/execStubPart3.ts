@@ -44,6 +44,7 @@ import { resonatorCopyFlags, resonatorPairCandidates, isResonatorPair } from './
 import { acceCardsAt, cloneAcceSlots, countAcce, findAcceZone } from '../utils/acce';
 import { applyInnocence } from './innocence';
 import { canPlaceInSigniZone, isSigniZoneErased, openSigniZones, payZonePlacement } from '../screens/battle/signiZoneBlock';
+import { canFlipGrowTo, growForbidden } from '../screens/battle/growLogic';
 
 export function execStubPart3(
   stub: StubAction,
@@ -2357,6 +2358,7 @@ export function execStubPart3(
   // 🔴**`GROW_FREE` を流用しない**＝あちらは「コストを支払わずに」＝原文に無い踏み倒しになる。
   //   予約を受けた UI は `freeGrowFilter:'plus1_paid'`＝**通常のグロウコストを払う**。
   if (stub.id === 'GROW_BY_EFFECT') {
+    if (growForbidden(ctx.ownerState)) return done(addLog(ctx, 'グロウできない'));
     return done(addLog({ ...ctx, ownerState: { ...ctx.ownerState, pending_effect_grow: {} } },
       'あなたのセンタールリグをグロウしてもよい（グロウコストを支払う）'));
   }
@@ -4803,6 +4805,7 @@ export function execStubPart3(
   //   🔑払ってから予約＝実際の配置と【出】は `performAssistGrow`（`BattleScreen` が予約を消費）。
   if (stub.id === 'ASSIST_GROW_TO_LV3') {
     const st = ctx.ownerState;
+    if (growForbidden(st)) return done(addLog(ctx, 'グロウできない'));
     const centerLv = parseInt(cardOf(ctx.cardMap, st.field.lrig.at(-1) ?? '')?.Level ?? '', 10) || 0;
     if (centerLv < 3) return done(addLog(ctx, 'センタールリグがレベル3未満（グロウしない）'));
     const classes = (s: string | undefined) => (s ?? '').split(/[/／]/).map(x => x.trim()).filter(Boolean);
@@ -5554,8 +5557,11 @@ export function execStubPart3(
     const flipTo = [...ctx.cardMap.entries()]
       .find(([, c]) => c.Type === 'ルリグ' && c.CardName === flipName)?.[0];
     if (!flipTo) return done(addLog(ctx, `グロウ先《${flipName}》がカードデータに無い`));
-    // ⚠**このカード自身はルリグトラッシュに残さない**＝物理的には「裏返してルリグになる」ので、
-    //   ピース使用時にルリグトラッシュへ送られた自分自身を取り除く（残すとリコレクト等の枚数がずれる）。
+    // 公式FAQ＝グロウの条件（レベル・ルリグタイプ）を満たさなければグロウできず、使い終わったピースとして除外される。
+    if (!canFlipGrowTo(ctx.ownerState, flipTo, ctx.cardMap, ctx.effectsMap ?? new Map())) {
+      return done(addLog(ctx, `グロウの条件を満たさないため、${flipName}へグロウできない`));
+    }
+    // ⚠**このカード自身は使い終わった置き場（除外）に残さない**＝裏返してルリグになる。
     const selfIdCZ = ctx.sourceCardNum;
     const lrigTrashCZ = selfIdCZ
       ? ctx.ownerState.lrig_trash.filter(n => n !== selfIdCZ)
@@ -5565,7 +5571,7 @@ export function execStubPart3(
     //   ルリグゾーンに現れ、ピースの個体は消えた（自己対戦の `NEW`）。⚠効果元が分からなければ従来どおり素の番号（過少側）。
     const flipInstCZ = selfIdCZ ?? flipTo;
     return done(addLog({ ...ctx, ownerState: {
-      ...ctx.ownerState, lrig_trash: lrigTrashCZ, pending_flip_grow_card: flipInstCZ,
+      ...ctx.ownerState, lrig_trash: lrigTrashCZ, excluded: ctx.ownerState.excluded?.filter(n => n !== selfIdCZ), pending_flip_grow_card: flipInstCZ,
       ...(selfIdCZ ? { card_identity_overrides: { ...(ctx.ownerState.card_identity_overrides ?? {}), [selfIdCZ]: flipTo } } : {}),
     } }, `チェックゾーンのこのカードを裏返し、${flipName}へグロウする（コスト不要）`));
   }
@@ -6025,7 +6031,7 @@ export function execStubPart3(
 
   // PIECE_FLIP_SELF_TO_FIELD: 使ったピース自身を裏返し、裏面（`value`＝裏面のカード番号）のシグニとして場に出す（`WXDi-P13-004A-E1`）。
   // 🔴2026-10-22＝旧 live は出所の無い `ADD_TO_FIELD`＝**デッキの一番上**を出していた（ピースは場に出なかった）。
-  // ⚠ピースは使った時点でルリグトラッシュにある（`performKeyPiece`）＝そこから抜いて置き、裏面として扱う
+  // ⚠使ったピースは行き先（除外）へ置いてから動かす（`releaseSelfMover`）＝そこから抜いて置き、裏面として扱う
   //   （`card_identity_overrides`＝`PLACE_REV_SIGNI` と同じ受け皿・場を離れれば `removeFromField` が消す）。
   // 表示: このカードを裏返して、裏面を場に出す
   if (stub.id === 'PIECE_FLIP_SELF_TO_FIELD') {
@@ -6049,6 +6055,7 @@ export function execStubPart3(
     const takenPF: PlayerState = {
       ...stPF,
       lrig_trash: stPF.lrig_trash.filter(n => n !== srcPF),
+      excluded: stPF.excluded?.filter(n => n !== srcPF),
       field: { ...stPF.field, check: stPF.field.check === srcPF ? null : stPF.field.check },
       card_identity_overrides: { ...(stPF.card_identity_overrides ?? {}), [srcPF]: backPF },
     };
@@ -6178,7 +6185,9 @@ export function execStubPart3(
     // 🔴2026-10-21＝旧は**ルリグデッキの先頭を無条件で**センターへ重ねていた（アーツでもレベル違いでも「グロウ」・コストも払わない＝
     //   ログの「コスト支払い済み」は嘘）。⇒ `GROW_BY_EFFECT` と同じ**効果によるグロウの予約**（`pending_effect_grow`）を積み、
     //   実際のグロウは正規経路（人間＝グロウ先の選択窓／CPU＝`cpuTurn` の予約消費）が行う＝候補の判定・グロウコスト（原文「グロウコストは支払う」）・【出】を通る。
-    if (myLvCG <= oppLvCG) {
+    if (growForbidden(ctx.ownerState)) {
+      logCG = `グロウできない。${logCG}`;
+    } else if (myLvCG <= oppLvCG) {
       ownerCG = { ...ownerCG, pending_effect_grow: {} };
       logCG = `グロウ条件成立（自Lv${myLvCG}≤相手Lv${oppLvCG}）→センタールリグはグロウする（グロウコストを支払う）。${logCG}`;
     } else {

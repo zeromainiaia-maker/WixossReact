@@ -9,9 +9,10 @@ import { queueCardEffects as queueCardEffectsImpl } from '../controller/queueCar
 import { type EnergyPayEntry, planEnergyPayment } from '../energyPaySource';
 import { fieldWithKeyPlaced } from '../keyPieceUseGate';
 import { MAYU_ENCOUNTER_A, MAYU_ENCOUNTER_B, prepareMayuEncounter } from '../mayuEncounter';
+import { canFlipGrowTo } from '../growLogic';
 import { collectPieceCutinCandidates } from '../pieceCutin';
 import { holdUsingCard } from '../../../engine/usingCards';
-import { isCraftNum } from '../../../engine/resonaZone';
+import { isExiledAfterUse } from '../../../engine/resonaZone';
 import type { PerformCtx } from './performCtx';
 import { additionalUseCostOf, payAdditionalUseCost } from '../additionalUseCost';
 import { applyExceedCostUsed, collectExceedCostTriggers, exceedPaidCardsOf } from '../exceedCostTriggers';
@@ -75,7 +76,7 @@ export const performKeyPiece = async (
   // a LRIG. Build the entire payment/flip state first, then let executeGrow perform
   // the single commit and the normal ON_PLAY/ON_LRIG_GROW collection.
   // 🆕2026-12-24（ユーザー裁定・RULES `R-135`）＝このターンにグロウしていれば「使えるが何も起きない」
-  //   ＝手札もエナも動かさず、下のふつうのピースの経路（ルリグトラッシュへ置く・解決しても条件を満たさない）へ流す。
+  //   ＝手札もエナも動かさず、下のふつうのピースの経路（解決しても条件を満たさない・使用後は除外）へ流す。
   const mayuGrown = card.CardNum === MAYU_ENCOUNTER_A && (my.actions_done ?? []).includes('GROW');
   if (mayuGrown) p.closeKeyModal?.();
   if (card.CardNum === MAYU_ENCOUNTER_A && !mayuGrown) {
@@ -87,10 +88,16 @@ export const performKeyPiece = async (
       ...my,
       lrig_deck: [...my.lrig_deck.slice(0, idx), ...my.lrig_deck.slice(idx + 1)],
       field: { ...my.field, key_piece: instanceId },
+      turn_pieces_used_names: [...(my.turn_pieces_used_names ?? []), card.CardName],
+      game_pieces_used_nums: [...(my.game_pieces_used_nums ?? []), card.CardNum],
     };
-    const prep = prepareMayuEncounter(placed);
+    // 公式FAQ＝グロウの条件（レベル3・＜タマ＞か＜イオナ＞）を満たさなければグロウできず、使用が終了したピースとして除外。
+    const flipOk = canFlipGrowTo(my, MAYU_ENCOUNTER_B, ctx.cardMap, ctx.effectsMap);
+    const prep = prepareMayuEncounter(placed, flipOk);
     if (!prep) return;
     p.closeKeyModal?.();
+    ctx.io.appendLogs([`${card.CardName}を使用`,
+      ...(prep.canGrow ? [] : [flipOk ? '5枚以上トラッシュに置いていないためグロウしない' : 'グロウの条件を満たさないためグロウできない'])], { actor: p.actorId });
 
     const afterHost = ctx.isHost ? prep.state : ctx.bs.host_state;
     const afterGuest = ctx.isHost ? ctx.bs.guest_state : prep.state;
@@ -165,7 +172,7 @@ export const performKeyPiece = async (
     //   旧実装は印刷コインを直読みしており、「センタールリグが＜にじさんじ＞なら《コイン×0》」のキーで手持ちのコインを取っていた。
     const coinCost = p.coinNeeded;
     // 🔴**ピースはキーではない**（§3 (cxxiii)・続き475g）。
-    //   ルール上ピースは「**使用**＝コストを1回払って効果を解決し、ルリグトラッシュへ置く」もので、
+    //   ルール上ピースは「**使用**＝コストを1回払って効果を解決し、ゲームから除外する」もので、
     //   キーゾーンを占有しない。従来は キー と同じ経路で **①印刷 Cost を徴収 ②`key_piece` へ置き
     //   ③`AUTO`/`ON_PLAY` しか積まない** だったため、**118枚（Type='ピース' 119枚中）が
     //   `ACTIVATED`＋印刷 Cost 同額の `cost.energy` を持つのに効果が一切走らず**、
@@ -195,8 +202,8 @@ export const performKeyPiece = async (
       ...my,
       lrig_deck: newLrigDeck,
       field: newField,
-      // ピースは解決後ルリグトラッシュへ（キーは場に残るので触らない）。
-      lrig_trash: isPiece ? [...my.lrig_trash, instanceId] : my.lrig_trash,
+      // ピースは使用後ゲームから除外（ルリグトラッシュには置かない＝公式FAQ `WXDi-P04-053`）。キーは場に残る。
+      ...(isPiece ? { excluded: [...(my.excluded ?? []), instanceId] } : {}),
       ...(pieceGrantedAbilities.length > 0
         ? { lrig_granted_auto_effects: [...(my.lrig_granted_auto_effects ?? []), ...pieceGrantedAbilities] }
         : {}),
@@ -243,8 +250,8 @@ export const performKeyPiece = async (
       }
       paidWithCoin = { ...paidWithCoin, spell_pre_use_cost: { cardNum: instanceId, paid: okKP, count: okKP ? picksKP.length : 0, cards: okKP ? [...picksKP] : [] } };
     }
-    // ピースは処理が終わるまでチェックゾーンに置く（ルリグトラッシュへは `settleUsingCards` が移す）。
-    if (isPiece) [paidWithCoin] = holdUsingCard(paidWithCoin, op, instanceId, { craft: isCraftNum(instanceId, ctx.cardMap) });
+    // ピースは処理が終わるまでチェックゾーンに置く（そのあとの除外は `settleUsingCards`）。
+    if (isPiece) [paidWithCoin] = holdUsingCard(paidWithCoin, op, instanceId, { exile: isExiledAfterUse(instanceId, ctx.cardMap) });
     // ⚠**ピースは `ACTIVATED` も積む**＝118枚の本体がここに入っている。`queueCardEffects` は
     //   `effect.cost` を**徴収しない**（コスト徴収は UI 経路の担当）ので、印刷 Cost の1回払いだけになる。
     // §6.4 O-10（続き518）＝ピース使用への**カットイン応答窓**。
