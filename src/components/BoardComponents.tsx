@@ -21,7 +21,7 @@ import { CardFurigana, CardFlavor } from './CardTextParts';
 import { peekViewProps, usePeekViewOnly } from '../screens/battle/peekViewOnly';
 import { innateKeywordsOf, type AbilityMark, type FieldMarks } from '../screens/battle/fieldMarks';
 import type { ZoneBlockMark } from '../screens/battle/zoneBlockMarks';
-import { collectZonePowerMarks, type ZonePowerMark } from '../screens/battle/zonePowerMarks';
+import type { ZoneEffectMark } from '../screens/battle/zoneEffectMarks';
 import { freeZoneTokenNums } from '../screens/battle/freeZoneTokens';
 import { useLingeringCheck } from './useLingeringCheck';
 import { useIconLabels, useIconSize } from './iconLabels';
@@ -631,13 +631,13 @@ export interface StackedSigniSlotProps {
   levelMark?: { now: number; up: boolean };
   /** 「配置不可」の印（`battle/zoneBlockMarks.ts`）。 */
   zoneBlock?: ZoneBlockMark;
-  /** シグニのいないゾーンに出す「パワー±N」の印（`battle/zonePowerMarks.ts`）。 */
-  zonePower?: ZonePowerMark;
+  /** ゾーンに掛かっている効果（パワー±N・能力・アタック不可）の印（`battle/zoneEffectMarks.ts`）。 */
+  zoneEffects?: ZoneEffectMark[];
   /** 画像だけを180度回す（相手の盤面・対戦設定）。 */
   flipped?: boolean;
 }
 
-export function StackedSigniSlot({ stack, cards, width = 82, height = 82, label, actions, isDown = false, isFrozen = false, isArmored = false, soulCardNum = null, abilityMark, effectivePowers, charmCardNum, facedownAttachedNums, acceCardNums, virusCount = 0, chokkinCount = 0, isMe, trapCardNum, seedCardNum, faceDownCardNum, faceDownUnderCount = 0, magicBoxCardNum, statusKeywords = [], hasGate = false, hasHastarliq = false, glow, isDrive = false, isPuppet = false, isAwakened = false, levelMark, zoneBlock, zonePower, flipped = false }: StackedSigniSlotProps) {
+export function StackedSigniSlot({ stack, cards, width = 82, height = 82, label, actions, isDown = false, isFrozen = false, isArmored = false, soulCardNum = null, abilityMark, effectivePowers, charmCardNum, facedownAttachedNums, acceCardNums, virusCount = 0, chokkinCount = 0, isMe, trapCardNum, seedCardNum, faceDownCardNum, faceDownUnderCount = 0, magicBoxCardNum, statusKeywords = [], hasGate = false, hasHastarliq = false, glow, isDrive = false, isPuppet = false, isAwakened = false, levelMark, zoneBlock, zoneEffects = [], flipped = false }: StackedSigniSlotProps) {
   const [showModal, setShowModal] = useState(false);
   const [showCharmModal, setShowCharmModal] = useState(false);
   const [showFacedownModal, setShowFacedownModal] = useState(false);
@@ -711,27 +711,29 @@ export function StackedSigniSlot({ stack, cards, width = 82, height = 82, label,
             //   🔴トラップは**名前も画像も描かない**（相手にも同じものが見える）＝自分のぶんは押すと覗ける。
             const marks: { key: string; icon: string; text: string; color: string; lead?: string; note?: string; dim?: boolean; title?: string; testId?: string; onTap?: () => void }[] = [];
             if (zoneBlock) marks.push({ key: 'block', icon: zoneBlock.icon, text: zoneBlock.text, lead: zoneBlock.lead, note: zoneBlock.note, dim: zoneBlock.later, color: '#ffbb77', title: zoneBlock.title, testId: 'zone-block-mark' });
-            if (zonePower) marks.push({ key: 'power', icon: zonePower.icon, text: zonePower.text, note: zonePower.note, dim: zonePower.later, color: zonePower.up ? '#88bbff' : '#ff8877', title: zonePower.title, testId: 'zone-power-mark' });
+            for (const [i, z] of zoneEffects.entries()) marks.push({ key: `effect${i}`, icon: z.icon, text: z.text, lead: z.lead, note: z.note, dim: z.later, color: z.up ? '#88bbff' : '#ff8877', title: z.title, testId: 'zone-effect-mark' });
             if (trapCardNum) marks.push({ key: 'trap', icon: '🪤', text: faceDownUnderCount && !faceDownCardNum ? `${iconLabels.zoneTrap}（下に${faceDownUnderCount}枚）` : iconLabels.zoneTrap, color: '#ffd700', testId: trapPeek.canPeek ? 'my-trap-marker' : 'op-trap-marker', onTap: trapPeek.canPeek ? () => setShowTrapPeek(true) : undefined });
             if (magicBoxCardNum) marks.push({ key: 'mb', icon: '📦', text: iconLabels.zoneMagicBox, color: '#bb88ff', onTap: isMe ? () => setShowMBPeek(true) : undefined });
             if (seedCardNum) marks.push({ key: 'seed', icon: '🌱', text: iconLabels.zoneSeed, color: '#44ff88' });
             if (faceDownCardNum) marks.push({ key: 'fd', icon: '🂠', text: faceDownUnderCount ? `裏向き（下に${faceDownUnderCount}枚）` : '裏向き', color: '#aaccee' });
             if (virusCount > 0) marks.push({ key: 'virus', icon: '🦠', text: iconLabels.zoneVirus, color: '#ff8888' });
-            if (hasGate) marks.push({ key: 'gate', icon: '🚪', text: iconLabels.zoneGate, color: '#9fd0ff', title: 'THE DOOR【ゲート】' });
+            if (hasGate) marks.push({ key: 'gate', icon: '🚪', text: iconLabels.zoneGate, color: '#9fd0ff', title: '【ゲート】' });
             if (hasHastarliq && !hastarliqCard) marks.push({ key: 'hastarliq', icon: '🐙', text: 'ハスターリク', color: '#66ddcc', title: '【ハスターリク】' });
             if (!marks.length) return hastarliqCard ? null : <span style={{ fontSize: 8, color: C.textGhost, textAlign: 'center', padding: 2, lineHeight: 1.3 }}>{label}</span>;
             // 数が多いほど小さく描く＝枠からはみ出さない（枠の幅を個数で割った幅に収める）。
             const big = px > DEFAULT_ICON_SIZE;   // 大きくするときは1段の個数を減らして、文字の幅を空ける
-            const perRow = big ? (marks.length <= 2 ? 1 : 2) : marks.length <= 3 ? marks.length : Math.ceil(marks.length / 2);
+            const longest = Math.max(...marks.flatMap(m => [m.text, m.lead ?? '', m.note ?? '']).map(t => [...t].length));
+            // 長い文字（「ダブルクラッシュ」「アタック不可」）が横並びの幅に入らないときは縦に並べる。
+            const perRow = big ? (marks.length <= 2 ? 1 : 2) : marks.length <= 3 ? (longest * 5 > width / marks.length - 4 ? 1 : marks.length) : Math.ceil(marks.length / 2);
             const rowH = Math.floor((height - 6) / Math.ceil(marks.length / perRow)) - 2;
             const cellW = Math.floor((width - (big ? 6 : 4) - (perRow - 1) * 2) / perRow);
             // 設定で大きくしたときも同じ＝それぞれの文字が枠に収まる大きさまで。
             const textBase = Math.max(5, Math.min(7, Math.floor(cellW / (big ? Math.max(...marks.map(m => m.text.length)) : 4.2))));
             const textSizeOf = (text: string) => big
               ? Math.max(textBase, Math.min(px, Math.floor(rowH * 0.45), Math.floor(cellW / [...text].length)))
-              : Math.min(textBase, px);
+              : Math.min(textBase, px, Math.max(5, Math.floor(cellW / [...text].length)));
             const textSize = Math.max(...marks.map(m => textSizeOf(m.text)));
-            const iconSize = Math.max(6, Math.min(scaleIcon(14, px), Math.floor(cellW * 0.6), big ? rowH - textSize * (marks.some(m => m.note || m.lead) ? 2 : 1) - 1 : 14));
+            const iconSize = Math.max(6, Math.min(scaleIcon(14, px), Math.floor(cellW * 0.6), rowH - textSize * Math.max(...marks.map(m => 1 + Number(!!m.note) + Number(!!m.lead))) - 2, big ? Infinity : 14));
             return (
               <div style={{
                 display: 'flex', flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center',
@@ -871,7 +873,7 @@ export function StackedSigniSlot({ stack, cards, width = 82, height = 82, label,
           const leftTexts = [...(isFrozen ? [iconLabels.frozen] : []), ...statusKeywords.flatMap(kw => { const b = KEYWORD_BADGES.find(x => x.keyword === kw); return b ? [iconLabels[b.iconKey]] : []; })];
           // ⚠下の右上の列と同じ中身（増やすときは両方に足す＝大きくしたときに印が隠れない大きさを決めるため）。
           const rightTexts = [
-            ...(zoneBlock ? [zoneBlock.badge] : []),
+            ...(zoneBlock ? [zoneBlock.badge] : []), ...zoneEffects.flatMap(z => z.badge ?? []),
             ...(topCard && misprintOfCard(topCard) ? ['誤', '誤'] : []), ...(isChangedCard(topCard) ? ['変化'] : []), ...(n > 1 ? [`×${n}`] : []), ...(virusCount > 0 ? ['感染'] : []),
             ...(hasGate ? [iconLabels.gate] : []), ...(hasHastarliq ? ['ハスターリク'] : []), ...(levelMark ? [`Lv${levelMark.now}`] : []), ...(isDrive ? [iconLabels.drive] : []), ...(isAwakened ? ['覚醒'] : []), ...(isPuppet ? ['傀儡'] : []),
             ...(charmCardNum ? ['チャーム'] : []), ...(isArmored ? ['血晶'] : []), ...(soulCardNum ? ['ソウル'] : []), ...(chokkinCount > 0 ? [`菌×${chokkinCount}`] : []),
@@ -912,9 +914,12 @@ export function StackedSigniSlot({ stack, cards, width = 82, height = 82, label,
                   style={{ position: 'static', marginTop: Math.round(misprintBadgeSize(width, colPx) / 2) }} />}
                 <ChangedBadge card={topCard} fontSize={colPx} style={{ position: 'static' }} />
                 {zoneBlock && <div data-testid="zone-block-mark" title={zoneBlock.title} style={{ ...badge('rgba(150,60,0,0.92)', '#ffe2c4', zoneBlock.badge), opacity: zoneBlock.later ? 0.75 : undefined }}>{zoneBlock.badge}</div>}
+                {zoneEffects.map((z, i) => z.badge && (
+                  <div key={i} data-testid="zone-effect-mark" title={z.title} style={{ ...badge(z.up ? 'rgba(20,60,140,0.92)' : 'rgba(130,20,20,0.92)', '#fff', z.badge), opacity: z.later ? 0.75 : undefined }}>{z.badge}</div>
+                ))}
                 {n > 1 && <div style={badge(C.accent, C.text)}>×{n}</div>}
                 {virusCount > 0 && <div style={badge('rgba(180,0,0,0.88)', '#fff')}>感染</div>}
-                {hasGate && <div title="THE DOOR【ゲート】" style={badge('rgba(20,40,90,0.92)', '#9fd0ff')}>{iconLabels.gate}</div>}
+                {hasGate && <div title="【ゲート】" style={badge('rgba(20,40,90,0.92)', '#9fd0ff')}>{iconLabels.gate}</div>}
                 {hasHastarliq && <div title="【ハスターリク】" style={badge('rgba(0,70,70,0.92)', '#66ddcc', 'ハスターリク')}>ハスターリク</div>}
                 {/* 🆕2026-12-19（報告）＝レベルの変動・ドライブ・覚醒・傀儡・チャーム */}
                 {levelMark && <div title="レベルが変わっている" style={changeMarkStyle(levelMark.up, colPx)}>Lv{levelMark.now}</div>}
@@ -1196,7 +1201,7 @@ export function ZoneCardModal({ title, cardNums, cards, onClose, getCardActions 
 }
 
 // ─── プレイヤー盤面 ──────────────────────────────────────────────────
-export function PlayerField({ state, cards, isMe, getSigniZoneActions, getLrigDeckCardActions, getLrigFieldActions, getKeyPieceActions, getAssistLActions, getAssistRActions, getFreeZoneActions, getTrashCardActions, getLrigTrashCardActions, getEnergyCardActions, closeZoneSignal, effectivePowers, dynamicKeywords, fieldMarks, abilityMarks, zoneBlockMarks, revealLrigDeck, flipped = false }: {
+export function PlayerField({ state, cards, isMe, getSigniZoneActions, getLrigDeckCardActions, getLrigFieldActions, getKeyPieceActions, getAssistLActions, getAssistRActions, getFreeZoneActions, getTrashCardActions, getLrigTrashCardActions, getEnergyCardActions, closeZoneSignal, effectivePowers, dynamicKeywords, fieldMarks, abilityMarks, zoneBlockMarks, zoneEffectMarks, revealLrigDeck, flipped = false }: {
   state: PlayerState; cards: CardData[]; isMe: boolean;
   getSigniZoneActions?: (rawZoneIdx: number) => CardAction[];
   getLrigDeckCardActions?: (cardNum: string) => CardAction[];
@@ -1219,6 +1224,8 @@ export function PlayerField({ state, cards, isMe, getSigniZoneActions, getLrigDe
   abilityMarks?: Record<string, AbilityMark>;
   /** 🆕2026-12-27＝シグニゾーンごとの「配置不可」の印（`battle/zoneBlockMarks.ts`）。 */
   zoneBlockMarks?: (ZoneBlockMark | undefined)[];
+  /** 🆕2026-12-28＝シグニゾーンごとの、掛かっている効果の印（`battle/zoneEffectMarks.ts`）。 */
+  zoneEffectMarks?: ZoneEffectMark[][];
   /** 🆕2026-12-02＝相手側でもルリグデッキを開ける（CPU観戦の上の席＝両者とも見てよい）。対戦では渡さない。 */
   revealLrigDeck?: boolean;
   /** 盤面のカードの画像だけを180度回す（対戦設定「相手のカードの反転表示」）。 */
@@ -1421,10 +1428,10 @@ export function PlayerField({ state, cards, isMe, getSigniZoneActions, getLrigDe
             isPuppet={!!s?.length && (state.field.puppet_signi ?? []).includes(s[s.length - 1])}
             isAwakened={!!s?.length && (state.awakened_signi ?? []).includes(s[s.length - 1])}
             levelMark={s?.length ? fieldMarks?.levels[s[s.length - 1]] : undefined}
-            hasGate={state.own_gate_zones?.includes(rawIdx) ?? false}
+            hasGate={!!state.own_gate_zones?.includes(rawIdx) || !!state.signi_gate_zones?.includes(rawIdx)}
             hasHastarliq={state.hastarliq_zones?.includes(rawIdx) ?? false}
             zoneBlock={zoneBlockMarks?.[rawIdx]}
-            zonePower={collectZonePowerMarks(state)[rawIdx]}
+            zoneEffects={zoneEffectMarks?.[rawIdx]}
             isMe={isMe} />
           </div>
         );

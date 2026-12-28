@@ -7535,15 +7535,20 @@ function execGrantKeyword(a: GrantKeywordAction, ctx: ExecCtx): ExecResult {
   }
   const tgt = a.target;
   if (a.duration === 'NEXT_TURN') {
-    const reservation = reserveFieldGrant(tgt, {
+    const grantNT: FieldGrant = {
       kind: 'keyword', keyword: a.keyword, filter: tgt.filter, condition: a.fieldCondition,
       ...(a.phaseWindow === 'main_attack' ? { fromMainPhase: true } : {}),
       ...(a.phaseWindow ? { untilAttackPhaseEnd: true } : {}),
-    }, a.nextTurnOwner, ctx);
+    };
+    const reservation = reserveFieldGrant(tgt, grantNT, a.nextTurnOwner, ctx);
     if (reservation.reserved) {
       ctx = addLog(reservation.ctx,
         `次の${reservation.activeOwner === 'opponent' ? '対戦相手の' : '自分の'}ターンの間、場のシグニが【${keywordDisplayLabel(a.keyword)}】を得る`);
       if (!a.appliesThisTurn) return done(ctx);
+      // 🔴2026-12-28＝「このターンと次のターンの間」の**このターンの分も場に掛かる**＝後から場に出たシグニにも及ぶ（`O-554` の裁定）。
+      //   旧＝このターンの分だけ解決時点のシグニに付けていた（`WX05-034-BURST`・`WXEX2-26-E3`）。
+      const nowNT = applyActiveFieldGrant(tgt, grantNT, ctx);
+      if (nowNT.applied) return done(addLog(nowNT.ctx, `このターンも、場のシグニが【${keywordDisplayLabel(a.keyword)}】を得る（後から場に出たシグニにも）`));
     }
   }
   // 🆕「このターン、あなたのシグニは、**〈per-signi 条件〉であるかぎり**【K】を得る」（2026-08-31 続き749・

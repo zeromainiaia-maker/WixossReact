@@ -1,5 +1,6 @@
 import { collectAbilityMarks, collectFieldMarks } from './battle/fieldMarks';
 import { collectZoneBlockMarks } from './battle/zoneBlockMarks';
+import { collectZoneEffectMarks } from './battle/zoneEffectMarks';
 import { screenBottomPad } from '../utils/screenPadding';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -392,7 +393,7 @@ function Replay({ rec, cards, initialFrame, onLeave }: {
   const baseEffectsMap = useMemo(() => buildBaseEffectsMap(usedCards), [usedCards]);
   // 🆕2026-12-06＝条件つきで得ているキーワード（セイリュのランサー 等）の印も対戦画面と同じく出す（`collectContinuousGrantedKeywords`）。
   //   旧＝観戦は渡しておらず、条件を満たしても印が出なかった（報告 `1ae8bbac`・`f1b9102d` の調べで判明）。
-  const { boardCardMap, effectivePowers, dynamicKeywords, fieldMarks, abilityMarks, zoneBlockMarks } = useMemo(() => {
+  const { boardCardMap, effectivePowers, dynamicKeywords, fieldMarks, abilityMarks, zoneBlockMarks, zoneEffectMarks } = useMemo(() => {
     try {
       const m = buildBattleMaterials({ bs, cards: usedCards, userId: bs.host_id, baseEffectsMap });
       const hostTurn = bs.active_user_id === bs.host_id;
@@ -413,12 +414,16 @@ function Replay({ rec, cards, initialFrame, onLeave }: {
           host: collectAbilityMarks(bs.host_state, bs.guest_state, hostTurn, m.cardMap, m.effectsMap, m.baseEffectsMap, dynamicKeywords.host),
           guest: collectAbilityMarks(bs.guest_state, bs.host_state, !hostTurn, m.cardMap, m.effectsMap, m.baseEffectsMap, dynamicKeywords.guest),
         },
+        zoneEffectMarks: {
+          host: collectZoneEffectMarks(bs.host_state, bs.guest_state, hostTurn, m.cardMap, m.effectsMap, m.effectivePowers, bs.turn_phase),
+          guest: collectZoneEffectMarks(bs.guest_state, bs.host_state, !hostTurn, m.cardMap, m.effectsMap, m.effectivePowers, bs.turn_phase),
+        },
         zoneBlockMarks: {
           host: collectZoneBlockMarks(bs.host_state, bs.guest_state, hostTurn, m.cardMap, m.effectsMap),
           guest: collectZoneBlockMarks(bs.guest_state, bs.host_state, !hostTurn, m.cardMap, m.effectsMap),
         },
       };
-    } catch { return { boardCardMap: undefined, effectivePowers: undefined, dynamicKeywords: undefined, fieldMarks: undefined, abilityMarks: undefined, zoneBlockMarks: undefined }; }
+    } catch { return { boardCardMap: undefined, effectivePowers: undefined, dynamicKeywords: undefined, fieldMarks: undefined, abilityMarks: undefined, zoneBlockMarks: undefined, zoneEffectMarks: undefined }; }
   }, [bs, usedCards, baseEffectsMap]);
 
   // キーボード（← → で1手・スペースで再生/停止）。ダイアログ中は効かせない（コメント入力の邪魔をしない）。
@@ -514,12 +519,12 @@ function Replay({ rec, cards, initialFrame, onLeave }: {
         <BoardCardMapContext.Provider value={boardCardMap ?? null}>
         <HandCards isMe={false} cardNums={bs.guest_state.hand} cards={cards} />
         <div style={{ border: C.borderPanel, borderRadius: 6, padding: '4px 6px', backgroundColor: C.bgOpponent }}>
-          <PlayerField state={bs.guest_state} cards={cards} isMe={false} flipped={battleSettings.flipOpponentCards} effectivePowers={effectivePowers} dynamicKeywords={dynamicKeywords?.guest} fieldMarks={fieldMarks?.guest} abilityMarks={abilityMarks?.guest} zoneBlockMarks={zoneBlockMarks?.guest} revealLrigDeck />
+          <PlayerField state={bs.guest_state} cards={cards} isMe={false} flipped={battleSettings.flipOpponentCards} effectivePowers={effectivePowers} dynamicKeywords={dynamicKeywords?.guest} fieldMarks={fieldMarks?.guest} abilityMarks={abilityMarks?.guest} zoneBlockMarks={zoneBlockMarks?.guest} zoneEffectMarks={zoneEffectMarks?.guest} revealLrigDeck />
         </div>
         <div style={{ height: 2, background: 'linear-gradient(to right, transparent, #007bff33, transparent)' }} />
         {/* A（下） */}
         <div style={{ border: C.borderSelf, borderRadius: 6, padding: '4px 6px', backgroundColor: C.bgSelf }}>
-          <PlayerField state={bs.host_state} cards={cards} isMe={true} effectivePowers={effectivePowers} dynamicKeywords={dynamicKeywords?.host} fieldMarks={fieldMarks?.host} abilityMarks={abilityMarks?.host} zoneBlockMarks={zoneBlockMarks?.host} />
+          <PlayerField state={bs.host_state} cards={cards} isMe={true} effectivePowers={effectivePowers} dynamicKeywords={dynamicKeywords?.host} fieldMarks={fieldMarks?.host} abilityMarks={abilityMarks?.host} zoneBlockMarks={zoneBlockMarks?.host} zoneEffectMarks={zoneEffectMarks?.host} />
           <HandCards cardNums={bs.host_state.hand} cards={cards} />
         </div>
         </BoardCardMapContext.Provider>

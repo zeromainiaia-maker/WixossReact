@@ -134,7 +134,8 @@ import { applyGrowCostReduction } from '../src/screens/battle/costs';
 import { pendingEffectCardNums } from '../src/screens/battle/pendingEffectCards';
 import { activateNextTurnDeployCountLimit } from '../src/screens/battle/deployCountLimit';
 import { collectZoneBlockMarks } from '../src/screens/battle/zoneBlockMarks';
-import { collectZonePowerMarks } from '../src/screens/battle/zonePowerMarks';
+import { collectZoneEffectMarks } from '../src/screens/battle/zoneEffectMarks';
+import { matchedSigniAttackBans } from '../src/screens/battle/signiAttackBan';
 import { summonZoneBlock } from '../src/screens/battle/summonZoneGate';
 import { activateNextTurnSigniZoneBlocks, canPlaceInSigniZone, resolveSigniZonePlacement } from '../src/screens/battle/signiZoneBlock';
 // 2026-09-23（ユーザー要望＋バグ報告 `5658e3f6`／`1f6f080a`）＝ログの視点・手札枚数・「何手目に戻る」。
@@ -7182,8 +7183,10 @@ test('§6.4 E2E WXEX2-26-E3: 微菌だけ現ターンと次ターンにシャド
   const miss = findCard(c => isSigni(c) && !(c.CardClass ?? '').includes('微菌'));
   const action = nextTurnLiveAction('WXEX2-26', 'WXEX2-26-E3');
   const applied = run(action, { ...mkCtx({ signi: [microbes[0], miss, null] }, {}, 'WXEX2-26'), isOwnerTurn: true });
-  ok(applied.ownerState.keyword_grants?.[microbes[0]]?.includes('シャドウ') === true, '現ターンの微菌に付与');
-  ok(!applied.ownerState.keyword_grants?.[miss]?.includes('シャドウ'), '現ターンの非微菌は非該当');
+  const nowKw = (n: string, st = applied.ownerState) => activeFieldGrantKeywordsForSigni(st, applied.otherState, n, cardMap).includes('シャドウ');
+  ok(nowKw(microbes[0]), '現ターンの微菌に付与');
+  ok(!nowKw(miss), '現ターンの非微菌は非該当');
+  ok(nowKw(microbes[1], withFieldSigni(applied.ownerState, [microbes[1], miss, null])), '🔴このターンに後から出た微菌に付かない（v1.082）');
   const staged = withFieldSigni(applied.ownerState, [microbes[1], miss, null]);
   const active = activateTurnStartScopedState(clearTurnEndScopedState(staged));
   ok(activeFieldGrantKeywordsForSigni(active, applied.otherState, microbes[1], cardMap).includes('シャドウ'), '次ターンの新規微菌');
@@ -7207,6 +7210,7 @@ test('§6.4 E2E WX05-034-BURST: 中央だけ現ターンと次ターンにダブ
   const applied = run(action, { ...mkCtx({ signi: [side, center, null] }, {}, 'WX05-034'), isOwnerTurn: false });
   ok(getSigniAttackKeywordState(center, applied.ownerState, applied.otherState, cardMap, new Map()).isDoubleCrush, '現ターン中央');
   ok(!getSigniAttackKeywordState(side, applied.ownerState, applied.otherState, cardMap, new Map()).isDoubleCrush, '現ターン側面は非該当');
+  ok(getSigniAttackKeywordState(nextCenter, withFieldSigni(applied.ownerState, [side, nextCenter, null]), applied.otherState, cardMap, new Map()).isDoubleCrush, '🔴このターンに後から中央へ出たシグニに付かない（v1.082）');
   const active = activateTurnStartScopedState(withFieldSigni(clearTurnEndScopedState(applied.ownerState), [side, nextCenter, null]));
   ok(getSigniAttackKeywordState(nextCenter, active, applied.otherState, cardMap, new Map()).isDoubleCrush, '次ターンの新規中央');
   ok(!getSigniAttackKeywordState(side, active, applied.otherState, cardMap, new Map()).isDoubleCrush, '次ターン側面は非該当');
@@ -116137,13 +116141,98 @@ test('v1.079 報告f16ab2fe・b9b341ae: 「対戦相手の効果によってバ�
   // 印刷の文だけで守るのは「このシグニはバニッシュされない」だけ
   for (const n of ['WX20-081', 'WX09-CB02', 'WX14-CB02', 'WX13-029', 'WXEX1-72']) ok(!hasBanishResist(n, cardMap), `🔴${n}: 自分は守られないのに守られる`);
 });
+const USED_ZONE_MARKS = `WD15-002-E1 自分 -|＜龍獣＞ダブルクラッシュ|-
+WDK09-001-E2 相手 アタック不可|-|-
+WDK10-009-E2 相手 -|-|Lv×-2000
+WX05-034-BURST 自分 -|ダブルクラッシュ(次のターンも)|-
+WX08-021-E1 相手 -|-|-7000(次のターンも)
+WX10-036-BURST 自分 -|アサシン(次のターン 正面にチャーム)|-
+WX11-031-BURST 自分 -|+5000(次のターン)+ランサー(次のターン)|-
+WX24-P1-038-E2 相手 -|アタック不可(次のターン)|-
+WX24-P2-030-E1 相手 -|-|-5000
+WX24-P2-039-E1 相手 -|-|-5000
+WX24-P2-094-E1 相手 -|-|-3000
+WX24-P4-024-E3 相手 -|-|-3000
+WX25-CP1-050-E1 相手 -|アタック不可(次のターン 無×1で可)|-
+WX25-P3-014-E2 相手 -|-|能力消去(次のターンも)
+WX26-P2-007-E1 相手 -|-|アタック不可(次のターン)
+WXDi-D09-P13-E1 相手 -|-|アタック不可
+WXDi-P03-027-E2 相手 -|アタック不可(次のターン)|-
+WXDi-P06-009-E2 自分 -|ランサー|-
+WXDi-P11-046-E2 相手 -|-|アタック不可(次のターン)
+WXDi-P11-055-E1 相手 -|-|アタック不可(次のターン)
+WXEX2-04-E3 自分 -|-|能力消去(次のターンも) 相手 -|-|能力消去(次のターンも)
+WXK10-005-E1 自分 -|-|+10000 相手 -|-|+10000
+WXK10-011-E1 相手 -|アタック不可(次のターン)|-`;
+const ALWAYS_ZONE = 'SP38-008-E2 SPDi43-14-E1 WX25-P3-093-E1 WX25-P3-093-E2 WXDi-D02-24-E1 WXDi-D04-013-E1 WXDi-D06-004-E1 WXDi-P02-009-E1 WXDi-P03-003-E1 WXDi-P05-007-E1 WXDi-P06-034-E2 WXDi-P13-009-E1 WXK01-003-E1 WXK10-078-E1 WXK10-078-E2 WXK10-079-E1';
+test('v1.082 シグニゾーンに掛かる効果の印＝対応する全カードで印が出る・印のとおりに後から出たシグニへ効く', () => withSavedCursor(() => {
+  type T = { count?: unknown; owner?: string; zoneSource?: string; filter?: { centerZoneOnly?: boolean; zoneSide?: string } };
+  type A = { type: string; target?: T; filter?: T['filter']; zones?: number[]; zoneSource?: string; owner?: string };
+  const leaves = (v: unknown): A[] => {
+    if (!v || typeof v !== 'object') return [];
+    const a = v as A, pointed = (f?: T['filter']) => !!f?.centerZoneOnly || !!f?.zoneSide;
+    const hit = a.type === 'SIGNI_ATTACK_BAN' ? !!a.zones || a.zoneSource === 'gate'
+      : ['POWER_MODIFY', 'GRANT_KEYWORD', 'REMOVE_ABILITIES', 'BLOCK_ACTION'].includes(a.type) ? a.target?.count === 'ALL' && (a.target.zoneSource === 'designated' || pointed(a.target.filter))
+        : a.type === 'GRANT_FIELD_SIGNI_ABILITY' && pointed(a.filter);
+    return [...(hit ? [a] : []), ...Object.values(v).flatMap(leaves)];
+  };
+  const cm = new InstanceMap<CardData>(cardMap) as Map<string, CardData>;
+  const em = new InstanceMap<CardEffect[]>(effectsMap) as Map<string, CardEffect[]>;
+  const show = (st: PlayerState, other: PlayerState, turn: boolean, phase: TurnPhase = 'MAIN') =>
+    collectZoneEffectMarks(st, other, turn, cm, em, undefined, phase).map(ms => ms.map(m => `${m.lead ?? ''}${m.text}${m.note ? `(${m.note})` : ''}`).join('+') || '-').join('|');
+  // ① 使って残る効果＝実際に解決してから、相手と自分の印を見る（指定ゾーン＝右・【ゲート】＝左）。
+  const used: Record<string, string> = {}, always: string[] = [];
+  for (const [num, es] of effectsMap) {
+    if (num.includes('#')) continue;
+    for (const e of es) {
+      const ls = leaves(e.action);
+      if (!ls.length) continue;
+      if (e.effectType === 'CONTINUOUS' || JSON.stringify(e.action).includes('GRANT_PLAYER_ABILITY')) { always.push(e.effectId); continue; }
+      let c = mkCtx({ lrig: [`${num}#1`] }, {}); c.isOwnerTurn = true; c.sourceCardNum = `${num}#1`; c.cardMap = cm; c.effectsMap = em;
+      const at = { designated_zones: [2], signi_gate_zones: [0] };
+      c.ownerState = { ...c.ownerState, ...at } as PlayerState; c.otherState = { ...c.otherState, ...at } as PlayerState;
+      for (const l of ls) { const res = run(l as unknown as EffectAction, c); c = { ...c, ownerState: res.ownerState, otherState: res.otherState }; }
+      const oppTurn = e.timing?.includes('ON_ATTACK_PHASE_START') && e.triggerScope === 'any_opp';   // 相手のターンに使う効果
+      const own = show(c.ownerState, c.otherState, !oppTurn), opp = show(c.otherState, c.ownerState, !!oppTurn);
+      used[e.effectId] = own === '-|-|-' ? `相手 ${opp}` : opp === '-|-|-' ? `自分 ${own}` : `自分 ${own} 相手 ${opp}`;
+      ok(own !== '-|-|-' || opp !== '-|-|-', `🔴${e.effectId}: 印が出ない`);
+      // 印のとおりに、後からそのゾーンへ出たシグニがアタックできない
+      const z = ls.some(l => l.zoneSource === 'gate') ? 0 : ls.some(l => l.zones) ? 1 : 2;
+      if (/アタック不可/.test(opp)) {
+        const next = activateTurnStartScopedState(clearTurnEndScopedState(c.otherState));
+        const seat = (st: PlayerState) => ({ ...st, field: { ...st.field, signi: [0, 1, 2].map(i => i === z ? ['WD01-009#z'] : null) } }) as PlayerState;
+        const stopped = [c.otherState, next].some(st => matchedSigniAttackBans(seat(st), 'WD01-009#z', cm, undefined, { defender: c.ownerState, effectsMap: em }).length > 0
+          || calcContinuousBlockedActions(seat(st), c.ownerState, true, em, cm).cannotAttackSigni.has('WD01-009#z'));
+        ok(stopped, `🔴${e.effectId}: 印はあるのに後から出たシグニがアタックできる`);
+      }
+    }
+  }
+  eq(Object.entries(used).map(([k, v]) => `${k} ${v}`).sort().join('\n'), USED_ZONE_MARKS, '使って残る効果の印');
+  // ② 【常】＝場に置いただけで出る。
+  eq(always.sort().join(' '), ALWAYS_ZONE, '【常】でゾーンを指すカードの一覧が変わった＝印を確かめて直す');
+  const lone = (num: string) => mkState(cardMap.get(num)!.Type === 'シグニ' ? { signi: [`${num}#1`, null, null] } : { lrig: [`${num}#1`] });
+  const at = (num: string, side: '自' | '相', turn: boolean, phase: TurnPhase = 'MAIN') => side === '自' ? show(lone(num), mkState({}), turn, phase) : show(mkState({}), lone(num), !turn, phase);
+  eq(at('WXK01-003', '自', true), '-|＜怪異＞+2000|-');
+  eq(at('WXK10-078', '自', true), '＜怪異＞ランサー|-|＜怪異＞+4000');
+  eq(at('WX25-P3-093', '自', true), '＜迷宮＞+3000|-|＜迷宮＞+3000');
+  eq(at('WXDi-P13-009', '自', true), '-|ディソナ+5000|-');
+  eq(at('WXDi-D04-013', '自', true), '-|+3000|-');
+  eq(at('WXDi-P05-007', '自', true), '-|+3000|-'); eq(at('WXDi-P05-007', '自', false), '-|-|-', '🔴自分のターンだけの【常】が相手のターンに出る');
+  eq(at('SPDi43-14', '相', true, 'ATTACK_SIGNI'), '-|-5000|-'); eq(at('SPDi43-14', '相', true), '-|-|-', '🔴アタックフェイズだけの【常】がメインで出る');
+  // 能力を失った札の【常】の印は出ない・ゲーム中得た能力（《頂点布武》）は出る
+  eq(show({ ...lone('WXDi-D04-013'), abilities_removed: ['WXDi-D04-013#1'] } as PlayerState, mkState({}), true), '-|-|-', '🔴能力を失っているのに印が残る');
+  const grant = (effectsMap.get('WXDi-P03-003')![0].action as unknown as { abilities: CardEffect[] }).abilities;
+  eq(show({ ...mkState({}), game_granted_effects: grant } as PlayerState, mkState({}), true), '-|＜武勇＞+1000+＜武勇＞能力取得|-');
+  // ③ ゾーンを指さない修正は出さない
+  eq(show({ ...mkState({}), field_grants_active: [{ kind: 'power', delta: -1000 }] } as PlayerState, mkState({}), true), '-|-|-', 'ゾーンを指さない修正が出た');
+}));
 test('v1.079 報告1692ea5f: ゾーンに残るパワー修正の印＝対応する7枚・実際に効く値と一致・期限が切れたら消える', () => withSavedCursor(() => {
   const holders = [...effectsMap].filter(([n]) => !n.includes('#'))
     .filter(([, es]) => /"type":"POWER_MODIFY"[^{}]*"target":\{[^{}]*(?:\{[^{}]*\}[^{}]*)*"zoneSource":"designated"/.test(JSON.stringify(es))).map(([n]) => n).sort();
   eq(holders.join(' '), 'WDK10-009 WX08-021 WX24-P2-030 WX24-P2-039 WX24-P2-094 WX24-P4-024 WXK10-005', '対応するカードの一覧が変わった＝印が出るか確かめて直す');
   const lv3 = findCard(c => c.Type === 'シグニ' && c.Level === '3' && !(c.effects?.length));
   const base = parseInt(cardMap.get(lv3)!.Power, 10);
-  const text = (st: PlayerState) => collectZonePowerMarks(st).map(m => m ? `${m.text}${m.later ? ':次' : ''}` : '-').join('|');
+  const text = (st: PlayerState) => collectZoneEffectMarks(st, mkState({}), false, cardMap, effectsMap).map(ms => { const m = ms[0]; return m ? `${m.text}${m.later ? ':次' : ''}` : '-'; }).join('|');
   type A = { type?: string; delta?: number; deltaPerTargetLevel?: boolean; target?: { zoneSource?: string } };
   const mods = (v: unknown): A[] => !v || typeof v !== 'object' ? [] : [...((v as A).type === 'POWER_MODIFY' && (v as A).target?.zoneSource === 'designated' ? [v as A] : []), ...Object.values(v).flatMap(mods)];
   for (const n of holders) for (const a of mods((effectsMap.get(n) ?? []).map(e => e.action)).filter(x => (x as { target: { owner?: string } }).target.owner === 'opponent')) {

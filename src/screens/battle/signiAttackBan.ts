@@ -20,6 +20,10 @@ export interface AttackBanEnv { defender: PlayerState; effectsMap: Map<string, C
  *   2・3 は付与の表（`granted_effects*`）にある＝持ち主が能力を失えば消える。
  */
 
+/** ban が指すシグニゾーン（指さなければ undefined＝全ゾーン）。 */
+const banZonesOf = (ban: SigniAttackBan, attacker: PlayerState): number[] | undefined =>
+  ban.zoneSource === 'gate' ? (attacker.signi_gate_zones ?? []) : ban.zones;
+
 /** ban 1件が、いまアタックしようとしているシグニに掛かるか。 */
 function banMatches(
   ban: SigniAttackBan,
@@ -35,7 +39,7 @@ function banMatches(
   // 「【ゲート】があるシグニゾーンにあるシグニ」＝**動的**ゾーン（§6.4 O-33 据置分・続き508）。
   // 🔑ゾーン集合も判定地点で引く＝ban を張ったあとに【ゲート】が置かれ／消えても追随する
   //   （原文は「【ゲート】がある」という現在形の条件で、掛けた時点の写しではない）。
-  const banZones = ban.zoneSource === 'gate' ? (attacker.signi_gate_zones ?? []) : ban.zones;
+  const banZones = banZonesOf(ban, attacker);
   if (banZones) {
     const zi = attacker.field.signi.findIndex(stack => stack?.at(-1) === attackerNum);
     if (zi < 0 || !banZones.includes(zi)) return false;
@@ -63,6 +67,26 @@ function playerBans(attacker: PlayerState, cardMap: Map<string, CardData>, env: 
     ...(attacker.signi_attack_bans_this_turn ?? []),
     ...(env ? bansOf(gainedStubsOfLrigs(env.defender, attacker, false, 'GAINED_OPP_ATTACK_BAN', cardMap)) : []),
   ];
+}
+
+/**
+ * ゾーンに掛かっているアタックの制限（盤面の印＝`zoneEffectMarks.ts`）。`later`＝いまは相手のターン＝次の自分のターンで効く。
+ * ⚠カードやレベルまで絞る制限は出さない（そのゾーンの全部が止まるわけではない）。
+ */
+export function zoneAttackBans(
+  attacker: PlayerState, isAttackerTurn: boolean, cardMap: Map<string, CardData>, env: AttackBanEnv,
+): { zones: number[]; later: boolean; pay?: string }[] {
+  const now = attacker.signi_attack_bans_this_turn ?? [];
+  return playerBans(attacker, cardMap, env)
+    .filter(b => b.appliesTo !== 'LRIG' && !b.cardNums && !b.exceptCardNums && b.level === undefined && !b.powerDiffersFromPrinted)
+    // 相手のターンの間に、そのターンで消える制限は出さない（アタックする機会が無い）。
+    .filter(b => isAttackerTurn || !now.includes(b) || (b.turnsRemaining ?? 1) > 1)
+    .flatMap(b => {
+      const pay = [b.unlessPayColorless ? `無×${b.unlessPayColorless}` : '', b.unlessPayHandDiscard ? `手札${b.unlessPayHandDiscard}枚` : '',
+        b.unlessPayFieldTrash ? `シグニ${b.unlessPayFieldTrash}体` : ''].filter(Boolean).join('＋');
+      const zones = banZonesOf(b, attacker);
+      return zones?.length ? [{ zones, later: !isAttackerTurn, ...(pay ? { pay } : {}) }] : [];
+    });
 }
 
 /** 1〜3 のうち、いまアタックしようとしているカードに掛かっているもの。 */
