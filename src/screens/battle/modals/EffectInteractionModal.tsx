@@ -10,9 +10,8 @@ import { fixedSelectionCountCanConfirm, fixedSelectionPickLimit, noValidPick, se
 import { declareNameCards, filterNameOptions, visibleCardNames } from '../declareNameCandidates';
 import { DeclareNamePicker } from './DeclareNamePicker';
 import { DeclareNumberInput } from './DeclareNumberInput';
-import { choiceLabelOfEffect } from '../choiceLabels';
 import { displaySourceOf } from '../abilitySourceOf';
-import { abilityTextOfSource } from '../effectSourceInfo';
+import { choiceTextOf } from '../effectSourceInfo';
 import { locatePick, scopeIsOpponents, searchPrompt, selectTargetPrompt } from '../pickPrompt';
 import { zoneChoiceView, zoneHeading, zoneName, zoneOrder } from '../zoneChoiceLayout';
 import type { BattleModalCtx } from './types';
@@ -77,9 +76,8 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
         const srcCard = cardOf(battleCardMap, displaySourceOf(pe).cardNum);
         const sourceIsMe = pe.sourcePlayerId === user.id;
         const abilitySource = displaySourceOf(pe);
-        const abilityText = abilityTextOfSource(abilitySource.cardNum, abilitySource.effectId, battleCardMap);
         const choiceLabel = (opt: { label: string; action?: EffectAction }, count: number) =>
-          choiceLabelOfEffect(opt.label, abilityText, srcCard?.EffectText, count, opt.action?.type);
+          choiceTextOf(opt, abilitySource, count, battleCardMap);
         // 🆕2026-10-01＝**見出しは全部これを通す**（どのカードの・どの能力か・誰が選ぶのか）。直書きに戻すと golden が落ちる。
         const sourceHeader = (title?: string) => (
           <EffectSourceHeader pe={pe} viewerId={user.id} cardMap={battleCardMap} title={title} />

@@ -183,6 +183,10 @@ export const SCAN_KNOBS: readonly ScanKnob[] = [
   { key: 'fetchOnce', base: 1, values: [0] },
   { key: 'lrigUpValue', base: 1, values: [0, 0.5] },
   { key: 'fieldSearchLookahead', base: 1, values: [0] },
+  { key: 'pendingAttackAware', base: 1, values: [0] },
+  { key: 'acceptLookahead', base: 1, values: [0] },
+  { key: 'growPhaseSearch', base: 1, values: [0] },
+  { key: 'attackOrderSim', base: 1, values: [0] },
   { key: 'discardCountLookahead', base: 1, values: [0] },
   // ── 🆕2026-12-14＝手番の側の手札を上限で切る／使っても手札が減らないスペルの加点。
   { key: 'handLimitCap', base: 1, values: [0] },

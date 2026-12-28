@@ -2,6 +2,8 @@ import { pendingSourceEffect } from './pendingSourceEffect';
 import { resumeSourceCtx } from './abilitySourceOf';
 import { InstanceMap } from './battleUtils';
 import { getCardNum } from '../../engine/execUtils';
+import { choiceTextOf } from './effectSourceInfo';
+import { displaySourceOf } from './abilitySourceOf';
 import type { CardData, PendingEffect, PlayerState, TurnPhase } from '../../types';
 import type { CardEffect } from '../../types/effects';
 import { buildCpuGrowReserve, withEnaPayRank } from './cpuGrowReserve';
@@ -15,7 +17,7 @@ import {
   pickCpuSearch, pickCpuTargets, pickCpuVirusZone, targetIntentFor, type CpuInteractionCtx,
 } from './cpuInteraction';
 import { declarationScalingCost } from './cpuDeclarationCost';
-import { pickCpuChoiceByLookahead, pickCpuMultiChoiceByLookahead, pickCpuRearrangeByLookahead, pickCpuResponderChoiceByLookahead, pickCpuOptionalCostByLookahead, pickCpuTargetsByLookahead, pickCpuFieldSearchByLookahead, type LookaheadCtx } from './cpuLookahead';
+import { pickCpuAcceptByLookahead, pickCpuChoiceByLookahead, pickCpuMultiChoiceByLookahead, pickCpuRearrangeByLookahead, pickCpuResponderChoiceByLookahead, pickCpuOptionalCostByLookahead, pickCpuTargetsByLookahead, pickCpuFieldSearchByLookahead, type LookaheadCtx } from './cpuLookahead';
 import type { ExecCtx } from '../../engine/effectExecutor';
 import { effectProtectionCtxFields, effectProtectionMaterials, lookingDeckCards } from './controller/effectProtectionCtx';
 import { makeFillDeployCaps } from './controller/execCtxDeps';
@@ -204,7 +206,10 @@ export function decideCpuInteractionResponse(
     noAttackPhase: cpuTurn && d.turnCount === 1,
   });
   // 🆕2026-12-19＝自分のメインフェイズの続きを読むための材料（召喚・【起】などの列挙は本番と同じ `cpuMoves`）。
-  const inMyMain = cpuTurn && d.turnPhase === 'MAIN' && pe.sourcePlayerId === d.cpuPlayerId;
+  // 🆕2026-12-28（報告 7e2d30fa）＝グロウフェイズも（このあとメインフェイズがある）。🔴旧＝《コードピルルク・E》の【出】で3枚引けるのに、
+  //   「手札が上限を超える」とだけ見て断っていた（場が空で、引いた札をこのあと出せる）。
+  const inMyMain = cpuTurn && pe.sourcePlayerId === d.cpuPlayerId
+    && (d.turnPhase === 'MAIN' || (d.turnPhase === 'GROW' && (d.policy ?? DEFAULT_CPU_POLICY).growPhaseSearch > 0));
   const moveCtx = (): CpuMoveCtx => ({
     actor: cpuCtx.cpuState, opponent: cpuCtx.oppState, allCards: d.cards, battleCards: [...new Set(d.cardMap.values())],
     cardMap: d.cardMap, effectsMap: d.effectsMap, lookahead: lookLctx(), policy: d.policy, plan: d.cpuPlan,
@@ -221,7 +226,8 @@ export function decideCpuInteractionResponse(
     const looked = pe.sourcePlayerId === d.cpuPlayerId && !('opponentResponds' in inter && inter.opponentResponds)
       ? pickCpuTargetsByLookahead(inter, lookCtx(), lookLctx(), selected,
         // 🆕2026-12-27（報告 bf6fe6ff）＝レベルを変える効果は、リミットの空きで次のシグニが出せるかまで読む（`levelTargetSearch`）。
-        inMyMain && (d.policy ?? DEFAULT_CPU_POLICY).levelTargetSearch > 0 && inter.thenAction?.type === 'LEVEL_MODIFY' ? searchOn : undefined)
+        inMyMain && (d.policy ?? DEFAULT_CPU_POLICY).levelTargetSearch > 0 && inter.thenAction?.type === 'LEVEL_MODIFY'
+          || d.turnPhase === 'GROW' && inMyMain ? searchOn : undefined)
       : null;
     // ⚠先読みで選んだことはログに出さない（2026-12-01 ユーザー指示＝対戦ログに流す必要はない）。
     if (looked) selected = looked;
@@ -246,7 +252,9 @@ export function decideCpuInteractionResponse(
     // 🆕2026-10-26＝「４つから２つまで選ぶ」も組み合わせを先読みで比べる（`multiChoiceLookahead`）。
     const lookedMulti = !looked && inter.multiSelect && pe.sourcePlayerId === d.cpuPlayerId
       ? pickCpuMultiChoiceByLookahead(inter, lookCtx(), lookLctx()) : null;
-    selected = looked ? [looked] : lookedMulti ?? pickCpuChoice(inter, cpuCtx);
+    // 🆕2026-12-28（報告 575a8608）＝「してもよい」の する側が2つ以上あるなら、どれをするかを先読みで決める（する／しないは下で比べる）。
+    const accepted = !looked && !lookedMulti && pe.sourcePlayerId === d.cpuPlayerId ? pickCpuAcceptByLookahead(inter, lookCtx(), lookLctx()) : null;
+    selected = looked ? [looked] : lookedMulti ?? (accepted ? [accepted] : pickCpuChoice(inter, cpuCtx));
     // 🆕2026-10-26＝任意のコストは払った盤面と断った盤面を比べ、断るほうが高ければ断る（`optionalCostLookahead`）。
     const declined = !looked && !lookedMulti && pe.sourcePlayerId === d.cpuPlayerId
       ? pickCpuOptionalCostByLookahead(inter, selected, lookCtx(), {
@@ -257,11 +265,16 @@ export function decideCpuInteractionResponse(
         } : {}),
       }) : null;
     if (declined) selected = [declined];
-    if (lookedMulti) logs.push(`[CPU] 選択: ${lookedMulti.map(id => inter.options.find(o => o.id === id)?.label ?? id).join('／')}`);
+    // 🆕2026-12-28（報告 cc3bf478）＝ログの選択肢も、選択画面と同じ「①〜の文」で出す（旧＝「選択肢2」のままの効果が混ざっていた）。
+    const src = displaySourceOf(pe);
+    const labelOf = (o: { label: string; action?: { type: string } }) => choiceTextOf(o, src, inter.options.length, d.cardMap).trim();
+    if (selected.length > 1 && inter.multiSelect) {
+      logs.push(`[CPU] 選択: ${selected.map(id => { const o = inter.options.find(x => x.id === id); return o ? labelOf(o) : id; }).join('／')}`);
+    }
     const chosen = inter.options.find(o => o.id === selected[0]);
     // §5.6 `C-3` の計器が「分岐の両側を踏んだか」を数えるための行（文言は playCensus.ts の anchor）。
     // ⚠先読みで選んだかはログに出さない（2026-12-01 ユーザー指示）。
-    if (chosen && !lookedMulti) logs.push(`[CPU] 選択: ${chosen.label}${isDeclineOption(chosen) ? '（断る）' : ''}`);
+    if (chosen && !(selected.length > 1 && inter.multiSelect)) logs.push(`[CPU] 選択: ${labelOf(chosen)}${isDeclineOption(chosen) ? '（断る）' : ''}`);
   } else if (inter.type === 'SEARCH') {
     if (inMyMain && (d.policy ?? DEFAULT_CPU_POLICY).searchDeployNow > 0) cpuCtx.deployGain = id => cpuDeployGain(moveCtx(), id);
     selected = pickCpuSearch(inter, cpuCtx);

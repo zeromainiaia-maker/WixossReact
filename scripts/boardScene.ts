@@ -19,6 +19,7 @@ import { performSummonSigni } from '../src/screens/battle/controller/performSumm
 import { calcContinuousBlockedActions } from '../src/engine/effectEngine';
 import { CPU_PLAYER_ID } from '../src/screens/battle/battleUtils';
 import { setRngSeed } from '../src/engine/rng';
+import type { CpuPolicy } from '../src/screens/battle/cpuPolicy';
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- 盤面の行と対話の答えは、壊れた形も含めて素のまま扱う */
 export interface SideSetup {
@@ -35,7 +36,7 @@ export type SceneAct =
   | { piece: string; by?: Seat }
   | { phase: string; active?: Seat } | { steps: number }
   | { edit: (row: any) => void };
-export interface SceneOpts { active?: Seat; phase?: string; seed?: number; answer?: (pe: any, res: any, row: any) => any }
+export interface SceneOpts { active?: Seat; phase?: string; seed?: number; answer?: (pe: any, res: any, row: any) => any; /** 両席の CPU の判断（省略＝既定）。 */ policy?: CpuPolicy }
 export interface SceneResult { row: any; A: PlayerState; B: PlayerState; logs: string[] }
 
 export const SEAT_A = 'host-a', SEAT_B = CPU_PLAYER_ID;
@@ -76,7 +77,7 @@ export function createBoardScene(cards: CardData[], effectsOf: (num: string) => 
     const used = new Set([...text.matchAll(/[A-Z][A-Za-z0-9]*-(?:[A-Za-z0-9]+-)*[A-Za-z0-9]+/g)].map(m => cardNumOfEffect(m[0])));
     const few = [...byNum.values()].filter(c => used.has(c.CardNum) || /-TK/.test(c.CardNum))
       .map(c => ({ ...c, effects: effectsOf(c.CardNum) ?? [] }));
-    const deps = { cards: few, reviseAnswer: o.answer ? (pe: any, res: any) => o.answer!(pe, res, row) : undefined } as any;
+    const deps = { cards: few, policy: o.policy ? { host: o.policy, guest: o.policy } : undefined, reviseAnswer: o.answer ? (pe: any, res: any) => o.answer!(pe, res, row) : undefined } as any;
     const logs: string[] = [];
     // 盤面を外から触るまでは同じ対戦を続けて進める（作り直すとカードの準備が毎手かかる）
     let live: ReturnType<typeof createHeadlessMatch> | null = null;

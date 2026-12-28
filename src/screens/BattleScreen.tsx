@@ -1463,6 +1463,13 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loading, bs?.effect_stack, bs?.pending_effect, bs?.host_state, bs?.guest_state, bs?.global_phase, bs?.active_user_id]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  /** 🆕2026-12-28＝この画面（ホスト）の見張りがこのあと積む【自】（エナに置かれた／パワーがN以上）があるか＝あればアタックの解決を待つ。 */
+  const energyPowerTriggerWaiting = (): boolean => {
+    if (!bs || user.id !== bs.host_id || !prevEnergyRef.current || !prevPowersRef.current) return false;
+    const prev = { energy: prevEnergyRef.current, powers: prevPowersRef.current, enaCharges: prevEnaChargesRef.current };
+    return collectEnergyPowerTriggers({ bs, prev, effectsMap, cardMap: battleCardMap }).entries.length > 0;
+  };
+
   // ON_ATTACK_SIGNI処理完了後のバトル解決（pending_signi_battleが設定されスタックが空になったとき）
   useEffect(() => {
     if (!bs || !user) return;
@@ -1477,6 +1484,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
     //   最終 commit の後に届くと、手元は「まだ `pending_signi_battle` が立っている古い盤面」に戻って**同じアタックを2回解決**していた
     //   （実測＝「〜がライフをクラッシュ」が2行・実際に割れたのは1枚）。届けば `host_state` が変わってここが再発火する。
     if (!ownCommitsArrived(bs)) return;
+    if (energyPowerTriggerWaiting()) return;   // 「エナに置かれたとき／パワーがN以上になったとき」の【自】が先（下の見張りが積む）
     resolvePendingSigniBattleRef.current?.();
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loading, bs?.effect_stack, bs?.pending_effect, bs?.host_state, bs?.guest_state, bs?.global_phase]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -1491,6 +1499,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
     const localMy = localIsHost ? bs.host_state : bs.guest_state;
     if (!localMy.pending_lrig_attack) return;
     if (!ownCommitsArrived(bs)) return;   // ↑シグニアタックと同じ（バグ報告 `4b765502`）
+    if (energyPowerTriggerWaiting()) return;   // 「エナに置かれたとき／パワーがN以上になったとき」の【自】が先（下の見張りが積む）
     resolvePendingLrigAttackRef.current?.();
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loading, bs?.effect_stack, bs?.pending_effect, bs?.host_state, bs?.guest_state, bs?.global_phase]); // eslint-disable-line react-hooks/exhaustive-deps

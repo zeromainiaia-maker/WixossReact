@@ -25,6 +25,7 @@ import { reduceBattle, type PlayerStateKey } from './battleController';
 import { BANISH_DESTINATION_SHORT, battleBanishDestinationOptions, cpuPickBanishDestination } from '../battleBanishDestination';
 import { cpuPickRuleLeave } from '../ruleLeaveChoice';
 import type { PerformCtx } from './performCtx';
+import { attackWaitsForTriggers } from './justFlags';
 import { acAll } from '../../../engine/effectConditions';
 import { withLogActor } from '../logPerspective';
 
@@ -153,6 +154,7 @@ export function makeRuleChecks(c: PerformCtx, p: RuleChecksUi) {
   // ON_ATTACK_LRIG解決後にガード応答をセット（pending_lrig_attackフラグをクリアしてlrig_attackedをセット）
   const resolvePendingLrigAttack = async () => {
     if (!my.pending_lrig_attack) return;
+    if (attackWaitsForTriggers(my, op)) return;   // シグニのバトルと同じ＝誘発する【自】が先（報告 cad2d72d）
     if (loading) return;
     const myKey = isHost ? 'host_state' : 'guest_state';
     const opKey = isHost ? 'guest_state' : 'host_state';

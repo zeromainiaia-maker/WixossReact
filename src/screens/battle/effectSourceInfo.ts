@@ -12,6 +12,7 @@
 import type { CardData, PendingEffect } from '../../types';
 import { abilityBlockTextOrNull } from '../../data/effectParser';
 import { displaySourceOf } from './abilitySourceOf';
+import { choiceLabelOfEffect } from './choiceLabels';
 import { getCardNum, cardOf } from '../../engine/effectExecutor';
 
 export interface EffectSourceInfo {
@@ -69,6 +70,14 @@ function displayBlockText(card: CardData | undefined, effectId: string | undefin
 export function abilityTextOfSource(cardNum: string, effectId: string | undefined, cardMap: Map<string, CardData>): string {
   const granted = grantedAbilitySource(effectId, getCardNum(cardNum), cardMap);
   return granted ? abilityTextOf(granted.card, granted.parentEffectId) : abilityTextOf(cardOf(cardMap, cardNum), effectId);
+}
+
+/** 選択肢1つの表示の文（「選択肢2」は①②③の原文にする）。🔑**選択画面・CPU のログ・モード宣言のログはこの1本を通す**（報告 cc3bf478）。 */
+export function choiceTextOf(
+  opt: { label: string; action?: { type: string } }, src: { cardNum: string; effectId?: string }, optionCount: number, cardMap: Map<string, CardData>,
+): string {
+  return choiceLabelOfEffect(opt.label, src.cardNum ? abilityTextOfSource(src.cardNum, src.effectId, cardMap) : undefined,
+    cardOf(cardMap, src.cardNum)?.EffectText, optionCount, opt.action?.type);
 }
 
 /**

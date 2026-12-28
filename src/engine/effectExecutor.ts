@@ -50,6 +50,7 @@ import { parseEnergyCosts } from '../data/parserUtils';
 import { execStub } from './execStub';
 import { hasBanishResist, decodeShadowKeyword, encodeShadowKeyword, isKeywordAbilityRemoved, keywordDisplayLabel } from '../utils/keywords';
 import { payLrigDownCost } from '../screens/battle/lrigDownCost';
+import { choiceTextOf } from '../screens/battle/effectSourceInfo';
 import { resolveLrigDamageShield } from '../screens/battle/lrigDamageShield';
 import { damageDefenseAskOptions, effectDamageReplaceContext, effectDamageSourceOf, oppEffectDamagePrevented, resolveDamageDefense } from '../screens/battle/effectDamage';
 import { expireMissedNextReplacements, lifeCrashPayPicker } from '../screens/battle/lifeCrashReplace';
@@ -9981,7 +9982,8 @@ function execChoose(a: ChooseAction, ctx: ExecCtx): ExecResult {
     const ctxD = { ...ctx, ownerState: { ...ctx.ownerState, declared_modes: undefined } };
     const ids = declaredModes.filter(id => options.some(o => o.id === id));
     if (ids.length > 0) {
-      const labels = ids.map(id => options.find(o => o.id === id)!.label).join('／');
+      const srcM = { cardNum: ctx.sourceCardNum ?? '', effectId: ctx.sourceEffectId };
+      const labels = ids.map(id => choiceTextOf(options.find(o => o.id === id)!, srcM, options.length, ctx.cardMap).trim()).join('／');
       return resumeChoose(ids, { type: 'CHOOSE', options, count: ids.length } as PendingInteractionDef & { type: 'CHOOSE' },
         addLog(ctxD, `宣言したモード：${labels}`));
     }

@@ -65,7 +65,8 @@ import {cpuLrigLevelOf, pickCpuHandLimitDiscards} from '../cpuHandLimit';
 import {conditionStanding} from '../cpuCondition';
 import {cpuKeepsForField, cpuShouldChargeEnergy, mainPhaseLrigLevel, pickCpuEnergyCharge} from '../cpuEnergyCharge';
 import {performEnergyCharge} from './performEnergyCharge';
-import {cpuFieldDownPicks, heavenForecast, scoreDeploy, trashFuelOf, type LookaheadCtx} from '../cpuLookahead';
+import { attackWaitsForTriggers } from './justFlags';
+import {attackOpensLane, cpuFieldDownPicks, heavenForecast, scoreDeploy, trashFuelOf, type LookaheadCtx} from '../cpuLookahead';
 import {buildCpuGrowReserve, chargeNeedColors, cpuChargeBlocksGrow, cpuChargeNeedOf, withEnaPayRank} from '../cpuGrowReserve';
 import {listGrowCandidates} from '../growLogic';
 import {cpuPlanBoardCtx, normalizeCpuDeckPlan, planDeployBonus, planUseBonus, withKnowledgeArtsUse} from '../cpuDeckPlan';
@@ -885,8 +886,24 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
     return;
   }
 
+  // ─── 🆕2026-10-21＝CPU がアクセを付けた直後の【自】（`acce_just_done`）───
+  // 🔴旧＝画面の見張りは「画面を見ている人の state」しか処理せず、**CPU のアクセの【自】は実機でも一度も発動しなかった**（印も残った）。
+  //   ⚠集め方は人間と同じ `collectOnAcceTriggers`。人間の画面は CPU 側を処理しないので二重にはならない。
+  // 🔴2026-12-28＝アタックの解決より前に置く（アタック時の【自】で付いたアクセの【自】はバトルの前に発動する）。
+  if (cpuSt.acce_just_done && !bs.effect_stack && !bs.pending_effect) {
+    const hostNum = cpuSt.acce_just_done;
+    const cleared: PlayerState = { ...cpuSt, acce_just_done: null };
+    const acce = collectOnAcceTriggers({ state: cleared, op: huSt, acceHostCardNum: hostNum, ownerId: CPU_PLAYER_ID,
+      effectsMap, cardMap: battleCardMap, turnPhase: bs.turn_phase, effectivePowers, isOwnerTurn: bs.active_user_id === CPU_PLAYER_ID });
+    const written: PlayerState = acce.usedIds.length > 0 ? { ...cleared, actions_done: [...(cleared.actions_done ?? []), ...acce.usedIds] } : cleared;
+    await persist.commit(reduceBattle(bs, { type: 'WRITE_STATE', myKey: 'guest_state', myState: written,
+      ...(acce.entries.length > 0 ? { effectStack: initStack(bs.active_user_id ?? CPU_PLAYER_ID, acce.entries) } : {}) }));
+    return;
+  }
+
   // ─── CPUのON_ATTACK_LRIG処理完了後のガード応答セット（pending_lrig_attack）───
   if (cpuSt.pending_lrig_attack && !bs.effect_stack && !bs.pending_effect) {
+    if (attackWaitsForTriggers(cpuSt, huSt)) return;   // 誘発する【自】が先（`resolveSigniBattle` と同じ）
     // ⚠人間経路（`resolvePendingLrigAttack`）と**同じ関数**を通す（意味照合 段2・`WXDi-P09-036-E1`）。
     const contCpuLA = resolveLrigAttackContinuation(cpuSt, huSt);
     if (contCpuLA.cancelled) appendBattleLogs(['[CPU] ルリグのアタックは無効化された']);
@@ -968,20 +985,6 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
     if (await tryCpuOffFieldActivated(cpuSt, 'ATTACK_ARTS_OP')) return;
     appendBattleLogs(['[CPU] アーツを使用しない']);
     await persist.commit(reduceBattle(bs, { type: 'SET_TURN_PHASE', phase: resolveNextPhaseWithSkips('ATTACK_ARTS_OP', huSt, contBlocked.forSelf) }));
-    return;
-  }
-
-  // ─── 🆕2026-10-21＝CPU がアクセを付けた直後の【自】（`acce_just_done`）───
-  // 🔴旧＝画面の見張りは「画面を見ている人の state」しか処理せず、**CPU のアクセの【自】は実機でも一度も発動しなかった**（印も残った）。
-  //   ⚠集め方は人間と同じ `collectOnAcceTriggers`。人間の画面は CPU 側を処理しないので二重にはならない。
-  if (cpuSt.acce_just_done && !bs.effect_stack && !bs.pending_effect) {
-    const hostNum = cpuSt.acce_just_done;
-    const cleared: PlayerState = { ...cpuSt, acce_just_done: null };
-    const acce = collectOnAcceTriggers({ state: cleared, op: huSt, acceHostCardNum: hostNum, ownerId: CPU_PLAYER_ID,
-      effectsMap, cardMap: battleCardMap, turnPhase: bs.turn_phase, effectivePowers, isOwnerTurn: bs.active_user_id === CPU_PLAYER_ID });
-    const written: PlayerState = acce.usedIds.length > 0 ? { ...cleared, actions_done: [...(cleared.actions_done ?? []), ...acce.usedIds] } : cleared;
-    await persist.commit(reduceBattle(bs, { type: 'WRITE_STATE', myKey: 'guest_state', myState: written,
-      ...(acce.entries.length > 0 ? { effectStack: initStack(bs.active_user_id ?? CPU_PLAYER_ID, acce.entries) } : {}) }));
     return;
   }
 
@@ -1789,6 +1792,7 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
       appendBattleLogs([`[CPU] アタックしない（損と判定: ${Math.round(searchedAttack!.actionScore - searchedAttack!.baseline)}`
         + `／期待損${Math.round(searchedAttack!.actionRisk)}／候補${searchedAttack!.candidates}）`]);
     }
+    const sim = cpuPolicy.attackOrderSim > 0;
     // アタック時の【自】の見立て（味方の場の他の札＝ルリグ・アシスト・他のシグニの「あなたのシグニがアタックしたとき」も見る）。
     // 🆕2026-12-06＝見立ては `cpuAttackProfiles`（【自】の条件をいまの盤面で確かめる＝報告 `be8c0ede`）。
     const attackProfiles = cpuAttackProfiles(attackMoves.map(m => m.zone), cpuSt, huSt, effectsMap, battleCardMap, cpuAttackPowers, cpuPolicy.crossAwareEval > 0);
@@ -1825,7 +1829,9 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
       },
       ...(cpuPolicy.attackOrderV2 ? {
         benefit: (zi: number) => attackProfiles.get(zi)?.benefit ?? true,
-        opensLane: (zi: number) => attackProfiles.get(zi)?.opensLane ?? false,
+        opensLane: (zi: number) => (attackProfiles.get(zi)?.opensLane ?? false)
+          || (sim && attackOpensLane((cpuSt.field.signi[zi] ?? []).at(-1), cpuSt, huSt, { ...cpuLookahead, turnPhase: 'ATTACK_SIGNI' })),
+        orderForced: sim,
         fillsHand: (zi: number) => attackProfiles.get(zi)?.fillsHand ?? false,
         drawsOnAttack: (zi: number) => attackProfiles.get(zi)?.drawsCards ?? false,
         upsAlly: (zi: number) => attackProfiles.get(zi)?.upsAlly ?? false,
@@ -1844,6 +1850,11 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
       const myTopNum = (cpuSt.field.signi[firstUp] ?? []).at(-1)!;
       // 🆕§5.7 `S-17` 第1段＝**打った手を照合へ流す**（列挙に無い手を本番が打っていないか＝`S-15` の全数照合）。
       d.observeChoice?.(attackMoves.find(m => m.zone === firstUp) ?? { kind: 'signiAttack', zone: firstUp, id: myTopNum, forced: false });
+      // 強制されていなければ撃たない（格上の正面への）アタックは、理由をログに出す（報告 2306438b）。
+      const facingNow = facingSigniPower(huSt, 2 - (attackGeometry(firstUp).targetOpZone ?? 2 - firstUp), cpuDefenderPowers, battleCardMap);
+      if (attackMoves.find(m => m.zone === firstUp)?.forced && facingNow !== null && facingNow > effectivePowerOf(myTopNum, cpuAttackPowers, battleCardMap)) {
+        appendBattleLogs([`${battleCardMap.get(myTopNum)?.CardName ?? myTopNum}は効果により、可能ならばアタックしなければならない`]);
+      }
       appendBattleLogs([`[CPU] ${battleCardMap.get(myTopNum)?.CardName ?? myTopNum} がアタック`]);
       // 対人戦と同じ共通処理でバトル解決（バニッシュ先エナ・各種代替・ON_BANISH等トリガー収集を含む）
       await performSigniAttack(firstUp, {

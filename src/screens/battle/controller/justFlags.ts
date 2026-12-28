@@ -35,6 +35,15 @@ export function hasJustFlags(st: PlayerState): boolean {
 }
 
 /**
+ * 🆕2026-12-28（報告 cad2d72d＝《コードメイズ　テッサク》の移動時の【自】がバトルの後に発動した）＝
+ * **宣言済みのアタックの解決（シグニのバトル・ルリグのガード応答）を待つか**＝先に解決すべき【自】の印が残っている。
+ * ⚠アクセの印（`acce_just_done`）は手番の側（＝アタックしている側）しか処理しない＝相手側の印は待たない（待つと止まる）。
+ */
+export function attackWaitsForTriggers(attacker: PlayerState, defender: PlayerState): boolean {
+  return hasJustFlags(attacker) || hasJustFlags(defender) || !!attacker.acce_just_done;
+}
+
+/**
  * 🆕2026-10-21＝**1つの席の「〜した直後」の印をすべて処理する**（手札の公開・効果による手札捨て・ゾーン移動・ドライブ・【ビート】・
  * 相手の場のウィルスの増減・相手のスペルの使用）。収集は画面（`BattleScreen` の各 useEffect）と同じ engine の純関数。
  * 🔴なぜ要るか＝ヘッドレス（自己対戦・CPU観戦）には画面の見張りが無く、これらの【自】が一度も発動しなかった。

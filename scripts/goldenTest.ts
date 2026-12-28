@@ -264,6 +264,7 @@ import { holdUsingCard, releaseUsingCard } from '../src/engine/usingCards';
 import { canFlipGrowTo } from '../src/screens/battle/growLogic';
 import { isExiledAfterUse } from '../src/engine/resonaZone';
 import { createBoardScene } from './boardScene';
+import { attackWaitsForTriggers } from '../src/screens/battle/controller/justFlags';
 import { banishProtectionCases, missingFromTable } from './banishProtectionCases';
 import { effectImmunityCases, immunityMissing } from './effectImmunityCases';
 import { lrigActivateCostOf, useCostIncreases, useCostOf } from '../src/screens/battle/useCost';
@@ -95508,7 +95509,7 @@ test('§5.6 C-8 CPU の対話応答（純関数）：損得の分かる選択は
   //   （画面に残るのは遅延と委譲だけ）。**配線の本数は不変＝較正であって退化ではない。**
   const battle = cpuRespondSource();
   // 🆕2026-09-27＝「AかB」はまず先読み（`pickCpuChoiceByLookahead`）、比べられなければ純関数（較正＝純関数の口は残っている）。
-  ok(/selected = pickCpuTargets\(inter, cpuCtx\)/.test(battle) && /selected = looked \? \[looked\] : (lookedMulti \?\? )?pickCpuChoice\(inter, cpuCtx\)/.test(battle), '🔴CPU の対話応答が純関数を通っていない');
+  ok(/selected = pickCpuTargets\(inter, cpuCtx\)/.test(battle) && /selected = looked \? \[looked\] : lookedMulti \?\? \(accepted \? \[accepted\] : pickCpuChoice\(inter, cpuCtx\)\)/.test(battle), '🔴CPU の対話応答が純関数を通っていない');
   ok(!/const firstAvail = inter\.options\.find/.test(battle), '🔴「押せる先頭」の直書きが残っている');
 }));
 
@@ -98689,7 +98690,7 @@ test('§5.1 V-247 CPU 起動ドライバ：盤面の更新で起動・実行中�
   eq(lastCommitArrived({ pendingCommits: 0, localUpdatedAt: '2026-09-17T08:00:01.300000+00:00', lastCommitUpdatedAt: '2026-09-17T08:00:01.400000+00:00' }), false, '🔴古い行を「届いた」と判定した（二重実行）');
   eq(lastCommitArrived({ pendingCommits: 1, localUpdatedAt: '2099-01-01T00:00:00+00:00', lastCommitUpdatedAt: '' }), false, '🔴書き込み中なのに次の実行を許した');
   // 🆕バグ報告 `4b765502`（2026-09-18）＝人間側のアタック解決も同じ型＝ログ追記の通知で古い盤面に戻り、同じアタックを2回解決していた。
-  ok(/if \(!localMy\.pending_signi_battle\) return;[\s\S]{0,800}?if \(!ownCommitsArrived\(bs\)\) return;\s*resolvePendingSigniBattleRef\.current\?\.\(\);/.test(battle), '🔴シグニアタックの解決が自分の書き込みの通知を待たない（「〜がライフをクラッシュ」が2行出る）');
+  ok(/if \(!localMy\.pending_signi_battle\) return;[\s\S]{0,800}?if \(!ownCommitsArrived\(bs\)\) return;\s*if \(energyPowerTriggerWaiting\(\)\) return;[^\n]*\s*resolvePendingSigniBattleRef\.current\?\.\(\);/.test(battle), '🔴シグニアタックの解決が自分の書き込みの通知を待たない（「〜がライフをクラッシュ」が2行出る）');
   ok(/if \(!localMy\.pending_lrig_attack\) return;\s*if \(!ownCommitsArrived\(bs\)\) return;/.test(battle), '🔴ルリグアタックの解決が自分の書き込みの通知を待たない');
   // 🆕2026-09-18＝人間の【ガードしない】（`handleGuardResponse`）も同じ型＝二度押しで古い盤面からダメージを再計算していた。
   ok(battle.includes('const handleGuardResponse = async (handIndex: number | null) => {') && /const handleGuardResponse = async \(handIndex: number \| null\) => \{\s*if \(loading\) return;[\s\S]{0,600}?if \(!ownCommitsArrived\(bs\)\) return;/.test(battle), '🔴ガード応答が自分の書き込みの通知を待たない（二度押しでルリグアタックのダメージが二重になる）');
@@ -100891,7 +100892,7 @@ test('2026-09-27 ディノス：公開できなければ「公開する」は選
   }
   // ── ③ 配線＝本番の応答が先読みを通す──
   const respSrc = fs.readFileSync(join(root, 'src/screens/battle/cpuInteractionRespond.ts'), 'utf-8');
-  ok(/selected = looked \? \[looked\] : (lookedMulti \?\? )?pickCpuChoice\(inter, cpuCtx\);/.test(respSrc),
+  ok(/selected = looked \? \[looked\] : lookedMulti \?\? \(accepted \? \[accepted\] : pickCpuChoice\(inter, cpuCtx\)\);/.test(respSrc),
     '🔴本番の選択肢の応答が先読みを通っていない');
   ok(SCAN_KNOBS.some(k => k.key === 'choiceLookahead'), '🔴走査表に `choiceLookahead` が無い');
 }));
@@ -116854,6 +116855,79 @@ asyncTest('v1.088 WXDi-CP02-001《ティーパーティー》＝先に《連邦�
   ok(has(short.excluded) && short.lrig_trash.length === 0 && short.bonds.length === 1, '下が3枚なら払えず絆も得ない（ほかは解決する）');
   for (const [first, center, why] of [[null, lrig('白'), 'どちらも使っていない'], ['WXDi-P01-008', lrig('白'), '別のピースを使った'], ['WXDi-CP02-005', lrig('緑'), '白のルリグがいない']] as const)
     ok(has((await go(first, center)).A.lrig_deck), `🔴${why}のに使えた`);
+});
+
+// 2026-12-28 CPU観戦の報告（1試合・7件）＝宣言したアタックの解決と【自】の順番／CPU の判断／ログの選択肢の文。
+asyncTest('v1.089 報告cad2d72d: アタック時に移動した《テッサク》の「移動したとき＋3000」は、バトルの前に発動する（両席）', async () => {
+  for (const by of ['A', 'B'] as const) {
+    const at = { signi: [null, 'WD03-014', null] }, df = { signi: ['WX14-053', null, null], lrig: ['WD07-004'] };
+    const r = await board.scene(by === 'A' ? at : df, by === 'A' ? df : at, [{ atk: 1, by }], { phase: 'ATTACK_SIGNI', active: by });
+    const up = r.logs.findIndex(l => l.includes('テッサクのパワー+3000')), battle = r.logs.findIndex(l => l.includes('vs コードメイズ'));
+    ok(up >= 0 && battle >= 0 && up < battle, `🔴${by} のアタックで、バトルの後に発動した：${r.logs.join(' / ')}`);
+    ok(r.logs[battle].includes('（5000）'), `🔴修正後のパワーでバトルしていない：${r.logs[battle]}`);
+  }
+});
+test('v1.089 報告cad2d72d の隣: アタックの解決は両席の「〜した直後」の印と、アタックした側のアクセの印を待つ（相手のアクセは待たない＝止まらない）', () => {
+  const s = (o: Partial<PlayerState>) => ({ ...mkState({}), ...o }) as PlayerState;
+  eq(attackWaitsForTriggers(s({}), s({})), false, '印が無いのに待つ');
+  for (const o of [{ zone_moved_just: ['a'] }, { hand_discarded_just: ['a'] }, { drive_became_just: ['a'] }]) {
+    eq([attackWaitsForTriggers(s(o), s({})), attackWaitsForTriggers(s({}), s(o))].join(), 'true,true', JSON.stringify(o));
+  }
+  eq([attackWaitsForTriggers(s({ acce_just_done: 'a' }), s({})), attackWaitsForTriggers(s({}), s({ acce_just_done: 'a' }))].join(), 'true,false', 'アクセ');
+});
+asyncTest('v1.089 報告575a8608: 空いた正面をアタックされたら、CPU は《テッサク》をその正面へ動かして受ける', async () => {
+  const blocked = async (policy: CpuPolicy) => {
+    let n = 0;
+    for (const zone of [0, 2]) for (const seed of [1, 2]) {
+      const signi = [null, null, null] as (string | null)[]; signi[zone] = 'WX14-053';
+      const r = await board.scene({ signi: [null, 'WD03-014', null] }, { signi, lrig: ['WD07-004'] }, [{ atk: 1 }], { phase: 'ATTACK_SIGNI', policy, seed });
+      if (r.B.life_cloth.length === 5 && board.tops(r.B)[1] === 'WX14-053') n++;
+    }
+    return n;
+  };
+  eq(await blocked(DEFAULT_CPU_POLICY), 4, '🔴塞げるのにライフを割られる');
+  ok(await blocked(CPU_POLICIES['legacy-pendingattack']) < 4, '前提崩れ＝従来の挙動でも必ず塞ぐ');
+});
+test('v1.089 報告7e2d30fa: 《コードピルルク・E》の【出】＝グロウフェイズでも、引いた札をメインフェイズに出せる得を数えて使う', () => withSavedCursor(() => {
+  const CPU = 'CPU_OPPONENT', im = new InstanceMap<CardData>(cardMap);
+  const action = effectsMap.get('WX04-011')![0].action;
+  const pick = (policy: CpuPolicy) => {
+    const me = mkState({ signi: [null, null, null], hand: 0 }); me.field.lrig = ['WD03-004#1', 'WX04-011#1'];
+    me.hand = ['WD01-016#2', 'WX12-030#4', 'WD01-017#4', 'WD01-016#3']; me.energy = ['WD03-014#4', 'WD03-014#1', 'WD03-015#4', 'WX10-067#4'];
+    me.lrig_deck = ['WX09-004#1']; me.deck = ['WX10-067#2', 'WX01-084#2', 'WD03-015#3', 'WX02-060#1', 'WX12-030#2', 'WD03-015#2'];
+    const foe = mkState({ signi: ['WD04-017#g4', 'WX12-038#g4', 'WX14-053#g3'], hand: 2, energy: 2, lrig: ['WX20-Re09#g1'] });
+    const r = decideCpuInteractionResponse({ sourcePlayerId: CPU, sourceCardNum: 'WX04-011#1', effectId: 'WX04-011-E1', interaction: { type: 'CHOOSE', count: 1, options: [
+      { id: 'pay', label: '支払う（《青》）', action, available: true, costColors: ['青'] }, { id: 'skip', label: 'スキップ', action: { type: 'SEQUENCE', steps: [] }, available: true }] } } as never, {
+      hostId: 'HUMAN', cpuPlayerId: CPU, hostState: foe, guestState: me, cards: [...cardMap.values()], cardMap: im, effectsMap: new InstanceMap(effectsMap),
+      cpuPlan: normalizeCpuDeckPlan(null), policy, activePlayerId: CPU, turnPhase: 'GROW', turnCount: 4,
+    } as never);
+    return r?.kind === 'effect' ? r.selected[0] : `${r?.kind}`;
+  };
+  eq(pick(DEFAULT_CPU_POLICY), 'pay', '🔴3枚引けるのに断る');
+  eq(pick(CPU_POLICIES['legacy-growchoice']), 'skip', '前提崩れ＝従来の挙動で断らない');
+}));
+asyncTest('v1.089 報告cc3bf478: CPU が選んだ選択肢のログは、番号ではなくカードの文で出す', async () => {
+  const r = await board.scene({ hand: [board.plain(1)] }, { signi: [board.plain(1), null, null], hand: [board.plain(1)] }, [{ push: 'WX11-017-E1' }]);
+  const line = r.logs.find(l => l.startsWith('[CPU] 選択: ')) ?? '';
+  ok(/[①-④].+。/.test(line) && !/選択肢\d/.test(line), `🔴${line || r.logs.join(' / ')}`);
+});
+asyncTest('v1.089 報告d7773d02: アタック時に相手のシグニを倒せる《フィア＝カリ》（20000以上）を先にアタックさせ、空いた正面へ残りを通す', async () => {
+  const life = async (policy: CpuPolicy, delta: number) => {
+    const r = await board.scene({ signi: [null, null, board.plain(1)], life: [board.plain(1), board.plain(1), board.plain(1)] },
+      { signi: ['WX12-Re09', 'WX13-085#k', null], state: { temp_power_mods: [{ cardNum: 'WX13-085#k', delta }] } }, [{ steps: 3 }], { phase: 'ATTACK_SIGNI', active: 'B', policy });
+    return r.logs.find(l => /^\[CPU\] .+ がアタック$/.test(l)) ?? '';
+  };
+  ok((await life(DEFAULT_CPU_POLICY, 10000)).includes('フィア＝カリ'), '🔴塞がれている味方が残るのに後回し');
+  ok((await life(CPU_POLICIES['legacy-attackorder'], 10000)).includes('デュランダ'), '前提崩れ＝従来の挙動でカリが先');
+  ok((await life(DEFAULT_CPU_POLICY, 0)).includes('デュランダ'), '🔴20000 未満（倒せない）でもカリを先にする');
+});
+asyncTest('v1.089 報告2306438b: 「可能ならばアタックしなければならない」で格上へアタックするときは理由をログに出す・強制どうしは得な順', async () => {
+  const run = (lrig: string) => board.scene({ signi: [null, null, 'WX12-Re09'], lrig: [lrig] }, { signi: ['WD03-014', null, null] }, [{ steps: 3 }], { phase: 'ATTACK_SIGNI', active: 'B' });
+  const forced = (await run('WX20-Re08')).logs.join('/'), free = (await run('WD01-001')).logs.join('/');
+  ok(/Ｒ・Ｆ・Ｒは効果により、可能ならばアタックしなければならない.*Ｒ・Ｆ・Ｒ がアタック/.test(forced), `🔴${forced}`);
+  ok(!/Ｒ・Ｆ・Ｒ がアタック|しなければならない/.test(free), `🔴強制されていないのに格上へアタックする：${free}`);
+  const order = (orderForced: boolean) => pickCpuAttackZone({ attackable: [0, 1], forced: [0, 1], attackerPower: () => 5000, facingPower: z => z === 0 ? 15000 : null, orderForced });
+  eq([order(true), order(false)].join(), '1,0', '🔴強制どうしがゾーン番号順のまま');
 });
 
 void (async () => {

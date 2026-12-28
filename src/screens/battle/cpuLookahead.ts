@@ -2,6 +2,8 @@ import { usefulCoins } from './cpuCoins';
 import { centerLrigAttackBlock } from './lrigAttackGate';
 import { usageIdOf, usedCount } from '../../engine/usageKey';
 import { isZoneFrozen } from '../../engine/cheerZoneView';
+import { signiStackAt } from '../../engine/cheerZone';
+import { battleOutcome } from './battleOutcome';
 import type { CardData, PendingInteractionDef, PlayerState, TurnPhase } from '../../types';
 import type { CardEffect } from '../../types/effects';
 import {
@@ -13,8 +15,8 @@ import type { ExecResult } from '../../engine/execUtils';
 import { banishDestination, cardOf, matchesFilter, removeFromField, satisfiesSelectionConstraint } from '../../engine/execUtils';
 import { grantedEffectsOf, lrigStoreEffects } from '../../engine/grantedStore';
 import { crossSlotScore } from './cpuCrossSlot';
-import { calcFieldPowers, calcContinuousBlockedActions, checkActiveCondition, collectCrossGroups, collectCrossStates, collectHandGuardIconClasses, collectHandLimits, filterIconGated } from '../../engine/effectEngine';
-import { collectPlacedSelfOnPlayTriggers, onPlayOriginMatches } from '../../engine/triggerCollect';
+import { calcFieldPowers, isBattleBanishImmune, calcContinuousBlockedActions, checkActiveCondition, collectCrossGroups, collectCrossStates, collectHandGuardIconClasses, collectHandLimits, filterIconGated } from '../../engine/effectEngine';
+import { collectPlacedSelfOnPlayTriggers, collectZoneMovedTriggers, onPlayOriginMatches } from '../../engine/triggerCollect';
 import { currentRng, mulberry32, setRng, shuffle } from '../../engine/rng';
 import { effectProtectionCtxFields, effectProtectionMaterials } from './controller/effectProtectionCtx';
 import { makeFillDeployCaps } from './controller/execCtxDeps';
@@ -102,6 +104,8 @@ export interface LookaheadCtx {
    *   🔴旧＝先攻1ターン目に《ダウン》の【起】を「アタック1回ぶんの損」と数えて使わなかった。
    */
   noAttackPhase?: boolean;
+  /** 🆕2026-12-28＝進行中のアタックを済ませた盤面を作っている最中（入れ子にしない）。 */
+  inPendingAttack?: boolean;
   /** 🆕2026-12-19＝自分のカードのうちトラッシュを使う効果を持つ割合（0〜1・`trashFuelOf`）。`trashFuelValue` に掛ける。 */
   trashFuel?: number;
   /** 🆕2026-12-19（報告 9787360a）＝その盤面から浅く探索を続けたときの最善の点（`optionalCostSearch`）。渡さなければ直後の盤面だけで比べる。 */
@@ -304,6 +308,47 @@ export function energyUnits(n: number, pol: Pick<CpuPolicy, 'energyPlentyAt' | '
 export const guardLifeScale = (life: number): number => (life <= 0 ? 8 : life === 1 ? 3 : 1);
 
 /**
+ * 🆕2026-12-28（CPU観戦の報告 575a8608＝《コードメイズ　テッサク》で空いた正面を塞がない）＝
+ * **アタックを宣言した相手のシグニとのバトルを済ませた盤面**（宣言していなければそのまま）。
+ * 🔴旧＝宣言した相手はもうダウンしている＝「殴ってこないシグニ」としか見えず、アタックを受け止める・無効にする得が0点だった。
+ * ■ 効果で移動した印（`zone_moved_just`）の自分の【自】はバトルの前に解く（実戦と同じ順）。
+ * 割る枚数（【ダブルクラッシュ】【アサシン】【ランサー】・アタックできない等）は採点と同じ `crashLanesOf`。⚠ライフバースト・バニッシュ時の【自】は解かない。
+ */
+function afterPendingAttack(cpu0: PlayerState, opp0: PlayerState, ctx: LookaheadCtx): [PlayerState, PlayerState] {
+  const pend = opp0.pending_signi_battle;
+  if (!pend || (ctx.isCpuTurn ?? true) || ctx.inPendingAttack || (ctx.policy ?? DEFAULT_CPU_POLICY).pendingAttackAware <= 0) return [cpu0, opp0];
+  let cpu = cpu0;
+  let opp: PlayerState = { ...opp0, pending_signi_battle: undefined };
+  const attacker = signiStackAt(opp, pend.zoneIndex)?.at(-1);
+  if (!attacker || opp0.cancel_current_signi_attack) return [cpu, opp];
+  for (const moved of ctx.effectsMap ? cpu.zone_moved_just ?? [] : []) {
+    const { entries } = collectZoneMovedTriggers({
+      hostId: 'opp', guestId: 'cpu', meId: 'cpu', activeUserId: 'opp', turnPhase: ctx.turnPhase ?? 'ATTACK_SIGNI',
+      effectsMap: ctx.effectsMap!, cardMap: ctx.cardMap, genId: () => 'sim',
+    }, moved, cpu, opp, 'cpu', 'opp');
+    for (const e of entries) {
+      const r = e.playerId === 'cpu' && e.effect && simulateEffect(e.effect, e.cardNum, cpu, opp, { ...ctx, inLeaveTrigger: true, inPendingAttack: true });
+      if (r) { cpu = r.cpu; opp = r.opp; }
+    }
+  }
+  cpu = { ...cpu, zone_moved_just: null };
+  const powers = ctx.powersOf?.(cpu, opp);
+  if (scoringPowerOf(attacker, ctx, powers) <= 0) return [cpu, opp];
+  const lane = pend.targetOpZone === undefined ? crashLanesOf(opp, cpu, crashCtxOf(ctx, powers))[pend.zoneIndex] : undefined;
+  const facing = lane?.via === 'assassin' ? undefined : cpu.field.signi[pend.targetOpZone ?? 2 - pend.zoneIndex]?.at(-1);
+  if (facing && battleOutcome(scoringPowerOf(attacker, ctx, powers), scoringPowerOf(facing, ctx, powers)).banishDefender
+    && !(ctx.effectsMap && isBattleBanishImmune(facing, cpu, opp, false, ctx.effectsMap, ctx.cardMap, 'ATTACK_SIGNI'))) {
+    cpu = banishDestination(removeFromField(facing, cpu), opp, facing, { cardMap: ctx.cardMap }).state;
+  }
+  const n = opp0.no_damage_current_signi_attack ? 0 : lane?.count ?? 0;
+  if (n > 0) {
+    const crashed = cpu.life_cloth.slice(-n);
+    cpu = { ...cpu, life_cloth: cpu.life_cloth.slice(0, cpu.life_cloth.length - crashed.length), energy: [...cpu.energy, ...crashed] };
+  }
+  return [cpu, opp];
+}
+
+/**
  * 盤面の採点＝**CPU から見た有利さ**（パワー換算）。
  * 場のシグニの強さ（効果の点数＋パワーの一部）の差＋ライフ・手札・エナの枚数差
  * ＋**正面が空いているシグニの数の差**（正面が空いていればライフへアタックが通る）
@@ -328,7 +373,9 @@ export function evaluateBoard(cpu0: PlayerState, opp0: PlayerState, ctx: Lookahe
   // 🆕2026-12-28（報告 c72bd49a）＝このターン中に必ず失う手札・エナ・ライフは、もう無いものとして数える（`pendingSelfLoss`）。
   const settle = (st: PlayerState) => (ctx.policy ?? DEFAULT_CPU_POLICY).pendingSelfLoss > 0
     ? withPendingSelfLoss(st, id => (cardOf(ctx.cardMap, id) ?? ctx.cardMap.get(id))?.Guard === '1') : st;
-  const cpu = settle(cpu0), opp = settle(opp0);
+  // 🆕2026-12-28（報告 575a8608）＝進行中の相手のシグニのアタックは、このあとのバトルまで済んだ盤面で採点する（`pendingAttackAware`）。
+  const [cpuB, oppB] = afterPendingAttack(cpu0, opp0, ctx);
+  const cpu = settle(cpuB), opp = settle(oppB);
   // 🆕§5.7 `S-9`＝席ごとのポリシー（無ければ既定）。⚠`BOARD_WEIGHTS` を直接読むと A/B が効かない。
   const W = ctx.policy?.boardWeights ?? BOARD_WEIGHTS;
   const powersNow = ctx.powersOf?.(cpu, opp);
@@ -1457,6 +1504,39 @@ export function pickCpuChoiceByLookahead(pending: PendingInteractionDef, ctx: Ex
   } finally {
     setRng(prevRng);
   }
+}
+
+/**
+ * 🆕2026-12-28（報告 575a8608）＝**「してもよい」の する側が2つ以上あるとき（どのゾーンへ動かすか等）、どれをするかを解決した盤面で比べる**。
+ * 🔴旧＝する側から乱数で1つ選び、それと「しない」だけを比べていた＝たまたま悪い肢を引くと断っていた。
+ * する／しないの比較は `pickCpuOptionalCostByLookahead`（ここは する側の中だけ）。支払いのある肢が混ざる形は `null`＝従来どおり。
+ */
+export function pickCpuAcceptByLookahead(pending: PendingInteractionDef, ctx: ExecCtx, lctx: LookaheadCtx): string | null {
+  if ((lctx.policy ?? DEFAULT_CPU_POLICY).acceptLookahead <= 0) return null;
+  if (pending.type !== 'CHOOSE' || pending.multiSelect || pending.namePool || pending.nameDeclare || pending.opponentResponds
+    || pending.leaveSubstituteAsk || pending.costlessOpponentChoice || guessSpecOf(pending)) return null;
+  const avail = pending.options.filter(o => o.available);
+  const accepts = avail.filter(o => !isDeclineOption(o));
+  if (accepts.length < 2 || accepts.length === avail.length || accepts.some(o => o.costColors?.length || o.coinCost)) return null;
+  return pickCpuChoiceByLookahead({ ...pending, options: accepts }, ctx, lctx);
+}
+
+/**
+ * 🆕2026-12-28（報告 d7773d02＝《フィア＝カリ》を先にアタックさせない）＝**アタックしたときの【自】を実際に解決すると、相手のシグニが減るか**
+ *   （パワー0以下になる・場を離れる）。効果の種類ではなく結果で見る＝「パワーが20000以上の場合、－10000」のような条件もいまの盤面で決まる。
+ */
+export function attackOpensLane(id: string | undefined, cpu: PlayerState, opp: PlayerState, lctx: LookaheadCtx): boolean {
+  if (!id) return false;
+  const alive = (c: PlayerState, o: PlayerState) => {
+    const powers = lctx.powersOf?.(c, o);
+    return o.field.signi.filter(z => z?.length && scoringPowerOf(z.at(-1)!, lctx, powers) > 0).length;
+  };
+  let c = cpu, o = opp;
+  for (const e of cpuAttackTriggerEffectsOf(id, 'ON_ATTACK_SIGNI', cpu, opp, lctx)) {
+    const r = simulateEffect(e, id, c, o, lctx);
+    if (r) { c = r.cpu; o = r.opp; }
+  }
+  return alive(c, o) < alive(cpu, opp);
 }
 
 /**

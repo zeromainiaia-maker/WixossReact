@@ -1,6 +1,7 @@
 // 🆕§5.7 `S-5c` 第3段（2026-09-18）＝シグニアタックのバトル解決（`resolvePendingSigniBattleFor`・1,588行）を
 //   `BattleScreen` から**逐語で移設**し、材料と I/O を `PerformCtx` で注入にした（人間・CPU 共用）。
 // ⚠可否の判定はここに書かない。⚠`loading` の確認は画面のラッパ。
+import { attackWaitsForTriggers } from './justFlags';
 import { usageIdOf, usedCount } from '../../../engine/usageKey';
 import { energyAddedIo } from './energyAddedCommit';
 import { clearSigniMarks } from '../../../engine/signiZoneMove';
@@ -262,6 +263,9 @@ export async function resolvePendingSigniBattleFor(
     //   バトルのクラッシュが**チェックゾーンを上書きして前のカードが消えた**（《コードドリフト　ファイトラ》・自己対戦の VANISH）。
     //   チェックゾーンが空けば盤面が変わる＝呼び手（画面の見張り・CPU・ヘッドレス）はそこで呼び直す。
     if (myS.field.check || opS.field.check || (myS.pending_crashed_cards?.length ?? 0) > 0 || (opS.pending_crashed_cards?.length ?? 0) > 0) return;
+    // 🔴2026-12-28（報告 cad2d72d）＝**「〜した直後」の印（ゾーン移動・手札捨て・ドライブ等）が残っているうちはバトルしない**
+    //   ＝アタック時の【自】で動いたシグニの「移動したとき、パワーを＋3000」がバトルの後に発動していた。印を処理すれば盤面が変わり、呼び手が呼び直す。
+    if (attackWaitsForTriggers(myS, opS)) return;
     // ⚠`loading`（画面の操作ロック）の確認は画面側のラッパが行う。
     const { zoneIndex, targetOpZone } = myS.pending_signi_battle;
     const isSideAttack = targetOpZone !== undefined; // 【側面アタック】: 指定ゾーンを攻撃・ライフダメージなし

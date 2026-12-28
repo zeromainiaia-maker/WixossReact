@@ -236,11 +236,13 @@ export function pickCpuAttackZone(p: {
    *   🔴旧＝《白羅星　フルムーン》（合計一度しかアタックできない）を受けて、ライフ2の相手の空いた正面を殴らず、シグニを1体倒して終わった。
    */
   attacksLeft?: number;
+  /** 🆕2026-12-28＝強制されているシグニが複数いるときも、その中で得な順に選ぶ（省略＝ゾーン番号順）。 */
+  orderForced?: boolean;
 }): number | null {
   const attackable = [...p.attackable].sort((a, b) => a - b);
   if (attackable.length === 0) return null;
   const forced = attackable.filter(z => (p.forced ?? []).includes(z));
-  if (forced.length > 0) return forced[0];
+  if (forced.length > 0) return (p.orderForced ? pickCpuAttackZone({ ...p, attackable: forced, forced: [] }) : null) ?? forced[0];
   const rows = attackable.map(z => {
     const v = cpuAttackValueOf(p.attackerPower(z), p.facingPower(z));
     const crashes = p.crashes ? p.crashes(z) : (v === 'life' ? 1 : 0);
