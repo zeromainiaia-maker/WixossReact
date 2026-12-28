@@ -3193,6 +3193,23 @@ const _abilityBlockCache = new Map<string, ReadonlyMap<string, string>>();
 export function getAbilityBlockTexts(card: CardData): ReadonlyMap<string, string> {
   const cached = _abilityBlockCache.get(card.CardNum);
   if (cached) return cached;
+  // 🔴2026-12-28＝解析の後処理（`normalize*`）も同じカードの原文をここへ引きに来る。旧＝そのたびに解析し直し、
+  //   スタックがあふれるまで自分を呼び続けていた（231枚・1枚で最大1.6秒）。⇒ 解析中は途中の対応表を返し、
+  //   途中で引かれたときだけ、出来上がった対応表でもう1回解析する。
+  const busy = _abilityBlockBusy.get(card.CardNum);
+  if (busy) { busy.asked = true; return busy.map; }
+  const run: { map: ReadonlyMap<string, string>; asked: boolean } = { map: new Map(), asked: false };
+  _abilityBlockBusy.set(card.CardNum, run);
+  try {
+    run.map = collectAbilityBlockTexts(card);
+    if (run.asked) run.map = collectAbilityBlockTexts(card);
+  } finally { _abilityBlockBusy.delete(card.CardNum); }
+  _abilityBlockCache.set(card.CardNum, run.map);
+  return run.map;
+}
+const _abilityBlockBusy = new Map<string, { map: ReadonlyMap<string, string>; asked: boolean }>();
+
+function collectAbilityBlockTexts(card: CardData): ReadonlyMap<string, string> {
   // 収集フラグと既存ログは呼び出し前の状態へ必ず戻す
   // （build:effects が全カード分を貯めている最中に呼ばれても壊さない）。
   const prevFlag = _collectSourceText;
@@ -3210,7 +3227,6 @@ export function getAbilityBlockTexts(card: CardData): ReadonlyMap<string, string
     for (const [k, v] of prevEntries) _sourceTextLog.set(k, v);
     _collectSourceText = prevFlag;
   }
-  _abilityBlockCache.set(card.CardNum, map);
   return map;
 }
 

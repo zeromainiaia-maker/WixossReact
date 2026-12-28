@@ -63,16 +63,19 @@ const classify = (line, key) => {
   }
   return { write, read };
 };
+// コメント行は数えない（注記に key 名が出るだけで「消費」ではない）。
+const isComment = (line) => { const t = line.trim(); return t.startsWith('//') || t.startsWith('*') || t.startsWith('/*'); };
+const texts = corpus.map(({ text }) => text.split(NL).filter(l => !isComment(l)).join(NL));
 for (const key of keys) {
   let writes = 0, reads = 0;
-  for (const { text } of corpus) {
-    for (const line of text.split(NL)) {
-      const t = line.trim();
-      // コメント行は数えない（注記に key 名が出るだけで「消費」ではない）。
-      if (t.startsWith('//') || t.startsWith('*') || t.startsWith('/*')) continue;
-      const c = classify(line, key);
+  // キー名が出る行だけを見る（全部の行を読むと、キーの数 × ソース全体で17秒かかっていた）。
+  for (const text of texts) {
+    for (let at = text.indexOf(key); at >= 0;) {
+      const from = text.lastIndexOf(NL, at) + 1, to = text.indexOf(NL, at), end = to < 0 ? text.length : to;
+      const c = classify(text.slice(from, end), key);
       if (c.read) reads++;
       else if (c.write) writes++;
+      at = text.indexOf(key, end);
     }
   }
   rows.push({ key, writes, reads });

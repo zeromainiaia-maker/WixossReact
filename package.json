@@ -1,7 +1,7 @@
 {
   "name": "wixossreact",
   "private": true,
-  "version": "1.085",
+  "version": "1.086",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -10,7 +10,7 @@
     "build:effects": "tsx scripts/buildEffectsJson.ts && node scripts/fixLrigColorFilters.mjs && tsx scripts/fillSourceTextPayloads.ts",
     "verify": "tsx scripts/verifyEffects.ts",
     "smoke": "tsx scripts/smokeTest.ts",
-    "golden": "tsx scripts/goldenTest.ts",
+    "golden": "node scripts/runGolden.mjs",
     "reports": "node scripts/fetchReports.mjs",
     "fuzz": "tsx scripts/selfPlayFuzz.ts",
     "selfplay": "tsx scripts/headlessSelfPlay.ts",
@@ -28,7 +28,7 @@
     "regen": "tsx scripts/decompileEffects.ts --sheets && node scripts/genReviewRepr.mjs && node scripts/groupSimilar.mjs --all && node scripts/groupBySentence.mjs --all",
     "gates": "node scripts/runGates.mjs",
     "verify:browser": "node scripts/verifyBrowser.mjs",
-    "lint": "eslint . --cache --cache-location node_modules/.cache/eslint/",
+    "lint": "eslint . --concurrency 4 --cache --cache-location node_modules/.cache/eslint/",
     "preview": "vite preview",
     "census:timing": "tsx scripts/timingCensus.ts",
     "census:wiring": "tsx scripts/censusWiring.ts",

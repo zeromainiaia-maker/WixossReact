@@ -31,7 +31,7 @@ WixossカードゲームのReactクローン実装。
   - 🔴**止め時は「残枚数」ではなく「1バッチあたりの新型数」＝連続3バッチで新型0 なら監査を止める**（台帳＝`scripts/archive/scratchpad/semantic_audit_sheet1_round4/TYPE_LEDGER.md`）。
   - 🔴**偽陽性は必ず `scripts/semanticAuditExtract.mjs` の「追加の読み方ルール」へ還元する**（現在 規則1〜16）。還元しないと**次の50枚で同じものを読まされる**。⚠偽陽性は全部「engine が JSON の見た目を裏で読み替えている」型（did-it ゲート／`OPPONENT_PAY_OPTIONAL` の既定の極性／STUB の id 名）。
   - 🆕**監査ラウンド中の固定費**＝**作業中は `golden -- --only` ＋ `smoke` だけ／full `gates` はセッション末1回／簿記もセッション末1回（バッチ中は台帳1行）／メールは5行以内**。⚠`src/engine/` `src/screens/` を触る回はフル手順（PLAN §2.1〜2.5）に戻る。
-- 🆕**④ゲートの回し方**＝**速いレーンは1件ごとに `golden -- --only` ＋ `smoke` だけ。`npm run gates` は10件たまってから1回。** ⚠`gates` 116秒のうち **golden が102秒（88%）**＝1件ごとに回すと golden を毎回払う。
+- 🆕**④ゲートの回し方**＝**速いレーンは1件ごとに `golden -- --only` ＋ `smoke` だけ。`npm run gates` は10件たまってから1回。** （2026-12-28＝`gates` は約1分・golden だけなら約30秒）
 - 🆕**⑤実機の要否は「触ったディレクトリ」で機械的に決める**（PLAN §2.2）：**`src/screens/` を触った回**と**新しい型・機構を足した回**は**実機まで必須**。**`src/data/` `src/engine/` `public/data/` だけの回は④まででよい**（実機不要）。判定した理由を BUGFIXES に1行書く。
 - 🆕**⑥簿記は速いレーンなら10件まとめて1回**（BUGFIXES は**真因1行／影響枚数／検証コマンド／反転確認の有無**の約10行）。遅いレーン・機構変更のときだけ `/baton` フル。
 - **CSV の順番を必ず維持する**（スクリプト内の `sorted` ロジックで対応済み）
@@ -56,7 +56,7 @@ WixossカードゲームのReactクローン実装。
 - `npm run regen` — **decompileシート全10枚＋下流（genReviewRepr/groupSimilar/groupBySentence）を一括再生成（UTF-8直書き）**。旧手順の「⚠Bash の `>` で1枚ずつリダイレクト」は不要（PowerShell の `>` が UTF-16 を書いて下流を壊す事故を構造的に回避。下流3スクリプトには UTF-16 混入ガードもあり、混入時は即 exit 1）
 - `npm run typecheck` — 型チェック（CIと同じ／必須）。🆕🔴**`scripts/` は見ていない**（`tsc -b` → `tsconfig.app.json` の `include: ["src"]`）＝**`scripts/goldenTest.ts` などに型の合わない式が残っても緑**（2026-09-05・`O-147` で実測＝`base.filter` が残ったまま typecheck を通り、golden の実行時例外で初めて出た）。⇒ **`scripts/` を直したら `npm run golden` を実際に走らせるまで「直った」と言わない。**🔑**逆に `src/screens/` の純関数（React 非依存）は golden から import できる**＝判定ロジックは実機ではなく golden で網羅する。
 - `npm run smoke` — 全効果10582件を自動実行し CRASH/HANG/INVARIANT 検出（現状 全0）
-- `npm run golden` — DSLアクション型＋C1トリガー収集の結果を assert（**現状 5514/5514 PASS・全件 約3〜5分**）。🆕**2026-08-25＝テスト名フィルタを追加**＝`npm run golden -- --only "<部分文字列>"` で絞れる（**約1.5秒**・複数指定可＝OR・名前一覧は `npm run golden -- --list`・0件マッチは exit 1）。🔴**フィルタ実行の PASS/FAIL は全件実行と等価ではない**（`goldenTest.ts:155` の POOL カーソルがテスト間で共有される可変状態＝スキップすると後続テストが引くカードが変わり**両方向に化けうる**）＝**1巡を閉じる前に必ずフィルタなしで全件を回す**（PLAN §2.1 ④）。⚠`npm run gates`・CI は常に全件
+- `npm run golden` — DSLアクション型＋C1トリガー収集の結果を assert（**現状 5518/5518 PASS・全件 約30秒**＝`scripts/runGolden.mjs` が6プロセスで分担・`GOLDEN_JOBS=1` で1プロセス）。`npm run golden -- --only "<部分文字列>"` で絞れる（複数指定可＝OR・名前一覧は `-- --list`・0件マッチは exit 1）。🔑**札の引き位置と乱数は1本ごとにテスト名から決まる**（2026-12-28）＝絞っても分担しても引く札は同じ。🔴テストは、ほかのテストが書き換えた変数に頼らない（別のプロセスで動く）。1巡を閉じる前にフィルタなしで全件を回す。⚠`npm run gates`・CI は常に全件
 - `npm run fuzz` — 乱択 自己対戦ファズ＝進化盤面で効果連鎖し相互作用/複製バグ検出（現状 全0・シード再現可）
 - `npm run census` — 語彙センサス＝過剰効果/幻覚の両方向計器（高シグナル1872ベースライン・超過で exit 1）。消化は `npm run census:clusters`（文型クラスタ表）→parser規則→`npm run build:effects`→`node scripts/heldReview.mjs` 一括採用（手順は PLAN.md §5c・§4「次の一手」）
 - **`npm run census:timing`** — **timing 語彙センサス（2026-07-12新設）＝「【自】なのに timing 判定が全て外れて `ON_PLAY`（＝場に出たとき）へフォールバックした効果」**を原文トリガー句でクラスタリング（`docs/_timing_census.txt`）。**engine に収集関数があるのに parser がその timing を生成していない穴**を炙り出す計器＝上位クラスタは parser に regex 1本足すだけで直ることが多い（PLAN §3 Opusタスク16）。ゲートではない（exit 0）

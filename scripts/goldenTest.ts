@@ -48,8 +48,7 @@ import { fillSourceTextPayloads, stampSpellTargetDeclare, stampConditionAtResolu
 import { printedKeywordCosts, PRINTED_KEYWORD_COST_KEYS } from '../src/data/keywordCosts';
 import { detectLeftFieldSigni, detectLeftFieldSigniToTrash } from '../src/engine/boardDiff';
 import { powerMinusMultiplier, collectDownProtectedSigni, collectAbilityProtectedSigni, collectAttackNegationProtectedSigni, collectAbilityGainProtectedSigni, collectMultiAcceLimits, collectMultiAcceSigni, collectHandLimits, collectGuardAlternativeCost, collectGuardTrashSelfSigni } from '../src/engine/effectEngine';
-import { abilityBlockTextsInParts } from './abilityBlockParts';
-import { buildEffectsMap, parseCardEffects, primeAbilityBlockTexts, abilityBlockTextOf, DISTINCT_BATCH5C, inferDistinctKind, distinctConstraintOf } from '../src/data/effectParser';
+import { buildEffectsMap, parseCardEffects, getAbilityBlockTexts, primeAbilityBlockTexts, abilityBlockTextOf, DISTINCT_BATCH5C, inferDistinctKind, distinctConstraintOf } from '../src/data/effectParser';
 import { parseRevealPickDescriptor, parseStoryFilter } from '../src/data/parserUtils';
 import { PRINTED_KEYWORD_COST_KEYS } from '../src/data/keywordCosts';
 import { LRIG_BARRIER_CARD, SIGNI_BARRIER_CARD } from '../src/engine/execUtils';
@@ -858,18 +857,13 @@ function manualEffect(cardNum: string, effectId: string): CardEffect {
 
 // ── テストフレームワーク ──
 //
-// 開発ループ用のテスト名フィルタ（2026-08-25 追加。全件は1回 約88秒かかるので、1本直すたびに全部走らせない）
-//   npm run golden                          … 従来どおり全件（引数なし＝挙動も出力行数も一切変わらない）
+//   npm run golden                          … 全件（`runGolden.mjs` が6つのプロセスで分担する・約30秒）
 //   npm run golden -- --only "O-65"         … テスト名の部分一致で絞る（--only は複数指定可＝OR）
 //   npm run golden -- --list                … 全テスト名を列挙する（フィルタ文字列を探すのに使う）
 //
-// 🔴 フィルタ実行の PASS/FAIL は全件実行と等価ではない。下の POOL カーソル `cursor` は
-//    モジュールグローバルの可変状態で、`fill()`／`mkState()` 経由でテストごとに前進する
-//    ＝テストをスキップすると後続テストが引くカードが変わる（一部のテストが `withSavedCursor`
-//    で退避しているのはこのため）。**通るはずのテストが落ちる／落ちるはずのテストが通る**の
-//    両方向に化けうるので、**1巡を閉じる前に必ずフィルタなしで全件を回すこと**（PLAN §2.1 ④）。
 // 🔴 0件マッチは exit 1 で落とす（タイプミスが「PASS 0 / FAIL 0」＝緑に見える vacuous PASS を作らない）。
-// ⚠ `npm run gates`（scripts/runGates.mjs:38）と CI は引数なしで spawn する＝常に全件。ここは変えない。
+// ⚠ 札の引き位置と乱数は1本ごとにテスト名から決まる（`isolate`）＝絞っても分担しても引く札は同じ。テスト名を変えると札も変わる。
+//   ほかのテストが書き換えた変数には頼らない（分担すると別のプロセスになる）。
 const goldenArgv = process.argv.slice(2);
 const onlyFilters: string[] = [];
 for (let i = 0; i < goldenArgv.length; i++) {
@@ -878,8 +872,6 @@ for (let i = 0; i < goldenArgv.length; i++) {
   else if (a.startsWith('--only=')) { const v = a.slice('--only='.length); if (v) onlyFilters.push(v); }
 }
 const listMode = goldenArgv.includes('--list');
-// 全件実行だけ＝全カードの原文の解析を先に分担して済ませる（`abilityBlockParts.ts`。絞り込みは使う札だけその場で解析する）。
-if (!listMode && !onlyFilters.length) for (const [num, entries] of await abilityBlockTextsInParts([...cardMap.values()])) primeAbilityBlockTexts(num, entries);
 const listedNames: string[] = [];
 let ranCount = 0, skippedCount = 0;
 
@@ -889,30 +881,66 @@ let pass = 0; const fails: string[] = [];
 //   この計測で見つけた（effectParser.ts の再帰下降パーサに未メモ化の重複呼び出しがあった＝O-… 参照）。
 //   既定は無効（`GOLDEN_TIMING` 未設定なら分岐コスト以外ゼロ）＝次に遅くなったときの一次切り分け用に残す。
 const __TIMING_DEBUG__ = !!process.env.GOLDEN_TIMING;
+/**
+ * 🆕2026-12-28＝**1本ごとに、札の引き位置（`cursor`）と乱数の種をテスト名から決める**＝他のテストの有無・順番・乱数に左右されない。
+ * 🔴旧＝引き位置を全テストで共有し、途中に乱数を使うテストがあった＝実行のたびに引く札がずれ、関係ないテストがたまに落ちた。
+ */
+function isolate(name: string) {
+  let h = 2166136261;
+  for (let i = 0; i < name.length; i++) h = Math.imul(h ^ name.charCodeAt(i), 16777619);
+  cursor = (h >>> 0) % POOL.length;
+  Math.random = seededRandom(h >>> 0);
+}
+function seededRandom(seed: number): () => number {
+  let a = seed;
+  return () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+/** 分担の実行（`scripts/runGolden.mjs`）＝自分の受け持ちだけを動かし、結果をファイルに書く。 */
+const shard = process.env.GOLDEN_SHARD ? JSON.parse(process.env.GOLDEN_SHARD) as { k: number; n: number; assign: string; out: string } : null;
+const shardAssign: Record<string, number> = shard ? JSON.parse(fs.readFileSync(shard.assign, 'utf8')) : {};
+if (shard) {
+  // 全カードの原文の解析（あちこちのテストが使う）を分担し、結果を持ち寄る。保存はしない＝毎回いまの parser で計算する。
+  const file = (k: number) => `${shard.assign}.blocks${k}`;
+  const own = [...cardMap.values()].filter((_c, i) => i % shard.n === shard.k).map(c => [c.CardNum, [...getAbilityBlockTexts(c)]]);
+  fs.writeFileSync(file(shard.k) + '.tmp', JSON.stringify(own));
+  fs.renameSync(file(shard.k) + '.tmp', file(shard.k));
+  for (let k = 0; k < shard.n; k++) {
+    while (!fs.existsSync(file(k))) await new Promise(done => setTimeout(done, 50));   // 途中で落ちた分担があれば runGolden.mjs が全部止める
+    for (const [num, entries] of JSON.parse(fs.readFileSync(file(k), 'utf8')) as [string, [string, string][]][]) primeAbilityBlockTexts(num, entries);
+  }
+}
+let registered = 0;
+const ranIndexes: number[] = [], failIndexes: number[] = [], ranTimes: [string, number][] = [];
+const mine = (name: string, index: number) => !shard || (shardAssign[name] ?? index % shard.n) === shard.k;
 function test(name: string, fn: () => void) {
+  const index = registered++;
+  if (!mine(name, index)) return;
   if (listMode) { listedNames.push(name); return; }
   if (onlyFilters.length && !onlyFilters.some(f => name.includes(f))) { skippedCount++; return; }
   ranCount++;
-  const __t0 = __TIMING_DEBUG__ ? process.hrtime.bigint() : 0n;
+  const __t0 = process.hrtime.bigint(), failsBefore = fails.length;
+  isolate(name);
   // 🔴2026-12-27＝非同期の関数を渡すと失敗が見えない（必ず通ったことになる）＝`asyncTest` を使わせる。
   try { if ((fn() as unknown) instanceof Promise) throw new Error('非同期のテストは asyncTest で登録する'); pass++; } catch (e) { fails.push(`${name}: ${(e as Error).message}`); }
   // 🆕2026-10-23＝`GOLDEN_CURSOR_TRACE=1` で各テスト後の POOL カーソルを出す（無関係なテストが落ちたら、2つの版の出力の diff で最初にずれたテストが分かる）。
   if (process.env.GOLDEN_CURSOR_TRACE) console.error(`CURSOR ${cursor} :: ${name}`);
-  if (__TIMING_DEBUG__) {
-    const ms = Number(process.hrtime.bigint() - __t0) / 1e6;
-    if (ms > 50) console.error(`TIMING ${ms.toFixed(1)}ms :: ${name}`);
-  }
+  const ms = Number(process.hrtime.bigint() - __t0) / 1e6;
+  ranIndexes.push(index); ranTimes.push([name, Math.round(ms)]);
+  if (fails.length > failsBefore) failIndexes.push(index);
+  if (__TIMING_DEBUG__ && ms > 50) console.error(`TIMING ${ms.toFixed(1)}ms :: ${name}`);
 }
 /**
  * 🆕2026-12-04（§5.3 `O-586`）＝**非同期のテスト**（`performArts` など実行関数を `PerformCtx` で回す）。
  * 同期の `test` を全部回したあとに順に await する（`cursor` は共有なので順番は登録順で固定）。
  */
-const asyncTestQueue: { name: string; fn: () => Promise<void> }[] = [];
+const asyncTestQueue: { name: string; index: number; fn: () => Promise<void> }[] = [];
 function asyncTest(name: string, fn: () => Promise<void>) {
+  const index = registered++;
+  if (!mine(name, index)) return;
   if (listMode) { listedNames.push(name); return; }
   if (onlyFilters.length && !onlyFilters.some(f => name.includes(f))) { skippedCount++; return; }
   ranCount++;
-  asyncTestQueue.push({ name, fn });
+  asyncTestQueue.push({ name, index, fn });
 }
 function eq(a: unknown, b: unknown, m = '') { if (a !== b) throw new Error(`${m} expected=${b} got=${a}`); }
 function ok(c: boolean, m = '') { if (!c) throw new Error(m || 'assert false'); }
@@ -35834,7 +35862,10 @@ test('2026-12-15 バグ報告 4d68a928 CPU：アタックで倒せる相手の�
   const K1 = 'WX01-039#1', K2 = 'WX01-039#2', ROUND = 'WX01-060#g1';
   const idle = { me: mkState({ signi: [K1, null, K2], energy: 5 }), opp: mkState({ signi: [null, null, ROUND], life: 1, hand: 0, energy: 2 }) };
   // 【起】《赤》《ダウン》でラウンドをバニッシュした盤面＝エナ-1・右のカノンがダウン・ラウンドは相手のエナへ。
-  const used = { me: mkState({ signi: [K1, null, K2], energy: 4, down: [false, false, true] }), opp: mkState({ life: 1, hand: 0, energy: 3 }) };
+  const used = {
+    me: { ...idle.me, energy: idle.me.energy.slice(1), trash: [...idle.me.trash, idle.me.energy[0]], field: { ...idle.me.field, signi_down: [false, false, true] } } as PlayerState,
+    opp: { ...idle.opp, energy: [...idle.opp.energy, ROUND], field: { ...idle.opp.field, signi: [null, null, null] } } as PlayerState,
+  };
   const ev = (b: typeof idle, pol = DEFAULT_CPU_POLICY) => evaluateBoard(b.me, b.opp, { ...lctx, policy: pol });
   ok(ev(idle) > ev(used), `🔴アタックで倒せるシグニを【起】で先に除く盤面のほうが高い（何もしない ${ev(idle)} / 【起】 ${ev(used)}）`);
   const legacy = patchCpuPolicy(DEFAULT_CPU_POLICY, 'battleDoomedOpp=0');
@@ -38577,14 +38608,13 @@ test('task12(xxxix) batch2 WX22-006-E1-G2: trash-to-deck enforces non-精元 and
     ok(!first.done && first.pending.type === 'SELECT_TARGET', 'constraint forces interactive selection');
     const good = finish(resumeSelectTarget(allowed, first.pending as never, { ...ctx, ownerState: first.ownerState, otherState: first.otherState, logs: first.logs }), ctx);
     ok(good.done && allowed.every(n => good.ownerState.deck.includes(n)), 'seven legal distinct names move to deck');
-    const sameName = [...cardMap.values()].filter(c => c.Type === 'シグニ' && !(c.CardClass ?? '').includes('精元'))
-      .reduce((groups, c) => groups.set(c.CardName, [...(groups.get(c.CardName) ?? []), c.CardNum]), new Map<string, string[]>());
-    const pair = [...sameName.values()].find(nums => nums.length >= 2)!;
-    ok(!!pair, 'two distinct card numbers with the same name exist');
+    // 同名で番号の違う2枚は実カードに無い（本体は名前ごとに1枚）＝1枚目の写しを別の番号で用意する。
+    const pair = [allowed[0], 'TEST-SAME-NAME'];
+    const withTwin = new Map(cardMap as Map<string, CardData>).set(pair[1], { ...cardMap.get(allowed[0])!, CardNum: pair[1] });
     const rest = [...cardMap.values()].filter(c => c.Type === 'シグニ' && !(c.CardClass ?? '').includes('精元') && c.CardName !== cardMap.get(pair[0])?.CardName)
       .filter((c, i, a) => a.findIndex(x => x.CardName === c.CardName) === i).slice(0, 5).map(c => c.CardNum);
     const duplicate = [pair[0], pair[1], ...rest];
-    const badCtx = mkCtx({}, {}, source);
+    const badCtx = { ...mkCtx({}, {}, source), cardMap: withTwin };
     badCtx.ownerState.trash = duplicate;
     const badFirst = executeEffect(manualEffect(source, 'WX22-006-E1-G2'), badCtx);
     // 🆕2026-12-05＝名前が6種しかない＝「対象の…７枚」を満たせない＝**選ばせず1枚も動かさない**（公式FAQ `WX17-028`／`WX14-030` と同じ一般則）。
@@ -42866,7 +42896,8 @@ test('task12(l) POWER_MODIFY_PER_HAND_COUNT: owner/count/filter/until/excludeSel
   eq((r.otherState.temp_power_mods ?? []).length, 0, '相手側を誤って強化しない');
 });
 
-test('task12(l) SONG/TRAPを含むfresh全効果: AUTOの未展開GRANT_EFFECTは0件', () => {
+// 全カードを解析し直す重いテスト＝4つに分ける（分担の実行で別々のプロセスに乗る）。
+for (const part of [0, 1, 2, 3]) test(`task12(l) SONG/TRAPを含むfresh全効果: AUTOの未展開GRANT_EFFECTは0件（${part + 1}/4）`, () => {
   const bad: string[] = [];
   const walk = (a: EffectAction, id: string) => {
     if (a.type === 'GRANT_EFFECT' && a.rawText && !a.effect) bad.push(id);
@@ -42874,9 +42905,9 @@ test('task12(l) SONG/TRAPを含むfresh全効果: AUTOの未展開GRANT_EFFECT�
     if (a.type === 'CONDITIONAL') { walk(a.then, id); if (a.else) walk(a.else, id); }
     if (a.type === 'CHOOSE') a.choices.forEach(c => walk(c.action, id));
   };
-  for (const card of cardMap.values()) {
-    for (const e of parseCardEffects(card)) if (e.parseStatus === 'AUTO') walk(e.action, e.effectId);
-  }
+  [...cardMap.values()].forEach((card, i) => {
+    if (i % 4 === part) for (const e of parseCardEffects(card)) if (e.parseStatus === 'AUTO') walk(e.action, e.effectId);
+  });
   eq(bad.length, 0, `未展開AUTO: ${bad.join(',')}`);
 });
 
@@ -50529,7 +50560,7 @@ test('続き386 群A WXDi-P08-004-E1: 白アシストでバウンス、非該当
   // 🔴**`fresh()` は POOL カーソル依存＝前のテストが引く枚数が変わると別のカードが来る**（B9 で実測＝
   //   離場置換（「代わりに〜してもよい」）を持つ `WX26-CP1-047` が来てバウンスが不発になり FAIL した）。
   //   ⇒ バウンスされることだけを見たいので**能力を持たないシグニ**に固定する。
-  const target = findCard(c => isSigni(c) && (!c.EffectText || c.EffectText === '--'));
+  const target = findCard(c => isSigni(c) && (!c.EffectText || c.EffectText === '-'));
   const yesCtx = mkCtx({ lrig: [batch386Center('緑')], assistL: [batch386Assist('白')] }, { signi: [target, null, null] }, 'WXDi-P08-004');
   const yes = finish(executeEffect(effect, yesCtx), yesCtx);
   eq(yes.otherState.field.signi[0], null, '白アシストだけで白分岐を実行');
@@ -51110,6 +51141,7 @@ for (const spec of batch390Cases) {
     eq(JSON.stringify(ability.action), JSON.stringify(spec.action), `${spec.cardNum}: live の具体actionを内側へ維持`);
 
     const owner = batch390SatisfyingState(spec.cardNum);
+    if (spec.cardNum === 'WXDi-P07-001') owner.hand = owner.hand.map(() => SIGNI_L1);   // 場に出せるシグニを手札に持たせる
     // 🆕`WXDi-D05-011` の付与【自】は「この効果を**対戦相手のセンタールリグのレベルと同じ回数**行う」
     //   （2026-08-31 続き757・§5.2）＝相手センターが居ないと**選択数0で何も起きないのが正しい**。
     //   ⚠この盤面は「Lv1のセンターが1体いる」＝1回だけ実行される状態に揃える（下で0回側も反証する）。
@@ -116635,9 +116667,27 @@ test('v1.085 能力を失ったエナの《サーバント》は【マルチエ�
   eq(wild({ abilities_removed: [`${servant}#1`] }, `${servant}#2`), true, '失っていないもう1枚は払える');
 }));
 
+test('v1.086 原文の解析が、スタックがあふれるまで自分を呼び続けない（旧＝231枚・1枚で最大1.6秒）', () => {
+  // 番号を変えた写し＝解析の結果が残っていない状態から測る。ふつうは数ミリ秒。
+  for (const num of ['WXK07-041', 'PR-442', 'WXK08-065']) {
+    const copy = { ...cardMap.get(num)!, CardNum: `${num}-TEST` }, t0 = performance.now();
+    const texts = getAbilityBlockTexts(copy), ms = performance.now() - t0;
+    ok(texts.size > 0, `${num}: 原文が引けない`);
+    ok(ms < 400, `🔴${num}: 解析に ${Math.round(ms)}ミリ秒`);
+  }
+});
+
 void (async () => {
 for (const t of asyncTestQueue) {
+  const t0 = performance.now(), failsBefore = fails.length;
+  isolate(t.name);
   try { await t.fn(); pass++; } catch (e) { if (process.env.GOLDEN_STACK) console.error(String((e as Error).stack).slice(0, 900)); fails.push(`${t.name}: ${(e as Error).message}`); }
+  ranIndexes.push(t.index); ranTimes.push([t.name, Math.round(performance.now() - t0)]);
+  if (fails.length > failsBefore) failIndexes.push(t.index);
+}
+if (shard) {
+  fs.writeFileSync(shard.out, JSON.stringify({ registered, ran: ranIndexes, times: ranTimes, fails: fails.map((message, i) => ({ index: failIndexes[i], message })) }));
+  process.exit(0);
 }
 if (listMode) {
   listedNames.forEach(n => console.log(n));
@@ -116652,8 +116702,7 @@ if (onlyFilters.length && ranCount === 0) {
 }
 console.log(`PASS ${pass} / FAIL ${fails.length}  (計 ${pass + fails.length})`);
 if (onlyFilters.length) {
-  console.log(`⚠ --only 実行（${ranCount} 本実行 / ${skippedCount} 本スキップ）＝この結果は権威ではない。`);
-  console.log('  テスト間で POOL カーソル(cursor)が共有されるため、PASS/FAIL は全件実行と一致しない（両方向に化けうる）。');
+  console.log(`⚠ --only 実行（${ranCount} 本実行 / ${skippedCount} 本スキップ）。`);
   console.log('  1巡を閉じる前に必ず `npm run golden`（フィルタなし）で全件を回すこと。');
 }
 if (fails.length) { console.log('\n--- FAIL ---'); fails.forEach(f => console.log('  ✗ ' + f)); process.exit(1); }

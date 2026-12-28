@@ -32,4 +32,9 @@ export default defineConfig([
       'no-control-regex': 'warn',
     },
   },
+  {
+    // scripts/ に React の部品は無い＝React 用の規則は見る物が無いのに、goldenTest.ts だけで7秒以上かかっていた。
+    files: ['scripts/**/*.ts'],
+    rules: Object.fromEntries([...Object.keys(reactHooks.configs.flat.recommended.rules), 'react-refresh/only-export-components'].map(r => [r, 'off'])),
+  },
 ])
