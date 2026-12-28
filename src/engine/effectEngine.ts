@@ -6879,12 +6879,12 @@ export function collectBanishEffectProtectedSigni(
       for (const gp of protectionActions) {
       // 🔴2026-12-06（§5.8 `WX13-029`）＝ルール処理（power<=0）は**発生源を問わない「バニッシュされない」でも防ぐ**（公式FAQ＝
       //   `WD20-011`・`WXEX2-07`・`WX12-037`「パワー0以下になってもルール処理でバニッシュされず場に残る」）。
-      //   旧＝opponent 指定だけを受理し any を弾いていた（向きが逆）。⚠opponent 指定は従来どおり受理（公式の記述が未確認＝変えない）。
+      //   旧＝opponent 指定だけを受理し any を弾いていた（向きが逆）。
+      // 🔴2026-12-28（報告 `f16ab2fe`）＝「**対戦相手の効果によって**バニッシュされない」はルール処理を防がない（バトルと同じ扱い・
+      //   公式FAQ `WX20-081`・`WXK07-038`・`WXDi-P16-054`）。旧＝《サソリス》がパワー0以下のまま場に残った。
       // 効果解決では any または実際の効果オーナーに一致する保護だけを受理する。
-      if (effectSourceOwner === 'battle'
+      if (effectSourceOwner === 'battle' || effectSourceOwner === 'rule'
         ? (gp.sourceOwner !== undefined && gp.sourceOwner !== 'any')
-        : effectSourceOwner === 'rule'
-        ? gp.sourceOwner === 'self'
         : gp.sourceOwner !== 'any' && gp.sourceOwner !== effectSourceOwner) continue;
       // bySourceType/bySourceLevel（「レベル2以下のルリグとシグニの効果によって…」等）は
       // 発生源カードを知る効果解決文脈でのみ
@@ -6936,10 +6936,8 @@ export function collectBanishEffectProtectedSigni(
         const gp = eff.action.type === 'GRANT_PROTECTION' ? eff.action as GrantProtectionAction : undefined;
         if (!gp) continue;
         if (gp.target?.owner !== 'any' || gp.target?.count !== 'ALL') continue;
-        if (effectSourceOwner === 'battle'
+        if (effectSourceOwner === 'battle' || effectSourceOwner === 'rule'
           ? (gp.sourceOwner !== undefined && gp.sourceOwner !== 'any')
-          : effectSourceOwner === 'rule'
-          ? gp.sourceOwner === 'self'
           : gp.sourceOwner !== 'any' && gp.sourceOwner !== effectSourceOwner) continue;
         if (gp.bySourceType || gp.bySourceLevel !== undefined) continue;
         if (!gp.from?.includes('BANISH') && !gp.from?.includes('any')) continue;
@@ -6961,10 +6959,8 @@ export function collectBanishEffectProtectedSigni(
     const [, fromRaw = '', owner = ''] = keyword.split(':');
     const from = fromRaw.split(',').filter(Boolean);
     if (!from.includes('BANISH') && !from.includes('any')) return false;
-    return effectSourceOwner === 'battle'
+    return effectSourceOwner === 'battle' || effectSourceOwner === 'rule'
       ? owner === 'any' || owner === ''
-      : effectSourceOwner === 'rule'
-      ? owner !== 'self'
       : owner === 'any' || owner === effectSourceOwner;
   };
   for (const stack of fieldSigniStacks(state)) {
@@ -6973,8 +6969,8 @@ export function collectBanishEffectProtectedSigni(
       protected_.add(top);
     }
   }
-  // PREVENT_SELF_MOVE_BY_OPP: バニッシュも含む場移動禁止（STUB）
-  for (const stack of fieldSigniStacks(state)) {
+  // PREVENT_SELF_MOVE_BY_OPP: 対戦相手の効果による場移動の禁止（バニッシュも含む・STUB）＝バトル・ルール処理・自分の効果は防がない。
+  if (effectSourceOwner === 'opponent') for (const stack of fieldSigniStacks(state)) {
     if (!stack?.length) continue;
     const sn = stack[stack.length - 1];
     for (const eff of (effectsMap.get(sn) ?? [])) {

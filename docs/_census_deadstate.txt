@@ -10,7 +10,7 @@ PlayerState のキー: 471
   1942 読 /  94 書  deck
   2610 読 /  89 書  hand
   2188 読 /  87 書  trash
-  5017 読 /  84 書  field
+  5019 読 /  84 書  field
    346 読 /  40 書  lrig_deck
    281 読 /  35 書  lrig_trash
     64 読 /  32 書  temp_power_mods

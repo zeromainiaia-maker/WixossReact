@@ -134,6 +134,7 @@ import { applyGrowCostReduction } from '../src/screens/battle/costs';
 import { pendingEffectCardNums } from '../src/screens/battle/pendingEffectCards';
 import { activateNextTurnDeployCountLimit } from '../src/screens/battle/deployCountLimit';
 import { collectZoneBlockMarks } from '../src/screens/battle/zoneBlockMarks';
+import { collectZonePowerMarks } from '../src/screens/battle/zonePowerMarks';
 import { summonZoneBlock } from '../src/screens/battle/summonZoneGate';
 import { activateNextTurnSigniZoneBlocks, canPlaceInSigniZone, resolveSigniZonePlacement } from '../src/screens/battle/signiZoneBlock';
 // 2026-09-23（ユーザー要望＋バグ報告 `5658e3f6`／`1f6f080a`）＝ログの視点・手札枚数・「何手目に戻る」。
@@ -64512,7 +64513,7 @@ test('O-65 engine: 条件つきの「バニッシュされない」を原文フ�
     .filter(([num, c]) => {
       if (num.includes('#')) return false;
       const t = (c.EffectText ?? '').replace(/『[^』]*』|「[^」]*」/g, '');
-      if (!t.includes('バニッシュされない')) return false;
+      if (!t.includes('このシグニはバニッシュされない')) return false;   // 🔴2026-12-28＝自分自身を守る文だけ（報告 `b9b341ae`）
       // 🆕2026-12-21＝SEQUENCE の中の条件つき保護（`WX12-037`）も条件つき。
       const hasProtect = (a: { type?: string; steps?: unknown[] } | undefined): boolean =>
         !!a && (a.type === 'GRANT_PROTECTION' || (a.type === 'SEQUENCE' && (a.steps ?? []).some(st => hasProtect(st as { type?: string; steps?: unknown[] }))));
@@ -116113,6 +116114,66 @@ test('v1.078 報告5154e320: CPU の「シグニをアップする」はダウ�
   eq([can(DEFAULT_CPU_POLICY, 0), can(DEFAULT_CPU_POLICY, 1), can(DEFAULT_CPU_POLICY, 1, true), can(DEFAULT_CPU_POLICY, 3)].join(), 'true,true,false,false', '🔴アップし直した【起】を使えない／ダウンしたまま使う／歯止めが無い');
   eq(can(CPU_POLICIES['legacy-upreuse'], 1), false, '前提崩れ＝従来の挙動で2回目を使える');
 }));
+
+// ═══ v1.079 報告3件（《サソリス》《タランチュラ》）═══
+test('v1.079 報告f16ab2fe・b9b341ae: 「対戦相手の効果によってバニッシュされない」はパワー0以下のルール処理を防がない／《タランチュラ》自身は守られない', () => {
+  const RES = 'WX08-021#r', TAR = 'WX20-081#t';
+  const p0 = (signi: (string | null)[], extra: Partial<PlayerState> = {}) => {
+    const guest = { ...mkState({ signi, lrig: ['WXK07-020#L'] }), ...extra,
+      temp_power_mods: signi.filter(Boolean).map(n => ({ cardNum: n!, delta: -50000 })) } as PlayerState;
+    const cm = new InstanceMap<CardData>(cardMap) as Map<string, CardData>, em = new InstanceMap<CardEffect[]>(effectsMap) as Map<string, CardEffect[]>;
+    const bs = { host_id: 'h', guest_id: 'g', active_user_id: 'h', turn_phase: 'MAIN', global_phase: 'PLAYING' } as unknown as BattleStateRow;
+    return powerZeroBanishCandidates(bs, mkState({ lrig: ['WD19-001#L'] }), guest, em, cm).join();
+  };
+  eq(p0([null, RES, TAR]), `${RES},${TAR}`, '🔴パワー0以下なのにバニッシュされない');
+  eq(p0(['WX25-P2-055#a', null, null]), '', '「このシグニはバニッシュされない」まで効かなくなった（公式FAQ WX25-P2-055）');
+  const wall = mkState({ signi: [null, RES, TAR] });
+  const by = (src: 'opponent' | 'rule' | 'battle') => [...collectBanishEffectProtectedSigni(wall, mkState({}), true,
+    new InstanceMap<CardEffect[]>(effectsMap) as never, new InstanceMap<CardData>(cardMap) as never, undefined, src)].join();
+  eq([by('opponent'), by('rule'), by('battle')].join('/'), `${RES}//`, '相手の効果からは今までどおりレゾナを守る');
+  eq(p0(['WD01-009#z', null, null], { field_grants_active: [{ kind: 'keyword', keyword: 'PROTECTION:BANISH:opponent' }] } as never), 'WD01-009#z', '🔴付与された「対戦相手の効果によって」がルール処理を防ぐ');
+  // 印刷の文だけで守るのは「このシグニはバニッシュされない」だけ
+  for (const n of ['WX20-081', 'WX09-CB02', 'WX14-CB02', 'WX13-029', 'WXEX1-72']) ok(!hasBanishResist(n, cardMap), `🔴${n}: 自分は守られないのに守られる`);
+});
+test('v1.079 報告1692ea5f: ゾーンに残るパワー修正の印＝対応する7枚・実際に効く値と一致・期限が切れたら消える', () => withSavedCursor(() => {
+  const holders = [...effectsMap].filter(([n]) => !n.includes('#'))
+    .filter(([, es]) => /"type":"POWER_MODIFY"[^{}]*"target":\{[^{}]*(?:\{[^{}]*\}[^{}]*)*"zoneSource":"designated"/.test(JSON.stringify(es))).map(([n]) => n).sort();
+  eq(holders.join(' '), 'WDK10-009 WX08-021 WX24-P2-030 WX24-P2-039 WX24-P2-094 WX24-P4-024 WXK10-005', '対応するカードの一覧が変わった＝印が出るか確かめて直す');
+  const lv3 = findCard(c => c.Type === 'シグニ' && c.Level === '3' && !(c.effects?.length));
+  const base = parseInt(cardMap.get(lv3)!.Power, 10);
+  const text = (st: PlayerState) => collectZonePowerMarks(st).map(m => m ? `${m.text}${m.later ? ':次' : ''}` : '-').join('|');
+  type A = { type?: string; delta?: number; deltaPerTargetLevel?: boolean; target?: { zoneSource?: string } };
+  const mods = (v: unknown): A[] => !v || typeof v !== 'object' ? [] : [...((v as A).type === 'POWER_MODIFY' && (v as A).target?.zoneSource === 'designated' ? [v as A] : []), ...Object.values(v).flatMap(mods)];
+  for (const n of holders) for (const a of mods((effectsMap.get(n) ?? []).map(e => e.action)).filter(x => (x as { target: { owner?: string } }).target.owner === 'opponent')) {
+    const c = mkCtx({}, {}); c.isOwnerTurn = true;
+    c.otherState = { ...c.otherState, designated_zones: [2] } as PlayerState;
+    const st = run(a as EffectAction, c).otherState;
+    const want = `${a.deltaPerTargetLevel ? 'Lv×' : ''}${a.delta! > 0 ? '+' : ''}${a.delta}`;
+    eq(text(st), `-|-|${want}`, `🔴${n}: 空のゾーンに印が出ない`);
+    // 後からそこへ出たシグニに、印の値が本当に効く
+    const placed = { ...st, field: { ...st.field, signi: [null, null, [`${lv3}#z`]] } } as PlayerState;
+    const pw = calcFieldPowers(mkState({}), placed, true, new InstanceMap<CardEffect[]>(effectsMap) as never, new InstanceMap<CardData>(cardMap) as never, 'MAIN').get(`${lv3}#z`);
+    eq(pw, base + a.delta! * (a.deltaPerTargetLevel ? 3 : 1), `🔴${n}: 印と実際のパワーが違う`);
+    if (n === 'WX08-021') {
+      const next = { ...st, field_grants_active: undefined } as PlayerState;
+      eq(text(next), `-|-|${want}:次`, '🔴次のターンの予約の印');
+      eq(text(activateTurnStartScopedState(next)), `-|-|${want}`, '🔴次のターンに入っても印が薄いまま');
+    }
+  }
+  eq(text(mkState({})), '-|-|-', '何も無いのに印が出る');
+}));
+
+asyncTest('v1.079 報告b9b341ae: アタック時の【自】でパワー0以下になった《サソリス》《タランチュラ》は、バトルの前にバニッシュされる', async () => {
+  const sc = createBoardScene([...cardMap.values()], n => effectsMap.get(n));
+  // 報告の盤面＝《インフル》が左からアタック → 感染している正面の《タランチュラ》（右・パワー5000に下げてある）とレゾナのパワーが0以下になる。
+  const r = await sc.scene({ lrig: ['WD19-001'], signi: ['WX16-032', null, null] },
+    { lrig: ['WXK07-020'], signi: [null, 'WX08-021', 'WX20-081'], field: { signi_virus: [0, 1, 1] },
+      state: { field_grants_active: [{ kind: 'power', delta: -5000, zone: 1 }, { kind: 'power', delta: -2000, zone: 2 }] } },
+    [{ phase: 'ATTACK_SIGNI' }, { atk: 0 }]);
+  const logs = r.logs.join('\n');
+  eq((logs.match(/はパワー0以下のためバニッシュ/g) ?? []).length, 2, `🔴ルール処理でバニッシュされない\n${logs}`);
+  ok(!/（\d+）vs .*（-?\d+）/.test(logs), `🔴パワー0以下のシグニとバトルした\n${logs}`);
+});
 
 void (async () => {
 for (const t of asyncTestQueue) {

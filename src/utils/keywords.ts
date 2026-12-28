@@ -694,5 +694,8 @@ export function hasBanishResist(
     !!a && (a.type === 'GRANT_PROTECTION' || (a.type === 'SEQUENCE' && (a.steps ?? []).some(st => hasProtect(st as { type?: string; steps?: unknown[] }))));
   if (card?.effects?.some(e => e.activeCondition && hasProtect(e.action as { type?: string; steps?: unknown[] }))) return false;
   const text = (card?.EffectText ?? '').replace(/『[^』]*』|「[^」]*」/g, '');
-  return text.includes('バニッシュされない');
+  // 🔴2026-12-28（報告 `b9b341ae`）＝**このシグニ自身が無条件に守られる文だけ**。旧＝文字が含まれるだけで守っていた＝
+  //   《タランチュラ》「あなたの**レゾナは対戦相手の効果によって**バニッシュされない」が、パワー0以下でも自分がバニッシュされなかった。
+  //   ほかのシグニ・発生源つき・選択肢の文は JSON 側（`collectBanishEffectProtectedSigni`・付与）が見る。
+  return /(?:^|[：。])このシグニはバニッシュされない/.test(text);
 }

@@ -21,6 +21,7 @@ import { CardFurigana, CardFlavor } from './CardTextParts';
 import { peekViewProps, usePeekViewOnly } from '../screens/battle/peekViewOnly';
 import { innateKeywordsOf, type AbilityMark, type FieldMarks } from '../screens/battle/fieldMarks';
 import type { ZoneBlockMark } from '../screens/battle/zoneBlockMarks';
+import { collectZonePowerMarks, type ZonePowerMark } from '../screens/battle/zonePowerMarks';
 import { freeZoneTokenNums } from '../screens/battle/freeZoneTokens';
 import { useLingeringCheck } from './useLingeringCheck';
 import { useIconLabels, useIconSize } from './iconLabels';
@@ -630,11 +631,13 @@ export interface StackedSigniSlotProps {
   levelMark?: { now: number; up: boolean };
   /** 「配置不可」の印（`battle/zoneBlockMarks.ts`）。 */
   zoneBlock?: ZoneBlockMark;
+  /** シグニのいないゾーンに出す「パワー±N」の印（`battle/zonePowerMarks.ts`）。 */
+  zonePower?: ZonePowerMark;
   /** 画像だけを180度回す（相手の盤面・対戦設定）。 */
   flipped?: boolean;
 }
 
-export function StackedSigniSlot({ stack, cards, width = 82, height = 82, label, actions, isDown = false, isFrozen = false, isArmored = false, soulCardNum = null, abilityMark, effectivePowers, charmCardNum, facedownAttachedNums, acceCardNums, virusCount = 0, chokkinCount = 0, isMe, trapCardNum, seedCardNum, faceDownCardNum, faceDownUnderCount = 0, magicBoxCardNum, statusKeywords = [], hasGate = false, hasHastarliq = false, glow, isDrive = false, isPuppet = false, isAwakened = false, levelMark, zoneBlock, flipped = false }: StackedSigniSlotProps) {
+export function StackedSigniSlot({ stack, cards, width = 82, height = 82, label, actions, isDown = false, isFrozen = false, isArmored = false, soulCardNum = null, abilityMark, effectivePowers, charmCardNum, facedownAttachedNums, acceCardNums, virusCount = 0, chokkinCount = 0, isMe, trapCardNum, seedCardNum, faceDownCardNum, faceDownUnderCount = 0, magicBoxCardNum, statusKeywords = [], hasGate = false, hasHastarliq = false, glow, isDrive = false, isPuppet = false, isAwakened = false, levelMark, zoneBlock, zonePower, flipped = false }: StackedSigniSlotProps) {
   const [showModal, setShowModal] = useState(false);
   const [showCharmModal, setShowCharmModal] = useState(false);
   const [showFacedownModal, setShowFacedownModal] = useState(false);
@@ -708,6 +711,7 @@ export function StackedSigniSlot({ stack, cards, width = 82, height = 82, label,
             //   🔴トラップは**名前も画像も描かない**（相手にも同じものが見える）＝自分のぶんは押すと覗ける。
             const marks: { key: string; icon: string; text: string; color: string; lead?: string; note?: string; dim?: boolean; title?: string; testId?: string; onTap?: () => void }[] = [];
             if (zoneBlock) marks.push({ key: 'block', icon: zoneBlock.icon, text: zoneBlock.text, lead: zoneBlock.lead, note: zoneBlock.note, dim: zoneBlock.later, color: '#ffbb77', title: zoneBlock.title, testId: 'zone-block-mark' });
+            if (zonePower) marks.push({ key: 'power', icon: zonePower.icon, text: zonePower.text, note: zonePower.note, dim: zonePower.later, color: zonePower.up ? '#88bbff' : '#ff8877', title: zonePower.title, testId: 'zone-power-mark' });
             if (trapCardNum) marks.push({ key: 'trap', icon: '🪤', text: faceDownUnderCount && !faceDownCardNum ? `${iconLabels.zoneTrap}（下に${faceDownUnderCount}枚）` : iconLabels.zoneTrap, color: '#ffd700', testId: trapPeek.canPeek ? 'my-trap-marker' : 'op-trap-marker', onTap: trapPeek.canPeek ? () => setShowTrapPeek(true) : undefined });
             if (magicBoxCardNum) marks.push({ key: 'mb', icon: '📦', text: iconLabels.zoneMagicBox, color: '#bb88ff', onTap: isMe ? () => setShowMBPeek(true) : undefined });
             if (seedCardNum) marks.push({ key: 'seed', icon: '🌱', text: iconLabels.zoneSeed, color: '#44ff88' });
@@ -1420,6 +1424,7 @@ export function PlayerField({ state, cards, isMe, getSigniZoneActions, getLrigDe
             hasGate={state.own_gate_zones?.includes(rawIdx) ?? false}
             hasHastarliq={state.hastarliq_zones?.includes(rawIdx) ?? false}
             zoneBlock={zoneBlockMarks?.[rawIdx]}
+            zonePower={collectZonePowerMarks(state)[rawIdx]}
             isMe={isMe} />
           </div>
         );
