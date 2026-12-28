@@ -13,6 +13,7 @@ import type { CardData, PendingEffect } from '../../types';
 import { abilityBlockTextOrNull } from '../../data/effectParser';
 import { displaySourceOf } from './abilitySourceOf';
 import { choiceLabelOfEffect } from './choiceLabels';
+import { keywordDisplayLabel } from '../../utils/keywords';
 import { getCardNum, cardOf } from '../../engine/effectExecutor';
 
 export interface EffectSourceInfo {
@@ -32,7 +33,8 @@ type PendingSource = Pick<PendingEffect, 'sourcePlayerId' | 'respondPlayerId' | 
 
 /** アイコン画像のファイル名（`icon_txt_turn_02` 等）が CSV に残っているので落とす。 */
 function cleanText(s: string): string {
-  return s.replace(/icon_[a-z0-9_]+(\.(png|jpg|webp))?/gi, '').replace(/\s+/g, ' ').trim();
+  // 🔴2026-12-28＝読み込み用に符号化した `【アサシン:{"powerLte":12000}】` がそのまま出ていた＝原文の書き方へ戻す。
+  return s.replace(/【([^【】:]+:\{[^【】]*\})】/g, (_, kw: string) => `【${keywordDisplayLabel(kw)}】`).replace(/icon_[a-z0-9_]+(\.(png|jpg|webp))?/gi, '').replace(/\s+/g, ' ').trim();
 }
 
 /**

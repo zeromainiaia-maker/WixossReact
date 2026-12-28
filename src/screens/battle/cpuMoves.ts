@@ -39,7 +39,7 @@ import { listCpuArts, type CpuArtsCandidate, type CpuArtsPickInput } from './cpu
 import type { CpuResonaBudget } from './cpuCutin';
 import { keyOnPlayEffects, listCpuKeyPieces, simulateKeyPlaced, type CpuKeyPieceChoice, type CpuKeyPiecePickInput } from './cpuKeyPiece';
 import { lifeCrushRisk, lrigAttackRisk } from './cpuAttackRisk';
-import { cpuAttackTriggerEffectsOf, cpuFieldDownPicks, cpuOnPlayEffectsOf, simulateEffect, type LookaheadCtx } from './cpuLookahead';
+import { cpuAttackTriggerEffectsOf, cpuFieldDownPicks, cpuOnPlayEffectsOf, simPaidOnPlay, simulateEffect, type LookaheadCtx } from './cpuLookahead';
 import { DEFAULT_CPU_POLICY, type CpuPolicy } from './cpuPolicy';
 import { planCardUse, planEnaPayRank, planHasEnaUse, type CpuComboUse, type CpuDeckPlan, type CpuPlanDeployRoom } from './cpuDeckPlan';
 import { listCpuLrigActivated, type CpuLrigActivatedChoice, type CpuLrigActivatedPickInput } from './cpuLrigActivate';
@@ -1442,7 +1442,7 @@ function applyCpuMoveOnly(ctx: CpuMoveCtx, move: CpuMove): CpuSimBoard | null {
         if (!after) continue;
         cpu = after.cpu; opp = after.opp;
       }
-      return { cpu, opp };
+      return simPaidOnPlay(move.id, cpu, opp, lctxOf('MAIN'));
     }
     case 'activate': {
       // 🆕§5.7 `S-21`＝**エナ以外の宣言コストも払う**（【起】の 569効果）。
@@ -1525,7 +1525,7 @@ function applyCpuMoveOnly(ctx: CpuMoveCtx, move: CpuMove): CpuSimBoard | null {
         if (!after) continue;
         cpu = after.cpu; opp = after.opp;
       }
-      return { cpu, opp };
+      return simPaidOnPlay(placed, cpu, opp, lctxOf('MAIN'));
     }
     // 🆕2026-12-25（CP-25）＝**【出】を持つキー**は探索に入る＝相手の場を空にする前に出すか・除去を温存するかを比べる。
     //   🔴ピースと、【出】の無いキー（置いたときの得を盤面の点数で測れない）は扱わない＝従来の経路が使う。
@@ -1557,7 +1557,7 @@ function applyCpuMoveOnly(ctx: CpuMoveCtx, move: CpuMove): CpuSimBoard | null {
         if (!after) continue;
         cpu = after.cpu; opp = after.opp;
       }
-      return { cpu, opp };
+      return simPaidOnPlay(riser, cpu, opp, lctxOf('MAIN'));
     }
     // 🆕§5.7 `S-17` 第2段＝**アタックの近似適用**（下の `simAttack` が本体・限界もそこに書いてある）。
     case 'signiAttack': return simAttack(ctx, move.zone, move.id);

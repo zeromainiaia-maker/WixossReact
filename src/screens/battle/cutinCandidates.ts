@@ -16,6 +16,7 @@ import { canPayUnderSelfTrash } from './underAnySigniCost';
 import { collectGrantedLrigEffects, effectiveCoinCost } from './lrigActivateGate';
 import { getSpellCutinResonaCandidates } from './resonaSummon';
 import type { CutinCandidate } from './modals/types';
+import { choiceTextOf } from './effectSourceInfo';
 import { condAll } from '../../engine/effectConditions';
 
 /**
@@ -138,21 +139,23 @@ export function collectCutinCandidates(p: CutinCandidateInput): CutinCandidate[]
       // アンチ・スペル・バツの②は、任意支払いを「このカットインを使う」
       // 選択そのものとして扱う。通常のアーツ使用時は manualEffects の CHOOSE を使う。
       if (cardNum === 'WX24-P3-036' && eff?.action.type === 'CHOOSE') {
+        const choiceCount = eff.action.choices.length;
         const counterChoice = eff.action.choices.find(c => c.action.type === 'SEQUENCE'
           && c.action.steps.some(s => s.type === 'COUNTER_SPELL'));
+        const modeText = (c: { label: string; action: { type: string } }) => choiceTextOf(c, { cardNum, effectId: eff.effectId }, choiceCount, p.cardMap);
         if (counterChoice) {
           result.push({
             kind: 'effect',
             card, instanceId, source: 'lrig_deck', ...borrowMark(instanceId),
             effect: { ...eff, effectId: `${eff.effectId}-cutin-counter`, action: counterChoice.action },
             additionalColorlessCost: pendingSpellCostTotal,
-            countersSpell: true, choiceLabel: counterChoice.label,
+            countersSpell: true, choiceLabel: modeText(counterChoice),
           });
           // 🆕2026-12-24（アーツの照合）＝①「シグニ１体をダウンする」もスペルカットインで選べる（旧＝②しか出していなかった）。スペルは打ち消さない。
           for (const c of eff.action.choices) {
             if (c === counterChoice) continue;
             result.push({ kind: 'effect', card, instanceId, source: 'lrig_deck', ...borrowMark(instanceId),
-              effect: { ...eff, effectId: `${eff.effectId}-cutin-${c.choiceId}`, action: c.action }, countersSpell: false, choiceLabel: c.label });
+              effect: { ...eff, effectId: `${eff.effectId}-cutin-${c.choiceId}`, action: c.action }, countersSpell: false, choiceLabel: modeText(c) });
           }
         }
         return;

@@ -83,13 +83,13 @@ export function banishProtectionCases(cards: CardData[], effectsOf: (n: string) 
   grant('WDK08-L06', 'E1', P); grant('WX05-017', 'E1', P); grant('WXK01-007', 'E4', P); grant('WXDi-P03-010', 'E2', P); grant('WXDi-P09-071', 'E1', P);
   grant('WX08-018', 'E1', cls('美巧', 1)); grant('WX08-029', 'E2', 'WX08-029');
   grant('WX13-029', 'E1', P, { opt: 'バニッシュされない' });
-  grant('WX16-006', 'E1', P, { opt: 'バニッシュされない' });
+  grant('WX16-006', 'E1', P, { opt: '選択肢3' });
   grant('WX16-026', 'E1', 'WX16-026', { opt: '選択肢1' }); grant('WX16-037', 'E1', cls('武勇', 1), { trig: true });
   grant('WX17-072', 'E1', 'WX17-072', { a: { signi: inZone('WX17-072', 1, { 0: cls('英知', 4) }) } });
   grant('WX21-015', 'E3', cls('空獣', 1), {}, 'any', '【出】'); grant('WX21-Re05', 'E1', find('シグニ', c => c.Color === '赤' && c.Level === '1'), { a: { lrig: [redLrig] } });
   grant('WX21-Re07', 'E1', cls('天使', 1), { opt: '選択肢2' });
   grant('WXEX1-04', 'E1', resona, { active: 'A', opt: '選択肢3', trig: true }); grant('WXEX1-16', 'E2', resona); grant('WXEX1-72', 'E1', resona, { trig: true });
-  grant('WXK04-002', 'E3', P, { opt: 'バニッシュ' }); grant('WXK07-028', 'E1', P, { opt: '選択肢2', pick: P, a: { field: { signi_charms: [null, P, null] } } });
+  grant('WXK04-002', 'E3', P, { opt: '選択肢3' }); grant('WXK07-028', 'E1', P, { opt: '選択肢2', pick: P, a: { field: { signi_charms: [null, P, null] } } });
   grant('WXK07-043', 'E1', 'WXK07-043', { a: { field: { signi_charms: [null, P, null] } } });
   grant('WXK09-047', 'E1', 'WXK09-047', { a: { energy: [1, 2, 3, 4].flatMap(l => T(2, cls('電機', l))) } });
   // 対戦相手のターンの間だけ

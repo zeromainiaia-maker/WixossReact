@@ -172,7 +172,7 @@ export const SCAN_KNOBS: readonly ScanKnob[] = [
   { key: 'chargePlannedRemove', base: 1, values: [0] },
   { key: 'chargeDeployKeep', base: 60000, values: [0, 25000] },
   { key: 'chargeGuardFree', base: 1, values: [0] },
-  { key: 'searchDeployNow', base: 8000, values: [0, 16000] },
+  { key: 'searchDeployNow', base: 20000, values: [0, 8000] },
   { key: 'lrigReattack', base: 1, values: [0] },
   { key: 'riseSearch', base: 3000, values: [0, 6000] },
   { key: 'searchFarLevel', base: 20000, values: [0, 40000] },
@@ -186,6 +186,8 @@ export const SCAN_KNOBS: readonly ScanKnob[] = [
   { key: 'pendingAttackAware', base: 1, values: [0] },
   { key: 'acceptLookahead', base: 1, values: [0] },
   { key: 'growPhaseSearch', base: 1, values: [0] },
+  { key: 'handPickSearch', base: 1, values: [0] },
+  { key: 'paidOnPlaySim', base: 1, values: [0] },
   { key: 'attackOrderSim', base: 1, values: [0] },
   { key: 'discardCountLookahead', base: 1, values: [0] },
   // ── 🆕2026-12-14＝手番の側の手札を上限で切る／使っても手札が減らないスペルの加点。

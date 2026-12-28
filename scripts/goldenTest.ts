@@ -144,7 +144,7 @@ import { handCountLogLines, lifeCountLogLines, coinCountLogLines } from '../src/
 import { awaitingOppGuard, effectResolving, lrigActivatedCostLabel } from '../src/screens/battle/cardActions';
 import { countLogNote, foldCountLogs, logDisplayGroups } from '../src/screens/battle/logFold';
 import { banishRedirectHolders } from '../src/engine/effectEngine';
-import { abilityTextOf, effectSourceInfo, effectWaitingLine, sourceCardCaption } from '../src/screens/battle/effectSourceInfo';
+import { abilityTextOf, abilityTextOfSource, choiceTextOf, effectSourceInfo, effectWaitingLine, sourceCardCaption } from '../src/screens/battle/effectSourceInfo';
 import { buildLogCardMatcher, splitLogByCardNames } from '../src/screens/battle/logCardLinks';
 import { resolveRewindTarget, rewindLogCount, shouldAskRewindConsent, isMyRewindPending, REWIND_SNAPSHOT_KEEP } from '../src/screens/battle/rewind';
 import { applyRefreshState } from '../src/engine/refresh';
@@ -305,7 +305,7 @@ import { numberInputChoiceId, parseDeclaredNumberInput } from '../src/screens/ba
 import { processedLevelOf } from '../src/engine/execUtils';
 import { beatProgress } from '../src/screens/battle/cpuBeat';
 import { clearRevealedLevels, recordRevealedLevels, refreshDeckLevels } from '../src/engine/deckLevels';
-import { cpuOnPlayEffectsOf, pickCpuChoiceByLookahead, pickCpuMultiChoiceByLookahead, pickCpuOptionalCostByLookahead, pickCpuRearrangeByLookahead, pickCpuResponderChoiceByLookahead, pickCpuTargetsByLookahead, scoreCardUseGain, scoreDeploy, simulateEffect, SPELL_GAIN_MIN } from '../src/screens/battle/cpuLookahead';
+import { cpuOnPlayEffectsOf, isHandPick, simPaidOnPlay, pickCpuChoiceByLookahead, pickCpuMultiChoiceByLookahead, pickCpuOptionalCostByLookahead, pickCpuRearrangeByLookahead, pickCpuResponderChoiceByLookahead, pickCpuTargetsByLookahead, scoreCardUseGain, scoreDeploy, simulateEffect, SPELL_GAIN_MIN } from '../src/screens/battle/cpuLookahead';
 import { listCpuRemoves, maxDeployCount, removeSigniSim } from '../src/screens/battle/cpuMoves';
 import { listCpuGrows, listCpuRises, cpuChargeDeployInfo, applyCpuMoveSim, cpuLrigActivatedInput, cpuPlanMoveStep, cpuSigniActivatedInput, listCpuAssistGrows, listCpuMoves, CPU_SIM_APPLICABLE_KINDS, CPU_SIM_PAYABLE_COST_KEYS, describeCpuMove, cpuDeployBudget, cpuDeployPlaceable, cpuHandSignis, type CpuMove, type CpuMoveCtx } from '../src/screens/battle/cpuMoves';
 import { assistGrowKindsOf, pickCpuOffensiveAssistGrow, pickCpuResponseAssistGrow } from '../src/screens/battle/cpuAssistGrow';
@@ -87144,7 +87144,7 @@ test('§5.5 第290: 付与ログに生 JSON が出ない＋state は符号化の
   //   ログの生成地点（`effectExecutor.ts` の GRANT_KEYWORD 各分岐）が表示ラベルを通すことを確かめる。
   const cases: { card: string; effectId: string; label: string; encoded: string }[] = [
     { card: 'WXDi-P07-045', effectId: 'WXDi-P07-045-E2', label: 'シャドウ（パワー10000以下のシグニ）', encoded: 'シャドウ:{"powerLte":10000,"cardType":"シグニ"}' },
-    { card: 'WX24-P1-072',  effectId: 'WX24-P1-072-E1',  label: 'ランサー（パワー5000以下）',  encoded: 'ランサー:{"powerLte":5000}' },
+    { card: 'WX24-P1-072',  effectId: 'WX24-P1-072-E1',  label: 'ランサー（パワー5000以下のシグニ）',  encoded: 'ランサー:{"powerLte":5000}' },
   ];
   for (const c of cases) {
     const eff = (effectsMap.get(c.card) ?? []).find(e => e.effectId === c.effectId);
@@ -116335,7 +116335,7 @@ asyncTest('v1.080 《優羽莉Ｌｖ４’》の④⑤＝対戦相手の効果�
     action: { type, target: { type: 'SIGNI', owner: 'opponent', count: 'ALL', filter: { cardType: 'シグニ' } } } } as unknown as CardEffect);
   for (const [type, label] of [['DOWN', 'ダウンしない'], ['BOUNCE', '手札に戻らない']]) {
     const sc = createBoardScene([...cardMap.values()], n => n === 'WD01-013' ? [mk(type)] : effectsMap.get(n));
-    const kw = type === 'DOWN' ? 'ダウン不可' : 'バウンス不可';
+    const kw = type === 'DOWN' ? '選択肢4' : '選択肢5';
     for (const guard of [true, false]) {
       const r = await sc.scene({ signi: [null, 'WD01-010#S', null] }, {}, [...(guard ? [{ push: 'WXK04-002-E3' }] : []), { push: 'WD01-013-E99', by: 'B' as const }], { active: 'B', answer: sc.prefer([], kw) });
       eq(!!r.A.field.signi[1] && !r.A.field.signi_down?.[1], guard, `「${label}」を${guard ? '得た' : '得ていない'}シグニ`);
@@ -116939,6 +116939,97 @@ asyncTest('O-626 《ゼノゲート》: CPU は、デッキに白のシグニが
   };
   eq(await play('WX12-Re09'), 'true,WX12-Re09', '🔴探せるのに使わない');
   eq(await play('SP27-018'), 'false,null', '🔴探すシグニが無いのに使う');
+});
+
+/**
+ * 2026-12-28（ユーザー指示「選択肢を持つすべてのカードを検査し、統一する」）＝原文に①②③がある選択は、全カードで原文の「①〜。」を出す。
+ * 🔴旧＝手書きの要約（65か所）と原文の文が混ざっていた／最後の肢が「それは「」で途切れる・「」を得る。」が余る・`{"powerLte":12000}` が出る。
+ */
+test('選択肢の文: 原文に①②③がある選択は全カードで原文の①〜の文になる・途切れない・「選択肢N」が残らない', () => {
+  const bad: string[] = [];
+  let seen = 0;
+  const pairs = (l: string, a: RegExp, b: RegExp) => (l.match(a) ?? []).length === (l.match(b) ?? []).length;
+  for (const c of cardMap.values()) {
+    const walk = (v: unknown, eid: string, inner: boolean): void => {
+      if (!v || typeof v !== 'object') return;
+      if (Array.isArray(v)) { v.forEach(x => walk(x, eid, inner)); return; }
+      const o = v as { effectId?: string; choices?: { label: string; action?: { type: string } }[] };
+      const id = o.effectId ?? eid;
+      if (Array.isArray(o.choices)) {
+        const labels = o.choices.map(ch => choiceTextOf(ch, { cardNum: c.CardNum, effectId: id }, o.choices!.length, cardMap));
+        const text = abilityTextOfSource(c.CardNum, id, cardMap);
+        const own = !inner && text.includes('①');
+        if (own) seen++;
+        labels.forEach((l, i) => {
+          if (/^選択肢/.test(l) || (own && !l.startsWith('①②③④⑤⑥⑦⑧⑨'[i])) || !pairs(l, /[「『]/g, /[」』]/g) || /[{}]/.test(l)) bad.push(`${id}: ${l}`);
+          if (own && !text.includes(l)) bad.push(`${id}（原文と違う）: ${l}`);
+        });
+      }
+      for (const [k, x] of Object.entries(v)) if (k !== 'effectId') walk(x, id, inner || Array.isArray(o.choices));
+    };
+    for (const e of c.effects ?? []) walk(e, e.effectId, false);
+  }
+  ok(seen > 600, `前提崩れ＝①のある選択が ${seen} か所しか無い`);
+  eq(bad.join('\n'), '', '選択肢の文が原文の①〜と違う');
+  // 解決の途中で組み立てる選択肢（能力を選んで与える・《自由自罪》）も同じ。
+  const text = (num: string, eff: string, label: string, n: number) => choiceTextOf({ label }, { cardNum: num, effectId: `${num}-${eff}` }, n, cardMap);
+  ok(text('WXK10-018', 'E1', '選択肢2', 2).startsWith('②【ランサー】'), '能力を選んで与える効果の肢');
+  ok(text('WD21-007', 'E1', '⑤対象は（相手シグニ）アタックできない', 5).startsWith('⑤「【常】：アタックできない。」'), '手書きの⑤が原文にならない');
+  // ①の無い2択は、枚数の書き方だけ揃える。
+  eq(choiceLabelOfEffect('カードを1枚引く', undefined, undefined, 2), 'カードを１枚引く', '枚数が全角にならない');
+  eq(choiceLabelOfEffect('エナチャージ1', undefined, undefined, 2), '【エナチャージ１】をする', 'エナチャージの書き方');
+});
+
+/** 2026-12-28（CPU観戦の報告 58b88148・20973864・811beb85・dce8a5bd）。 */
+test('CPU: 手札から1枚選ぶ対話の判定（続きの配置まで読む対象）', () => {
+  const me = { ...mkState({}), hand: ['WX16-050#1', 'WX18-060#1'] };
+  const pick = (candidates: string[], extra: object = {}) => ({ type: 'SELECT_TARGET', candidates, count: 1, optional: false, targetScope: 'self_hand', thenAction: { type: 'TRASH' }, ...extra }) as unknown as Parameters<typeof isHandPick>[0];
+  ok(isHandPick(pick(['WX16-050#1', 'WX18-060#1']), me), '手札から1枚捨てる形を続きまで読まない');
+  ok(isHandPick(pick(['WX18-060#1'], { optional: true }), me), '「場に出してもよい」（候補1枚）を続きまで読まない');
+  ok(!isHandPick(pick(['WX18-060#1']), me), '選ぶ余地が無いのに読む');
+  ok(!isHandPick(pick(['WX16-050#1', 'X#9']), me), '手札でない候補が混ざる形まで読む');
+  ok(!isHandPick(pick(['WX16-050#1', 'WX18-060#1']), me, { ...DEFAULT_CPU_POLICY, handPickSearch: 0 }), '旧の判断（0）で読んでいる');
+});
+
+/** ドーナの山（報告のデッキ）の先読みの材料。 */
+function donaLookahead(policy: CpuPolicy = DEFAULT_CPU_POLICY): LookaheadCtx {
+  const iCm = new InstanceMap<CardData>(cardMap as Map<string, CardData>);
+  const effectsMap = new InstanceMap<CardEffect[]>(new Map([...cardMap.values()].map(c => [c.CardNum, (c.effects ?? []) as CardEffect[]])));
+  return { cardMap: iCm, effectsMap, effectsOf: (id: string) => effectsMap.get(id) ?? [], turnPhase: 'MAIN', isCpuTurn: true, policy };
+}
+
+test('CPU: 普通に出したシグニの払う【出】も先読みに数える（報告 20973864＝《幻怪　ユキンコ》）', () => {
+  const cpu = { ...mkState({ signi: ['WX20-035#1', null, null] }), hand: [], energy: ['WX16-050#e'], trash: ['WX16-025#t'] };
+  const opp = { ...mkState({ signi: [null, 'SP27-013#o', null] }), hand: [] };
+  const r = simPaidOnPlay('WX20-035#1', cpu, opp, donaLookahead());
+  eq(r.cpu.energy.length, 0, '《白》を払っていない');
+  ok(r.opp.hand.includes('SP27-013#o'), '相手のシグニが手札に戻らない');
+  const old = simPaidOnPlay('WX20-035#1', cpu, opp, donaLookahead({ ...DEFAULT_CPU_POLICY, paidOnPlaySim: 0 }));
+  ok(old.opp === opp, '反転: 旧の判断（0）で数えている');
+});
+
+test('CPU: 「手札を1枚捨てる：コインを得る」は、このターン出せる札を残して払う（報告 58b88148＝《ドーナ　FIRST》）', () => {
+  const pending = { type: 'CHOOSE', count: 1, options: [
+    { id: 'pay', label: '支払う', available: true, action: { type: 'SEQUENCE', steps: [
+      { type: 'TRASH', asCost: true, target: { type: 'HAND_CARD', owner: 'self', count: 1 } }, { type: 'GAIN_COIN', owner: 'self', count: 1 }] } },
+    { id: 'skip', label: 'スキップ', available: true, action: { type: 'SEQUENCE', steps: [] } }] } as never;
+  const run = (policy: CpuPolicy) => {
+    const l = donaLookahead(policy);
+    const ctx = { ownerState: { ...mkState({ lrig: ['WX16-009#1'] }), hand: ['WX18-060#1', 'WX18-043#1', 'WX16-050#1', 'WX16-050#2'], lrig_deck: ['WX16-001#1', 'WX17-003#1', 'WX16-010#1'], coins: 3 },
+      otherState: mkState({}), cardMap: l.cardMap, logs: [], sourceCardNum: 'WX16-009#1', currentPhase: 'GROW' } as unknown as ExecCtx;
+    // 続きの点＝いま出せるレベル1が手札に何枚残っているか（1枚＝10000点）。
+    return pickCpuOptionalCostByLookahead(pending, ['pay'], ctx, { ...l, extend: c => c.hand.filter(h => /WX18-0/.test(h)).length * 10000 });
+  };
+  eq(run(DEFAULT_CPU_POLICY), null, '🔴レベル1を捨てる前提で読んで、コインを断っている');
+  eq(run(CPU_POLICIES['legacy-handpick']), 'skip', '反転: 旧の判断は断る');
+});
+
+test('CPU: サーチは、空きゾーンが埋まるレベル1を、まだ出せない強い札より優先する（報告 811beb85）', () => {
+  const l = donaLookahead();
+  const search = (policy: CpuPolicy) => pickCpuSearch({ type: 'SEARCH', visibleCards: ['WX16-025#1', 'WX18-060#1'], maxPick: 1, thenAction: { type: 'ADD_TO_HAND', owner: 'self' } } as never,
+    { cpuState: mkState({ lrig: ['WX20-008#1'] }), oppState: mkState({}), cardMap: l.cardMap, effectsOf: l.effectsOf, policy, deployGain: (id: string) => id.startsWith('WX18-060') } as never).join();
+  eq(search(DEFAULT_CPU_POLICY), 'WX18-060#1', '🔴このターン出せない《スノークイーン》を取る');
+  eq(search(CPU_POLICIES['legacy-handpick']), 'WX16-025#1', '反転: 旧の判断は強い札');
 });
 
 void (async () => {

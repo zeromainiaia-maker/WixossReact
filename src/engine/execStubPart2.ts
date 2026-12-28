@@ -5047,9 +5047,9 @@ export function execStubPart2(
         targetScope: 'self_field', thenAction: noopGCA as EffectAction, continuation: contGCA as EffectAction,
       });
     }
-    // 選択数と選択肢は payload（原文の①②③の並び順）。
+    // 選択数と選択肢は payload（原文の①②③の並び順）。ラベルは表示側（`choiceTextOf`）が原文の①〜の文にする。
     const chooseCountGCA = specGCA.chooseCount;
-    const abilitiesGCA = specGCA.keywords.map(kw => ({ label: `【${kw}】を付与`, kw }));
+    const abilitiesGCA = specGCA.keywords.map((kw, i) => ({ label: `選択肢${i + 1}`, kw }));
     if (abilitiesGCA.length === 0) return done(addLog(ctx, '[未実装] 選んだ能力の付与（選択肢なし）'));
     const optionsGCA = abilitiesGCA.map(({ label, kw }) => ({
       id: kw,

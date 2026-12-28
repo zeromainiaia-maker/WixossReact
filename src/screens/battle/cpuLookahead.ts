@@ -1187,7 +1187,14 @@ export function pickCpuOptionalCostByLookahead(pending: PendingInteractionDef, p
       ...ctx, logs: [],
       ownerState: hideDeckOrder(clone(ctx.ownerState), seed), otherState: hideOpponentCards(clone(ctx.otherState), seed ^ 0x9e3779b9, visibleRefs(pending, ctx)),
     };
-    const pay = runToDone(hasPay ? resumeOptionalCost(opt.id, picked.slice(1), pending, hidden) : resumeChoose(opt.id, pending, hidden), hidden, lctx, undefined, 1);
+    let first = hasPay ? resumeOptionalCost(opt.id, picked.slice(1), pending, hidden) : resumeChoose(opt.id, pending, hidden);
+    // 🆕2026-12-28（報告 58b88148）＝コストで捨てる手札は、続きの配置まで読んで選ぶ（本番の選び方と揃える・`handPickSearch`）。
+    if (lctx.extend && !first.done && first.pending.type === 'SELECT_TARGET' && isHandPick(first.pending, first.ownerState, lctx.policy)) {
+      const at: ExecCtx = { ...hidden, ownerState: first.ownerState, otherState: first.otherState, logs: first.logs };
+      const base = pickCpuTargets(first.pending, { cpuState: at.ownerState, oppState: at.otherState, cardMap: lctx.cardMap, effectsOf: lctx.effectsOf });
+      first = resumeSelectTarget(bestTargetByLookahead(first.pending, at, lctx, base, undefined, 0, lctx.extend) ?? base, first.pending, at);
+    }
+    const pay = runToDone(first, hidden, lctx, undefined, 1);
     const dec = runToDone(resumeChoose(decline.id, pending, hidden), hidden, lctx, undefined, 1);
     if (!pay || !dec) return null;
     // 🆕2026-12-19（報告 9787360a）＝続きを浅く探索した点で比べる（`extend`・メインフェイズだけ渡る）。
@@ -1977,7 +1984,35 @@ export function scoreDeploy(id: string, zone: number, cpu: PlayerState, opp: Pla
     placedCpu = after.cpu;
     placedOpp = after.opp;
   }
+  ({ cpu: placedCpu, opp: placedOpp } = simPaidOnPlay(id, placedCpu, placedOpp, lctx));
   return evaluateBoard(placedCpu, placedOpp, lctx);
+}
+
+/**
+ * 🆕2026-12-28（CPU観戦の報告 20973864）＝**手札から普通に出したシグニの、任意の【出】（「《白》：…」など）を先読みで解決する**。
+ *   包み方（「支払いますか？」）・払える/払わないの判断は、効果で出したとき（`applyPlacedTriggersSim`）と同じ。
+ */
+export function simPaidOnPlay(id: string, cpu: PlayerState, opp: PlayerState, lctx: LookaheadCtx): { cpu: PlayerState; opp: PlayerState } {
+  if ((lctx.policy ?? DEFAULT_CPU_POLICY).paidOnPlaySim <= 0 || !lctx.effectsMap) return { cpu, opp };
+  const optional = new Set(lctx.effectsOf(id).filter(e => e.effectType === 'AUTO' && e.timing?.includes('ON_PLAY') && e.mandatory === false).map(e => e.effectId));
+  if (optional.size === 0) return { cpu, opp };
+  const tctx = {
+    hostId: 'opp', guestId: 'cpu', meId: 'cpu', activeUserId: lctx.isCpuTurn ?? true ? 'cpu' : 'opp', turnPhase: lctx.turnPhase ?? 'MAIN',
+    effectsMap: lctx.effectsMap, cardMap: lctx.cardMap, genId: () => 'sim',
+  };
+  const { entries } = collectPlacedSelfOnPlayTriggers(tctx, id, cpu, opp, 'cpu', { placedByEffect: false, sourceIsSigni: false, placedFromZone: 'hand' });
+  for (const { effect, effectId } of entries) {
+    if (!effect || !effectId || !optional.has(effectId) || !cpu.field.signi.some(z => z?.at(-1) === id)) continue;
+    const r = simulateEffect(effect, id, cpu, opp, lctx);
+    if (r) { cpu = r.cpu; opp = r.opp; }
+  }
+  return { cpu, opp };
+}
+
+/** 手札から1枚を選ぶ対話か（捨てる・場に出す…）。続きの配置まで読む対象（`handPickSearch`）。 */
+export function isHandPick(pending: PendingInteractionDef, me: PlayerState, policy?: CpuPolicy): boolean {
+  return (policy ?? DEFAULT_CPU_POLICY).handPickSearch > 0 && pending.type === 'SELECT_TARGET' && pending.count === 1
+    && !pending.opponentResponds && pending.candidates.length > 1 - Number(!!pending.optional) && pending.candidates.every(c => me.hand.includes(c));
 }
 
 /**

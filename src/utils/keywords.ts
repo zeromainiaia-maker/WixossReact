@@ -280,7 +280,7 @@ export function keywordDisplayLabel(kw: string): string {
   }
   if (kw.startsWith(LANCER_PREFIX)) {
     const scope = decodeLancerKeyword(kw);
-    const inner = scope?.powerLte !== undefined ? `パワー${scope.powerLte}以下`
+    const inner = scope?.powerLte !== undefined ? `パワー${scope.powerLte}以下のシグニ`
       : scope?.underSigniPowerEq ? 'このシグニの下にあるシグニと同じパワーのシグニ' : '';
     return inner ? `ランサー（${inner}）` : 'ランサー';
   }

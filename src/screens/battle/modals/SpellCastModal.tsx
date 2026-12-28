@@ -20,7 +20,7 @@ import type { PendingSpellCast } from '../hooks/useSpellCast';
 import { CardThumb } from './CardThumb';
 import { PICK_TINT, confirmColor, pickBorder, pickCardStyle } from '../pickStyle';
 import { PickMark } from './PickMark';
-import { choiceLabelFromText } from '../choiceLabels';
+import { choiceTextOf } from '../effectSourceInfo';
 import { backdropCancel } from '../modalBackdrop';
 import { CancelButton, MODAL_BUTTONS, MODAL_CONFIRM, ModalCardHead, ModalTitle } from './ModalParts';
 
@@ -334,7 +334,7 @@ export function SpellCastModal(p: SpellCastModalProps) {
                                 cursor: o.available ? 'pointer' : 'default',
                                 border: pickBorder(on, 'pick', C.borderUI),
                                 backgroundColor: on ? PICK_TINT.pick : 'transparent',
-                                color: o.available ? C.text : C.textFaint }}>{choiceLabelFromText(o.label, spellCard.EffectText, modeChoice.options.length)}</button>
+                                color: o.available ? C.text : C.textFaint }}>{choiceTextOf(o, { cardNum: spellCard.CardNum }, modeChoice.options.length, battleCardMap)}</button>
                           );
                         })}
                       </div>

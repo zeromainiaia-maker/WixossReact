@@ -17,7 +17,7 @@ import {
   pickCpuSearch, pickCpuTargets, pickCpuVirusZone, targetIntentFor, type CpuInteractionCtx,
 } from './cpuInteraction';
 import { declarationScalingCost } from './cpuDeclarationCost';
-import { pickCpuAcceptByLookahead, pickCpuChoiceByLookahead, pickCpuMultiChoiceByLookahead, pickCpuRearrangeByLookahead, pickCpuResponderChoiceByLookahead, pickCpuOptionalCostByLookahead, pickCpuTargetsByLookahead, pickCpuFieldSearchByLookahead, type LookaheadCtx } from './cpuLookahead';
+import { isHandPick, pickCpuAcceptByLookahead, pickCpuChoiceByLookahead, pickCpuMultiChoiceByLookahead, pickCpuRearrangeByLookahead, pickCpuResponderChoiceByLookahead, pickCpuOptionalCostByLookahead, pickCpuTargetsByLookahead, pickCpuFieldSearchByLookahead, type LookaheadCtx } from './cpuLookahead';
 import type { ExecCtx } from '../../engine/effectExecutor';
 import { effectProtectionCtxFields, effectProtectionMaterials, lookingDeckCards } from './controller/effectProtectionCtx';
 import { makeFillDeployCaps } from './controller/execCtxDeps';
@@ -227,7 +227,9 @@ export function decideCpuInteractionResponse(
       ? pickCpuTargetsByLookahead(inter, lookCtx(), lookLctx(), selected,
         // 🆕2026-12-27（報告 bf6fe6ff）＝レベルを変える効果は、リミットの空きで次のシグニが出せるかまで読む（`levelTargetSearch`）。
         inMyMain && (d.policy ?? DEFAULT_CPU_POLICY).levelTargetSearch > 0 && inter.thenAction?.type === 'LEVEL_MODIFY'
-          || d.turnPhase === 'GROW' && inMyMain ? searchOn : undefined)
+          || d.turnPhase === 'GROW' && inMyMain
+          // 🆕2026-12-28（報告 dce8a5bd）＝手札から1枚選ぶ（捨てる・場に出してもよい）は、このあとの配置まで読む（`handPickSearch`）。
+          || inMyMain && isHandPick(inter, cpuCtx.cpuState, d.policy) ? searchOn : undefined)
       : null;
     // ⚠先読みで選んだことはログに出さない（2026-12-01 ユーザー指示＝対戦ログに流す必要はない）。
     if (looked) selected = looked;

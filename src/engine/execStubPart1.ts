@@ -1780,8 +1780,8 @@ export function execStubPart1(
   //   CHOOSE(2) → 対象選択（＜電機＞・現在パワー>表記パワー）→ GRANT_PROTECTION(DOWN/BOUNCE) を granted_effects に付与。
   if (stub.id === 'SIGNI_GRANT_CHOSEN_ABILITY') {
     const optsGCA = [
-      { id: 'gca_down', label: '①対戦相手の効果によってダウンしない', action: ({ type: 'STUB', id: 'INTERNAL_GCA_SELECT', value: 'down' } as StubAction) as EffectAction, available: true },
-      { id: 'gca_bounce', label: '②対戦相手の効果によって手札に戻らない', action: ({ type: 'STUB', id: 'INTERNAL_GCA_SELECT', value: 'bounce' } as StubAction) as EffectAction, available: true },
+      { id: 'gca_down', label: '選択肢1', action: ({ type: 'STUB', id: 'INTERNAL_GCA_SELECT', value: 'down' } as StubAction) as EffectAction, available: true },
+      { id: 'gca_bounce', label: '選択肢2', action: ({ type: 'STUB', id: 'INTERNAL_GCA_SELECT', value: 'bounce' } as StubAction) as EffectAction, available: true },
     ];
     return needsInteraction(addLog(ctx, '以下の２つから１つを選ぶ'), { type: 'CHOOSE', options: optsGCA, count: 1 });
   }

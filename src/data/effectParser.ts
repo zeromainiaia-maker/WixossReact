@@ -28329,7 +28329,7 @@ ${card.BurstText ?? ''}`;
         type: 'CHOOSE', choose_count: 1, from_count: 2,
         choices: [
           {
-            choiceId: 'power_all_10000', label: 'すべてのシグニを＋10000',
+            choiceId: 'power_all_10000', label: '選択肢1',
             action: {
               type: 'POWER_MODIFY',
               target: { type: 'SIGNI', owner: 'self', count: 'ALL', filter: { cardType: 'シグニ' } },
@@ -28337,7 +28337,7 @@ ${card.BurstText ?? ''}`;
               duration: 'UNTIL_END_OF_TURN',
             },
           },
-          { choiceId: 'reveal_and_pick', label: 'デッキの上から3枚見る', action: effect.action },
+          { choiceId: 'reveal_and_pick', label: '選択肢2', action: effect.action },
         ],
       };
       changed = true;
@@ -30022,7 +30022,7 @@ function repairSemanticBatch239(effects: CardEffect[]): void {
               type: 'CHOOSE', choose_count: 1, from_count: 3,
               choices: [
                 {
-                  choiceId: 'red', label: '赤：相手のパワー8000以下を対象とし《無》を払えばバニッシュ',
+                  choiceId: 'red', label: '選択肢1',
                   condition: { type: 'TRIGGER_SOURCE_MATCHES', filter: { color: '赤' } },
                   action: {
                     type: 'SEQUENCE', steps: [
@@ -30047,12 +30047,12 @@ function repairSemanticBatch239(effects: CardEffect[]): void {
                   },
                 },
                 {
-                  choiceId: 'blue', label: '青：カードを1枚引く',
+                  choiceId: 'blue', label: '選択肢2',
                   condition: { type: 'TRIGGER_SOURCE_MATCHES', filter: { color: '青' } },
                   action: { type: 'DRAW', owner: 'self', count: 1 },
                 },
                 {
-                  choiceId: 'green', label: '緑：【エナチャージ1】',
+                  choiceId: 'green', label: '選択肢3',
                   condition: { type: 'TRIGGER_SOURCE_MATCHES', filter: { color: '緑' } },
                   action: { type: 'ENERGY_CHARGE_FROM_DECK', owner: 'self', count: 1 },
                 },
@@ -30430,11 +30430,11 @@ function repairSemanticBatch240(effects: CardEffect[]): void {
               type: 'CHOOSE', choose_count: 1, from_count: 2,
               choices: [
                 {
-                  choiceId: 'discard', label: '対戦相手の手札を1枚見ないで選び、捨てさせる',
+                  choiceId: 'discard', label: '選択肢1',
                   action: { type: 'TRASH', target: { type: 'HAND_CARD', owner: 'opponent', count: 1, blind: true } },
                 },
                 {
-                  choiceId: 'power', label: '《青》を支払い、相手シグニ1体を－8000',
+                  choiceId: 'power', label: '選択肢2',
                   action: {
                     type: 'SEQUENCE', steps: [
                       {
