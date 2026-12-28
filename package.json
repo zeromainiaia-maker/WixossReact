@@ -1,7 +1,7 @@
 {
   "name": "wixossreact",
   "private": true,
-  "version": "1.091",
+  "version": "1.092",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -58,6 +58,7 @@
     "census:payloadkeys": "tsx scripts/censusPayloadKeys.ts",
     "census:numberdrift": "node scripts/censusNumberDrift.mjs",
     "census:stublabel": "node scripts/censusStubLabel.mjs",
+    "census:cpublind": "node scripts/censusCpuBlind.mjs",
     "census:traceinv": "node --max-old-space-size=8192 scripts/censusTraceInvariants.mjs",
     "census:srcecho": "node scripts/censusSrcEcho.mjs",
     "census:play": "tsx scripts/censusPlay.ts",

@@ -625,7 +625,9 @@ export function pickCpuAllocatePower(inter: Inter<'ALLOCATE_POWER'>, ctx: CpuInt
     return alloc;
   }
   let remaining = Math.abs(inter.total);
-  const printed = (id: string) => parseInt(cardOf(ctx.cardMap, id)?.Power ?? '', 10) || 0;
+  // 🔴2026-12-29＝いまのパワーで割り振る（旧＝印刷されたパワー＝＋されたシグニに足りない量を振る・－されたシグニに余分に振る）。
+  const now = ctx.fieldPowers?.();
+  const printed = (id: string) => now?.get(id) ?? (parseInt(cardOf(ctx.cardMap, id)?.Power ?? '', 10) || 0);
   const opp = inter.targets.filter(id => !own(id)).sort((a, b) => printed(a) - printed(b));
   for (const id of opp) {
     const need = Math.ceil(printed(id) / unit) * unit;
@@ -709,8 +711,10 @@ export function pickCpuEmptySigniZone(
    *   **相手のターン**は正面を塞ぐほうが先・クロスは同点のときだけ／それ以外はクロスが先。
    */
   placing?: { cardNum: string; cardMap: Map<string, CardData>; policy?: CpuPolicy },
+  /** 🆕2026-12-29＝選べるゾーンが絞られている形（《ギロッポン》の正面・消されたゾーンがある場）。🔴旧＝絞られていると盤面を見ず左から選んでいた。 */
+  allowed?: readonly number[],
 ): number | null {
-  const all = [0, 1, 2].filter(zi => !(target.field.signi[zi]?.length));
+  const all = [0, 1, 2].filter(zi => !(target.field.signi[zi]?.length) && (!allowed?.length || allowed.includes(zi)));
   if (all.length === 0) return null;
   const cross = placing && !facing?.hostile && (placing.policy ?? DEFAULT_CPU_POLICY).crossSlotValue > 0
     ? bestCrossZones(all, placing.cardNum, target, placing.cardMap) : all;

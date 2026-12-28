@@ -97455,7 +97455,7 @@ test('§5.7 S-21 探索の目的関数：「打たない」を割る計器／行
     `🔴「このターンに通るダメージ」が手番で入れ替わっていない（${myTurn} / ${oppTurn}）＝左右対称のままだ`);
   // 🆕2026-12-14（S-37・報告 929d142b）＝既定を `turnDamage: 3000` にした＝手番で差が出るのが正しい。
   const plain = (isCpuTurn: boolean) => evaluateBoard(lane0(), lane0(),
-    { cardMap: cm as Map<string, CardData>, effectsOf: () => [], powersOf: () => new Map<string, number>(), isCpuTurn });
+    { cardMap: cm as Map<string, CardData>, effectsOf: () => [], powersOf: () => new Map<string, number>(), isCpuTurn, policy: { ...DEFAULT_CPU_POLICY, unseenValue: 0 } });
   eq(plain(true) - plain(false), 2 * DEFAULT_CPU_POLICY.boardWeights.turnDamage, '🔴既定の `turnDamage` が手番で効いていない');
   // 🔴**ダウンしているシグニは「このターン殴れる」に数えない**＝
   //   これが【起】の《ダウン》コストの値段（`evaluateBoard` は `signi_down` を他のどの項でも見ていない）。
@@ -117127,6 +117127,69 @@ test('CPU：札を1枚失って場を少し良くするだけのリムーブは�
   eq(removes(DEFAULT_CPU_POLICY), false, '🔴わずかな得のためにリムーブする');
   eq(removes({ ...DEFAULT_CPU_POLICY, removeCost: 3000 }), true, '反転: 3000 ではリムーブする');
 }));
+
+test('2026-12-29 CPU の採点に出てこなかった変化に点が付く（ウィルス・チャーム・シード・次のダメージ・封じた行動・ルリグのダウン ほか）', () => {
+  const cm = new InstanceMap<CardData>(cardMap), em = new InstanceMap<CardEffect[]>(effectsMap);
+  const V = 'WD01-013';
+  const byRe = (re: RegExp) => [...effectsMap].filter(([, es]) => re.test(JSON.stringify(es))).map(([n]) => n).slice(0, 12);
+  const mk = (o: Partial<PlayerState> = {}, field: Partial<PlayerState['field']> = {}): PlayerState => {
+    const st = mkState({ lrig: ['WD03-003#r'], signi: [`${V}#a`, `${V}#b`, null] });
+    return { ...st, hand: [], energy: [], lrig_deck: [], trash: [], deck: Array.from({ length: 10 }, (_, i) => `${V}#d${i}`), life_cloth: [`${V}#l1`, `${V}#l2`], ...o, field: { ...st.field, ...field } };
+  };
+  const ev = (cpu: PlayerState, opp: PlayerState, isCpuTurn: boolean, policy: CpuPolicy = DEFAULT_CPU_POLICY) => evaluateBoard(cpu, opp, {
+    cardMap: cm, effectsOf: id => em.get(id) ?? [], effectsMap: em, powersOf: (c, o) => calcFieldPowers(c, o, isCpuTurn, em, cm),
+    isCpuTurn, turnPhase: isCpuTurn ? 'MAIN' : 'ATTACK_ARTS_OP', policy });
+  const old = CPU_POLICIES['legacy-unseen'];
+  const check = (label: string, a: [PlayerState, PlayerState], b: [PlayerState, PlayerState], mine: boolean) => {
+    ok(ev(b[0], b[1], mine) > ev(a[0], a[1], mine), `🔴${label}：得なのに点が増えない`);
+    eq(ev(b[0], b[1], mine, old), ev(a[0], a[1], mine, old), `反転：${label} は旧の採点では0点（この検査が効いている）`);
+  };
+  // ① 目印は、使う札がデッキにあるときだけ点になる。
+  const virusDeck = { deck: byRe(/removeOppVirus|"infected"/) }, charmDeck = { deck: byRe(/"charmTrash/) };
+  ok(virusDeck.deck.length > 3 && charmDeck.deck.length > 3, '前提崩れ＝使う札が見つからない');
+  check('相手の場の【ウィルス】', [mk(virusDeck), mk()], [mk(virusDeck), mk({}, { signi_virus: [1, 0, 0] })], true);
+  eq(ev(mk(), mk({}, { signi_virus: [1, 0, 0] }), true), ev(mk(), mk(), true), '【ウィルス】を使う札が無いデッキでは0点');
+  check('自分のシグニの【チャーム】', [mk(charmDeck), mk()], [mk(charmDeck, { signi_charms: [`${V}#c`, null, null] }), mk()], true);
+  check('【シード】', [mk(), mk()], [mk({}, { signi_seeds: [null, null, `${V}#s`] }), mk()], true);
+  // ② ダメージを防ぐもの＝相手のアタックが来る場面で。
+  check('次のダメージを受けない', [mk(), mk()], [mk({ prevent_next_damage: 1 }), mk()], false);
+  check('相手のルリグのダウン', [mk(), mk()], [mk(), mk({}, { lrig_down: true })], false);
+  check('相手のアタックを無効にする', [mk({}, { signi: [null, null, null] }), mk()], [mk({}, { signi: [null, null, null] }), mk({ negated_attacks: [`${V}#a`] })], false);
+  // ③ 封じた行動・追加のターン。
+  check('相手はスペルを使えない', [mk(), mk()], [mk(), mk({ blocked_actions: ['USE_SPELL'] })], true);
+  check('追加のターン', [mk(), mk()], [mk({ extra_turn: true }), mk()], true);
+  // ④ ルリグに渡した能力（使う前に消えない分）。
+  const auto = { effectId: 'x-G', effectType: 'AUTO', timing: ['ON_ATTACK_LRIG'], action: { type: 'BANISH', target: { type: 'SIGNI', owner: 'opponent', count: 1 } } } as unknown as CardEffect;
+  check('ルリグに渡した「アタックしたとき」', [mk(), mk()], [mk({ lrig_granted_auto_effects: [auto] }), mk()], true);
+  eq(ev(mk({ lrig_granted_auto_effects: [auto] }, { lrig_down: true }), mk(), true), ev(mk({}, { lrig_down: true }), mk(), true), 'アタックを終えたルリグに渡しても0点');
+});
+
+test('2026-12-29 CPU：絞られたゾーンでも盤面を見て選ぶ・パワーの割り振りはいまのパワーで数える', () => {
+  const V = 'WD01-013';
+  const me = mkState({ signi: [null, null, null] }), foe = mkState({ signi: [`${V}#1`, null, null] });
+  // 相手のターン＝相手のゾーン0の正面は自分のゾーン2。
+  eq(pickCpuEmptySigniZone(me, { state: foe, facingTurn: true }, undefined, [0, 2]), 2, '🔴絞られていると左から選ぶ（アタックしてくる相手の正面を空けたまま）');
+  eq(pickCpuEmptySigniZone(me, { state: foe, facingTurn: true }, undefined, [0, 1]), 0, '選べるゾーンの外を選ばない');
+  const inter = { type: 'ALLOCATE_POWER', targets: [`${V}#1`, `${V}#2`], total: -5000, unit: 1000 } as unknown as Parameters<typeof pickCpuAllocatePower>[0];
+  const opp = mkState({ signi: [`${V}#1`, `${V}#2`, null] });
+  const ctx = { cpuState: me, oppState: opp, cardMap: new InstanceMap<CardData>(cardMap), effectsOf: () => [], fieldPowers: () => new Map([[`${V}#1`, 8000], [`${V}#2`, 5000]]) } as unknown as Parameters<typeof pickCpuAllocatePower>[1];
+  eq(pickCpuAllocatePower(inter, ctx)[`${V}#2`], -5000, '🔴印刷されたパワー（3000）で数え、いま5000のシグニを落としきれない');
+});
+
+test('2026-12-29 クラフトのアーツ（《改造素材》）を使っても「アーツを使用したとき」が発動する', () => {
+  const cm = new InstanceMap<CardData>(cardMap), em = new InstanceMap<CardEffect[]>(effectsMap);
+  const count = (watcher: string, num: string) => {
+    const me = mkState({ signi: [`${watcher}#w`, null, null] }), foe = mkState({});
+    const deps = { bs: { host_id: 'H', guest_id: 'G', active_user_id: 'H', turn_phase: 'MAIN', host_state: me, guest_state: foe } as unknown as BattleStateRow,
+      cardMap: cm, userId: 'H', isHost: true,
+      trigCtx: () => ({ effectsMap: em, cardMap: cm, activePlayerId: 'H', hostId: 'H', guestId: 'G', turnPhase: 'MAIN', genId: (() => { let n = 0; return () => `craft${n++}`; })() }) as unknown as TrigCtx };
+    return collectArtsUseForResolution(deps, { artsOwnerId: 'H', artsCardNum: num, effectId: `${num}-E1`, beforeHost: me, beforeGuest: foe })?.entries.length ?? 0;
+  };
+  const watchers = [...effectsMap].filter(([n, es]) => cardMap.get(n)?.Type === 'シグニ' && es.some(e => e.effectType === 'AUTO' && e.timing?.includes('ON_ARTS_USE' as never))).map(([n]) => n)
+    .filter(n => count(n, 'WD01-008') > 0);
+  ok(watchers.length > 0, '前提崩れ＝普通のアーツで発動するシグニが無い');
+  for (const w of watchers) eq(count(w, 'WXK09-TK-01A'), count(w, 'WD01-008'), `🔴${w}：クラフトのアーツだと発動しない`);
+});
 
 void (async () => {
 for (const t of asyncTestQueue) {

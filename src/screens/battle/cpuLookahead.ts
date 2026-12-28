@@ -22,6 +22,7 @@ import { effectProtectionCtxFields, effectProtectionMaterials } from './controll
 import { makeFillDeployCaps } from './controller/execCtxDeps';
 import { effectValueOf } from './cpuCardStrength';
 import { boardTrapValue } from './cpuTrapValue';
+import { attackWillBeNegated, signiAttackSkipped, unseenValue } from './cpuUnseenValue';
 import { conditionAdjust } from './cpuCondition';
 import { beatPayoffCond, beatProgress } from './cpuBeat';
 import { cpuAttackValueOf, heavenKeywordGrant } from './cpuBoardEval';
@@ -538,8 +539,11 @@ export function evaluateBoard(cpu0: PlayerState, opp0: PlayerState, ctx: Lookahe
   const cctx = crashCtxOf(ctx, powersNow);
   // 🆕2026-12-25（CP-08）＝アタック禁止・支払い・「バニッシュされない」・渡した能力も見る（`grantAwareEval`）。
   const grantAware = (ctx.policy ?? DEFAULT_CPU_POLICY).grantAwareEval > 0;
+  // 🆕2026-12-29＝アタックが無効にされるシグニ・アタックステップをとばす側も殴れないと数える（`unseenValue`）。
+  const unseenOn = (ctx.policy ?? DEFAULT_CPU_POLICY).unseenValue > 0;
   const canAttackAlone = (st: PlayerState, zi: number) =>
-    !(st.field.signi[zi]?.length && attackerOf(st, zi) === undefined && topOf(st, zi) !== undefined) && zoneCanStillAttack(st, zi, grantAware ? { defender: st === cpu ? opp : cpu, cardMap: ctx.cardMap, effectsMap: ctx.effectsMap } : undefined);
+    !(unseenOn && (signiAttackSkipped(st) || attackWillBeNegated(st, st.field.signi[zi]?.at(-1) ?? '')))
+    && !(st.field.signi[zi]?.length && attackerOf(st, zi) === undefined && topOf(st, zi) !== undefined) && zoneCanStillAttack(st, zi, grantAware ? { defender: st === cpu ? opp : cpu, cardMap: ctx.cardMap, effectsMap: ctx.effectsMap } : undefined);
   const survives = (id: string, owner: PlayerState) => grantAware && survivesBattle(id, owner, owner === cpu ? opp : cpu, ctx, ctx.turnPhase);
   const cpuLanes = crashKw > 0 ? crashLanesOf(cpu, opp, cctx) : null;
   const oppLanes = crashKw > 0 ? crashLanesOf(opp, cpu, cctx) : null;
@@ -848,8 +852,13 @@ export function evaluateBoard(cpu0: PlayerState, opp0: PlayerState, ctx: Lookahe
     ? (crossSlotScore(cpu, ctx.cardMap, cpu.hand) - crossSlotScore(opp, ctx.cardMap)) * pol.crossSlotValue : 0;
   // 🆕2026-12-29（報告 cba1c0ec・ec2e1184）＝設置してある【トラップ】（相手のものは裏向き＝一定の点）。
   const traps = boardTrapValue(cpu, opp, true, ctx) - boardTrapValue(opp, cpu, false, ctx);
+  // 🆕2026-12-29＝ここまでのどの項にも出てこない変化（ウィルス・チャーム・シード・あとで発動する約束・ダメージを防ぐもの・封じた行動…）。
+  const unseen = pol.unseenValue > 0 ? unseenValue(cpu, opp, {
+    cardMap: ctx.cardMap, effectsOf: ctx.effectsOf, policy: ctx.policy, turnPhase: ctx.turnPhase, isCpuTurn: cpuActive, noAttack,
+    crash: cctx, cpuLanes, oppLanes, canAttack, guardCost: W.hand + W.guardKept,
+  }) : 0;
   return fieldValue(cpu) - fieldValue(opp)
-    + traps
+    + traps + unseen
     + spellCount + grantedAttack + beat + trashFuel + coins + lrigReady + lrigAgain + rideLoss + crossSlot
     + (openLanes(cpu, opp) - openLanes(opp, cpu) + keywordLanes) * W.openLane
     + (attackerOpenLanes + crashNow.lancerLanes) * W.turnDamage
@@ -962,12 +971,8 @@ function answer(pending: PendingInteractionDef, ctx: ExecCtx, lctx: LookaheadCtx
       return resumeLookAndReorder(r.order, r.trash, pending, ctx, r.bottom);
     }
     case 'SELECT_ZONE': {
-      if (pending.allowedZones?.length) {   // 🆕2026-12-21＝《ギロッポン》の正面だけ
-        const zs = pending.allowedZones.find(zi => !((pending.owner === 'self' ? ctx.ownerState : ctx.otherState).field.signi[zi]?.length));
-        return zs === undefined ? null : resumeSelectZone(zs, pending, ctx);
-      }
       const z = pickCpuEmptySigniZone(pending.owner === 'self' ? ctx.ownerState : ctx.otherState, pending.owner === 'self' ? { state: ctx.otherState, facingTurn: !(lctx.isCpuTurn ?? true) } : { state: ctx.ownerState, facingTurn: lctx.isCpuTurn ?? true, hostile: true },
-        { cardNum: pending.cardNum, cardMap: ctx.cardMap, policy: lctx.policy });
+        { cardNum: pending.cardNum, cardMap: ctx.cardMap, policy: lctx.policy }, pending.allowedZones);
       return z === null ? null : resumeSelectZone(z, pending, ctx);
     }
     case 'SELECT_SIGNI_ZONE': {
@@ -976,17 +981,13 @@ function answer(pending: PendingInteractionDef, ctx: ExecCtx, lctx: LookaheadCtx
           ? resumeSelectSigniZone(pickRiseOntoZone(pending.riseOnto, pending.owner === 'self' ? ctx.ownerState : ctx.otherState, ctx.cardMap), pending, ctx)
           : null;
       }
-      if (pending.allowedZones?.length) {   // 🆕2026-12-21＝《ギロッポン》の正面だけ
-        const zs = pending.allowedZones.find(zi => !((pending.owner === 'self' ? ctx.ownerState : ctx.otherState).field.signi[zi]?.length));
-        return zs === undefined ? null : resumeSelectSigniZone(zs, pending, ctx);
-      }
       const z = pickCpuEmptySigniZone(pending.owner === 'self' ? ctx.ownerState : ctx.otherState, pending.owner === 'self' ? { state: ctx.otherState, facingTurn: !(lctx.isCpuTurn ?? true) } : { state: ctx.ownerState, facingTurn: lctx.isCpuTurn ?? true, hostile: true },
-        { cardNum: pending.cardNum, cardMap: ctx.cardMap, policy: lctx.policy });
+        { cardNum: pending.cardNum, cardMap: ctx.cardMap, policy: lctx.policy }, pending.allowedZones);
       return z === null ? null : resumeSelectSigniZone(z, pending, ctx);
     }
     case 'SELECT_VIRUS_ZONE':
       return resumeSelectVirusZone(pickCpuVirusZone(pending, pending.owner === 'self' ? ctx.ownerState : ctx.otherState, { ...ictx, targetIsCpu: pending.owner === 'self' }), pending, ctx);
-    case 'ALLOCATE_POWER': return resumeAllocatePower(pickCpuAllocatePower(pending, ictx), pending, ctx);
+    case 'ALLOCATE_POWER': return resumeAllocatePower(pickCpuAllocatePower(pending, { ...ictx, fieldPowers: () => lctx.powersOf?.(ctx.ownerState, ctx.otherState) ?? new Map() }), pending, ctx);
     case 'REARRANGE_SIGNI': {
       const choice = pickCpuRearrange(pending);
       return choice ? resumeRearrangeSigni(choice, pending, ctx) : null;

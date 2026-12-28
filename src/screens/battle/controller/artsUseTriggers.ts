@@ -30,8 +30,12 @@ export interface ArtsUseDeps {
   trigCtx: () => TrigCtx;
 }
 
-const artsCardType = (deps: ArtsUseDeps, cardNum: string): string | undefined =>
-  deps.cardMap.get(cardNum)?.Type ?? cardOf(deps.cardMap, cardNum)?.Type;
+// 🔴2026-12-29＝クラフトのアーツ（`アーツ/クラフト`＝《改造素材》《棘々迷路》ほか8枚）もアーツ。旧＝完全一致で比べており、
+//   使っても「アーツを使用したとき」「対戦相手のアーツの対象になったとき」が発動しなかった。
+const artsCardType = (deps: ArtsUseDeps, cardNum: string): string | undefined => {
+  const t = deps.cardMap.get(cardNum)?.Type ?? cardOf(deps.cardMap, cardNum)?.Type;
+  return t?.startsWith('アーツ') ? 'アーツ' : t;
+};
 
 /**
  * 「**あなたが**アーツを使用したとき」（`ON_ARTS_USE`）。使用者の client 以外は `null`。

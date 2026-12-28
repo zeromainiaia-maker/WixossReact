@@ -43,6 +43,8 @@ import {
 } from '../src/engine/effectExecutor';
 import { effectProtectionCtxFields, effectProtectionMaterials } from '../src/screens/battle/controller/effectProtectionCtx';
 import { InstanceMap } from '../src/screens/battle/battleUtils';
+import { evaluateBoard, simulateEffect } from '../src/screens/battle/cpuLookahead';
+import { DEFAULT_CPU_POLICY } from '../src/screens/battle/cpuPolicy';
 import { cardCsvRelPaths } from './cardDataFiles.mjs';   // 🆕2026-10-01 カード CSV はパック別（public/data/CardDatas/）
 
 // 🆕🔴**乱数を固定する**（2026-09-20・`S-9` の簿記中に発覚）＝この監査基盤は冒頭に「決定論」と書いてあるのに
@@ -68,6 +70,8 @@ const QUEUE = args.includes('--queue');
 const JSON_OUT = argVal('--json-out');
 /** 効果どうしの組み合わせ検査（`npm run census:combos`）の出力先。 */
 const COMBO_OUT = argVal('--combos');
+/** 🆕2026-12-29＝CPU の採点が見ていない変化の一覧（`npm run census:cpublind`）の出力先。 */
+const BLIND_OUT = argVal('--cpu-blind');
 /**
  * 🆕2026-12-26（`npm run census:faq`）＝**公式FAQ の場面を盤面にして動かす**。`{ card, q, a, board }[]` を受け取り、その札の効果を
  *   場面どおりの枚数（`my.deck: 1`・`opp.signi: 0` …）で解決して、質問・答えと並べて書き出す。
@@ -1467,6 +1471,60 @@ if (FAQ_FILE) {
   }
   fs.mkdirSync(join(COMBO_OUT, '..'), { recursive: true });
   fs.writeFileSync(COMBO_OUT, lines.join('\n'), 'utf8');
+} else if (BLIND_OUT) {
+  // 🆕2026-12-29＝効果を解決した前後の盤面を CPU の採点（`evaluateBoard`）で比べる。変わった項目（state のキー）を1つずつ
+  //   解決前の盤面へ移し、その項目だけで点が動くか（`keys[].d`）も調べる＝0 のままの項目は CPU から見えていない。
+  const lines: string[] = [];
+  // 「無い」と「全部 null の3つ組」・空配列・空オブジェクトは同じとみなす（engine が触っただけの項目を変化と数えない）。
+  const stripIds = (v: unknown) => { const t = JSON.stringify(v ?? null); return /^(?:\[(?:(?:null|false|0)(?:,(?:null|false|0))*)?\]|\{\}|false|0)$/.test(t) ? 'null' : t; };
+  /** 記録だけの項目（回数・直前の札・画面用）＝点が動かなくて正しい。集計（`censusCpuBlind.mjs`）へは出さない。 */
+  const NOTE = /_just(_|$)|^(last_|entered_at|ability_clock|ability_stamps|deck_shuffled_count|moved_card_refs|left_field_attrs|crash_source|signi_replayed|signi_placed_|signi_played_|actions_done|game_actions_done|hand_revealed|turn_hand_discarded|turn_signi_returned|signi_returned_to_hand_count|deck_to_trash_|energy_placed|energy_trashed_by|hand_trashed_by|cards_drawn|signi_banished_|opp_signi_banished|signi_left_|life_crashed_|life_moved|checked_life|refresh_count|self_deck_to|opp_cards_moved|coins_gained|color_change_seq|declared_|damaged_|signi_downed_|upped_from|taken_choice|using_cards|trap_removed|self_optional_effect_taken|field\.check$|deck$)/;
+  const flat = (st: PlayerState) => {
+    const o: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(st)) if (k !== 'field' && k !== 'lingering_notes') o[k] = v;
+    for (const [k, v] of Object.entries(st.field)) o[`field.${k}`] = v;
+    return o;
+  };
+  const withKey = (st: PlayerState, k: string, v: unknown): PlayerState =>
+    k.startsWith('field.') ? { ...st, field: { ...st.field, [k.slice(6)]: v } } : { ...st, [k]: v } as PlayerState;
+  const scoreCtx = (ctx: ExecCtx, turnPhase: 'MAIN' | 'ATTACK_ARTS_OP') => ({
+    cardMap: ctx.cardMap, effectsOf: (id: string) => effectsMap.get(id) ?? [], effectsMap,
+    powersOf: (c: PlayerState, o: PlayerState) => calcFieldPowers(c, o, turnPhase === 'MAIN', effectsMap, ctx.cardMap, turnPhase),
+    turnPhase, isCpuTurn: turnPhase === 'MAIN', policy: DEFAULT_CPU_POLICY,
+  });
+  for (const num of ONLY_IDS ?? (ONLY_ID ? [ONLY_ID] : [])) for (const eff of effectsMap.get(num) ?? []) {
+    if (eff.effectType === 'CONTINUOUS') continue;
+    const runs: unknown[] = [];
+    for (const v of VARIANTS) {
+      CHOICE_MODE = 'accept'; setRngSeed(20260920);
+      try {
+        const { ctx, labels } = buildScenario(num, eff, v);
+        choiceLabels = labels; patchDeclareName = undefined; patchChoose = [];
+        const ap = autopilot(executeEffect(eff, ctx), ctx, []);
+        const [a, b] = [ap.result.ownerState, ap.result.otherState];
+        // 自分のターン・相手のアーツステップの両方で採点する（守りの効果は後者でしか点にならない）。
+        //   場面は3つ＝そのまま／自分の場が空でライフ2（守りの効果）／相手の場が空でライフ2（攻めの効果）。塞がっていて差が出ないだけの効果を除く。
+        const bare = (st: PlayerState): PlayerState => ({ ...st, life_cloth: st.life_cloth.slice(0, 2), field: { ...st.field, signi: [null, null, null] } });
+        const score = (c: PlayerState, o: PlayerState) => (['MAIN', 'ATTACK_ARTS_OP'] as const).flatMap(p =>
+          [[c, o], [bare(c), o], [c, bare(o)]].map(([x, y]) => evaluateBoard(x, y, scoreCtx(ctx, p))));
+        const base = score(ctx.ownerState, ctx.otherState);
+        const diff = (x: number[]) => Math.max(...x.map((n, i) => Math.abs(n - base[i])));
+        const keys: { k: string; d: number }[] = [];
+        for (const [side, x, y] of [['自', ctx.ownerState, a], ['相', ctx.otherState, b]] as const) {
+          const [fx, fy] = [flat(x), flat(y)];
+          for (const k of new Set([...Object.keys(fx), ...Object.keys(fy)])) {
+            if (NOTE.test(k) || stripIds(fx[k]) === stripIds(fy[k])) continue;
+            keys.push({ k: `${side}.${k}`, d: Math.round(diff(side === '自' ? score(withKey(ctx.ownerState, k, fy[k]), ctx.otherState) : score(ctx.ownerState, withKey(ctx.otherState, k, fy[k])))) });
+          }
+        }
+        const sim = simulateEffect(eff, num, ctx.ownerState, ctx.otherState, scoreCtx(ctx, 'MAIN'));
+        runs.push({ v, status: ap.status, detail: ap.detail, d: Math.round(diff(score(a, b))), keys, sim: sim !== null });
+      } catch (e) { runs.push({ v, status: 'CRASH', detail: (e as Error).message, d: 0, keys: [], sim: false }); }
+    }
+    lines.push(JSON.stringify({ id: eff.effectId, type: eff.effectType, card: num, raw: abilityBlockTextOf(cardMap.get(num)!, eff.effectId as string).trim(), runs }));
+  }
+  fs.mkdirSync(join(BLIND_OUT, '..'), { recursive: true });
+  fs.writeFileSync(BLIND_OUT, lines.join('\n'), 'utf8');
 } else if (THIS_OUT) {
   const lines: string[] = [];
   for (const num of ONLY_IDS ?? (ONLY_ID ? [ONLY_ID] : [])) for (const eff of (effectsMap.get(num) ?? []).flatMap(withNested)) {

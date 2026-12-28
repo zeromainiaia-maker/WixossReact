@@ -326,7 +326,7 @@ export function lrigDeckCardActions(c: CardActionCtx, h: CardActionHandlers, car
   if (loading) return [];
   const cardData = battleCardMap.get(cardNum);
   if (!cardData) return [];
-  const ignoreCardRestriction = cardData.Type === 'アーツ'
+  const ignoreCardRestriction = cardData.Type.startsWith('アーツ')
     && hasIgnoreLrigRestriction(my, effectsMap, 'arts', cardData);
   if (!meetsRestriction(cardData.Restriction, lrigClass, ignoreCardRestriction)) return [];
 

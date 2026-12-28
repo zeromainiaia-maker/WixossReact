@@ -637,7 +637,7 @@ export function evaluateShadowScope(
     if (artsColors.length === 0 || !([...(sourceCard.Color ?? '')].some(c => artsColors.includes(c))) ) return false;
   }
   if (scope.artsCostLte !== undefined) {
-    if (sourceCard.Type !== 'アーツ') return false;
+    if (!sourceCard.Type?.startsWith('アーツ')) return false;   // クラフトのアーツもアーツ
     const costTotal = (sourceCard.Cost ?? '').match(/×([０-９\d]+)/g)
       ?.reduce((sum, m) => sum + parseInt(m.replace(/[×０-９]/g, c => (c === '×' ? '' : String.fromCharCode(c.charCodeAt(0) - 0xFEE0))), 10), 0) ?? 0;
     if (!(costTotal <= scope.artsCostLte)) return false;

@@ -163,15 +163,10 @@ export function decideCpuInteractionResponse(
     if (inter.type === 'SELECT_SIGNI_ZONE' && inter.riseOnto) {
       return inter.riseOnto.length ? { kind: 'signiZone', zone: pickRiseOntoZone(inter.riseOnto, tgtState, d.cardMap) } : null;
     }
-    // 🆕2026-12-21＝選べるゾーンが絞られている（《ギロッポン》の正面）ならその中から。
-    if ((inter.type === 'SELECT_SIGNI_ZONE' || inter.type === 'SELECT_ZONE') && inter.allowedZones?.length) {
-      const z = inter.allowedZones.find(zi => !(tgtState.field.signi[zi]?.length));
-      return z === undefined ? null : inter.type === 'SELECT_SIGNI_ZONE' ? { kind: 'signiZone', zone: z } : { kind: 'zone', zone: z };
-    }
     const emptyZone = pickCpuEmptySigniZone(tgtState, tgtIsCpu
       ? { state: tgtIsHost ? d.guestState : d.hostState, facingTurn: d.activePlayerId !== undefined && !cpuTurnNow }
       : { state: cpuSt, facingTurn: cpuTurnNow, hostile: true },
-    { cardNum: inter.cardNum, cardMap: d.cardMap, policy: cpuCtx.policy });
+    { cardNum: inter.cardNum, cardMap: d.cardMap, policy: cpuCtx.policy }, inter.allowedZones);
     // ⚠**空きが無ければ答えない**（従来も `return` して何もしなかった）。
     if (emptyZone === null) return null;
     return inter.type === 'SELECT_SIGNI_ZONE'
