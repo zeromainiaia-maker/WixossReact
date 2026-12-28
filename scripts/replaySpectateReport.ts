@@ -29,6 +29,7 @@ import { createHeadlessMatch } from '../src/screens/battle/controller/headlessMa
 import { buildHeadlessRow } from '../src/screens/battle/controller/headlessSetup';
 import { createSpectateLogStream, spectateOpeningFrames } from '../src/screens/battle/spectateLog';
 import { resolveSelfPlayDeck, type SelfPlayDeck } from './selfPlayDecks';
+import { resolveCpuPolicy } from '../src/screens/battle/cpuPolicy';
 import { cardCsvRelPaths } from './cardDataFiles.mjs';   // 🆕2026-10-01 カード CSV はパック別（public/data/CardDatas/）
 
 const argv = process.argv.slice(2);
@@ -84,7 +85,9 @@ const firstMode = sp.firstMode ?? 'random';
 const firstIsA = firstMode === 'random' ? random() < 0.5 : firstMode === 'A';
 const HOST = 'spectate-host';
 const setup = buildHeadlessRow({ seats: { host: a, guest: b }, hostId: HOST, firstPlayerId: firstIsA ? HOST : CPU_PLAYER_ID, cardMap, roomId: 'spectate' });
-const m = createHeadlessMatch(setup.row, { cards, initialLogs: setup.logs, cpuPlans: { host: a.plan, guest: b.plan } });
+const m = createHeadlessMatch(setup.row, { cards, initialLogs: setup.logs, cpuPlans: { host: a.plan, guest: b.plan },
+  // --policy <名>＝直したあとでも、直す前の判断（`legacy-…`）で報告と同じ試合を作れる。
+  ...(argOf('--policy') ? { policy: { host: resolveCpuPolicy(argOf('--policy')!), guest: resolveCpuPolicy(argOf('--policy')!) } } : {}) });
 
 interface Frame { newLogs: string[]; row: BattleStateRow }
 // 🆕2026-12-14（§5.7 `S-38`）＝観戦画面と同じ最初の2手（配られた手札 → 引き直し）。

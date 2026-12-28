@@ -51,7 +51,8 @@ import { listCpuArts, type CpuArtsCandidate, type CpuArtsPickInput } from './cpu
 import type { CpuResonaBudget } from './cpuCutin';
 import { keyOnPlayEffects, listCpuKeyPieces, simulateKeyPlaced, type CpuKeyPieceChoice, type CpuKeyPiecePickInput } from './cpuKeyPiece';
 import { lifeCrushRisk, lrigAttackRisk } from './cpuAttackRisk';
-import { cpuAttackTriggerEffectsOf, cpuFieldDownPicks, cpuOnPlayEffectsOf, simPaidOnPlay, simulateEffect, type LookaheadCtx } from './cpuLookahead';
+import { crashLanesOf } from './crashLanes';
+import { crashCtxOf, cpuAttackTriggerEffectsOf, cpuFieldDownPicks, cpuOnPlayEffectsOf, simPaidOnPlay, simulateEffect, type LookaheadCtx } from './cpuLookahead';
 import { DEFAULT_CPU_POLICY, type CpuPolicy } from './cpuPolicy';
 import { planCardUse, planEnaPayRank, planHasEnaUse, type CpuComboUse, type CpuDeckPlan, type CpuPlanDeployRoom } from './cpuDeckPlan';
 import { listCpuLrigActivated, type CpuLrigActivatedChoice, type CpuLrigActivatedPickInput } from './cpuLrigActivate';
@@ -899,6 +900,8 @@ export interface CpuSimBoard {
    * ⚠**`evaluateBoard` と同じ尺度**（パワー換算）＝別の単位を混ぜない。
    */
   risk?: number;
+  /** 🆕2026-12-29＝このアタックが、ライフ0の相手に通った（＝勝ち・`cpuLethal.ts`）。 */
+  won?: boolean;
 }
 
 /**
@@ -1397,12 +1400,23 @@ function simAttack(ctx: CpuMoveCtx, zone: number, id: string): CpuSimBoard | nul
     attackerPower: effectivePowerOf(id, attackPow, ctx.cardMap), powerOf: n => effectivePowerOf(n, defendPow, ctx.cardMap),
   }).targetOpZone;
   const facing = target === undefined ? front : opp.field.signi[target]?.at(-1);
+  const keywordCrash = policyOf(ctx).winSearch > 0
+    ? crashLanesOf(cpu, opp, crashCtxOf(lctx, new Map([...calcFieldPowers(opp, cpu, false, ctx.effectsMap, ctx.cardMap, 'ATTACK_SIGNI'), ...calcFieldPowers(cpu, opp, true, ctx.effectsMap, ctx.cardMap, 'ATTACK_SIGNI')])))[zone] : undefined;
   // 🆕§5.7 `S-17` 第3段＝ライフを割るなら**バーストの期待損**を背負う（既定 0＝見ない）。
   // 🔴**割るライフが無ければ期待損も無い**＝`simCrushLife` は何もしない（得も損も出ない）＝
   //   ここを分けないと**盤面は動かないのに点数だけ下がる**＝探索が「撃たない」へ倒れる。
   if (!facing) {
     const crushes = opp.life_cloth.length > 0;
-    return { cpu, opp: simCrushLife(opp), risk: crushes ? lifeCrushRisk(opp, ctx.cardMap, policyOf(ctx)) : 0 };
+    let hit = simCrushLife(opp);
+    if (keywordCrash) for (let i = 1; i < keywordCrash.count; i++) hit = simCrushLife(hit);
+    return { cpu, opp: hit, risk: crushes ? lifeCrushRisk(opp, ctx.cardMap, policyOf(ctx)) : 0, won: !crushes };
+  }
+  // 正面にシグニがいても割れる（【アサシン】・勝てる【ランサー】）＝実戦と同じ `crashLanesOf`。
+  if (keywordCrash && keywordCrash.count > 0 && target === undefined) {
+    const crushes = opp.life_cloth.length > 0;
+    let hit = keywordCrash.via === 'lancer' ? banishDestination(removeFromField(facing, opp), cpu, facing, { cardMap: ctx.cardMap }).state : opp;
+    for (let i = 0; i < keywordCrash.count; i++) hit = simCrushLife(hit);
+    return { cpu, opp: hit, risk: crushes ? lifeCrushRisk(opp, ctx.cardMap, policyOf(ctx)) : 0, won: !crushes };
   }
   const myPowers = calcFieldPowers(cpu, opp, true, ctx.effectsMap, ctx.cardMap, 'ATTACK_SIGNI');
   const opPowers = calcFieldPowers(opp, cpu, false, ctx.effectsMap, ctx.cardMap, 'ATTACK_SIGNI');

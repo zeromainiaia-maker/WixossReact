@@ -47,6 +47,20 @@ function consumeWindows(state: PlayerState, hit: (w: AttackNegationWindow) => bo
     .filter(w => left(w) > 0);
   return { negated, state: { ...state, negate_opp_attacks: next.length > 0 ? next : undefined }, remaining: Math.max(0, ...next.map(left)) };
 }
+/**
+ * 🆕2026-12-29（CPU観戦の報告 773e732b）＝シグニのアタックがあと何回無効になるか（「一度目か二度目のアタックを無効にする」の残り）。
+ * `lrig`＝その回数をルリグのアタックとも共有する。回数の限定が無いもの（`ALL`）は順番を変えても通らないので数えない。
+ */
+export function pendingSigniAttackNegations(attacker: PlayerState, defender: PlayerState): { count: number; lrig: boolean } {
+  const windows = [
+    ...(defender.own_effects_cannot_negate_signi_attack_this_turn ? [] : [defender.negate_opp_attacks ?? []].flat()),
+    ...[attacker.negate_opp_attacks ?? []].flat().filter(w => w.anyPlayer),
+  ].filter(w => w.signi);
+  if (windows.some(w => w.remaining === 'ALL')) return { count: 0, lrig: false };
+  const count = Math.max(0, ...windows.map(w => Number(w.remaining)));
+  return { count, lrig: windows.some(w => w.lrig && w.remaining === count) };
+}
+
 const windowCovers = (w: AttackNegationWindow, kind: AttackKind) => kind === 'signi' ? w.signi : kind === 'lrig' ? w.lrig : !!w.assist;
 
 /**

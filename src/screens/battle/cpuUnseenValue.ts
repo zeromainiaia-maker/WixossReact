@@ -15,6 +15,7 @@ import type { CardEffect, EffectAction } from '../../types/effects';
 import { countBarrierTokens, LRIG_BARRIER_CARD, SIGNI_BARRIER_CARD } from '../../engine/execUtils';
 import { effectValueOf } from './cpuCardStrength';
 import { DEFAULT_CPU_POLICY, type CpuPolicy } from './cpuPolicy';
+import { exceedPayableCount } from './lrigActivateGate';
 import { lrigCrashCount, type CrashLane, type CrashLaneCtx } from './crashLanes';
 
 export interface UnseenCtx {
@@ -141,6 +142,16 @@ function isBurden(e: CardEffect): boolean {
   return v;
 }
 
+/** 渡された【起】のコストを、いま払えるか（エクシード・コイン・エナの枚数）。🔴報告 d9d61380＝エクシード4の能力を、下にカードの無いレベル1のルリグに渡して得と数えた。 */
+function grantUsable(e: CardEffect, me: PlayerState): boolean {
+  const cost = e.cost;
+  if (!cost) return true;
+  if (cost.exceed && exceedPayableCount(me, !!cost.exceedThisLrigOnly) < cost.exceed) return false;
+  if (typeof cost.coin === 'number' && (me.coins ?? 0) < cost.coin) return false;
+  if ((cost.energy ?? []).reduce((n, x) => n + x.count, 0) > me.energy.length) return false;
+  return !(cost.down_self && me.field.lrig_down);
+}
+
 function promisesValue(me: PlayerState, c: UnseenCtx, policy: CpuPolicy, active: boolean): number {
   let v = 0;
   for (const d of me.delayed_triggers ?? []) v += actionValue(d.effect, policy) * 0.4;
@@ -151,6 +162,7 @@ function promisesValue(me: PlayerState, c: UnseenCtx, policy: CpuPolicy, active:
     for (const e of [...(me.lrig_granted_auto_effects ?? []), ...(me.lrig_granted_auto_effects_until_opp_turn ?? [])]) {
       if (known.has(e.effectId)) continue;
       const onAttack = e.timing?.some(t => t.startsWith('ON_ATTACK')) ?? false;
+      if (policy.grantUsable > 0 && ((e.effectType === 'ACTIVATED' && !grantUsable(e, me)) || (onAttack && active && c.noAttack))) continue;
       v += actionValue(e.action, policy) * (onAttack ? (lrigSpent ? 0 : 0.6) : e.effectType === 'ACTIVATED' ? 0.4 : 0.5);
     }
   }

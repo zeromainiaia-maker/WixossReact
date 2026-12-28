@@ -6,21 +6,21 @@ PlayerState のキー: 471
 
 
 ## 参考：書き込みの多い順（上位40）
-  2270 読 / 128 書  energy
+  2274 読 / 128 書  energy
   1948 読 /  94 書  deck
-  2653 読 /  91 書  hand
+  2656 読 /  91 書  hand
   2225 読 /  87 書  trash
-  5105 読 /  84 書  field
-   353 読 /  41 書  lrig_deck
+  5113 読 /  84 書  field
+   354 読 /  41 書  lrig_deck
    287 読 /  35 書  lrig_trash
-    64 読 /  32 書  temp_power_mods
-   171 読 /  26 書  coins
+    66 読 /  32 書  temp_power_mods
+   172 読 /  26 書  coins
    383 読 /  23 書  actions_done
-   280 読 /  20 書  life_cloth
+   289 読 /  20 書  life_cloth
    136 読 /  19 書  blocked_actions
     10 読 /  16 書  pending_banish_substitute
      5 読 /  14 書  banish_substitute_choice
-   127 読 /  12 書  keyword_grants
+   128 読 /  12 書  keyword_grants
      2 読 /  12 書  self_optional_effect_taken
      7 読 /  12 書  declared_modes
     11 読 /  11 書  pending_crash_source_card_nums

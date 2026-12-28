@@ -76,6 +76,8 @@ import {clearTurnGrantedLrigAbilities} from '../grantedAuto';
 import {activateNextTurnDeployCountLimit} from '../deployCountLimit';
 import {resolveSigniZonePlacement, activateNextTurnSigniZoneBlocks} from '../signiZoneBlock';
 import {clearNextTurnPlayerState} from '../nextTurnPlayer';
+import { findCpuWinMove } from '../cpuLethal';
+import { pendingSigniAttackNegations } from '../attackNegation';
 import {cpuAttackProfiles, deferSpeculativeRemove, heavenKeywordGrant, effectivePowerOf, facingSigniPower, pickCpuAttackZone, pickCpuDeployCard} from '../cpuBoardEval';
 import { crashLanesOf, signiAttacksLeft } from '../crashLanes';
 import {listCpuSigniActivated, pickCpuSigniActivated, type CpuActivatedChoice} from '../cpuActivate';
@@ -1703,6 +1705,9 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
     //   🔴旧＝シグニ・ルリグ・場以外の【起】を、撃てるものから貪欲に撃っていた（場が埋まっているのにハナレの
     //     エクシード３「公開して＜毒牙＞を場に出す」を撃ち、3枚トラッシュへ）。探索が解ける【起】は点数で決め、
     //     「打たない」なら撃たない。⚠解けない【起】・アーツ・ピース・キー・アシストグロウは従来の順のまま。
+    // 🆕2026-12-29（報告 2f19a33f）＝アーツ・【起】を使えばこのターンに勝てるなら、それを使う（`cpuLethal.ts`）。
+    const winMove = findCpuWinMove(cpuMoveCtx(cpuSt));
+    if (winMove && await doCpuSearchedMove(cpuSt, winMove, 'ATTACK_ARTS')) return;
     const aaSearchOn = cpuPolicy.attackArtsSearch > 0 && cpuPolicy.searchWidth > 0 && cpuPolicy.searchDepth > 0;
     if (aaSearchOn) {
       const aaMoves = (m: CpuMove) => m.kind === 'activate' || m.kind === 'lrigActivate' || m.kind === 'offFieldActivate' || m.kind === 'keyActivate';
@@ -1844,6 +1849,7 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
         drawsOnAttack: (zi: number) => attackProfiles.get(zi)?.drawsCards ?? false,
         upsAlly: (zi: number) => attackProfiles.get(zi)?.upsAlly ?? false,
         oppLife: huSt.life_cloth.length,
+        negated: cpuPolicy.negateAware > 0 ? pendingSigniAttackNegations(cpuSt, huSt) : undefined,
         ...(cpuPolicy.attackLimitAware > 0 && signiAttacksLeft(cpuSt) !== Infinity ? { attacksLeft: signiAttacksLeft(cpuSt) } : {}),
         // 🆕2026-12-14（報告 2b45d1af）＝《ヘブン》で【ランサー】が渡るなら、クロスしているシグニを先に殴る。
         ...(cpuPolicy.lethalValue > 0 ? {

@@ -240,6 +240,12 @@ export function pickCpuAttackZone(p: {
   attacksLeft?: number;
   /** 🆕2026-12-28＝強制されているシグニが複数いるときも、その中で得な順に選ぶ（省略＝ゾーン番号順）。 */
   orderForced?: boolean;
+  /**
+   * 🆕2026-12-29（CPU観戦の報告 773e732b）＝シグニのアタックがあと何回無効になるか（`pendingSigniAttackNegations`）。
+   *   🔑無効にされる分は**通っても得の小さいアタックから**使わせる（格上の正面でも、無効になるだけなので損が無い）。
+   *   🔴旧＝《暴風警報》（一度目か二度目のアタックを無効）を受けて、空いた正面のシグニから殴って無効にされた（ライフ0の相手に3回目を当てれば勝ちだった）。
+   */
+  negated?: { count: number; lrig: boolean };
 }): number | null {
   const attackable = [...p.attackable].sort((a, b) => a - b);
   if (attackable.length === 0) return null;
@@ -266,6 +272,13 @@ export function pickCpuAttackZone(p: {
     if (r.v === 'winBattle') return 3;
     return r.benefit ? 4 : null;
   };
+  // 無効にされるアタックを先に済ませる＝守りたいアタック（ライフを割る・バトルに勝つ・ルリグ）が残っているときだけ。
+  const wasted = v2 ? p.negated?.count ?? 0 : 0;
+  const worth = (r: typeof rows[number]) => (r.crashes > 0 ? 10 + r.crashes : r.v === 'winBattle' ? 2 : 0);
+  if (wasted > 0 && (p.negated!.lrig || rows.some(r => worth(r) > 0))) {
+    // アタック時の【自】は無効にされても働く＝先に相手を除けるシグニから。
+    return [...rows].sort((a, b) => Number(b.opens && blockedAlly(b.z)) - Number(a.opens && blockedAlly(a.z)) || worth(a) - worth(b) || a.z - b.z)[0].z;
+  }
   const scored = rows
     .map(r => ({ ...r, rank: rank(r) }))
     .filter((r): r is typeof r & { rank: number } => r.rank !== null)

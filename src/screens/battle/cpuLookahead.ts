@@ -62,6 +62,8 @@ import { acAll } from '../../engine/effectConditions';
  * ⚠**本番の乱数列を消費しない**＝シミュレーション中だけ固定 seed の列に差し替えて戻す。
  */
 export interface LookaheadCtx {
+  /** 🆕2026-12-29（報告 2f19a33f）＝この盤面から「このターンに勝てる」なら足す点（`cpuLethal.ts`）。渡すと対象・選択肢を先読みの中でも比べる。 */
+  goal?: (cpu: PlayerState, opp: PlayerState) => number;
   /** 🆕2026-12-29＝この先読みの対話に出た札（中身が見えた札・`cpuQuietGain.ts`）。 */
   seenRefs?: string;
   /** 🆕2026-12-29＝グロウ用に残すエナ（任意のコスト・支払いのある肢で払うエナの選び方を本番と揃える）。 */
@@ -379,6 +381,7 @@ function afterPendingAttack(cpu0: PlayerState, opp0: PlayerState, ctx: Lookahead
  * ⚠**旧挙動は `CPU_POLICIES['legacy-power']` で再現できる**（A/B の A 側）。
  */
 export function evaluateBoard(cpu0: PlayerState, opp0: PlayerState, ctx0: LookaheadCtx): number {
+  if (ctx0.goal) return ctx0.goal(cpu0, opp0) + evaluateBoard(cpu0, opp0, { ...ctx0, goal: undefined });
   // 🆕2026-12-29＝解決の途中で変わったレベル・カードを当てて採点する（`levelAware`）。
   const ctx = lookaheadView(ctx0, cpu0, opp0);
   // 🆕2026-12-28（報告 c72bd49a）＝このターン中に必ず失う手札・エナ・ライフは、もう無いものとして数える（`pendingSelfLoss`）。
@@ -987,12 +990,15 @@ function answer(pending: PendingInteractionDef, ctx: ExecCtx, lctx: LookaheadCtx
       const fieldSet = typeof pending.count === 'number' && pending.count >= 2 && pending.thenAction?.type === 'ADD_TO_FIELD';
       // 🆕2026-12-26（CP-12）＝相手のアーツステップでも比べる（`defenseTargetSearch`）＝使うかどうかの見積もりを、実際の対象選びと揃える。
       const defending = lctx.isCpuTurn === false && lctx.turnPhase === 'ATTACK_ARTS_OP' && (lctx.policy ?? DEFAULT_CPU_POLICY).defenseTargetSearch > 0;
-      const best = !opponentChooses && ((lctx.policy ?? DEFAULT_CPU_POLICY).targetLookahead >= 2 || defending || fieldSet || isFreeDiscardCount(pending, me, lctx))
+      const best = !opponentChooses && ((lctx.policy ?? DEFAULT_CPU_POLICY).targetLookahead >= 2 || !!lctx.goal || defending || fieldSet || isFreeDiscardCount(pending, me, lctx))
         ? bestTargetByLookahead(pending, ctx, lctx, heuristic, followUpCost, choiceDepth)
         : null;
       return resumeSelectTarget(best ?? heuristic, pending, ctx);
     }
-    case 'SEARCH': return resumeSearch(pickCpuSearch(pending, ictx), pending, ctx);
+    case 'SEARCH': {
+      const picked = pickCpuSearch(pending, ictx);
+      return resumeSearch((lctx.goal && !opponentChooses && choiceDepth < CHOICE_DEPTH && searchNoneByGoal(pending, picked, ctx, lctx, followUpCost, choiceDepth)) || picked, pending, ctx);
+    }
     case 'CHOOSE': {
       // 🆕2026-09-27＝「AかB」は各肢を解決して比べる（比べられなければ従来の選び方）。
       const best = bestChoiceByLookahead(pending, ctx, lctx, followUpCost, choiceDepth);
@@ -1055,6 +1061,34 @@ function answer(pending: PendingInteractionDef, ctx: ExecCtx, lctx: LookaheadCtx
     case 'REVEAL_CARDS': return resumeRevealCards(pending, ctx);
     default: return null;
   }
+}
+
+/**
+ * 🆕2026-12-29（報告 2f19a33f）＝「N枚まで探す」で、1枚も取らないほうが勝てるなら空の選択を返す（`goal` があるときだけ）。
+ * 例＝エナの合計が7枚以下なら勝てる場面の《奮闘努力》（2枚までエナに置く）。
+ */
+function searchNoneByGoal(
+  pending: Extract<PendingInteractionDef, { type: 'SEARCH' }>, picked: string[], ctx: ExecCtx, lctx: LookaheadCtx,
+  followUpCost: DeclarationScalingCost | undefined, choiceDepth: number,
+): string[] | null {
+  if (!lctx.goal || picked.length === 0 || pending.revealedMustPick) return null;
+  const goalAt = (sel: string[]) => {
+    const end = runToDone(resumeSearch(sel, pending, ctx), ctx, lctx, followUpCost, choiceDepth + 1);
+    return end ? lctx.goal!(end.cpu, end.opp) : 0;
+  };
+  return goalAt(picked) <= 0 && goalAt([]) > 0 ? [] : null;
+}
+
+/** 本番の応答用（`cpuInteractionRespond`）。 */
+export function pickCpuSearchNoneByGoal(pending: PendingInteractionDef, picked: string[], ctx: ExecCtx, lctx: LookaheadCtx): string[] | null {
+  if (pending.type !== 'SEARCH' || !lctx.goal) return null;
+  const prevRng = currentRng();
+  setRng(mulberry32(0x5eed));
+  try {
+    const seed = boardSeed(ctx.ownerState, ctx.otherState, lctx.turnPhase ?? 'MAIN');
+    return searchNoneByGoal(pending, picked, { ...ctx, logs: [], ownerState: clone(ctx.ownerState),
+      otherState: hideOpponentCards(clone(ctx.otherState), seed ^ 0x9e3779b9, visibleRefs(pending, ctx)) }, lctx, undefined, 0);
+  } catch { return null; } finally { setRng(prevRng); }
 }
 
 /** 🆕2026-12-19＝「してもよい」を、する／しないの両方を解決して比べ、しないほうが真に高いときだけ断る肢の id を返す（先読みの中用）。 */

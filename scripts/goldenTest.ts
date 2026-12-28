@@ -305,6 +305,9 @@ import { numberInputChoiceId, parseDeclaredNumberInput } from '../src/screens/ba
 import { processedLevelOf } from '../src/engine/execUtils';
 import { beatProgress } from '../src/screens/battle/cpuBeat';
 import { clearRevealedLevels, recordRevealedLevels, refreshDeckLevels } from '../src/engine/deckLevels';
+import { findCpuWinMove } from '../src/screens/battle/cpuLethal';
+import { pickCpuSearchNoneByGoal } from '../src/screens/battle/cpuLookahead';
+import { pendingSigniAttackNegations } from '../src/screens/battle/attackNegation';
 import { lookaheadView } from '../src/screens/battle/cpuBoardView';
 import { cpuOnPlayEffectsOf, isHandPick, simPaidOnPlay, pickCpuChoiceByLookahead, pickCpuMultiChoiceByLookahead, pickCpuOptionalCostByLookahead, pickCpuRearrangeByLookahead, pickCpuResponderChoiceByLookahead, pickCpuTargetsByLookahead, scoreCardUseGain, scoreDeploy, simulateEffect, SPELL_GAIN_MIN } from '../src/screens/battle/cpuLookahead';
 import { listCpuRemoves, maxDeployCount, removeSigniSim } from '../src/screens/battle/cpuMoves';
@@ -117349,6 +117352,92 @@ test('CP-37 残り②：【起】のコストを全部先読みで払い、キ�
   ok(done && (done.cpu.coins ?? 0) < 2, '🔴コインを払っていない');
   ok(!done!.opp.field.signi[0]?.length, '🔴キーの【起】を解いていない');
 }));
+
+// ─── 2026-12-29 CPU観戦の報告5件（v1.094）─────────────────────────────────
+const OLD1093 = () => CPU_POLICIES['legacy-v1093'];
+const ctx1094 = (me: PlayerState, foe: PlayerState, policy: CpuPolicy, phase = 'MAIN'): CpuMoveCtx =>
+  ({ ...ctx078(me, foe, policy), lookahead: cp37(true, policy, phase) }) as CpuMoveCtx;
+
+test('v1.094 報告3c15a7c1: 相手のライフを割るルリグの【起】は、シグニを出す前に使う', () => withSavedCursor(() => {
+  const first = (policy: CpuPolicy) => {
+    const me = mk37({ hand: ['WX13-084#3', 'WDA-F03-13#1', 'WX13-078#1', 'WD01-013#h'], energy: ['WX05-054#4', 'WX13-084#2', 'WX05-054#5', 'WX13-084#4', 'WX05-054#6', 'WX13-084#6'], life_cloth: [], actions_done: ['GROW'] },
+      { lrig: ['WD15-005#1', 'WX02-009#1', 'WX02-008#1', 'WX02-007#1', 'WX02-002#1'] });
+    const foe = mk37({ life_cloth: Array.from({ length: 5 }, (_, i) => `${V37}#l${i}`) }, { signi: [null, [`${V37}#b`], [`${V37}#c`]] });
+    const r = searchCpuMove(ctx1094(me, foe, policy), 'MAIN', { width: 4, depth: 4, pendingSpell: false });
+    ok(r.line.some(m => m.kind === 'lrigActivate') || r.line.length === 4, '前提崩れ＝手順に【起】が無い');
+    return r.move?.kind;
+  };
+  eq(first(DEFAULT_CPU_POLICY), 'lrigActivate', '🔴シグニを並べてからライフを割る');
+  eq(first(OLD1093()), 'deploy', '反転：旧はシグニが先');
+}));
+
+test('v1.094 報告03df3b49: 凍結させるシグニを、凍結状態のシグニをバニッシュするシグニより先に出す（点が同じでも）', () => withSavedCursor(() => {
+  const line = (policy: CpuPolicy, spells: number) => {
+    const me = mk37({ hand: ['WX16-Re16#1', 'WX05-037#1'], energy: [], life_cloth: Array.from({ length: 5 }, (_, i) => `${V37}#l${i}`), actions_done: ['GROW'] },
+      { signi: [['WX02-035#1'], null, null], lrig: ['WD03-005#1', 'WD03-004#1', 'WD03-003#1', 'WX11-004#1'] });
+    const SPELL = findCard(c => c.Type === 'スペル');
+    const foe = mk37({ trash: Array.from({ length: spells }, (_, i) => `${SPELL}#t${i}`) }, { signi: [['WX09-018#a'], ['WX09-018#b'], ['WX09-018#c']] });
+    return searchCpuMove(ctx1094(me, foe, policy), 'MAIN', { width: 4, depth: 4, pendingSpell: false }).line.slice(0, 2).map(m => m.kind === 'deploy' ? m.id.split('#')[0] : m.kind).join();
+  };
+  eq(line(DEFAULT_CPU_POLICY, 6), 'WX05-037,WX16-Re16', '🔴効果を受けない相手だと、バニッシュする側を先に出す');
+  eq(line(OLD1093(), 6), 'WX16-Re16,WX05-037', '反転');
+  eq(line(DEFAULT_CPU_POLICY, 0), 'WX05-037,WX16-Re16', '効果が通る相手なら当然この順');
+}));
+
+test('v1.094 報告773e732b: 「一度目か二度目のアタックを無効にする」が残っている間は、価値の低いアタックから使う', () => {
+  const pow = [8000, 12000, 8000], face: (number | null)[] = [null, 8000, 14000];   // 左＝空き・中＝勝てる・右＝格上
+  const pick = (attackable: number[], count: number, lrig = true, life = 0) => pickCpuAttackZone({ attackable, attackerPower: z => pow[z], facingPower: z => face[z],
+    crashes: z => (face[z] === null ? 1 : 0), benefit: () => false, oppLife: life, negated: { count, lrig } });
+  eq(pick([0, 1, 2], 2), 2, '🔴格上の正面（無効になるので損が無い）から使わない');
+  eq(pick([0, 1], 1), 1, '次は勝てるだけのアタック');
+  eq(pick([0], 0), 0, '最後に空いた正面');
+  eq(pick([0, 1, 2], 0), 0, '無効が無ければ従来どおり（ライフ0の相手には割るアタックが先）');
+  const n = (d: object, a: object = {}) => JSON.stringify(pendingSigniAttackNegations({ ...mkState({}), ...a } as PlayerState, { ...mkState({}), ...d } as PlayerState));
+  eq(n({ negate_opp_attacks: [{ remaining: 2, signi: true, lrig: true }] }), '{"count":2,"lrig":true}', '残り2回・ルリグと共有');
+  eq(n({ negate_opp_attacks: [{ remaining: 'ALL', signi: true, lrig: false }] }), '{"count":0,"lrig":false}', '毎回無効なら順番は関係ない');
+  eq(n({ negate_opp_attacks: [{ remaining: 1, signi: false, lrig: true }] }), '{"count":0,"lrig":false}', 'ルリグだけの無効は数えない');
+  eq(n({}), '{"count":0,"lrig":false}', '無し');
+});
+
+test('v1.094 報告2f19a33f: アーツ2枚で勝てる手順を見つける（エナの合計を7枚以下にして《スヴァローグ》）', () => withSavedCursor(() => {
+  const board = (policy: CpuPolicy, o: { opp?: Partial<PlayerState>; arts?: string[] } = {}) => {
+    const me = mk37({ hand: ['WDA-F03-13#1'], energy: ['WX05-054#4', 'WX13-084#2'], lrig_deck: o.arts ?? ['WX05-009#1', 'WX18-019#1'], life_cloth: [] },
+      { signi: [['WDA-F03-13#2'], ['WX13-078#1'], ['WX13-080#1']], lrig: ['WD15-005#1', 'WX02-009#1', 'WX02-008#1', 'WX02-007#1', 'WX02-002#1'], lrig_down: true });
+    const foe = mk37({ hand: [`${V37}#h1`, `${V37}#h2`], energy: Array.from({ length: 6 }, (_, i) => `${V37}#e${i}`), life_cloth: [`${V37}#l`], ...o.opp },
+      { signi: [['WX12-043#1'], ['WX06-018#1'], ['WX12-043#2']] });
+    return ctx1094(me, foe, policy, 'ATTACK_ARTS');
+  };
+  const c = board(DEFAULT_CPU_POLICY), m = findCpuWinMove(c);
+  ok(m?.kind === 'arts', '🔴勝てる手順を見つけない');
+  ok(findCpuWinMove({ ...c, actor: { ...c.actor, coins: 0 } }), '🔴コインが無い（アンコールできない）と見つけない');
+  eq(findCpuWinMove(board(OLD1093())), null, '反転：旧は探さない');
+  eq(findCpuWinMove(board(DEFAULT_CPU_POLICY, { arts: ['WX05-009#1'] })), null, '1枚では届かない＝使わない');
+  eq(findCpuWinMove(board(DEFAULT_CPU_POLICY, { opp: { negate_opp_attacks: [{ remaining: 2, signi: true, lrig: true }] } })), null, '相手がアタックを無効にするなら言わない');
+  eq(findCpuWinMove(board(DEFAULT_CPU_POLICY, { opp: { life_cloth: [`${V37}#l`, `${V37}#l2`, `${V37}#l3`] } })), null, 'ライフが足りない');
+  // 「2枚までエナゾーンに置く」は、置かないほうが勝てるなら0枚。
+  const L = c.lookahead, after = { ...c.actor, energy: [], lrig_deck: [] } as PlayerState;
+  const ask = { type: 'SEARCH', visibleCards: after.deck.slice(0, 2), maxPick: 2, thenAction: { type: 'ENERGY_CHARGE', target: { type: 'DECK_CARD', owner: 'self', count: 2 } } } as never;
+  const ec = { ownerState: after, otherState: c.opponent, cardMap: L.cardMap, effectsMap: L.effectsMap, logs: [], sourceCardNum: 'WX18-019#1', currentPhase: 'ATTACK_ARTS' } as unknown as ExecCtx;
+  const none = pickCpuSearchNoneByGoal(ask, after.deck.slice(0, 2), ec, { ...L, goal: cpu => (cpu.energy.length === 0 ? 1 : 0) });
+  eq(none?.length, 0, '🔴勝てなくなるのに2枚置く');
+  eq(pickCpuSearchNoneByGoal(ask, after.deck.slice(0, 2), ec, L), null, '目的が無ければ従来どおり');
+}));
+
+test('v1.094 報告d9d61380: 払えないエクシードの能力をルリグに渡しても得と数えない（《サクシード・ディストラクト》）', () => {
+  const me = (lrig: string[], arts = ['PR-317#1']) => mk37({ lrig_deck: arts }, { lrig, signi: [[`${V37}#a`], null, null] });
+  const gain = (lrig: string[], policy: CpuPolicy) => {
+    const c = ctx1094(me(lrig), mk37(), policy);
+    return searchCpuMove(c, 'MAIN', { width: 4, depth: 2, pendingSpell: false }).move?.kind ?? 'none';
+  };
+  const LOW = ['WD03-005#1', 'WD03-004#1'];
+  eq(gain(LOW, DEFAULT_CPU_POLICY), 'none', '🔴下にカードが足りないのに使う');
+  eq(gain(LOW, OLD1093()), 'arts', '反転：旧は使う');
+  // 払えるようになれば点が付く。
+  const sub = (effectsMap.get('PR-317')![0].action as unknown as { abilities: CardEffect[] }).abilities;
+  const val = (lrig: string[]) => evaluateBoard({ ...me(lrig), lrig_granted_auto_effects: sub } as PlayerState, mk37(), cp37()) - evaluateBoard(me(lrig), mk37(), cp37());
+  eq(val(LOW), 0, '払えない＝0点');
+  ok(val(['WD03-005#1', 'WD03-004#1', 'WD03-003#1', 'WD03-002#1', 'WX11-004#1']) > 0, '🔴払えるのに0点');
+});
 
 void (async () => {
 for (const t of asyncTestQueue) {

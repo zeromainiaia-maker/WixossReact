@@ -197,6 +197,10 @@ export const SCAN_KNOBS: readonly ScanKnob[] = [
   { key: 'cheerAttack', base: 1, values: [0] },
   { key: 'levelAware', base: 1, values: [0] },
   { key: 'peekSwap', base: 1, values: [0] },
+  { key: 'crashExposure', base: 300, values: [0, 1000] },
+  { key: 'negateAware', base: 1, values: [0] },
+  { key: 'winSearch', base: 1, values: [0] },
+  { key: 'grantUsable', base: 1, values: [0] },
   { key: 'discardCountLookahead', base: 1, values: [0] },
   // ── 🆕2026-12-14＝手番の側の手札を上限で切る／使っても手札が減らないスペルの加点。
   { key: 'handLimitCap', base: 1, values: [0] },

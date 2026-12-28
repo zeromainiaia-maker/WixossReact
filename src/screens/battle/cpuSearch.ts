@@ -47,6 +47,26 @@ function isRevealOrTrashOnPlay(e: CardEffect): boolean {
   return v;
 }
 
+/** 「先に状態を付ける効果」と「その状態のシグニを選ぶ効果」の組（凍結してから、凍結状態のシグニをバニッシュする 等）。 */
+const SETUP_PAIRS: readonly (readonly [RegExp, RegExp])[] = [
+  [/"type":"FREEZE"/, /"isFrozen":true/], [/"type":"DOWN"|"down":true/, /"isDown":true/], [/VIRUS/, /"infected":true/], [/CHARM/, /"hasCharm":true/],
+];
+/**
+ * 手順の中で「使う側」が「付ける側」より先に来ている組の数（少ないほど良い並び）。
+ * 🔑点が同じときだけ使う（報告 03df3b49＝《Ｉ・Ｚ・Ｒ・Ｈ》を出してから《Ｓ・Ｐ・Ｋ》で凍結した）。
+ */
+function setupInversions(line: readonly CpuMove[], ctx: CpuMoveCtx): number {
+  const text = line.map(m => {
+    const id = m.kind === 'deploy' ? m.id : m.kind === 'arts' || m.kind === 'spell' ? m.choice.card.CardNum : null;
+    return !id ? '' : JSON.stringify(ctx.lookahead.effectsOf(id)
+      .filter(e => (m.kind === 'deploy' ? e.timing?.includes('ON_PLAY') : e.effectType === 'ACTIVATED')).map(e => e.action));
+  });
+  let n = 0;
+  for (let i = 0; i < text.length; i++) for (let j = i + 1; j < text.length; j++)
+    if (SETUP_PAIRS.some(([give, use]) => use.test(text[i]) && give.test(text[j]))) n++;
+  return n;
+}
+
 /** `attackTriggerSim` で数え直す手順の本数。 */
 const ATTACK_TRIGGER_SIM_TOP = 8;
 
@@ -171,6 +191,47 @@ export function searchCpuMove(ctx: CpuMoveCtx, phase: TurnPhase, opts: CpuSearch
   //   🔴旧は探索が `pickCpuDeployCard` の温存規則を通らず、採点の `guardKept`（800×1枚）が場のシグニの価値に
   //     負けて【ガード】持ちを場に出していた（実測＝4デッキ12戦でガード札の配置28回／ガードできなかったルリグアタック58回）。
   const keepGuards = ctx.lookahead?.policy?.searchKeepGuards ?? DEFAULT_CPU_POLICY.searchKeepGuards;
+  /** 1手を適用した後の節（点数・期待損・加点）。並べ替えの比較（`reorderLine`）でも同じものを使う。 */
+  const scoreStep = (node: Node, move: CpuMove, after: CpuSimBoard): Node => {
+    // 🆕§5.7 `S-17` 第3段＝**期待損は手順に沿って累積する**（2回ライフを割れば2回ぶん背負う）。
+    const risk = node.risk + (after.risk ?? 0);
+    // 🆕§5.7 `S-14`＝作戦データの加点は**打つ前の盤面**（`node.board`）で測る（手札・場の条件を見るため）。
+    // 🆕2026-12-14（バグ報告 a24fa2ba）＝**使っても手札が減らないスペル**（使った札の代わりに引いた）に `spellCycleBonus`。
+    //   🔴旧＝「1枚使って1枚引く」が差0＝同点で何もしないを選び、《噴流する知識》を最後まで使わなかった。
+    const cycle = move.kind === 'spell' && !move.choice.fromLrigDeck && after.cpu.hand.length >= node.board.cpu.hand.length
+      ? (ctx.lookahead?.policy ?? DEFAULT_CPU_POLICY).spellCycleBonus
+        // 🆕2026-12-24（CP-01）＝引くのではなく選んで取る（サーチ・回収）なら、替えた札は使った札より良い。
+        + (ctx.lookahead.effectsOf(move.choice.card.CardNum).some(picksCardToHand) ? (ctx.lookahead?.policy ?? DEFAULT_CPU_POLICY).searchSpellBonus : 0)
+      : 0;
+    //   ⚠ルリグデッキのスペル（`O-615`）は手札を使わない＝加点すると得が無くても使い捨てる。
+    // 🆕2026-12-14（ユーザー指摘）＝盤面が育てば安くなる札を高いうちに使う減点（`costWaitValue`）。決着（`lethalValue`）には負ける程度。
+    const waitPol = ctx.lookahead?.policy ?? DEFAULT_CPU_POLICY;
+    const wait = waitPol.costWaitValue > 0 && (move.kind === 'arts' || move.kind === 'spell')
+      ? costWaitGap(move.choice.card, node.board.cpu, ctx.cardMap, ctx.effectsMap, move.choice.check.effectiveCost) * waitPol.costWaitValue : 0;
+    // 🆕2026-12-19（報告 1fd650bb）＝リムーブは札を1枚失う＝わずかな点差の置き換えでは打たない（`removeCost`）。
+    const removed = move.kind === 'remove' ? waitPol.removeCost : 0;
+    // 🆕2026-12-20（報告 4a9e71fa）＝「2枚まで場に出す」を、場を埋めてから撃って1枚しか出せない使い方の減点（`reviveShortCost`）。
+    const short = waitPol.reviveShortCost > 0 && (move.kind === 'arts' || move.kind === 'spell')
+      ? reviveShortfall(ctx.lookahead.effectsOf(move.choice.card.CardNum), node.board.cpu, after.cpu) * waitPol.reviveShortCost : 0;
+    const weak = move.kind === 'arts' || (move.kind === 'spell' && move.choice.fromLrigDeck) ? weakTargetArtsPenalty(node.board.cpu, node.board.opp, after.cpu, after.opp, ctx.lookahead) : 0;
+    // 🆕2026-12-27（報告 26dac03b・c9c91231）＝1回きりの札で手札を余らせる・除く相手がいないのに使う、の減点。
+    const oneShot = move.kind === 'arts' || move.kind === 'assistGrow' || (move.kind === 'spell' && !!move.choice.fromLrigDeck);
+    const surplus = node.surplus + (oneShot ? surplusHandGain(node.board.cpu, after.cpu, ctx.lookahead) : 0);
+    const whiff = !oneShot ? 0 : oneShotWhiffPenalty(
+      move.kind === 'assistGrow'
+        ? ctx.lookahead.effectsOf(move.card.CardNum).filter(e => e.effectType === 'AUTO' && !!e.timing?.includes('ON_PLAY'))
+        : cardUseEffects(ctx.lookahead.effectsOf(move.choice.card.CardNum)),
+      node.board.cpu, node.board.opp, ctx.lookahead);
+    // 🆕2026-12-29（報告 3c15a7c1）＝相手のライフを割ると、ライフバーストで場のシグニを失うことがある＝割った時に場にいる数だけ引く。
+    const exposed = move.kind === 'signiAttack' || move.kind === 'lrigAttack' ? 0
+      : Math.max(0, node.board.opp.life_cloth.length - after.opp.life_cloth.length) * waitPol.crashExposure
+        * node.board.cpu.field.signi.filter(z => z?.length).length;
+    const bonus = node.bonus + (opts.moveBonus?.(move, node.board) ?? 0) + cycle - wait - removed - short - weak - whiff - exposed
+      // 能力を渡したシグニの上には付けない（次のターンに重ねればよい）。
+      + (move.kind === 'rise' && !node.board.cpu.keyword_grants?.[node.board.cpu.field.signi[move.zone]?.at(-1) ?? '']?.length ? waitPol.riseSearch : 0);   // 🆕2026-12-21＝重ねて出す以外に使い道が無い札（報告 949ce279）
+    const score = evaluateBoard(after.cpu, after.opp, ctx.lookahead) - risk + bonus - surplusHandPenalty(surplus, after.cpu, ctx.lookahead);
+    return { board: after, line: [...node.line, move], score, risk, bonus, surplus, root: node.root };
+  };
   for (let d = 0; d < opts.depth; d++) {
     const next: Node[] = [];
     for (const node of beam) {
@@ -206,41 +267,10 @@ export function searchCpuMove(ctx: CpuMoveCtx, phase: TurnPhase, opts: CpuSearch
           }
           continue;
         }
-        // 🆕§5.7 `S-17` 第3段＝**期待損は手順に沿って累積する**（2回ライフを割れば2回ぶん背負う）。
-        const risk = node.risk + (after.risk ?? 0);
-        // 🆕§5.7 `S-14`＝作戦データの加点は**打つ前の盤面**（`node.board`）で測る（手札・場の条件を見るため）。
-        // 🆕2026-12-14（バグ報告 a24fa2ba）＝**使っても手札が減らないスペル**（使った札の代わりに引いた）に `spellCycleBonus`。
-        //   🔴旧＝「1枚使って1枚引く」が差0＝同点で何もしないを選び、《噴流する知識》を最後まで使わなかった。
-        const cycle = move.kind === 'spell' && !move.choice.fromLrigDeck && after.cpu.hand.length >= node.board.cpu.hand.length
-          ? (ctx.lookahead?.policy ?? DEFAULT_CPU_POLICY).spellCycleBonus
-            // 🆕2026-12-24（CP-01）＝引くのではなく選んで取る（サーチ・回収）なら、替えた札は使った札より良い。
-            + (ctx.lookahead.effectsOf(move.choice.card.CardNum).some(picksCardToHand) ? (ctx.lookahead?.policy ?? DEFAULT_CPU_POLICY).searchSpellBonus : 0)
-          : 0;
-        //   ⚠ルリグデッキのスペル（`O-615`）は手札を使わない＝加点すると得が無くても使い捨てる。
-        // 🆕2026-12-14（ユーザー指摘）＝盤面が育てば安くなる札を高いうちに使う減点（`costWaitValue`）。決着（`lethalValue`）には負ける程度。
-        const waitPol = ctx.lookahead?.policy ?? DEFAULT_CPU_POLICY;
-        const wait = waitPol.costWaitValue > 0 && (move.kind === 'arts' || move.kind === 'spell')
-          ? costWaitGap(move.choice.card, node.board.cpu, ctx.cardMap, ctx.effectsMap, move.choice.check.effectiveCost) * waitPol.costWaitValue : 0;
-        // 🆕2026-12-19（報告 1fd650bb）＝リムーブは札を1枚失う＝わずかな点差の置き換えでは打たない（`removeCost`）。
-        const removed = move.kind === 'remove' ? waitPol.removeCost : 0;
-        // 🆕2026-12-20（報告 4a9e71fa）＝「2枚まで場に出す」を、場を埋めてから撃って1枚しか出せない使い方の減点（`reviveShortCost`）。
-        const short = waitPol.reviveShortCost > 0 && (move.kind === 'arts' || move.kind === 'spell')
-          ? reviveShortfall(ctx.lookahead.effectsOf(move.choice.card.CardNum), node.board.cpu, after.cpu) * waitPol.reviveShortCost : 0;
-        const weak = move.kind === 'arts' || (move.kind === 'spell' && move.choice.fromLrigDeck) ? weakTargetArtsPenalty(node.board.cpu, node.board.opp, after.cpu, after.opp, ctx.lookahead) : 0;
-        // 🆕2026-12-27（報告 26dac03b・c9c91231）＝1回きりの札で手札を余らせる・除く相手がいないのに使う、の減点。
-        const oneShot = move.kind === 'arts' || move.kind === 'assistGrow' || (move.kind === 'spell' && !!move.choice.fromLrigDeck);
-        const surplus = node.surplus + (oneShot ? surplusHandGain(node.board.cpu, after.cpu, ctx.lookahead) : 0);
-        const whiff = !oneShot ? 0 : oneShotWhiffPenalty(
-          move.kind === 'assistGrow'
-            ? ctx.lookahead.effectsOf(move.card.CardNum).filter(e => e.effectType === 'AUTO' && !!e.timing?.includes('ON_PLAY'))
-            : cardUseEffects(ctx.lookahead.effectsOf(move.choice.card.CardNum)),
-          node.board.cpu, node.board.opp, ctx.lookahead);
-        const bonus = node.bonus + (opts.moveBonus?.(move, node.board) ?? 0) + cycle - wait - removed - short - weak - whiff
-          // 能力を渡したシグニの上には付けない（次のターンに重ねればよい）。
-          + (move.kind === 'rise' && !node.board.cpu.keyword_grants?.[node.board.cpu.field.signi[move.zone]?.at(-1) ?? '']?.length ? waitPol.riseSearch : 0);   // 🆕2026-12-21＝重ねて出す以外に使い道が無い札（報告 949ce279）
-        const score = evaluateBoard(after.cpu, after.opp, ctx.lookahead) - risk + bonus - surplusHandPenalty(surplus, after.cpu, ctx.lookahead);
+        const scored = scoreStep(node, move, after);
         const root = d === 0 ? roots.length - 1 : node.root;
-        const child: Node = { board: after, line: [...node.line, move], score, risk, bonus, surplus, root };
+        const child: Node = { ...scored, root };
+        const score = child.score;
         next.push(child);
         if (opts.attackTriggerSim) seen.push(child);
         const r = roots[root];
@@ -254,6 +284,31 @@ export function searchCpuMove(ctx: CpuMoveCtx, phase: TurnPhase, opts: CpuSearch
     // 同点は**先に出た手**（`listCpuMoves` の順＝いまの優先順）＝決定論。
     next.sort((a, b) => b.score - a.score);
     beam = next.slice(0, opts.width);
+  }
+  // 🆕2026-12-29（報告 3c15a7c1・03df3b49）＝選んだ手順の中の手を先頭へ回した並びも比べる。
+  //   🔴旧＝ビームは途中の点が高い順に残す＝「先に割ってから出す」のような並びが途中で落ちた。
+  if (bestAction && bestAction.line.length > 1 && !opts.rootOnly && (ctx.lookahead?.policy ?? DEFAULT_CPU_POLICY).crashExposure > 0) {
+    const start: Node = { board: { cpu: ctx.actor, opp: ctx.opponent }, line: [], score: baseline, risk: 0, bonus: 0, surplus: 0, root: -1 };
+    const base: Node = bestAction;
+    for (let i = 1; i < base.line.length; i++) {
+      let node: Node | null = start;
+      for (const want of [base.line[i], ...base.line.filter((_, j) => j !== i)]) {
+        const c: CpuMoveCtx = viewedMoveCtx({ ...ctx, actor: node!.board.cpu, opponent: node!.board.opp });
+        const key = describeCpuMove(want);
+        const move: CpuMove | undefined = listCpuMoves(c, phase, { pendingSpell: opts.pendingSpell }).find(m => describeCpuMove(m) === key);
+        const after: CpuSimBoard | null = move ? applyCpuMoveSim(c, move) : null;
+        nodes++;
+        if (!move || !after || isDrawThenDiscard(node!.board.cpu, after.cpu)) { node = null; break; }
+        node = scoreStep(node!, move, after);
+      }
+      if (!node || node.score < bestAction.score) continue;
+      if (node.score === bestAction.score && setupInversions(node.line, ctx) >= setupInversions(bestAction.line, ctx)) continue;
+      const root = roots.findIndex(r => describeCpuMove(r.move) === describeCpuMove(node!.line[0]));
+      if (root < 0) continue;
+      bestAction = { ...node, root };
+      if (opts.attackTriggerSim) seen.unshift(bestAction);
+      roots[root].score = node.score; roots[root].line = node.line;
+    }
   }
   // 🆕2026-12-28（報告 a1442961「先にハニエルを出さないといけない」）＝手札の札を公開しないと場に残らないシグニは、点が同じなら先に出す
   //   （後に回すと、公開する札をアーツなどで取り直す手順になる）。🔴旧＝置くゾーンが違うだけの手順が途中で落ち、後に出す手順を選んだ。

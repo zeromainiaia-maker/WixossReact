@@ -17,7 +17,8 @@ import {
   pickCpuSearch, pickCpuTargets, pickCpuVirusZone, targetIntentFor, type CpuInteractionCtx,
 } from './cpuInteraction';
 import { declarationScalingCost } from './cpuDeclarationCost';
-import { isHandPick, pickCpuAcceptByLookahead, pickCpuChoiceByLookahead, pickCpuMultiChoiceByLookahead, pickCpuRearrangeByLookahead, pickCpuResponderChoiceByLookahead, pickCpuOptionalCostByLookahead, pickCpuTargetsByLookahead, pickCpuFieldSearchByLookahead, type LookaheadCtx } from './cpuLookahead';
+import { isHandPick, pickCpuAcceptByLookahead, pickCpuChoiceByLookahead, pickCpuMultiChoiceByLookahead, pickCpuRearrangeByLookahead, pickCpuResponderChoiceByLookahead, pickCpuOptionalCostByLookahead, pickCpuTargetsByLookahead, pickCpuFieldSearchByLookahead, pickCpuSearchNoneByGoal, type LookaheadCtx } from './cpuLookahead';
+import { cpuAttackWinGoal, cpuWinGoal } from './cpuLethal';
 import type { ExecCtx } from '../../engine/effectExecutor';
 import { effectProtectionCtxFields, effectProtectionMaterials, lookingDeckCards } from './controller/effectProtectionCtx';
 import { makeFillDeployCaps } from './controller/execCtxDeps';
@@ -194,12 +195,19 @@ export function decideCpuInteractionResponse(
     turnPhase: d.turnPhase ?? 'MAIN', sourceCardNum: pe.sourceCardNum ?? '', lookingCards: lookingDeckCards(pe),
     effectType: pendingSourceEffect(d.effectsMap, pe)?.effectType ?? 'AUTO',
   }))));
+  let goalMemo: LookaheadCtx['goal'], goalDone = false;
+  const winGoal = (): LookaheadCtx['goal'] => {
+    if (!goalDone) { goalDone = true; goalMemo = d.turnPhase === 'ATTACK_SIGNI' ? cpuAttackWinGoal(moveCtx(), pe.sourceCardNum) : cpuWinGoal(moveCtx()); }   // 先に印＝`moveCtx` が `lookLctx` を呼び直しても回らない
+    return goalMemo;
+  };
   const lookLctx = (): LookaheadCtx => ({
     cardMap: d.cardMap, effectsOf: id => d.effectsMap.get(id) ?? [], effectsMap: d.effectsMap,
     powersOf: (c, o) => calcFieldPowers(c, o, cpuTurn, d.effectsMap, d.cardMap, d.turnPhase ?? 'MAIN'),
     turnPhase: d.turnPhase ?? 'MAIN', isCpuTurn: cpuTurn, policy: d.policy,
     noAttackPhase: cpuTurn && d.turnCount === 1, energyReserve: cpuCtx.energyReserve,
     // この対話で CPU に見えている札（中身を評価してよい札・`cpuQuietGain.ts`）。
+    // 自分のアーツステップの効果は「このターンに勝てるか」も見て選ぶ（`cpuLethal.ts`）。
+    goal: cpuTurn && (d.turnPhase === 'ATTACK_ARTS' || d.turnPhase === 'ATTACK_SIGNI') && pe.sourcePlayerId === d.cpuPlayerId ? winGoal() : undefined,
     seenRefs: JSON.stringify([inter, resumeSourceCtx(pe).lastProcessedCards ?? [], pe.storedTargetCards ?? []]),
   });
   // 🆕2026-12-19＝自分のメインフェイズの続きを読むための材料（召喚・【起】などの列挙は本番と同じ `cpuMoves`）。
@@ -280,7 +288,7 @@ export function decideCpuInteractionResponse(
     if (inMyMain && (d.policy ?? DEFAULT_CPU_POLICY).searchDeployNow > 0) cpuCtx.deployGain = id => cpuDeployGain(moveCtx(), id);
     selected = pickCpuSearch(inter, cpuCtx);
     // 🆕2026-12-28（報告 aa252225）＝アタックフェイズ・相手のターンに場へ出す1体は、出した盤面で比べる（`fieldSearchLookahead`）。
-    if (pe.sourcePlayerId === d.cpuPlayerId) selected = pickCpuFieldSearchByLookahead(inter, lookCtx(), lookLctx(), selected) ?? selected;
+    if (pe.sourcePlayerId === d.cpuPlayerId) selected = pickCpuFieldSearchByLookahead(inter, lookCtx(), lookLctx(), selected) ?? pickCpuSearchNoneByGoal(inter, selected, lookCtx(), lookLctx()) ?? selected;
   } else if (inter.type === 'LOOK_AND_REORDER') {
     // 🆕2026-12-01＝見た順のまま戻すのをやめ、良い札を上へ・要らない札をトラッシュ／下へ（`pickCpuLookReorder`）。
     //   戻す先の向き（`destOwner`）は効果の持ち主から見た向き＝CPU の置き場かどうかをここで解決する。
