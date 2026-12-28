@@ -306,11 +306,12 @@ import { processedLevelOf } from '../src/engine/execUtils';
 import { beatProgress } from '../src/screens/battle/cpuBeat';
 import { clearRevealedLevels, recordRevealedLevels, refreshDeckLevels } from '../src/engine/deckLevels';
 import { findCpuWinMove } from '../src/screens/battle/cpuLethal';
+import { bestPowerDownKills, pickPowerDownTarget } from '../src/screens/battle/cpuPowerDownPlan';
 import { pickCpuSearchNoneByGoal } from '../src/screens/battle/cpuLookahead';
 import { pendingSigniAttackNegations } from '../src/screens/battle/attackNegation';
 import { lookaheadView } from '../src/screens/battle/cpuBoardView';
 import { cpuOnPlayEffectsOf, isHandPick, simPaidOnPlay, pickCpuChoiceByLookahead, pickCpuMultiChoiceByLookahead, pickCpuOptionalCostByLookahead, pickCpuRearrangeByLookahead, pickCpuResponderChoiceByLookahead, pickCpuTargetsByLookahead, scoreCardUseGain, scoreDeploy, simulateEffect, SPELL_GAIN_MIN } from '../src/screens/battle/cpuLookahead';
-import { listCpuRemoves, maxDeployCount, removeSigniSim } from '../src/screens/battle/cpuMoves';
+import { listCpuRemoves, maxDeployCount, removeSigniSim, cpuArtsInput } from '../src/screens/battle/cpuMoves';
 import { listCpuGrows, listCpuRises, cpuChargeDeployInfo, applyCpuMoveSim, cpuLrigActivatedInput, cpuPlanMoveStep, cpuSigniActivatedInput, listCpuAssistGrows, listCpuMoves, CPU_SIM_APPLICABLE_KINDS, CPU_SIM_PAYABLE_COST_KEYS, describeCpuMove, cpuDeployBudget, cpuDeployPlaceable, cpuHandSignis, type CpuMove, type CpuMoveCtx } from '../src/screens/battle/cpuMoves';
 import { assistGrowKindsOf, pickCpuOffensiveAssistGrow, pickCpuResponseAssistGrow } from '../src/screens/battle/cpuAssistGrow';
 import { picksCardToHand, plannedRemoveZone, reviveShortfall, searchCpuMove } from '../src/screens/battle/cpuSearch';
@@ -442,7 +443,7 @@ import { numberedLogRows } from '../src/screens/battle/BattleLogPanel';
 import { cpuAttackValueOf, deferSpeculativeRemove, heavenKeywordGrant, pickCpuAttackZone, pickCpuDeployCard } from '../src/screens/battle/cpuBoardEval';
 import { CPU_KEEP_GUARDS, isGuardDeployHeldBack } from '../src/screens/battle/cpuBoardEval';
 import { cpuAttackProfiles } from '../src/screens/battle/cpuBoardEval';
-import { BOARD_WEIGHTS, energyUnits, evaluateBoard, heavenForecast, cpuFieldDownPicks, scoreEffectGain, hideOpponentCards, weakTargetArtsPenalty, surplusHandGain, surplusHandPenalty, oneShotWhiffPenalty, trashFuelOf, type LookaheadCtx } from '../src/screens/battle/cpuLookahead';
+import { BOARD_WEIGHTS, energyUnits, evaluateBoard, heavenForecast, cpuFieldDownPicks, scoreEffectGain, hideOpponentCards, weakTargetArtsPenalty, artsHandLossPenalty, surplusHandGain, surplusHandPenalty, oneShotWhiffPenalty, trashFuelOf, type LookaheadCtx } from '../src/screens/battle/cpuLookahead';
 import { CPU_POLICIES, DEFAULT_CPU_POLICY, resolveCpuPolicy, patchCpuPolicy, type CpuPolicy } from '../src/screens/battle/cpuPolicy';
 import { weightZeroSpecs, formatWeightEffect, isLiveSearchPhase } from './cpuWeightEffect';
 import { cpuBetCoinsFor, cpuBetCoinsNeeded, withCpuBet } from '../src/screens/battle/cpuBet';
@@ -117438,6 +117439,74 @@ test('v1.094 報告d9d61380: 払えないエクシードの能力をルリグに
   eq(val(LOW), 0, '払えない＝0点');
   ok(val(['WD03-005#1', 'WD03-004#1', 'WD03-003#1', 'WD03-002#1', 'WX11-004#1']) > 0, '🔴払えるのに0点');
 });
+
+// ─── 2026-12-29 CPU観戦の報告5件（v1.095）─────────────────────────────────
+const OLD1094 = () => CPU_POLICIES['legacy-v1094'];
+
+test('v1.095 報告5d46dbb1・975a4a7d: ライフに余裕があるうちは、レベル1のシグニを倒すだけのアーツを相手のターンに使わない', () => withSavedCursor(() => {
+  const life = (n: number) => Array.from({ length: n }, (_, i) => `${V37}#l${i}`);
+  const pick = (policy: CpuPolicy, o: { life?: number; foe?: (string[] | null)[]; hand?: string[] } = {}) => {
+    const me = mk37({ hand: o.hand ?? ['WD01-017#g1', 'WX17-Re02#g4', 'WD15-013#g2'], energy: ['WX12-028#g2', 'WD15-018#g2'], lrig_deck: ['WDK01-009#g1'], life_cloth: life(o.life ?? 7) },
+      { signi: [['WX10-100#g1'], ['WD01-017#g2'], null], lrig: ['WD15-005#g1', 'WX02-009#g1'] });
+    const foe = mk37({ hand: ['WX19-035#1'], life_cloth: life(7) }, { signi: o.foe ?? [['WX19-057#2'], null, ['WX19-057#3']], lrig: ['WD01-005#1', 'WD01-004#1'] });
+    return pickCpuResponseArts(cpuArtsInput(ctx1094(me, foe, policy, 'ATTACK_ARTS_OP'), 'ATTACK_ARTS_OP'))?.card.CardNum ?? 'none';
+  };
+  eq(pick(DEFAULT_CPU_POLICY), 'none', '🔴ライフ7でレベル1のシグニに《剣抜弩焼》を使い、手札を2枚捨てる');
+  eq(pick(OLD1094()), 'WDK01-009', '反転：旧は使う');
+  eq(pick(DEFAULT_CPU_POLICY, { life: 0 }), 'WDK01-009', '🔴負ける場面では相手がレベル1でも使う');
+  eq(pick(DEFAULT_CPU_POLICY, { foe: [['WD15-013#x'], null, null], hand: [] }), 'WDK01-009', 'レベル4が相手で手札も減らないなら使う');
+  // 手札が減る枚数ごとに引く（少ないときに使うほど安い）。
+  const L = cp37(), st = (n: number, l = 7) => mk37({ hand: Array.from({ length: n }, (_, i) => `${V37}#h${i}`), life_cloth: life(l) });
+  eq(artsHandLossPenalty(st(3), st(1), L), 2 * DEFAULT_CPU_POLICY.artsHandLossCost, '2枚減った');
+  eq(artsHandLossPenalty(st(1), st(3), L), 0, '増えたなら引かない');
+  eq(artsHandLossPenalty(st(3, 0), st(1, 0), L), 0, 'ライフ0なら惜しまない');
+}));
+
+test('v1.095 報告79764cd0: スペルをエナに置くくらいなら、3レベル以上先のシグニを置く', () => {
+  const eo = (id: string) => effectsMap.get(id.split('#')[0]) ?? [];
+  const cm = new InstanceMap<CardData>(cardMap) as Map<string, CardData>;
+  const HAND = ['WX02-066#1', 'WX11-064#2', 'WX10-065#1', 'WX02-055#2', 'WX02-054#1', 'WX02-022#1'];
+  const pick = (hand: string[], lv: number, policy: CpuPolicy, need: string[] = ['赤'], keep?: (id: string) => number) =>
+    hand[pickCpuEnergyChargeIndex(hand, cm, eo, lv, keep, policy, { needColors: need, emptyZones: 3 })];
+  eq(pick(HAND, 1, DEFAULT_CPU_POLICY), 'WX02-022#1', '🔴レベル4の《ガンスナイプ》ではなくスペルを置く');
+  eq(pick(HAND, 1, OLD1094()), 'WX02-055#2', '反転：旧はスペル');
+  eq(pick(HAND, 2, DEFAULT_CPU_POLICY), pick(HAND, 2, OLD1094()), '2レベル先なら従来どおり');
+  eq(pick(HAND, 1, DEFAULT_CPU_POLICY, ['赤'], id => (id.startsWith('WX02-022') ? 1 : 0)), 'WX02-055#2', '作戦データで残す札は置かない');
+  // グロウに要る色をスペルだけが持つなら、色が先。
+  const white4 = 'WD01-009#1';
+  eq(pick([white4, 'WX02-055#2'], 1, DEFAULT_CPU_POLICY), 'WX02-055#2', '🔴グロウに要る色を捨てて関係ない色を置く');
+});
+
+test('v1.095 報告4d9b7ecf: メインフェイズでリムーブするつもりのシグニを、先にエナへ置く（探索の枠が埋まって見落とさない）', () => withSavedCursor(() => {
+  const zone = (policy: CpuPolicy) => {
+    const me = mk37({ hand: ['WX11-084#g2', 'WX11-050#g4', 'WX11-084#g1', 'WX11-050#g3', 'WX11-086#g4'], energy: ['WX07-046#g3', 'WX07-046#g1', 'WX07-046#g2'],
+      lrig_deck: ['WX07-005#g1', 'WX07-019#g1', 'WD08-006#g1', 'WD19-006#g1', 'WX15-026#g1', 'WX11-023#g1'], life_cloth: Array.from({ length: 5 }, (_, i) => `${V37}#l${i}`) },
+    { signi: [['WX07-047#g1'], ['WX07-075#g1'], null], lrig: ['WD05-005#g1', 'WD05-004#g1', 'WX02-014#g1'] });
+    const foe = mk37({ hand: ['WX20-033#4', 'WX04-089#3', 'WX20-033#2', 'WX04-089#4', 'WX04-035#1'], energy: ['WX08-070#1', 'WX04-089#2', 'WX20-033#3', 'WX08-070#3', 'WD01-017#1'], life_cloth: Array.from({ length: 5 }, (_, i) => `${V37}#o${i}`) },
+      { signi: [null, ['WX08-069#1'], ['WX04-089#1']], lrig: ['SP07-005#1', 'WX04-019#1', 'WX04-018#1'] });
+    return plannedRemoveZone(ctx1094(me, foe, policy), { width: 4, depth: 4, pendingSpell: false });
+  };
+  eq(zone(DEFAULT_CPU_POLICY), 1, '🔴《フェレス》をリムーブする手順を見落とし、手札からチャージする');
+  eq(zone(OLD1094()), null, '反転：旧は見落とす');
+}));
+
+test('v1.095 報告e9fee14a: パワーマイナスの対象を、残りのパワーマイナスと合わせて倒せる数が増える相手にする', () => withSavedCursor(() => {
+  const FREE = { energy: 9, zones: 3, levels: 99 }, use = (delta: number, all = false, energy = 0) => ({ hits: [{ delta, all }], energy, zones: 0, levels: 0 });
+  const kills = (p: number[], uses: ReturnType<typeof use>[], b = FREE) => Math.floor(bestPowerDownKills(p, uses, b) / 100000);
+  eq(kills([4000, 13000, 6000], [use(-7000, true, 3), use(-10000, false, 1)]), 3, '全体－7000 と －10000 で3体');
+  eq(kills([2000, 13000, 8000], [use(-7000, true, 3), use(-10000, false, 1)]), 2, '－2000 を倒せる相手に重ねると2体');
+  eq(kills([4000, 13000, 6000], [use(-7000, true, 3), use(-10000, false, 1)], { ...FREE, energy: 3 }), 2, 'エナが足りなければ片方だけ');
+  // 報告の盤面＝《ウリス》の【自】－2000。《サブカルズ》#4 は 13000→4000 まで下がっている。
+  const me = mk37({ hand: [], energy: ['WX11-050#g3', 'WX11-086#g2', 'WX07-046#g1', 'WX11-086#g4'], lrig_deck: ['WD19-006#g1'], life_cloth: [`${V37}#l`] },
+    { signi: [['WX07-046#g4'], ['WX07-031#g4'], ['WX11-050#g4']], lrig: ['WD05-005#g1', 'WD05-004#g1', 'WX02-014#g1', 'WX07-019#g1', 'WX07-005#g1'] });
+  const foe = mk37({ life_cloth: [`${V37}#o`], temp_power_mods: [{ cardNum: 'WX20-033#4', delta: -9000 }] } as Partial<PlayerState>,
+    { signi: [['WX20-033#4'], ['WX20-033#2'], ['WX20-067#3']], lrig: ['SP07-005#1', 'WX04-019#1', 'WX04-018#1', 'WX04-017#1', 'SP07-001#1'] });
+  const act = effectsMap.get('WX07-005')![0].action, all = ['WX20-033#4', 'WX20-033#2', 'WX20-067#3'];
+  const target = (policy: CpuPolicy, m = me) => pickPowerDownTarget(ctx1094(m, foe, policy), 'MAIN', all, act, 'WX20-033#4');
+  eq(target(DEFAULT_CPU_POLICY), 'WX20-067#3', '🔴あと1000 で残る《モダーン》を下げない');
+  eq(target(OLD1094()), null, '反転：旧は従来の選び方のまま');
+  eq(target(DEFAULT_CPU_POLICY, { ...me, energy: [] } as PlayerState), null, 'このあと使えるパワーマイナスが無ければ変えない');
+}));
 
 void (async () => {
 for (const t of asyncTestQueue) {

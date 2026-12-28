@@ -18,6 +18,7 @@ import {
 } from './cpuInteraction';
 import { declarationScalingCost } from './cpuDeclarationCost';
 import { isHandPick, pickCpuAcceptByLookahead, pickCpuChoiceByLookahead, pickCpuMultiChoiceByLookahead, pickCpuRearrangeByLookahead, pickCpuResponderChoiceByLookahead, pickCpuOptionalCostByLookahead, pickCpuTargetsByLookahead, pickCpuFieldSearchByLookahead, pickCpuSearchNoneByGoal, type LookaheadCtx } from './cpuLookahead';
+import { pickPowerDownTarget } from './cpuPowerDownPlan';
 import { cpuAttackWinGoal, cpuWinGoal } from './cpuLethal';
 import type { ExecCtx } from '../../engine/effectExecutor';
 import { effectProtectionCtxFields, effectProtectionMaterials, lookingDeckCards } from './controller/effectProtectionCtx';
@@ -215,6 +216,7 @@ export function decideCpuInteractionResponse(
   //   「手札が上限を超える」とだけ見て断っていた（場が空で、引いた札をこのあと出せる）。
   const inMyMain = cpuTurn && pe.sourcePlayerId === d.cpuPlayerId
     && (d.turnPhase === 'MAIN' || (d.turnPhase === 'GROW' && (d.policy ?? DEFAULT_CPU_POLICY).growPhaseSearch > 0));
+  const inMyTurnMainOrArts = cpuTurn && pe.sourcePlayerId === d.cpuPlayerId && (d.turnPhase === 'MAIN' || d.turnPhase === 'ATTACK_ARTS');
   const moveCtx = (): CpuMoveCtx => ({
     actor: cpuCtx.cpuState, opponent: cpuCtx.oppState, allCards: d.cards, battleCards: [...new Set(d.cardMap.values())],
     cardMap: d.cardMap, effectsMap: d.effectsMap, lookahead: lookLctx(), policy: d.policy, plan: d.cpuPlan,
@@ -238,6 +240,11 @@ export function decideCpuInteractionResponse(
       : null;
     // ⚠先読みで選んだことはログに出さない（2026-12-01 ユーザー指示＝対戦ログに流す必要はない）。
     if (looked) selected = looked;
+    // 🆕2026-12-29（報告 e9fee14a）＝パワーマイナスは、このターンに残っているぶんと合わせて倒せる数が増える相手へ（`cpuPowerDownPlan.ts`）。
+    if (inMyTurnMainOrArts && inter.count === 1 && selected.length === 1) {
+      const planned = pickPowerDownTarget(moveCtx(), d.turnPhase === 'ATTACK_ARTS' ? 'ATTACK_ARTS' : 'MAIN', inter.candidates, inter.thenAction, selected[0]);
+      if (planned) selected = [planned];
+    }
     // 🆕🔴§5.7 `S-22`（2026-09-21）＝**効果の意味も置き場も読めず乱数で決めた対象選択**の回数＝**0 が正**
     //   （`census:play` の規則 `targetRandom`）。🔑**この失敗はどの計器にも映っていなかった**＝
     //   盤面も勝敗も静かに悪くなるだけで、golden も smoke も緑のまま通る。

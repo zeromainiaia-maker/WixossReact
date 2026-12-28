@@ -5,7 +5,7 @@ import {
   removalTargetExists, responseArtsAllowedKinds, type CpuArtsPickKind, type CpuDefensiveKind,
 } from './cpuArts';
 import { planArtsMarkedFor } from './cpuDeckPlan';
-import { evaluateBoard } from './cpuLookahead';
+import { evaluateBoard, weakTargetArtsPenalty } from './cpuLookahead';
 import { DEFAULT_CPU_POLICY } from './cpuPolicy';
 import { listCpuAssistGrows, simAssistGrow, type CpuMove, type CpuMoveCtx } from './cpuMoves';
 
@@ -73,8 +73,18 @@ function pickBy(
       .sort((a, b) => (PICK_PRIORITY[a.kind] - PICK_PRIORITY[b.kind]) || (b.gain! - a.gain!));
     return scored[0] ?? null;
   }
+  // 🆕2026-12-29（報告 5d46dbb1・975a4a7d と同じ形）＝ライフに余裕があるうちは、レベル1のシグニを倒すだけのグロウを使わない（アーツと同じ線）。
+  const pol = ctx.policy ?? ctx.lookahead.policy ?? DEFAULT_CPU_POLICY;
+  const lctx = { ...ctx.lookahead, turnPhase: phase, isCpuTurn: false };
+  const wasted = (c: CpuAssistGrowChoice): boolean => {
+    if (pol.weakTargetDefense <= 0 || c.kind !== 'removal' || ctx.actor.life_cloth.length < pol.mainArtsLate) return false;
+    const after = simAssistGrow({ ...ctx, lookahead: lctx }, c.move, phase);
+    return !!after && weakTargetArtsPenalty(ctx.actor, ctx.opponent, after.cpu, after.opp, lctx) > 0;
+  };
   // 相手のターン＝分類（指名→無効化→除去→軽減）が第一、同点は列挙順（左→右・ルリグデッキ順）。
-  return candidates
+  const usable = candidates.filter(c => !wasted(c));
+  if (usable.length === 0) return null;
+  return usable
     .map((c, i) => ({ c, i }))
     .sort((a, b) => (PICK_PRIORITY[a.c.kind] - PICK_PRIORITY[b.c.kind]) || (a.i - b.i))[0].c;
 }

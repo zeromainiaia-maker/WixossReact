@@ -1,7 +1,8 @@
 import type { PlayerState, TurnPhase } from '../../types';
 import type { CardEffect } from '../../types/effects';
-import { attackTriggerGap, evaluateBoard, oneShotWhiffPenalty, surplusHandGain, surplusHandPenalty, weakTargetArtsPenalty } from './cpuLookahead';
+import { artsHandLossPenalty, attackTriggerGap, evaluateBoard, oneShotWhiffPenalty, surplusHandGain, surplusHandPenalty, weakTargetArtsPenalty } from './cpuLookahead';
 import { cardUseEffects } from './cardUseEffects';
+import { getCardNum } from '../../engine/execUtils';
 import { lookaheadView } from './cpuBoardView';
 import { isGuardDeployHeldBack } from './cpuBoardEval';
 import { DEFAULT_CPU_POLICY } from './cpuPolicy';
@@ -65,6 +66,29 @@ function setupInversions(line: readonly CpuMove[], ctx: CpuMoveCtx): number {
   for (let i = 0; i < text.length; i++) for (let j = i + 1; j < text.length; j++)
     if (SETUP_PAIRS.some(([give, use]) => use.test(text[i]) && give.test(text[j]))) n++;
   return n;
+}
+
+/**
+ * 🆕2026-12-29（報告 4d9b7ecf）＝次の深さへ残す局面を選ぶ（`sorted`＝点の高い順）。
+ * 🔴旧＝点の順に `width` 本＝「いま出した札をリムーブする」手と、同じ札の2枚目を出す手で枠が埋まり、
+ *   「場の弱いシグニをリムーブ → 手札の札を出す」が途中で落ちた（エナフェイズでリムーブの予定を読めず、トラッシュへ送った）。
+ * 後回しにするだけ＝枠が余れば残す。
+ */
+function pickBeam(sorted: Node[], width: number): Node[] {
+  const seen = new Set<string>();
+  const first: Node[] = [], later: Node[] = [];
+  for (const n of sorted) {
+    const last = n.line.at(-1)!;
+    const undo = last.kind === 'remove' && n.line.some(m => m.kind === 'deploy' && m.id === last.id);
+    // 出した札の番号・ゾーンが同じ手順は結果も同じ（手札の何枚目かだけが違う）。
+    const key = n.line.every(m => m.kind === 'deploy' || m.kind === 'remove')
+      ? n.line.map(m => (m.kind === 'deploy' || m.kind === 'remove' ? `${m.kind}:${getCardNum(m.id)}@${m.zone}` : '')).join('>') : null;
+    const dup = key !== null && seen.has(key);
+    if (key !== null) seen.add(key);
+    (undo || dup ? later : first).push(n);
+    if (first.length >= width) break;
+  }
+  return [...first, ...later].slice(0, width);
 }
 
 /** `attackTriggerSim` で数え直す手順の本数。 */
@@ -214,6 +238,7 @@ export function searchCpuMove(ctx: CpuMoveCtx, phase: TurnPhase, opts: CpuSearch
     const short = waitPol.reviveShortCost > 0 && (move.kind === 'arts' || move.kind === 'spell')
       ? reviveShortfall(ctx.lookahead.effectsOf(move.choice.card.CardNum), node.board.cpu, after.cpu) * waitPol.reviveShortCost : 0;
     const weak = move.kind === 'arts' || (move.kind === 'spell' && move.choice.fromLrigDeck) ? weakTargetArtsPenalty(node.board.cpu, node.board.opp, after.cpu, after.opp, ctx.lookahead) : 0;
+    const handLoss = move.kind === 'arts' ? artsHandLossPenalty(node.board.cpu, after.cpu, ctx.lookahead) : 0;
     // 🆕2026-12-27（報告 26dac03b・c9c91231）＝1回きりの札で手札を余らせる・除く相手がいないのに使う、の減点。
     const oneShot = move.kind === 'arts' || move.kind === 'assistGrow' || (move.kind === 'spell' && !!move.choice.fromLrigDeck);
     const surplus = node.surplus + (oneShot ? surplusHandGain(node.board.cpu, after.cpu, ctx.lookahead) : 0);
@@ -226,7 +251,7 @@ export function searchCpuMove(ctx: CpuMoveCtx, phase: TurnPhase, opts: CpuSearch
     const exposed = move.kind === 'signiAttack' || move.kind === 'lrigAttack' ? 0
       : Math.max(0, node.board.opp.life_cloth.length - after.opp.life_cloth.length) * waitPol.crashExposure
         * node.board.cpu.field.signi.filter(z => z?.length).length;
-    const bonus = node.bonus + (opts.moveBonus?.(move, node.board) ?? 0) + cycle - wait - removed - short - weak - whiff - exposed
+    const bonus = node.bonus + (opts.moveBonus?.(move, node.board) ?? 0) + cycle - wait - removed - short - weak - whiff - exposed - handLoss
       // 能力を渡したシグニの上には付けない（次のターンに重ねればよい）。
       + (move.kind === 'rise' && !node.board.cpu.keyword_grants?.[node.board.cpu.field.signi[move.zone]?.at(-1) ?? '']?.length ? waitPol.riseSearch : 0);   // 🆕2026-12-21＝重ねて出す以外に使い道が無い札（報告 949ce279）
     const score = evaluateBoard(after.cpu, after.opp, ctx.lookahead) - risk + bonus - surplusHandPenalty(surplus, after.cpu, ctx.lookahead);
@@ -283,7 +308,7 @@ export function searchCpuMove(ctx: CpuMoveCtx, phase: TurnPhase, opts: CpuSearch
     if (next.length === 0) break;
     // 同点は**先に出た手**（`listCpuMoves` の順＝いまの優先順）＝決定論。
     next.sort((a, b) => b.score - a.score);
-    beam = next.slice(0, opts.width);
+    beam = (ctx.lookahead?.policy ?? DEFAULT_CPU_POLICY).beamSkipUndo > 0 ? pickBeam(next, opts.width) : next.slice(0, opts.width);
   }
   // 🆕2026-12-29（報告 3c15a7c1・03df3b49）＝選んだ手順の中の手を先頭へ回した並びも比べる。
   //   🔴旧＝ビームは途中の点が高い順に残す＝「先に割ってから出す」のような並びが途中で落ちた。

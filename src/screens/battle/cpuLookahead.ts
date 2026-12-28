@@ -2271,8 +2271,10 @@ export function scoreCardUseGain(
   const waste = from === 'lrig_deck' && (lctx.isCpuTurn ?? true)
     ? weakTargetArtsPenalty(cpu, opp, actor, other, lctx) + oneShotWhiffPenalty(acts, cpu, opp, lctx)
       + surplusHandPenalty(surplusHandGain(cpu, actor, lctx), actor, lctx)
-    : 0;
-  return evaluateBoard(actor, other, lctx) - before - waste;
+    // 🆕2026-12-29（報告 5d46dbb1・975a4a7d）＝相手のターンも、レベル1のシグニを倒すだけのアーツは惜しむ（ライフが減れば使う）。
+    : from === 'lrig_deck' ? weakTargetArtsPenalty(cpu, opp, actor, other, lctx) * (lctx.policy ?? DEFAULT_CPU_POLICY).weakTargetDefense * oneShotWaitScale(cpu, lctx) : 0;
+  const handLoss = from === 'lrig_deck' ? artsHandLossPenalty(cpu, actor, lctx) : 0;
+  return evaluateBoard(actor, other, lctx) - before - waste - handLoss;
 }
 
 /** 1回きりの札を抱えたまま負けないように、ライフが減るほど「待つ」減点を軽くする（`mainArtsLate` と同じ線）。 */
@@ -2280,6 +2282,15 @@ const oneShotWaitScale = (me: PlayerState, lctx: LookaheadCtx): number => {
   const late = (lctx.policy ?? DEFAULT_CPU_POLICY).mainArtsLate;
   return late > 0 ? Math.min(1, me.life_cloth.length / late) : 1;
 };
+
+/**
+ * 🆕2026-12-29（報告 5d46dbb1「もっと手札の少ない時に発動すると得」）＝アーツで減った手札1枚ごとの減点（`artsHandLossCost`）。
+ * 「手札を２枚捨てる。（１枚以下ならすべて捨てる）」のような札は、手札が少ないときほど安い＝待つ価値がある。
+ */
+export function artsHandLossPenalty(before: PlayerState, after: PlayerState, lctx: LookaheadCtx): number {
+  const cost = (lctx.policy ?? DEFAULT_CPU_POLICY).artsHandLossCost;
+  return cost > 0 ? Math.max(0, before.hand.length - after.hand.length) * cost * oneShotWaitScale(before, lctx) : 0;
+}
 
 /** 🆕2026-12-27（報告 26dac03b）＝1回きりの札で、手札が `oneShotHandKeep` 枚を超えて増えた枚数。 */
 export function surplusHandGain(before: PlayerState, after: PlayerState, lctx: LookaheadCtx): number {

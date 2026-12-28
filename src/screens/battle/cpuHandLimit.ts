@@ -295,8 +295,18 @@ export function pickCpuEnergyChargeIndex(
     // §5.7 `S-2`＝作戦データのキーカード・コンボのパーツは残す（加点）。
     return v + (keepBonus?.(num) ?? 0);
   };
-  return hand.map((_, i) => i).sort((a, b) =>
+  const order = hand.map((_, i) => i).sort((a, b) =>
     Number(isGuard(hand[a], cardMap)) - Number(isGuard(hand[b], cardMap))
     || keepValue(hand[a]) - keepValue(hand[b])
-    || a - b)[0];
+    || a - b);
+  // 🆕2026-12-29（報告 79764cd0「スペルをチャージするより、レベル4のシグニをチャージした方がいい」）＝スペルを置く番なら、
+  //   3レベル以上先のシグニ（出せるのは何ターンも後＝それまでに引き直せる）を先に置く。スペルはこのあとすぐ使える。
+  //   ⚠次のグロウに要る色をスペルだけが持つなら、色が先。作戦データで残す札（`keepBonus`）は置かない。
+  if (W.chargeFarOverSpell > 0 && (cardOf(cardMap, hand[order[0]])?.Type ?? '').startsWith('スペル')) {
+    const supplies = (num: string) => needColors.has(cardOf(cardMap, num)?.Color ?? '');
+    const far = order.find(i => isSigni(hand[i]) && levelOf(hand[i], cardMap) >= lrigLevel + 3 && !isGuard(hand[i], cardMap)
+      && !((keepBonus?.(hand[i]) ?? 0) > 0) && (supplies(hand[i]) || !supplies(hand[order[0]])));
+    if (far !== undefined) return far;
+  }
+  return order[0];
 }
