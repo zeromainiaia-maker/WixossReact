@@ -116930,6 +116930,17 @@ asyncTest('v1.089 報告2306438b: 「可能ならばアタックしなければ�
   eq([order(true), order(false)].join(), '1,0', '🔴強制どうしがゾーン番号順のまま');
 });
 
+asyncTest('O-626 《ゼノゲート》: CPU は、デッキに白のシグニが残っていて空きゾーンがあれば使って出す・残っていなければ使わない', async () => {
+  const play = async (deckTop: string) => {
+    const deck = [deckTop, 'WX21-067', 'SP27-018', 'WX13-085', 'WX12-038', 'WX13-085', 'WX12-038', 'WX21-067'].map((n, i) => `${n}#d${i}`);
+    const r = await board.scene({ signi: ['WX10-067', 'WX10-067', 'WX10-067'] }, { signi: ['WX22-047', 'WX22-047', null], lrig: ['WX20-Re07'], lrigDeck: ['WX01-010'],
+      energy: ['WX02-078', 'WX12-Re09', 'WX14-053', 'WX13-085', 'WX02-078', 'WX02-078'], state: { deck } }, [{ phase: 'MAIN', active: 'B' }, { steps: 6 }], { phase: 'GROW', active: 'B' });
+    return `${r.logs.some(l => l.includes('アーツを使用: ゼノゲート'))},${board.tops(r.B)[2]}`;
+  };
+  eq(await play('WX12-Re09'), 'true,WX12-Re09', '🔴探せるのに使わない');
+  eq(await play('SP27-018'), 'false,null', '🔴探すシグニが無いのに使う');
+});
+
 void (async () => {
 for (const t of asyncTestQueue) {
   const t0 = performance.now(), failsBefore = fails.length;
