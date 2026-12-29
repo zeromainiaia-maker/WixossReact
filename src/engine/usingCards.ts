@@ -8,18 +8,21 @@ import type { PlayerState, UsingCard } from '../types';
  * - 札は `field.check_rest` に置く（チェックゾーンの枚数・表示・置き場の走査がそのまま効く）。
  * - 行き先は `using_cards` に控える。片付けは `reduceBattle` の `settleUsingCards` が全部の書き込みで行う。
  * - 「このカードをルリグデッキに戻す」など自分を動かす効果は、実行の直前に `releaseUsingCard` で行き先へ置いてから動かす（`execStub`）。
+ * 🆕2026-12-30（公式FAQ `WX24-P2-050`・`WX21-054`）＝**ライフバーストを発動中のカード**も同じ（`burst`）。旧＝発動した瞬間にエナへ置いていたので、
+ *   「あなたのエナゾーンから〜を手札に加える」でそのカード自身を取れ、エナの枚数・コストにも数え、
+ *   「対戦相手のエナゾーンに置かれたとき」がバーストで場を離れたシグニからも発動していた。
  * ⚠手札などから使うふつうのスペルは `spell_in_check_zone`（行き先は `finalizeUsedCardPlacement`）。
  */
 type Pair = [user: PlayerState, other: PlayerState];
 const without = (xs: readonly string[] | undefined, id: string) => (xs ?? []).filter(x => x !== id);
-const PLACES = ['lrig_trash', 'lrig_deck', 'trash', 'excluded'] as const;
+const PLACES = ['lrig_trash', 'lrig_deck', 'trash', 'excluded', 'energy'] as const;
 
 /** 「いま使った」印を進める（画面の表示用）。 */
 export const markUsedInCheck = (s: PlayerState, id: string): PlayerState =>
   ({ ...s, last_used_in_check: { id, n: (s.last_used_in_check?.n ?? 0) + 1 } });
 
 /** もう行き先に置いてある使用カードを、使った側のチェックゾーンへ移す（どこにも見つからなければ何もしない）。 */
-export function holdUsingCard(user: PlayerState, other: PlayerState, id: string, opts: { by?: string; exile?: boolean; /** 使った印は付け済み（窓を開いたとき） */ marked?: boolean } = {}): Pair {
+export function holdUsingCard(user: PlayerState, other: PlayerState, id: string, opts: { by?: string; exile?: boolean; burst?: boolean; /** 使った印は付け済み（窓を開いたとき） */ marked?: boolean } = {}): Pair {
   for (const mine of [true, false]) {
     const st = mine ? user : other;
     const at = PLACES.find(z => (st[z] ?? []).includes(id));
@@ -27,7 +30,7 @@ export function holdUsingCard(user: PlayerState, other: PlayerState, id: string,
     const taken: PlayerState = { ...st, [at]: (st[at] ?? []).filter((_, i, xs) => i !== xs.lastIndexOf(id)) };
     const u = mine ? taken : user;
     const mark: UsingCard = { id, place: opts.exile && at !== 'lrig_deck' ? 'excluded' : at,
-      ...(mine ? {} : { ownerIsOpponent: true }), ...(opts.by && opts.by !== id ? { by: opts.by } : {}) };
+      ...(mine ? {} : { ownerIsOpponent: true }), ...(opts.burst ? { burst: true as const } : {}), ...(opts.by && opts.by !== id ? { by: opts.by } : {}) };
     return [
       { ...(opts.marked ? u : markUsedInCheck(u, id)), using_cards: [...(u.using_cards ?? []).filter(c => c.id !== id), mark],
         field: { ...u.field, check_rest: [...without(u.field.check_rest, id), id] } },

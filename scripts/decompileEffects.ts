@@ -4783,6 +4783,9 @@ function actionJa(a?: Action, effectType?: string): string {
         if (!a.changeSigniColor) return '[CHANGE_SIGNI_COLOR: 変更先色なし（未指定・engine も何もしない）]';
         return `対戦相手の${filterJa(a.changeSigniColor.filter)}シグニ1体を対象とし、ターン終了時まで、それを${a.changeSigniColor.color}にする`;
       }
+      if (a.id === 'NEGATE_OPP_SIGNI_ABILITY_BY_UNDER_TRASH') {
+        return `対戦相手のシグニの【自】【出】【起】能力が発動する場合、このシグニの下からカード${a.underTrashCount}枚をトラッシュに置いてもよい。そうした場合、代わりにその能力は何もしない`;
+      }
       if (a.id === 'GRANT_SIGNI_CLASS') {
         if (!a.grantSigniClass) return '[GRANT_SIGNI_CLASS: クラスなし（未指定・engine も何もしない）]';
         return `このシグニは＜${a.grantSigniClass.cardClass}＞を持つ`;

@@ -18,7 +18,7 @@ WX07-027-E2	base/both	選択肢なし・差分: 自S源: 自シグニ0(上) → 
 WX07-028-E1	base/both	選択肢なし・差分: 自デッキの並びが変わった（残り12枚） ; 自デッキ上対象1: 自デッキ[2] → 自手札 ; 自デッキ上対象2: 自デッキ[1] → 自手札
 WX07-030-E1	base/both	選択肢なし・差分: 相S対象0: 相シグニ0(上) → 相エナ ; 自S甲: 付与[なし]→[ランサー] ; 自状態 ability_clock: なし → 4
 WX07-032-E1	base/both	選択肢なし・差分: 自S対象0: 自シグニ0(上) → 自エナ ; 自トラッシュ対象: 自トラッシュ → 自シグニ0(上) ; 相S対象0: 相シグニ0(上) → 相エナ
-WX07-033-E2	base/both	選択肢なし・差分: 自状態 left_field_attrs: なし → {"自S源":{"power":10000,"level":4,"zone":0,"up":true}} ; 自状態 signi_banished_log_this_turn: なし → ["自S源"] ; 自状態 signi_placed_origin_this_turn: なし → ["WX07-033:energy"]
+WX07-033-E2	base/both	選択肢なし・差分: 自状態 left_field_attrs: なし → {"自S源":{"power":10000,"level":4,"zone":0,"up":true}} ; 自状態 signi_banished_log_this_turn: なし → ["自S源"] ; 自状態 signi_placed_by_source: なし → {"自S源":"自S源"}
 WX08-029-E3	base/both	選択肢なし・差分: 自エナ白: 自エナ → 自手札
 WX09-015-E1	base/both	選択肢なし・差分: 自S源: 自シグニ0(上) → 自エナ ; 相S丙: 相シグニ2(上) → 相手札 ; 自状態 left_field_attrs: なし → {"自S源":{"power":12000,"level":4,"zone":0,"up":true}}
 WX10-006-E1	base/both	選択肢なし・差分: 自エナ白: 自エナ → 自手札

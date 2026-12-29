@@ -1,6 +1,9 @@
 import type { CardData, LifeCrashReplacement, LifeCrashReplaceOptionState, PlayerState } from '../../types';
 import type { CardEffect, StubAction } from '../../types/effects';
-import { discardByOwnReplacement, formatCostSlot, markSelfMoved, selectOptionalCostEnergy } from '../../engine/execUtils';
+import { discardByOwnReplacement, formatCostSlot, markSelfMoved, removeFromField, selectOptionalCostEnergy } from '../../engine/execUtils';
+import { perCardLossOf } from '../../engine/abilityStamps';
+import { fieldSigniStacks } from '../../engine/cheerZoneView';
+import { collectContinuousAbilitiesRemovedSigni } from '../../engine/effectEngine';
 import { lrigStoreEffects } from '../../engine/grantedStore';
 
 /**
@@ -91,13 +94,33 @@ function fieldKeyPayCostReplacements(state: PlayerState, effectsMap: Map<string,
   return out;
 }
 
+/**
+ * 🆕2026-12-30（公式FAQ `WXDi-P08-054`）＝**場のシグニの【常】「対戦相手のシグニかルリグのアタックによってダメージを受ける場合、
+ * 代わりにこのシグニを場からトラッシュに置いてもよい」**。🔴旧＝この宣言をダメージの処理がどこからも読まず、一度も働かなかった。
+ * 能力を失ったシグニは宣言しない（【常】による喪失は `opponent` があるときだけ見られる）。
+ */
+function fieldSigniPayCostReplacements(state: PlayerState, effectsMap: Map<string, CardEffect[]> | undefined, ctx?: LifeCrashReplaceContext): LifeCrashReplacement[] {
+  if (!effectsMap) return [];
+  const out: LifeCrashReplacement[] = [];
+  for (const stack of fieldSigniStacks(state)) {
+    const inst = stack?.at(-1);
+    if (!inst || perCardLossOf(state, inst)) continue;
+    const effs = effectsMap.get(inst) ?? effectsMap.get(inst.split('#')[0]) ?? [];
+    if (!effs.some(e => e.effectType === 'CONTINUOUS' && (e.action as StubAction)?.type === 'STUB' && (e.action as StubAction).id === 'SUBSTITUTE_DAMAGE_WITH_SELF_TRASH')) continue;
+    // アタックのダメージ＝対戦相手のターン。
+    if (ctx?.opponent && ctx.cardMap && collectContinuousAbilitiesRemovedSigni(state, ctx.opponent, false, effectsMap, ctx.cardMap, '常').has(inst)) continue;
+    out.push({ kind: 'pay_cost', count: 1, optional: true, byAttack: true, payOptions: [{ selfSigniToTrash: inst }], sourceCardNum: inst.split('#')[0] });
+  }
+  return out;
+}
+
 /** legacy `damage_replace_mill: number[]`（続行中の対戦の state）も含めて正規化する。 */
-export function lifeCrashReplacements(state: PlayerState, effectsMap?: Map<string, CardEffect[]>): LifeCrashReplacement[] {
+export function lifeCrashReplacements(state: PlayerState, effectsMap?: Map<string, CardEffect[]>, ctx?: LifeCrashReplaceContext): LifeCrashReplacement[] {
   const legacy = (state.damage_replace_mill ?? []).map((count): LifeCrashReplacement =>
     ({ kind: 'mill', count, once: true }));
   // 付与ストア由来（コスト支払い型）は**必ず末尾**＝タダで済む宣言を先に使い切る。場のキー由来はさらにその後ろ。
   return [...(state.life_crash_replacements ?? []), ...legacy, ...grantedPayCostReplacements(state),
-    ...fieldKeyPayCostReplacements(state, effectsMap)];
+    ...fieldKeyPayCostReplacements(state, effectsMap), ...fieldSigniPayCostReplacements(state, effectsMap, ctx)];
 }
 
 /**
@@ -138,6 +161,9 @@ function payableOption(
   if (option.selfKeyToLrigTrash) {
     const inst = option.selfKeyToLrigTrash;
     return state.field.key_piece === inst || (state.field.key_piece_extra ?? []).includes(inst) ? { option, energyPicked: [] } : null;
+  }
+  if (option.selfSigniToTrash) {
+    return fieldSigniStacks(state).some(s => s?.at(-1) === option.selfSigniToTrash) ? { option, energyPicked: [] } : null;
   }
   // 🆕アシストルリグのダウン払い（§5.3 `O-202`）。⚠アップの枠が足りなければ**成立しない**。
   if (option.assistLrigDown) {
@@ -243,6 +269,7 @@ export function lifeCrashReplaceOptionLabel(repl: LifeCrashReplacement, payIndex
   if (option.handDiscard) return `代わりに手札を${option.handDiscard}枚捨てる${lose}`;
   if (option.energyTrash) return `代わりにエナゾーンからカードを${option.energyTrash}枚トラッシュに置く${lose}`;
   if (option.selfKeyToLrigTrash) return '代わりにこのキーを場からルリグトラッシュに置く';
+  if (option.selfSigniToTrash) return '代わりにこのシグニを場からトラッシュに置く';
   if (option.assistLrigDown) {
     const lv = option.assistLrigDown.minLevel !== undefined ? `レベル${option.assistLrigDown.minLevel}以上の` : '';
     return `代わりに${lv}アップ状態のアシストルリグ${option.assistLrigDown.count}体をダウンする${lose}`;
@@ -275,6 +302,8 @@ export interface LifeCrashReplaceContext {
   byEffect?: boolean;
   /** 🆕2026-12-21＝置換する側から見た対戦相手のライフ枚数。0なら「代わりに対戦相手のライフクロスをクラッシュ」は成立しない（公式FAQ `WX25-P3-004`）。 */
   opponentLife?: number;
+  /** 🆕2026-12-30＝ダメージを与える側（場のシグニの【常】の置換が、相手の【常】で能力を失っていないかを見る）。 */
+  opponent?: PlayerState;
   /** 🆕2026-12-21＝同時にクラッシュされる枚数（【ダブルクラッシュ】＝2）。「１枚が」の置換（`perCard`）を何枚ぶん使えるか。省略＝1。 */
   crashCount?: number;
 }
@@ -293,7 +322,7 @@ export function viableLifeCrashReplacements(
   state: PlayerState,
   ctx: LifeCrashReplaceContext,
 ): { index: number; repl: LifeCrashReplacement; payIndices: number[] }[] {
-  const all = lifeCrashReplacements(state, ctx.effectsMap);
+  const all = lifeCrashReplacements(state, ctx.effectsMap, ctx);
   const out: { index: number; repl: LifeCrashReplacement; payIndices: number[] }[] = [];
   for (let i = 0; i < all.length; i++) {
     const r = all[i];
@@ -508,6 +537,13 @@ export function applyPayCostReplacement(
       lrig_trash: [...(paid.lrig_trash ?? []), inst],
     };
     paidJa = `《${cardMap.get(inst.replace(/#.*$/, ''))?.CardName ?? 'キー'}》を場からルリグトラッシュに置く`;
+  } else if (option.selfSigniToTrash) {
+    const inst = option.selfSigniToTrash;
+    if (!fieldSigniStacks(paid).some(s => s?.at(-1) === inst)) return null;
+    const left = removeFromField(inst, paid);
+    // 離れたことの誘発は呼び手がその場で集める（`replacedByOwnFieldTrash`）＝動いた印は残さない。
+    paid = { ...left, trash: [...left.trash, inst] };
+    paidJa = `《${cardMap.get(inst.split('#')[0])?.CardName ?? 'シグニ'}》を場からトラッシュに置く`;
   } else if (option.assistLrigDown) {
     // 🆕アップ状態のアシストルリグを N 体ダウンする（§5.3 `O-202`）。
     // ⚠**左→右の決定論**（ファズ再現性）。本来は払う側が選ぶ＝funnel 冒頭の `optional` と同じ近似。
@@ -525,6 +561,12 @@ export function applyPayCostReplacement(
     paidJa = `アシストルリグ${zones.length}体をダウンする`;
   }
   return { state: consumeLifeCrashReplacement(paid, index), paidJa };
+}
+
+/** 🆕2026-12-30＝このダメージの置換で、場のシグニがトラッシュへ行ったか（呼び手は `withLeaveTriggers` で「場を離れたとき」等を集める）。 */
+export function replacedByOwnFieldTrash(before: PlayerState, after: PlayerState): boolean {
+  const now = new Set(fieldSigniStacks(after).map(s => s?.at(-1)));
+  return fieldSigniStacks(before).some(s => { const n = s?.at(-1); return !!n && !now.has(n) && after.trash.includes(n); });
 }
 
 /** `kind:'mill'` の置換を適用する（デッキ上 N 枚をトラッシュへ）。 */
@@ -545,6 +587,7 @@ export function applyMillReplacement(
 /** 置換のログ文（消費地点2つで同じ文言を出すため funnel 側に置く）。 */
 export function lifeCrashReplaceLog(repl: LifeCrashReplacement, paidJa?: string): string {
   if (repl.kind === 'pay_cost' && repl.payOptions?.[0]?.selfKeyToLrigTrash) return `ダメージ置換：代わりに${paidJa ?? 'このキーを場からルリグトラッシュに置く'}`;
+  if (repl.kind === 'pay_cost' && repl.payOptions?.[0]?.selfSigniToTrash) return `ダメージ置換：代わりに${paidJa ?? 'このシグニを場からトラッシュに置く'}`;
   if (repl.kind === 'pay_cost') {
     return `ダメージ置換：代わりに${paidJa ?? 'コスト'}を支払う${repl.loseGrantedEffectId ? '（このルリグはこの能力を失う）' : ''}`;
   }

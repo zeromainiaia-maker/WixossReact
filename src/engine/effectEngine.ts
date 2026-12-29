@@ -46,7 +46,6 @@ import type {
   BanishAction,
   FreezeAction,
   DownAction,
-  PowerFlipAction,
 } from '../types/effects';
 import { hasKeyword, isKeywordAbilityRemoved } from '../utils/keywords';
 import { acceCardsAt, allAcceCards, charmsOnField, leavingCharmHits, facedownCardCount, hasAcceAt, signiZoneCards } from '../utils/acce';
@@ -2452,11 +2451,25 @@ export function calcFieldPowers(
   turnPhase?: TurnPhase,
 ): Map<string, number> {
   const savedOuter = outerMinusMult;
+  const savedFlip = minusToPlusOwner, savedSide = powerSrcSide;
   outerMinusMult = collectOuterMinusMultipliers(myState, opState, isMyTurn, effectsMap, cardMap);
+  minusToPlusOwner = new Map();
+  for (const n of oppMinusToPlusNums(myState, opState, isMyTurn, effectsMap, cardMap)) minusToPlusOwner.set(n, myState);
+  for (const n of oppMinusToPlusNums(opState, myState, !isMyTurn, effectsMap, cardMap)) minusToPlusOwner.set(n, opState);
+  const savedPlus = plusToMinusOf;
+  plusToMinusOf = new Map();
+  for (const [side, other, turn] of [[myState, opState, isMyTurn], [opState, myState, !isMyTurn]] as const) {
+    const mode = plusToMinusMode(side, other, turn, effectsMap, cardMap);
+    if (mode) for (const n of allFieldSigniNums(side)) plusToMinusOf.set(n, { side, mode });
+  }
+  powerSrcSide = null;
   try {
     return calcFieldPowersInner(myState, opState, isMyTurn, effectsMap, cardMap, turnPhase);
   } finally {
     outerMinusMult = savedOuter;
+    minusToPlusOwner = savedFlip;
+    plusToMinusOf = savedPlus;
+    powerSrcSide = savedSide;
   }
 }
 
@@ -2469,7 +2482,64 @@ export function calcFieldPowers(
  *   `applyDeltaToState`・一時修正・場の付与・永続修正）が最後に掛ける。能力を失ったヨルムガンは数えない。
  */
 let outerMinusMult: Map<string, number> | null = null;
+/**
+ * 🆕2026-12-30（`WXDi-P00-039-E1`「このシグニのパワーが対戦相手の効果によって－される場合、代わりに＋される」）。
+ * 🔴旧＝宣言をどこも読まず、一度も働かなかった。一時的な修正は付ける時点（`stampPowerModSources`）で、
+ *   相手の【常】とゾーン指定の修正は計算の中（`outerMinus`）で符号を変える。`powerSrcSide`＝いま適用している修正の持ち主。
+ */
+let minusToPlusOwner: Map<string, PlayerState> | null = null;
+let powerSrcSide: PlayerState | null = null;
+/**
+ * 🆕2026-12-30（公式FAQ `WX09-021`・`WXK10-005`）＝「シグニのパワーが＋される場合、代わりに－される」。`owner` のシグニへの＋が反転するか。
+ *   `'own'`＝《フィア＝ヴィックス》＝そのシグニの持ち主の効果だけ／`'any'`＝《紫幹翠葉》＝どちらの効果でも。
+ * 🔴旧＝ヴィックスは【常】の＋の一部だけ（アーツ・スペル・【自】の一時的な＋に一度も効かなかった）、紫幹翠葉は逆に【常】に効かず、
+ *   使う前に付いていた「ターン終了時まで」の＋まで反転し、持ち主でない席の計算では反転しなかった。
+ *   ⇒ 一時的な修正は付ける時点（`stampPowerModSources`）、【常】と場全体・ゾーン指定の修正は計算のたびに反転する。
+ */
+export type PlusToMinusMode = 'own' | 'any';
+let plusToMinusOf: Map<string, { side: PlayerState; mode: PlusToMinusMode }> | null = null;
+export function plusToMinusMode(
+  owner: PlayerState, other: PlayerState, ownerTurn: boolean, effectsMap: Map<string, CardEffect[]>, cardMap: Map<string, CardData>,
+): PlusToMinusMode | undefined {
+  if (other.replace_opp_power_plus) return 'any';
+  if (other.all_cont_effects_negated) return undefined;
+  let lost: Set<string> | null = null;
+  for (const top of allFieldSigniNums(other)) {
+    if (perCardLossOf(other, top)) continue;
+    if (!(effectsMap.get(top) ?? []).some(e => e.effectType === 'CONTINUOUS' && e.action.type === 'POWER_FLIP'
+      && checkActiveCondition(e.activeCondition, other, owner, !ownerTurn, cardMap, top))) continue;
+    lost ??= collectContinuousAbilitiesRemovedSigni(other, owner, !ownerTurn, effectsMap, cardMap, '常');
+    if (!lost.has(top)) return 'own';
+  }
+  return undefined;
+}
+/** 計算の途中の＋を反転する（倍率と「－されない」の判定より前に通す）。 */
+function flipPlus(cardNum: string, delta: number, src: PlayerState | null = powerSrcSide): number {
+  const f = delta > 0 ? plusToMinusOf?.get(cardNum) : undefined;
+  return f && (f.mode === 'any' || f.side === src) ? -delta : delta;
+}
+export function oppMinusToPlusNums(
+  owner: PlayerState, other: PlayerState, ownerTurn: boolean, effectsMap: Map<string, CardEffect[]>, cardMap: Map<string, CardData>,
+): Set<string> {
+  const out = new Set<string>();
+  if (owner.all_cont_effects_negated) return out;
+  let lost: Set<string> | null = null;
+  for (const stack of fieldSigniStacks(owner)) {
+    const top = stack?.at(-1);
+    if (!top || perCardLossOf(owner, top)) continue;
+    const has = (effectsMap.get(top) ?? []).some(e => e.effectType === 'CONTINUOUS'
+      && (e.action as import('../types/effects').StubAction).type === 'STUB'
+      && (e.action as import('../types/effects').StubAction).id === 'REVERSE_OPP_POWER_MINUS'
+      && checkActiveCondition(e.activeCondition, owner, other, ownerTurn, cardMap, top));
+    if (!has) continue;
+    lost ??= collectContinuousAbilitiesRemovedSigni(owner, other, ownerTurn, effectsMap, cardMap, '常');
+    if (!lost.has(top)) out.add(top);
+  }
+  return out;
+}
 function outerMinus(cardNum: string, delta: number): number {
+  const side = delta < 0 ? minusToPlusOwner?.get(cardNum) : undefined;
+  if (side && powerSrcSide && side !== powerSrcSide) return -delta;
   return delta < 0 ? delta * (outerMinusMult?.get(cardNum) ?? 1) : delta;
 }
 function collectOuterMinusMultipliers(
@@ -2710,24 +2780,6 @@ function calcFieldPowersInner(
       // ブロックする（旧 blockOwnerPosDelta の effectiveDelta=0 が両ターゲット経路に効いていた挙動を厳密に保つ）。
       ownerPowerProtection.plus = allFieldSigniNums(ownerState);
       for (const n of allFieldSigniNums(otherState)) otherPowerProtection.plus!.add(n);
-    }
-
-    // POWER_FLIP: otherState のシグニが POWER_FLIP CONT を持ち、ownerState（対戦相手）の自己バフを反転
-    // 「対戦相手のシグニのパワーが対戦相手の効果によって＋される場合、代わりに－される」
-    let flipOwnerPosDelta = false;
-    for (const stack of fieldSigniStacks(otherState)) {
-      const top = stack?.at(-1);
-      if (!top) continue;
-      for (const eff of (effectsMap.get(top) ?? [])) {
-        if (eff.effectType !== 'CONTINUOUS') continue;
-        if (!checkActiveCondition(eff.activeCondition, otherState, ownerState, !isOwnerTurn, cardMap, top)) continue;
-        if (eff.action.type !== 'POWER_FLIP') continue;
-        const flipAct = eff.action as PowerFlipAction;
-        if (flipAct.target.owner === 'opponent' || flipAct.target.owner === 'any') {
-          flipOwnerPosDelta = true;
-        }
-      }
-      if (flipOwnerPosDelta) break;
     }
 
     // DRIVE_SIGNI_POWER_DOUBLE_CRASH: ルリグがこのCONTを持つ場合、ドライブ状態シグニに+3000
@@ -3011,9 +3063,7 @@ function calcFieldPowersInner(
             if ((target.owner === 'self' || target.owner === 'any') &&
                 matchesFilter(card, target.filter) &&
                 powers.has(topNum)) {
-              // POWER_FLIP: ownerState の自己バフを反転（正デルタ → 負デルタ）
-              const selfDelta = flipOwnerPosDelta && delta > 0 ? -delta : delta;
-              applyDeltaToCard(topNum, selfDelta, powers, ownerPowerProtection);
+              applyDeltaToCard(topNum, delta, powers, ownerPowerProtection);
             }
             continue;
           }
@@ -3061,8 +3111,7 @@ function calcFieldPowersInner(
             // 🆕「そのシグニのレベル１につき±N」（§5.3 `O-60` 第25バッチ）＝倍率は適用地点で掛ける。
             const perLvlMod = mod.deltaPerTargetLevel === true;
             if (targetIsOwner) {
-              // POWER_FLIP: ownerState の自己バフを反転（正デルタ → 負デルタ）
-              const ownerDelta = flipOwnerPosDelta && effectiveDelta > 0 ? -effectiveDelta : effectiveDelta;
+              const ownerDelta = effectiveDelta;
               // 🔴2026-12-27＝「**このシグニと**《X》のパワーを＋N」（`anyOf` の中の `thisCardOnly`・`WXDi-P11-051-E1`）。
               //   `matchesFilter` は `thisCardOnly` を無視する＝旧は自分のシグニ全部が当たっていた。効果元は別に1回だけ足す。
               const withSelf = contFilter?.anyOf?.some(f => f.thisCardOnly) === true;
@@ -3502,8 +3551,11 @@ function calcFieldPowersInner(
     }
   };
 
+  powerSrcSide = myState;
   applyEffects(myState, opState, isMyTurn);
+  powerSrcSide = opState;
   applyEffects(opState, myState, !isMyTurn);
+  powerSrcSide = null;
 
   // 🆕**§5.3 `O-247`**＝一時修整の**発生元がどちらのプレイヤーの支配下か**を、いま盤面が持っている
   //   実 id で決める。⚠**両方に居る／どちらにも居ない ときは判定しない（＝保護しない）**＝
@@ -3541,9 +3593,8 @@ function calcFieldPowersInner(
   };
 
   // temp_power_mods（起動・自動効果によるターン内一時パワー修正）を適用
-  // negatePositiveFor: このセットにあるシグニへの正デルタを負に置換（REPLACE_PLUS_N）
   // 「２倍－される」（このターンの分）は `powerMinusMultiplier`。
-  const applyTempMods = (state: PlayerState, attacker: PlayerState, negatePositiveFor?: Set<string>) => {
+  const applyTempMods = (state: PlayerState, attacker: PlayerState) => {
     // 🆕**`UNTIL_NEXT_OWN_TURN_END` の分も足す**（§5.3 `O-186`）＝ここへ足さないと JSON に載るだけの死フラグ。
     for (const mod of [
       ...(state.temp_power_mods ?? []),
@@ -3555,9 +3606,7 @@ function calcFieldPowersInner(
         if (mod.baseSet) { powers.set(mod.cardNum, (powers.get(mod.cardNum) ?? 0) + mod.delta); continue; }
         const mult = powerMinusMultiplier(state, attacker, mod.cardNum, mod);
         let delta = mod.delta < 0 && mult > 1 ? mod.delta * mult : mod.delta;
-        // REPLACE_PLUS_N: 対象シグニへの正デルタを負に置換
-        if (negatePositiveFor?.has(mod.cardNum) && delta > 0) delta = -delta;
-        // 場の【常】の倍（`WX22-023`）は置き換えのあと（公式FAQ＝《フィア＝ヴィックス》で－になった分も倍）。
+        // 「＋される代わりに－」は付ける時点で済んでいる（`stampPowerModSources`）。場の【常】の倍（`WX22-023`）はそのあと（公式FAQ＝《フィア＝ヴィックス》で－になった分も倍）。
         delta = outerMinus(mod.cardNum, delta);
         // 🆕**§5.3 `O-247`**＝「対戦相手の効果によって増減しない」保護。**倍率を掛けたあとの実デルタの向き**で
         //   判定する（`REPLACE_PLUS_N` で正が負へ反転した分も「減少」として止まる）。落とすので適用順は無関係。
@@ -3567,17 +3616,13 @@ function calcFieldPowersInner(
       }
     }
   };
-  // myState.replace_opp_power_plus が true の場合、相手シグニへの正デルタを負に置換
-  const opSigniNums = new Set<string>();
-  for (const stack of fieldSigniStacks(opState)) { const top = stack?.at(-1); if (top) opSigniNums.add(top); }
-  const negateForOp = myState.replace_opp_power_plus ? opSigniNums : undefined;
   // 各プレイヤーのシグニへの負デルタは、その対戦相手が「このターン2倍－」を持つ場合に倍化する
-  applyTempMods(myState, opState, negateForOp);
-  applyTempMods(opState, myState, myState.replace_opp_power_plus ? opSigniNums : undefined);
+  applyTempMods(myState, opState);
+  applyTempMods(opState, myState);
 
   // 場レベル power grant は active 中の盤面へ毎回適用する。cardNum スナップショットではないため、
   // 予約後に場へ出たシグニも filter/zone/condition が一致すれば対象になる。
-  const applyActiveFieldPowerGrants = (state: PlayerState, otherState: PlayerState, negatePositive = false) => {
+  const applyActiveFieldPowerGrants = (state: PlayerState, otherState: PlayerState) => {
     for (const stack of fieldSigniStacks(state)) {
       const cardNum = stack?.at(-1);
       if (!cardNum || !powers.has(cardNum)) continue;
@@ -3588,21 +3633,23 @@ function calcFieldPowersInner(
         // 動的 delta（§6.4 O-16(a)）＝「そのシグニのレベル１につき±N」。倍率は**今そのゾーンにいる
         // シグニ自身**の実効レベルなので、grant を積んだ時点ではなく**適用のたびに**掛ける。
         // レベルの取り方は `computeBanishedAttrs` と同じ（表記レベル＋temp_level_mods）。
-        const scaledDelta = grant.perTargetLevel
+        const scaledDelta = flipPlus(cardNum, grant.perTargetLevel
           ? grant.delta * effectiveSigniLevel(state, cardNum, cardMap)
-          : grant.delta;
+          : grant.delta, grant.byOpponent ? otherState : state);
         if (scaledDelta === 0) continue;
         const mult = scaledDelta < 0 ? powerMinusMultiplier(state, otherState, cardNum, grant) : 1;
         const rawDelta = mult > 1 ? scaledDelta * mult : scaledDelta;
-        const delta = outerMinus(cardNum, negatePositive && rawDelta > 0 ? -rawDelta : rawDelta);
+        powerSrcSide = grant.byOpponent ? otherState : null;
+        const delta = outerMinus(cardNum, rawDelta);
+        powerSrcSide = null;
         // 🆕2026-12-26＝「対戦相手の効果によって－されない」はゾーン指定・場全体の修正にも効く（旧＝素通り＝`WX24-P2-039`）。
         if (tempModBlocked(state, cardNum, delta, grant.srcCardNum, grant.byOpponent === true ? true : undefined)) continue;
         powers.set(cardNum, (powers.get(cardNum) ?? 0) + delta);
       }
     }
   };
-  applyActiveFieldPowerGrants(myState, opState, opState.replace_opp_power_plus === true);
-  applyActiveFieldPowerGrants(opState, myState, myState.replace_opp_power_plus === true);
+  applyActiveFieldPowerGrants(myState, opState);
+  applyActiveFieldPowerGrants(opState, myState);
 
   // field_power_mods（「そのシグニが場にあるかぎり＋N」の永続パワー修正・WXDi-P10-034 表向き +5000）。
   //   temp_power_mods と異なりターン境界でクリアしない。場に居る cardNum にのみ適用（powers.has で守る＝場を離れれば失効）。
@@ -3671,6 +3718,7 @@ function applyDeltaToCard(
   protection?: PowerDeltaProtection | Set<string>,
 ) {
   const p = protection instanceof Set ? { minus: protection } : protection;
+  delta = flipPlus(cardNum, delta);
   if (delta < 0 && p?.minus?.has(cardNum)) return;
   if (delta > 0 && p?.plus?.has(cardNum)) return;
   powers.set(cardNum, (powers.get(cardNum) ?? 0) + outerMinus(cardNum, delta));
@@ -3707,9 +3755,10 @@ function applyDeltaToState(
     const stack = state.field.signi[zoneIdx];
     if (!stack || stack.length === 0) continue;
     const mult = typeof negMultiplier === 'function' ? negMultiplier(zoneIdx) : negMultiplier;
-    const effectiveDelta = (mult !== undefined && delta < 0) ? delta * mult : delta;
     if (onlyZones && !onlyZones.has(zoneIdx)) continue;
     const topNum = stack[stack.length - 1];
+    const flippedDelta = flipPlus(topNum, delta);
+    const effectiveDelta = (mult !== undefined && flippedDelta < 0) ? flippedDelta * mult : flippedDelta;
     if (seen.has(topNum)) continue;
     seen.add(topNum);
     if (topNum === excludeNum) continue;
@@ -8906,7 +8955,8 @@ export function collectDeployCountLimit(
   for (const cn of candidates) {
     const base = cn.split('#')[0]; // instance id（CARDNUM#N）→ base cardNum
 
-    for (const eff of (effectsMap.get(base) ?? effectsMap.get(cn) ?? [])) {
+    // 🔴2026-12-30（公式FAQ `WXK02-001`）＝**個体番号を先に引く**（旧＝カード番号が先＝能力を失った《サタン》・イノセンスを受けた《サタン》の制限が効き続けた）。
+    for (const eff of (effectsMap.get(cn) ?? effectsMap.get(base) ?? [])) {
       if (eff.effectType !== 'CONTINUOUS') continue;
       if (!checkActiveCondition(eff.activeCondition, opponentState, myState, isOpponentTurn, cardMap, cn)) continue;
       const act = eff.action as import('../types/effects').StubAction;

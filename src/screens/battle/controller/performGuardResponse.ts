@@ -11,7 +11,8 @@ import { clearEndOfAttackEffects } from '../attackDuration';
 import { CPU_PLAYER_ID } from '../battleUtils';
 import { reduceBattle } from '../controller/battleController';
 import { canCardGuard } from '../guard';
-import { consumeLifeCrashReplaceDecision, expireMissedNextReplacements } from '../lifeCrashReplace';
+import { withLeaveTriggers } from '../costBoardTriggers';
+import { consumeLifeCrashReplaceDecision, expireMissedNextReplacements, replacedByOwnFieldTrash } from '../lifeCrashReplace';
 import { getLrigAttackCrashState } from '../lrigCrash';
 import { isLrigDamagePrevented, resolveLrigDamageShield } from '../lrigDamageShield';
 import type { PerformCtx } from './performCtx';
@@ -123,7 +124,7 @@ export const performGuardResponse = async (handIndex: number | null, p: {
       // 🆕2026-12-21＝「ルリグによってダメージを受けない」で防げるなら問わない（旧＝先に問うてコストを払わせえた）。
       if (responderId !== CPU_PLAYER_ID && my.life_crash_replace_choice === undefined
         && !isLrigDamagePrevented({ defender: my, attacker: op, cardMap: ctx.cardMap, effectsMap: ctx.effectsMap, attackingLrigNum: attackingLrigNum ?? undefined })) {
-        const askOptionsL = damageDefenseAskOptions(my, { type: 'lrig' }, { damageSource: 'lrig', cardMap: ctx.cardMap, effectsMap: ctx.effectsMap });
+        const askOptionsL = damageDefenseAskOptions(my, { type: 'lrig' }, { damageSource: 'lrig', cardMap: ctx.cardMap, effectsMap: ctx.effectsMap, opponent: op });
         if (askOptionsL.length > 0) {
           await ctx.io.commit(reduceBattle(ctx.bs, {
             type: 'WRITE_STATE', myKey: stateKey,
@@ -141,7 +142,7 @@ export const performGuardResponse = async (handIndex: number | null, p: {
       //   枝ごとにズレていた（`mill` 枝だけコスト支払い型を見ないので、宣言順の意味が枝で変わっていた）。
       //   🆕2026-12-21＝バリア・「次に受けない」も含めて `resolveDamageDefense` 1本（シグニアタック・効果のダメージと同じ口）。
       const lrigDefended = resolveDamageDefense({ victim: my, source: { type: 'lrig' }, ctx: {
-        damageSource: 'lrig', cardMap: ctx.cardMap, effectsMap: ctx.effectsMap, opponentLife: op.life_cloth.length,
+        damageSource: 'lrig', cardMap: ctx.cardMap, effectsMap: ctx.effectsMap, opponentLife: op.life_cloth.length, opponent: op,
         ...(lrigCrashDecision !== undefined ? { decision: lrigCrashDecision } : {}),
       } });
       // 🆕2026-12-24（RULES `R-143`）＝置き換えられずに通ったダメージで「次に〜代わりに」は終わる。
@@ -164,11 +165,13 @@ export const performGuardResponse = async (handIndex: number | null, p: {
       //   「シグニアタックは防げるのにルリグアタックは素通り」という無言の不整合になる。
       // ⚠ルリグアタックは常に相手のターン中＝防御側 `my` は**ターンプレイヤーではない**。
       // 🔴2026-12-21（公式FAQ `WX20-032`）＝ライフクロスが0枚なら「クラッシュされない」は敗北を止めない（ダメージは受ける）。
-      const lifeCrashPrevented = my.life_cloth.length > 0 && allowedLifeCrashCount(
+      // 🆕2026-12-30＝何枚まで割れるかを数える（「１ターンにN枚まで」は【ダブルクラッシュ】の追加分にも効く）。
+      const lifeCrashAllowed = my.life_cloth.length > 0 ? allowedLifeCrashCount(
         my, op,
         collectLifeCrashPreventions(my, op, false, ctx.cardMap, ctx.effectsMap),
-        'damage', 1,
-      ) <= 0;
+        'damage', lrigCrash.crashCount,
+      ) : 1;
+      const lifeCrashPrevented = lifeCrashAllowed <= 0;
       const lrigShield = resolveLrigDamageShield({
         defender: my, attacker: op, cardMap: ctx.cardMap, effectsMap: ctx.effectsMap,
         attackingLrigNum: opLrigNum ?? undefined,
@@ -201,9 +204,9 @@ export const performGuardResponse = async (handIndex: number | null, p: {
         const crashedName = ctx.cardMap.get(crashed)?.CardName ?? crashed;
         let lifeAfterCrash = my.life_cloth.slice(0, -1);
         let pendingAfterCrash = my.pending_crashed_cards ?? [];
-        if (lrigCrash.crashCount > 1 && lifeAfterCrash.length > 0) {
+        if (lifeCrashAllowed > 1 && lifeAfterCrash.length > 0) {
           // ダブル=追加1枚／トリプル=追加2枚（残ライフが足りなければあるだけ）
-          const extraCount = Math.min(lrigCrash.crashCount - 1, lifeAfterCrash.length);
+          const extraCount = Math.min(lifeCrashAllowed - 1, lifeAfterCrash.length);
           const extraCards = lifeAfterCrash.slice(-extraCount);
           lifeAfterCrash = lifeAfterCrash.slice(0, -extraCount);
           pendingAfterCrash = [...pendingAfterCrash, ...extraCards];
@@ -259,6 +262,13 @@ export const performGuardResponse = async (handIndex: number | null, p: {
     // 場の legacy ON_GUARD watcher はガード時に上で収集済み。collector はそれを二重に拾わず、
     // 実行時付与ストアと非ガードのダメージ無効だけを補完する。
     let newOpState: PlayerState = op;
+    // 🆕2026-12-30（`WXDi-P08-054`）＝ダメージの代わりに自分のシグニを場からトラッシュに置いた＝「場を離れたとき」等を集める。
+    if (replacedByOwnFieldTrash(my, newMyState)) {
+      const left = withLeaveTriggers(ctx.trigCtx(), { before: my, after: newMyState, opponent: newOpState, ownerId: responderId, cause: 'effect' });
+      guardTriggers.push(...left.entries);
+      newMyState = left.me;
+      newOpState = left.opponent;
+    }
     // 🆕2026-12-21（PLAN `O-598`）＝「ライフクロスはクラッシュされない」で防いだ＝**ダメージは受けた**＝「対戦相手がダメージを受けたとき」。
     //   チェックゾーンに置かれない＝ライフバーストの funnel（`damaged_just` の読み手）を通らないので、ここで集める。
     if (lrigDamagedNoCrash) {

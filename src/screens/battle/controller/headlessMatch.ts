@@ -38,7 +38,7 @@ import { performSpell as performSpellImpl } from './performSpell';
 import { performSummonSigni as performSummonSigniImpl } from './performSummonSigni';
 import { resolvePendingSigniBattleFor as resolvePendingSigniBattleForImpl } from './resolveSigniBattle';
 import { makeRuleChecks, createRuleCheckMemo, type RuleCheckMemo } from './ruleChecks';
-import { resolveStackStep } from './stackResolve';
+import { resolveStackStep, stackStepPatch } from './stackResolve';
 import { consumeLifeCrashReplaceDecision } from '../lifeCrashReplace';
 import { acceExcessOf } from '../acceExcess';
 import { lrigTypeClashOf, pickLrigTypeClashSide } from '../lrigTypeClash';
@@ -302,13 +302,14 @@ export function createHeadlessMatch(initial: BattleStateRow, d: HeadlessMatchDep
     const stack = bs.effect_stack;
     if (!stack || !isReadyToResolve(stack) || stack.queue.length === 0) return false;
     const ctx = clientCtx();
-    const step = resolveStackStep(bs, {
+    const stepDeps = {
       cardMap: ctx.cardMap, effectsMap: ctx.effectsMap, userId: ctx.userId,
       isHost: ctx.isHost, effectivePowers: ctx.effectivePowers,
-    });
+    };
+    const step = resolveStackStep(bs, stepDeps);
     if (!step) return false;
     if (step.logs.length > 0) io.appendLogs(step.logs);
-    await persist.commit(reduceBattle(bs, step.action));
+    await persist.commit(stackStepPatch(bs, step, stepDeps));
     return true;
   };
 

@@ -2453,6 +2453,8 @@ export interface LifeCrashReplacement {
      * ⚠在庫は場のキー（`lifeCrashReplacements` が `effectsMap` から毎回合成）＝`life_crash_replacements` に積まない。
      */
     selfKeyToLrigTrash?: string;
+    /** 🆕2026-12-30＝**場のこのシグニをトラッシュに置いて払う**（`WXDi-P08-054-E1`）。値はシグニの個体番号。在庫は場のシグニ（毎回合成）。 */
+    selfSigniToTrash?: string;
   }[];
   /**
    * 「そうした場合、このルリグはこの能力を失う」＝払ったら**ルリグ付与ストアからこの effectId を1つ**消す。
@@ -2904,8 +2906,6 @@ export interface StackEntry {
   cardNum: string;
   effectId: string;
   label: string;                               // 表示用 e.g. "サーバント O の【自】効果"
-  /** 🆕2026-12-23＝同じ書き込みのライフバーストより後に解決する（`energyAddedCommit.ts`）。 */
-  resolveLast?: boolean;
   effect: import('./effects').CardEffect;
   triggeringCardNum?: string;                  // any_ally/self scope で効果を引き起こしたカード番号（「それ」参照用）
   /**
@@ -2924,6 +2924,8 @@ export interface StackEntry {
    * 収集した側の state を書けない相手側の能力（「対戦相手が手札を捨てたとき」）に使う。
    */
   usageOnResolve?: boolean;
+  /** 🆕2026-12-30（公式FAQ `WXK09-038`）＝この効果（スタックの id）のコストで誘発した【自】＝その効果を最後まで処理してから発動する。 */
+  afterEntryId?: string;
   leftFieldUnderCards?: string[];              // ON_LEAVE_FIELD 発火元の離場直前の下カード
   /**
    * 🆕**§5.3 `O-272`（2026-09-08）＝離場直前に居たシグニゾーンの添字**（0〜2）。
@@ -2940,7 +2942,9 @@ export interface StackEntry {
 /** 使用中のカード1枚。`by`＝効果で使ったときの、使わせた効果のカード（その処理が続く間もチェックゾーンに残る）。 */
 export interface UsingCard {
   id: string;
-  place: 'lrig_trash' | 'lrig_deck' | 'trash' | 'excluded';
+  place: 'lrig_trash' | 'lrig_deck' | 'trash' | 'excluded' | 'energy';
+  /** ライフバーストを発動中のカード（クラッシュされたライフ）＝処理が終わったらエナゾーン（置き換わっていればトラッシュ）へ。 */
+  burst?: true;
   /** 借りた相手のカード＝行き先は相手側の置き場。 */
   ownerIsOpponent?: boolean;
   by?: string;

@@ -243,6 +243,12 @@
 | R-214 | 「対戦相手の〜の効果を受けない」は自分の効果を防がない。「〜の効果を受けない」（持ち主を書かない＝`WX04-064`）は自分の効果も防ぐ。受けないのは移動・状態の変更・数値やテキストの変更（能力を得ることも含む）で、バトルとパワー0以下のルール処理は防がない | `collectEffectImmuneSigni` `sourceSide`・`enforceAbilityGainBlock` | 🔴→✅（**2026-12-28**・公式FAQ `WX14-060`・`WD18-008`・`WX02-021`） |
 | R-215 | 「対象になったとき」は対象になった時点で誘発する＝その後そのシグニが場を離れても、能力を失っても発動する | `triggerCollect.ts` `collectTargetedTriggers`・`stackResolve.ts` | 🔴→✅（**2026-12-28**・公式FAQ `WXDi-P13-089`） |
 | R-216 | 「コストの合計が０のスペルを使用できない」は印刷されたコストで見る（軽減で0になった札は含まない） | `spellUseGate.ts` `isSpellUseBlockedFor` | 🔴→✅（**2026-12-28**・`WX22-018`） |
+| R-471 | ライフバーストのカードは、**発動し終えるまでチェックゾーン**にある＝自分自身を対象にできず、エナの枚数にも数えない。「エナに置かれたとき」は置かれた時点の場で見る（公式FAQ `WX24-P2-050`・`WX01-099`） | `usingCards.ts`（`burst`）・`energyAddedCommit.ts` `withBurstPlacedTriggers` | ✅ golden（v1.106） |
+| R-472 | 2枚以上が同時にクラッシュされたら、**ライフバーストの発動しないカードを先に**エナゾーンへ置く（公式FAQ `WDA-F03-13`） | `crashOrder.ts` `crashedCardThatGoesFirst` | ✅ golden（v1.106） |
+| R-473 | コストの支払いで誘発した【自】は、**その能力（【起】・【出】）を最後まで処理してから**発動する。相手のターンに使った【起】でも同じ（公式FAQ `WXK09-038`） | `effectStack.ts` `initStack`・`keepAfter`（`afterEntryId`） | ✅ golden（v1.106） |
+| R-474 | 「１ターンにN枚までしかクラッシュされない」は【ダブルクラッシュ】【トリプルクラッシュ】の2枚目以降も数える（公式FAQ `WX20-032`） | `resolveSigniBattle.ts`・`performGuardResponse.ts`（`allowedLifeCrashCount`） | ✅ golden（v1.106） |
+| R-475 | 動かせないカード（「効果を受けない」「移動しない」）は、相手の効果の支払いに選べない（公式FAQ `WXK05-001`・`WX22-025`） | `effectExecutor.ts` `payableSigni`・`handStuck`・`enaStuck` | ✅ golden（v1.106） |
+| R-476 | 「対戦相手の手札を見て〜を選び」は、当てはまるカードがあれば必ず選ぶ（公式FAQ `WXEX2-10`） | `effectExecutor.ts` `hiddenPickAF` | ✅ golden（v1.106） |
 
 ## 3. 別枠（カード効果側で見つかったもの）
 

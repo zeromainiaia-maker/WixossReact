@@ -1291,11 +1291,10 @@ export function execStubPart3(
     return done(addLog(ctx, `[種族保護: ${stub.id}]`));
   }
   // === バッチ17: パワー反転・条件分岐・ターゲット系 ===
-  // REVERSE_OPP_POWER_MINUS: 相手シグニのパワーマイナス修正を反転（プラスに）
+  // REVERSE_OPP_POWER_MINUS: 【常】＝宣言だけ（読むのは effectEngine の `oppMinusToPlusNums`）
+  // 表示: このシグニのパワーが対戦相手の効果によって－される場合、代わりに＋される
   if (stub.id === 'REVERSE_OPP_POWER_MINUS') {
-    const modsRPM = (ctx.otherState.temp_power_mods ?? []).map(m => m.delta < 0 ? { ...m, delta: Math.abs(m.delta) } : m);
-    const newOtherRPM: PlayerState = { ...ctx.otherState, temp_power_mods: modsRPM };
-    return done(addLog({ ...ctx, otherState: newOtherRPM }, '相手シグニのパワーマイナスを反転（プラスに）'));
+    return done(ctx);
   }
   // NEGATE_THAT_ATTACK: 現在のアタックを無効化
   if (stub.id === 'NEGATE_THAT_ATTACK') {
@@ -4530,6 +4529,44 @@ export function execStubPart3(
       type: 'SELECT_TARGET', candidates: oppCandsPMPOL, count: 1, optional: false,
       targetScope: 'opp_field', thenAction: thenPMPOL as EffectAction,
     });
+  }
+  // NEGATE_OPP_SIGNI_ABILITY_BY_UNDER_TRASH: 【常】＝宣言だけ（読むのは `engine/signiAbilityNegate.ts`）
+  // 表示: 対戦相手のシグニの【自】【出】【起】能力が発動する場合、このシグニの下からカード２枚をトラッシュに置いてもよい。そうした場合、代わりにその能力は何もしない
+  if (stub.id === 'NEGATE_OPP_SIGNI_ABILITY_BY_UNDER_TRASH') return done(ctx);
+  // INTERNAL_ASK_NEGATE_ABILITY: 能力を発動した側の対戦相手が、打ち消すかどうかを選ぶ
+  if (stub.id === 'INTERNAL_ASK_NEGATE_ABILITY') {
+    const srcANA = cardOf(ctx.cardMap, ctx.sourceCardNum ?? '')?.CardName ?? '';
+    return needsInteraction(addLog(ctx, `対戦相手が《${srcANA}》の能力を打ち消すかを選ぶ`), {
+      type: 'CHOOSE', count: 1, opponentResponds: true, costlessOpponentChoice: true,
+      options: [
+        ...(stub.negaters ?? []).map((n, i) => ({
+          id: `negate${i}`, available: true,
+          label: `《${cardOf(ctx.cardMap, n.cardNum)?.CardName ?? n.cardNum}》の下からカードを${n.count}枚トラッシュに置き、《${srcANA}》の能力を何もしない`,
+          action: ({ type: 'STUB', id: 'INTERNAL_NEGATE_ABILITY_PAY', negaters: [n] } as StubAction) as EffectAction,
+        })),
+        { id: 'skip', label: '使わない（能力をそのまま解決する）', available: true, action: stub.negatedAction ?? ({ type: 'SEQUENCE', steps: [] } as unknown as EffectAction) },
+      ],
+    });
+  }
+  // INTERNAL_NEGATE_ABILITY_PAY: 下に置いてあるカードから、置くカードを持ち主が選ぶ（ちょうどの枚数なら選ばない）
+  if (stub.id === 'INTERNAL_NEGATE_ABILITY_PAY') {
+    const nNAP = stub.negaters?.[0];
+    const underNAP = nNAP ? (fieldSigniStacks(ctx.otherState).find(s => s?.at(-1) === nNAP.cardNum) ?? []).slice(0, -1) : [];
+    if (!nNAP || underNAP.length < nNAP.count) return done(addLog(ctx, '下のカードが足りない'));
+    const paidNAP = ({ type: 'STUB', id: 'INTERNAL_NEGATE_ABILITY_PAID' } as StubAction) as EffectAction;
+    if (underNAP.length === nNAP.count) return exec(paidNAP, { ...ctx, lastProcessedCards: underNAP });
+    return needsInteraction(ctx, {
+      type: 'SELECT_TARGET', candidates: underNAP, count: nNAP.count, optional: false, targetScope: 'opp_field',
+      opponentResponds: true, thenAction: paidNAP,
+    });
+  }
+  // INTERNAL_NEGATE_ABILITY_PAID: 選んだカードをトラッシュに置く（能力は何もしない）
+  if (stub.id === 'INTERNAL_NEGATE_ABILITY_PAID') {
+    const movedNAP = new Set(ctx.lastProcessedCards ?? []);
+    const fNAP = ctx.otherState.field;
+    const signiNAP = fNAP.signi.map(s => s ? s.filter((n, i) => i === s.length - 1 || !movedNAP.has(n)) : s) as (string[] | null)[];
+    return done(addLog({ ...ctx, otherState: { ...ctx.otherState, trash: [...ctx.otherState.trash, ...movedNAP], field: { ...fNAP, signi: signiNAP } }, lastProcessedCards: [] },
+      `シグニの下からカードを${movedNAP.size}枚トラッシュに置いた：能力は何もしない`));
   }
   // NEGATE_ABILITY: 対象シグニの能力を無効化（abilities_removedに追加）
   // 表示: 対象にしたシグニの能力を失わせる

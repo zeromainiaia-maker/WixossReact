@@ -366,16 +366,22 @@ function settleUsingCards(bs: BattleStateRow, patch: Partial<BattleStateRow>): P
   let guest = patch.guest_state ?? bs.guest_state;
   if (!host?.using_cards?.length && !guest?.using_cards?.length) return patch;
   const spell = 'pending_spell' in patch ? patch.pending_spell : bs.pending_spell;
+  const bursting = new Set<string>();
   const busy = new Set<string | undefined>([
     ('pending_effect' in patch ? patch.pending_effect : bs.pending_effect)?.sourceCardNum, spell?.card_num]);
   const scan = (st: EffectStack | null | undefined): void => {
     if (!st) return;
-    for (const e of [...st.queue, ...(st.orderTurnDone ? [] : st.pendingTurn), ...(st.orderOppDone ? [] : st.pendingOpp)]) busy.add(e.cardNum);
+    for (const e of [...st.queue, ...(st.orderTurnDone ? [] : st.pendingTurn), ...(st.orderOppDone ? [] : st.pendingOpp)]) {
+      busy.add(e.cardNum);
+      if (e.effect.effectType === 'LIFE_BURST') bursting.add(e.cardNum);
+    }
     scan(st.after);
   };
   scan('effect_stack' in patch ? patch.effect_stack : bs.effect_stack);
   scan(spell?.parked_stack);
-  const isBusy = (c: { id: string; by?: string }) => busy.has(c.id) || (!!c.by && busy.has(c.by));
+  // ライフバースト＝待っている間は、そのカードのライフバーストが残っているか（同じカード番号で積まれた別の誘発は待たない）。
+  const pendingSrc = ('pending_effect' in patch ? patch.pending_effect : bs.pending_effect)?.sourceCardNum;
+  const isBusy = (c: { id: string; by?: string; burst?: true }) => c.burst ? bursting.has(c.id) || pendingSrc === c.id : busy.has(c.id) || (!!c.by && busy.has(c.by));
   let changed = false;
   for (const c of host?.using_cards ?? []) if (!isBusy(c)) { [host, guest] = releaseUsingCard(host, guest, c.id); changed = true; }
   for (const c of guest?.using_cards ?? []) if (!isBusy(c)) { [guest, host] = releaseUsingCard(guest, host, c.id); changed = true; }

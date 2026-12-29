@@ -37,6 +37,7 @@ import { effectProtectionCtxFields, effectProtectionMaterials, lookingDeckCards 
 import { makeFillDeployCaps } from './execCtxDeps';
 import type { PerformCtx } from './performCtx';
 import { fieldPlacementOnPlayOpts } from './stackResolve';
+import { withBurstPlacedTriggers } from './energyAddedCommit';
 
 // 🆕§5.7 `S-5d` 第1段＝画面のモジュール直下から逐語で移設（呼び出しは下の7本の中だけ）。
 const isSpellCard = (id: string, cardMap?: Map<string, import('../../../types').CardData>) =>
@@ -44,7 +45,7 @@ const isSpellCard = (id: string, cardMap?: Map<string, import('../../../types').
 function finalizePendingSpellPlacement(result: ExecResult, pe: PendingEffect, cardMap?: Map<string, import('../../../types').CardData>): ExecResult {
   // ⚠効果で使ったスペルは `spellPlacement` が無い＝行き先は `using_cards` が持つ（リフレッシュより先に置く）。
   if (!result.done || !pe.sourceCardNum) return result;
-  if (result.ownerState.using_cards?.some(c => c.id === pe.sourceCardNum && !pe.spellPlacement && isSpellCard(pe.sourceCardNum, cardMap))) {
+  if (result.ownerState.using_cards?.some(c => c.id === pe.sourceCardNum && !c.burst && !pe.spellPlacement && isSpellCard(pe.sourceCardNum, cardMap))) {
     const [ownerState, otherState] = releaseUsingCard(result.ownerState, result.otherState, pe.sourceCardNum);
     return { ...result, ownerState, otherState };
   }
@@ -95,7 +96,8 @@ export function makeEffectInteractionHandlers(c: PerformCtx, p: EffectInteractio
   const bs = c.bs;
   const loading = p.loading;
   const setLoading = c.io.setLoading;
-  const persist = { commit: c.io.commit };
+  // 対話で止まっていたライフバーストが終わった回は、カードがエナに置かれた誘発もここで集める。
+  const persist = { commit: (patch: Parameters<typeof c.io.commit>[0]) => c.io.commit(withBurstPlacedTriggers(c.bs, patch, c.trigCtx)) };
   const appendBattleLogs = c.io.appendLogs;
   const flushBattleLogs = c.io.flushLogs;
   const user = { id: c.userId };

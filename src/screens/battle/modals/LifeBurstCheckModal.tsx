@@ -6,6 +6,7 @@ import type { BattleModalCtx } from './types';
 import { CardThumb } from './CardThumb';
 import { isLifeBurstSuppressed } from '../lifeBurstSuppress';
 import { burstDeclareWaiting } from '../burstDeclare';
+import { crashedCardThatGoesFirst } from '../crashOrder';
 import { confirmColor } from '../pickStyle';
 import { CARD_SIZE } from '../cardSizes';
 
@@ -37,6 +38,12 @@ export function LifeBurstCheckModal(p: LifeBurstCheckModalProps) {
             const declared = my.burst_declared?.cardNum;
             const allCrashCards = declared ? [declared] : [my.field.check!, ...(my.pending_crashed_cards ?? [])];
             const cardCount = allCrashCards.length;
+            // WD14-001 / WX17-036: 付与された【ライフバースト】も含めて判定（burstFilter 一致のみ）
+            const hasBurstOf = (cardNum: string) => battleCardMap.get(cardNum)?.LifeBurst === '1'
+              || (effectsMap.get(cardNum) ?? []).some(e => e.effectType === 'LIFE_BURST')
+              || matchesAllZoneBurstGrant(cardNum, my);
+            // ライフバーストの発動しないカードがあれば、それを先にエナへ（`crashOrder.ts`）。
+            const mustGoFirst = !!crashedCardThatGoesFirst(allCrashCards, n => hasBurstOf(n) && !isLifeBurstSuppressed(n, my, op, !isMyTurn, effectsMap, battleCardMap));
             const modalWidth = cardCount === 1 ? 'min(88vw, 320px)' : `min(96vw, ${160 * cardCount + 40}px)`;
             return (
               <div style={{
@@ -47,13 +54,11 @@ export function LifeBurstCheckModal(p: LifeBurstCheckModalProps) {
                 <p style={{ color: C.life, fontSize: 15, fontWeight: 'bold', margin: 0 }}>
                   {cardCount === 1 ? 'ライフクロスクラッシュ' : 'ダブルクラッシュ（好きな順番でバースト選択）'}
                 </p>
+                {mustGoFirst && <p style={{ color: C.textSub, fontSize: 12, margin: 0 }}>先に、ライフバーストのないカードをエナに送ってください</p>}
                 <div style={{ display: 'flex', gap: 12, justifyContent: 'center', alignItems: 'flex-start' }}>
                   {allCrashCards.map((cardNum, idx) => {
                     const card = battleCardMap.get(cardNum);
-                    // WD14-001 / WX17-036: 付与された【ライフバースト】も含めて判定（burstFilter 一致のみ）
-                    const hasBurst = card?.LifeBurst === '1'
-                      || (effectsMap.get(cardNum) ?? []).some(e => e.effectType === 'LIFE_BURST')
-                      || matchesAllZoneBurstGrant(cardNum, my);
+                    const hasBurst = hasBurstOf(cardNum);
                     // ⚠**カードごとに判定する**（§5.3 `O-177`）＝`suppress_life_burst` は
                     //   `true`（このターン全部）だけでなく **`TargetFilter`（条件つき）**を取りうる。
                     //   素の truthy 判定に戻すと条件つきが全部止める側へ化ける。
@@ -82,11 +87,11 @@ export function LifeBurstCheckModal(p: LifeBurstCheckModalProps) {
                               ライフバーストあり
                             </p>
                             <button onClick={() => handleLifeBurstResponse(true, cardNum)}
-                              disabled={loading}
+                              disabled={loading || mustGoFirst}
                               style={{ width: '100%', padding: '8px 0', borderRadius: 8, border: 'none',
-                                backgroundColor: confirmColor(!loading),
+                                backgroundColor: confirmColor(!loading && !mustGoFirst),
                                 color: C.text, fontSize: 12, fontWeight: 'bold',
-                                cursor: loading ? 'default' : 'pointer' }}>
+                                cursor: loading || mustGoFirst ? 'default' : 'pointer' }}>
                               ライフバースト発動
                             </button>
                             {!declared && <button onClick={() => handleLifeBurstResponse(false, cardNum)}

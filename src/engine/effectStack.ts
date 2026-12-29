@@ -18,6 +18,15 @@ function turnGateOk(entry: StackEntry, turnPlayerId: string): boolean {
  */
 export function initStack(turnPlayerId: string, entriesIn: StackEntry[]): EffectStack {
   const entries = entriesIn.filter(e => turnGateOk(e, turnPlayerId));
+  // 🔴2026-12-30（公式FAQ「起動能力のコストを支払うことで自動能力もトリガーしますが、発動するのは起動能力の効果を全て処理した後」）
+  //   ＝使ったアーツ・【起】と、そのコストで誘発した【自】を一緒に積んだとき。旧＝並べ替えの対象に【起】そのものも入り、
+  //   コストの【自】を先に発動できた（相手のターンに使うと、ターンプレイヤーの【自】が必ず先になっていた）。
+  const uses = entries.filter(isUse), rest = entries.filter(e => !isUse(e));
+  if (uses.length > 0 && rest.length > 0) {
+    const turn = rest.filter(e => e.playerId === turnPlayerId), opp = rest.filter(e => e.playerId !== turnPlayerId);
+    return { turnPlayerId, pendingTurn: [], pendingOpp: [],
+      orderTurnDone: true, orderOppDone: true, queue: [...uses, ...turn, ...opp], regroup: { turn: turn.length > 0, opp: opp.length > 0 } };
+  }
   const pendingTurn = entries.filter(e => e.playerId === turnPlayerId);
   const pendingOpp  = entries.filter(e => e.playerId !== turnPlayerId);
   const orderTurnDone = pendingTurn.length <= 1;
@@ -54,9 +63,16 @@ function maybeFinalize(stack: EffectStack): EffectStack {
 }
 
 function buildQueue(turn: StackEntry[], opp: StackEntry[]): StackEntry[] {
-  // `resolveLast`＝ライフバーストの解決後（カードがエナゾーンに置かれたあと）に誘発する【自】（公式FAQ `WDA-F03-13`）。
-  const all = [...turn, ...opp];
-  return [...all.filter(e => !e.resolveLast), ...all.filter(e => e.resolveLast)];
+  return keepAfter([...turn, ...opp]);
+}
+
+/** コストで誘発した【自】（`afterEntryId`）を、その能力より後に置く（ほかの順番は変えない）。並べ替えの画面でも同じ関数で並びを直す。 */
+export function keepAfter(entries: StackEntry[]): StackEntry[] {
+  const ids = new Set(entries.map(e => e.id));
+  const held = entries.filter(e => e.afterEntryId && ids.has(e.afterEntryId)
+    && entries.findIndex(x => x.id === e.afterEntryId) > entries.indexOf(e));
+  if (held.length === 0) return entries;
+  return entries.filter(e => !held.includes(e)).flatMap(e => [e, ...held.filter(h => h.afterEntryId === e.id)]);
 }
 
 function reorder(entries: StackEntry[], orderedIds: string[]): StackEntry[] {
@@ -110,7 +126,7 @@ export function pushToStack(stack: EffectStack, entriesIn: StackEntry[]): Effect
   // 🔴2026-12-23（`WD02-007`）＝**空になったスタックへ足すのは新しい回**＝同時に誘発した【自】の順番は持ち主が選ぶ（公式英語FAQ v2）。
   //   旧＝選択を挟んだ効果（空のスタックが残る）の後だけ、整列なしでキューに直結していた。
   if (entries.length > 0 && (stack.gathering || isStackDone(stack))) {
-    const waiting = stack.gathering ? [...stack.pendingTurn, ...stack.pendingOpp] : [];
+    const waiting = !stack.gathering ? [] : isReadyToResolve(stack) ? stack.queue : [...stack.pendingTurn, ...stack.pendingOpp];
     return { ...stack, ...initStack(stack.turnPlayerId, [...waiting, ...entries]), gathering: true };
   }
   const addTurn = entries.filter(e => e.playerId === stack.turnPlayerId);

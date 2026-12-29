@@ -25,7 +25,7 @@ import {detectLeftFieldSigni, detectLeftFieldSigniToTrash, countCharmsToTrash} f
 import {hasApplicableLancer, hasBanishResist, underSigniPrintedPowers} from '../../../utils/keywords';
 import {acceCardsAt, cloneAcceSlots} from '../../../utils/acce';
 import { type DamageSourceContext } from '../damagePrevention';
-import { consumeLifeCrashReplaceDecision, expireMissedNextReplacements } from '../lifeCrashReplace';
+import { consumeLifeCrashReplaceDecision, expireMissedNextReplacements, replacedByOwnFieldTrash } from '../lifeCrashReplace';
 import {selectMandatoryAttackerBanishSubstitute} from '../attackerBanishSubstitute';
 
 
@@ -63,6 +63,8 @@ export async function resolvePendingSigniBattleFor(
   // 🔴**付与キーワードは「アタックしている側」の盤面から引く**（2026-09-18・移設時に修正）。
   //   画面の `dynamicKeywords.my` は**画面を見ている人**の側で計算されている＝CPU がアタックすると
   //   CPU のシグニの付与（正面以外追加アタック／正面隣追加アタック）が引けなかった。
+  // 🔴2026-12-30（公式FAQ `WX19-046`）＝ターンの判定も同じ＝`userId`（画面の人）ではなくアタックしている側で見る。
+  //   旧＝CPU のアタックでは「対戦相手のターンの間、ライフクロスは〜されない」が人間側に効かなかった。
   const attackerIsActive = bs.active_user_id === attackerId;
   const dynamicKeywords = {
     my: collectContinuousGrantedKeywords(myS, opS, attackerIsActive, effectsMap, battleCardMap, effectivePowers),
@@ -218,7 +220,7 @@ export async function resolvePendingSigniBattleFor(
     //   （ルリグアタック・効果のダメージと同じ口）。⚠限定（誰のどんな攻撃か）は ctx の `damageSource` で見る。
     const defended = opts.crashOnly || opts.skipDefense ? null : resolveDamageDefense({ victim: state, source: damageSource, ctx: {
       damageSource: damageSource?.type, cardMap: battleCardMap, effectsMap,
-      opponentLife: victim.opponent.life_cloth.length, crashCount: opts.crashCount ?? 1,
+      opponentLife: victim.opponent.life_cloth.length, opponent: victim.opponent, crashCount: opts.crashCount ?? 1,
       ...(notDamageCrash ? { notDamage: true } : {}), ...(byLancerDamage ? { byEffect: true } : {}),
       // 🆕§5.3 `O-414`＝被害側の決定があればそれを採る（無ければ従来の自動 policy）。
       ...(replaceDecision !== undefined ? { decision: replaceDecision } : {}),
@@ -360,6 +362,7 @@ export async function resolvePendingSigniBattleFor(
       let banishedStayedNum: string | null = null;
       let banishedOpUnderCards: string[] = [];
       let resonaSubTrashed = false;
+      let damageSelfTrashed = false;   // 🆕2026-12-30＝ダメージの代わりに自分のシグニを場からトラッシュに置いた（`WXDi-P08-054`）
       // §5.3 O-47：バトルで負けた／相打ちになったアタッカー自身のバニッシュ（従来は一切消えなかった）。
       let banishedMyCardNum: string | null = null;
       let banishedMyUnderCards: string[] = [];
@@ -487,7 +490,7 @@ export async function resolvePendingSigniBattleFor(
         // 🆕`O-585`＝【ランサー】の形（正面とバトルする）は**ダメージではない**＝「クラッシュされる場合」の置換だけを問う。
         const askSource = { type: 'signi' as const, level: parseInt(battleCardMap.get(myTopNum)?.Level ?? '', 10) || undefined, power: effectivePowers.get(myTopNum) };
         const askOptions = damageDefenseAskOptions(opS, askSource, { damageSource: 'signi', cardMap: battleCardMap, effectsMap,
-          opponentLife: newMyState.life_cloth.length, crashCount: effectivelyEmpty ? (isTripleCrush ? 3 : isDoubleCrush ? 2 : 1) : 1,
+          opponentLife: newMyState.life_cloth.length, opponent: newMyState, crashCount: effectivelyEmpty ? (isTripleCrush ? 3 : isDoubleCrush ? 2 : 1) : 1,
           ...(!effectivelyEmpty ? { byEffect: true } : {}),
           ...(!effectivelyEmpty && battleCrashCause(isSLancer ? 'Ｓランサー' : 'ランサー', opS.life_cloth.length) === 'effect' ? { notDamage: true } : {}) });
         if (askOptions.length > 0) {
@@ -681,7 +684,7 @@ export async function resolvePendingSigniBattleFor(
               let afterCrash: PlayerState = { ...opS, banish_substitute_choice: undefined, pending_banish_substitute: undefined };
               for (let i = 0; i < pc.amount; i++) {
                 afterCrash = crashOneLife(afterCrash,
-                  { opponent: newMyState, isTurnPlayer: bs.active_user_id !== user.id }, undefined, undefined, undefined, undefined, { crashOnly: true }).newState;
+                  { opponent: newMyState, isTurnPlayer: !attackerIsActive }, undefined, undefined, undefined, undefined, { crashOnly: true }).newState;
               }
               newOpState = afterCrash;
               appendBattleLogs([`身代わり：ライフクロス${pc.amount}枚をクラッシュして${opCardName}のバニッシュを回避`]);
@@ -1031,12 +1034,12 @@ export async function resolvePendingSigniBattleFor(
             appendBattleLogs([`${myCardName}は対戦相手にダメージを与えない（${isSLancer ? 'Sランサー' : 'ランサー'}のクラッシュなし）`]);
           } else if (lancerApplies) {
             const label = isSLancer ? 'Sランサー' : 'ランサー';
-            const { newState: afterCrash, crashed, prevented, crashOpponentInstead } = crashOneLife(newOpState, { opponent: newMyState, isTurnPlayer: bs.active_user_id !== user.id }, { type: 'signi', level: parseInt(battleCardMap.get(myTopNum)?.Level ?? '', 10) || undefined, power: effectivePowers.get(myTopNum) }, myTopNum, isSLancer ? 'Sランサー' : 'ランサー', lifeCrashDecision);
+            const { newState: afterCrash, crashed, prevented, crashOpponentInstead } = crashOneLife(newOpState, { opponent: newMyState, isTurnPlayer: !attackerIsActive }, { type: 'signi', level: parseInt(battleCardMap.get(myTopNum)?.Level ?? '', 10) || undefined, power: effectivePowers.get(myTopNum) }, myTopNum, isSLancer ? 'Sランサー' : 'ランサー', lifeCrashDecision);
             if (crashOpponentInstead) {
               // ライフクラッシュ置換「代わりに対戦相手のライフクロスをクラッシュする」＝
               // 置換した側（防御側）から見た「対戦相手」＝**アタックしている自分**のライフを割る。
               newOpState = afterCrash;
-              for (let i = 0; i < crashOpponentInstead; i++) newMyState = crashOneLife(newMyState, { opponent: newOpState, isTurnPlayer: bs.active_user_id === user.id }, undefined, myTopNum, undefined, undefined, { crashOnly: true }).newState;
+              for (let i = 0; i < crashOpponentInstead; i++) newMyState = crashOneLife(newMyState, { opponent: newOpState, isTurnPlayer: attackerIsActive }, undefined, myTopNum, undefined, undefined, { crashOnly: true }).newState;
             } else if (prevented) {
               appendBattleLogs([`${label}：ダメージ無効`]);
               newOpState = afterCrash;
@@ -1335,17 +1338,18 @@ export async function resolvePendingSigniBattleFor(
         // 1枚目クラッシュ
         const attackSource = { type: 'signi' as const, level: parseInt(battleCardMap.get(myTopNum)?.Level ?? '', 10) || undefined, power: effectivePowers.get(myTopNum) };
         const lifeBefore = newOpState.life_cloth.length;
-        const firstHit = crashOneLife(newOpState, { opponent: newMyState, isTurnPlayer: bs.active_user_id !== user.id }, attackSource, myTopNum, crushCauseSA, lifeCrashDecision, { crashCount });
+        const firstHit = crashOneLife(newOpState, { opponent: newMyState, isTurnPlayer: !attackerIsActive }, attackSource, myTopNum, crushCauseSA, lifeCrashDecision, { crashCount });
         // 🔴2026-12-21（公式FAQ `WXDi-P08-054`）＝**ダメージを防いだら【ダブルクラッシュ】の残りも割れない**（旧＝1枚目だけ防いで2枚目が割れた）。
         //   「ライフクロス１枚が〜、代わりに」（`perCard`・公式FAQ `WX25-P3-004`／`WXDi-CP01-023`）だけは、置き換えた枚数を除いた残りが割れる。
+        if (firstHit.prevented && replacedByOwnFieldTrash(opS, firstHit.newState)) damageSelfTrashed = true;
         if (firstHit.damagedNoCrash) { damagedNoCrash = true; dealtSigniDamage = true; }
         let crashesLeft = firstHit.prevented ? (firstHit.replacedCards ? Math.min(crashCount, lifeBefore) - firstHit.replacedCards : 0) : crashCount;
         if (firstHit.crashOpponentInstead) {
           // 「代わりに対戦相手のライフクロスをクラッシュする」（WX25-P3-004）。⚠置換した側から見た「対戦相手」＝**アタックしている自分**。
-          for (let i = 0; i < firstHit.crashOpponentInstead; i++) newMyState = crashOneLife(newMyState, { opponent: newOpState, isTurnPlayer: bs.active_user_id === user.id }, undefined, myTopNum, undefined, undefined, { crashOnly: true }).newState;
+          for (let i = 0; i < firstHit.crashOpponentInstead; i++) newMyState = crashOneLife(newMyState, { opponent: newOpState, isTurnPlayer: attackerIsActive }, undefined, myTopNum, undefined, undefined, { crashOnly: true }).newState;
         }
         const { newState: afterFirst, crashed: firstCrashed, prevented: firstPrevented } = firstHit.prevented && crashesLeft > 0
-          ? crashOneLife(firstHit.newState, { opponent: newMyState, isTurnPlayer: bs.active_user_id !== user.id }, attackSource, myTopNum, crushCauseSA, undefined, { skipDefense: true })
+          ? crashOneLife(firstHit.newState, { opponent: newMyState, isTurnPlayer: !attackerIsActive }, attackSource, myTopNum, crushCauseSA, undefined, { skipDefense: true })
           : firstHit;
         if (firstPrevented) crashesLeft = 0;
         if (firstPrevented) {
@@ -1374,13 +1378,18 @@ export async function resolvePendingSigniBattleFor(
         //   ⚠**ルリグアタック側は元から正しかった**（`Math.min(opLrigHasTripleCrush ? 2 : 1, …)`）＝
         //     **同じ規則を2箇所に書いた**典型（§4.4 冒頭の「片方だけ機能を足す」）。
         //   ⚠ライフが足りなければあるだけ（枚数は実減少数で数える）。
-        const extraCrashCount = Math.min(Math.max(0, crashesLeft - 1), newOpState.life_cloth.length);
+        // 🆕2026-12-30（公式FAQ `WX20-032`「【ダブルクラッシュ】でも1枚のみ」）＝2枚目以降も「１ターンにN枚まで」を見る（1枚目は数え済み）。
+        const extraWanted = Math.min(Math.max(0, crashesLeft - 1), newOpState.life_cloth.length);
+        const extraCrashCount = extraWanted > 0 ? allowedLifeCrashCount(newOpState, newMyState,
+          collectLifeCrashPreventions(newOpState, newMyState, !attackerIsActive, battleCardMap, effectsMap), 'damage', extraWanted) : 0;
         if (extraCrashCount > 0) {
           // 公式ルール「同時クラッシュ」: 2枚目以降もライフから先に取り出す
           const extraCards = newOpState.life_cloth.slice(-extraCrashCount);
           newOpState = {
             ...newOpState,
             life_cloth: newOpState.life_cloth.slice(0, -extraCrashCount),
+            life_crashed_this_turn: (newOpState.life_crashed_this_turn ?? 0) + extraCrashCount,   // 🔴旧＝1枚目しか数えていなかった
+            checked_life_order_this_turn: [...(newOpState.checked_life_order_this_turn ?? []), ...extraCards],
             pending_crashed_cards: [...(newOpState.pending_crashed_cards ?? []), ...extraCards],
             attack_crashed_cards: [...(newOpState.attack_crashed_cards ?? []), ...extraCards],
             pending_crash_source_card_nums: [...(newOpState.pending_crash_source_card_nums ?? []),
@@ -1620,7 +1629,7 @@ export async function resolvePendingSigniBattleFor(
       };
       const leaveEntriesSA: StackEntry[] = [];
       // 「レゾナが場を離れる代わりにこのシグニをトラッシュに置く」で置かれたシグニ（身代わりの効果で場を離れた）。
-      if (resonaSubTrashed) {
+      if (resonaSubTrashed || damageSelfTrashed) {
         const sub = withLeaveTriggers(mkTrigCtx(), { before: opS, after: newOpState, opponent: newMyState, ownerId: defenderId, cause: 'effect' });
         leaveEntriesSA.push(...sub.entries);
         newOpState = sub.me;

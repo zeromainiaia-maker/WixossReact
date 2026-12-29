@@ -1,7 +1,6 @@
 import type { BattleStateRow } from '../../../types';
-import { reduceBattle } from './battleController';
 import { createMemoryPersist, type MemoryBattlePersist } from './memoryPersist';
-import { resolveStackStep, type StackResolveDeps } from './stackResolve';
+import { resolveStackStep, stackStepPatch, type StackResolveDeps } from './stackResolve';
 
 /**
  * 🆕**ヘッドレスの盤面ドライバ**（§5.7 `S-5c` 第1段・2026-09-18）＝React も supabase も無しで盤面を進める入口。
@@ -43,7 +42,7 @@ export function createHeadlessBattle(initial: BattleStateRow, deps: StackResolve
       const step = resolveStackStep(cur, deps);
       if (!step) return 'empty';
       logs.push(...step.logs);
-      persist.commit(reduceBattle(cur, step.action));
+      persist.commit(stackStepPatch(cur, step, deps));
       if (row().pending_effect) return 'pending';
     }
     return 'cap';

@@ -2177,6 +2177,8 @@ export function collectBanishTriggers(
       leftFieldUnderCards: [...banishedUnder],
       // 🆕§5.3 `O-272`＝「このシグニの**正面にあった**シグニ」の解決用（バニッシュ直前のゾーン添字）。
       ...(banishedZone >= 0 ? { sourceLeftZoneIdx: banishedZone } : {}),
+      // 🔴2026-12-30（公式FAQ `WX05-025`）＝「あなたのシグニがバニッシュされたとき、そのシグニを〜」は自身のバニッシュでも「そのシグニ」＝自身。
+      ...(eff.triggerScope && eff.triggerScope !== 'self' ? { triggeringCardNum: banishedCardNum } : {}),
     });
   }
 
@@ -6010,7 +6012,7 @@ export function collectFieldTriggers(
       const cardName = ctx.cardMap.get(topNum)?.CardName ?? topNum;
       entries.push({
         id: ctx.genId(), playerId: opId, cardNum: topNum, effectId: eff.effectId,
-        label: `${cardName} の【自】効果（相手シグニアタック時）`, effect: eff, triggeringCardNum,
+        label: `${cardName} の【自】効果（${event === 'ON_PLAY' ? '相手シグニ登場時' : event === 'ON_BANISH' ? '相手シグニバニッシュ時' : event === 'ON_BLOOM' ? '相手シグニ開花時' : '相手シグニアタック時'}）`, effect: eff, triggeringCardNum,
       });
     }
   }

@@ -1,5 +1,6 @@
 import { usageIdOf, usedCount } from '../../../engine/usageKey';
 import { energyAddedIo } from './energyAddedCommit';
+import { holdUsingCard } from '../../../engine/usingCards';
 import { evalUseCondition, cardOf, matchesFilter } from '../../../engine/effectExecutor';
 import { initStack, pushToStack } from '../../../engine/effectStack';
 import { collectLifeBurstActivatedTriggers, collectLifeClothMovedTriggers, collectOppLifeCrashedTriggers, collectOppLifeBurstActivatedTriggers, collectPlayerDamagedTriggers, collectSelfEventTriggers as pureCollectSelfEventTriggers, crashCauseMatches } from '../../../engine/triggerCollect';
@@ -53,7 +54,7 @@ export const performLifeBurstResponse = async (activate0: boolean, targetCardNum
   const declaredBurst = p.owner.burst_declared?.cardNum === (targetCardNum ?? p.owner.field.check) ? p.owner.burst_declared : undefined;
   const activate = declaredBurst ? !declaredBurst.stopped : activate0;
   // クラッシュされたカードをエナゾーンに置く書き込み＝「対戦相手のエナゾーンにカードが置かれたとき」も集める（バーストの解決が先）。
-  const ctx: PerformCtx = { ...ctx0, io: energyAddedIo(ctx0.io, ctx0.bs, ctx0.trigCtx, activate) };
+  const ctx: PerformCtx = { ...ctx0, io: energyAddedIo(ctx0.io, ctx0.bs, ctx0.trigCtx) };
   const { owner: my, opponent: op, ownerId } = p;
   if (!my.field.check) return;
   ctx.io.setLoading(true);
@@ -392,7 +393,10 @@ export const performLifeBurstResponse = async (activate0: boolean, targetCardNum
     const allBurstExtras = [...crashTriggers, ...oppCrashTriggers, ...counterCrashTriggers, ...lrigTrashBurstEntries, ...grantedBurstExtras];
     const burstExtraState: { key: PlayerStateKey; state: PlayerState } | undefined =
       opStateOut ? { key: opKey, state: opStateOut } : undefined;
-    const fired = await queueCardEffectsImpl(cardNum, ['LIFE_BURST'], ['ON_LIFE_BURST'], baseStateForBurst, op, burstExtraState, doubleBurst ? 2 : 1, allBurstExtras, { id: ownerId, key: p.ownerKey }, ctx);
+    // 発動中のカードは処理が終わるまでチェックゾーン（行き先＝上で決めた置き場へは `settleUsingCards` が移す）。
+    const [heldMy, heldOp] = holdUsingCard(baseStateForBurst, opStateOut ?? op, cardNum, { burst: true, marked: true });
+    const heldExtra = opStateOut || heldOp !== op ? { key: opKey as PlayerStateKey, state: heldOp } : undefined;
+    const fired = await queueCardEffectsImpl(cardNum, ['LIFE_BURST'], ['ON_LIFE_BURST'], heldMy, op, heldExtra, doubleBurst ? 2 : 1, allBurstExtras, { id: ownerId, key: p.ownerKey }, ctx);
     if (!fired) {
       const stateKey = p.ownerKey;
       // ⚠**攻撃側の state も書く**＝`opStateForUsed`（usageLimit の消化＋§5.3 `O-367` のフラグ解除）は

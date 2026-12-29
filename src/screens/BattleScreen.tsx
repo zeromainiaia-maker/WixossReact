@@ -178,7 +178,7 @@ import {queueCardEffects as queueCardEffectsImpl} from './battle/controller/queu
 import {resolvePendingPiece as resolvePendingPieceImpl} from './battle/controller/resolvePendingPiece';
 import type {PerformCtx} from './battle/controller/performCtx';
 import type {BattleIo} from './battle/controller/battleIo';
-import { resolveStackStep, type StackResolveDeps} from './battle/controller/stackResolve';
+import { resolveStackStep, stackStepPatch, type StackResolveDeps} from './battle/controller/stackResolve';
 // 🆕§5.7 `S-5d` 第1段（2026-09-19）＝対話の解決7本（566行）の本体。
 import {makeEffectInteractionHandlers} from './battle/controller/effectInteraction';
 import {reduceBattle, type PlayerStateKey} from './battle/controller/battleController';
@@ -2651,7 +2651,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
       if (step.entryId) lastResolvedEntryIdRef.current = step.entryId;
       // 🆕2026-12-16＝行の行為者＝解決するスタックの先頭の持ち主（表示の [自分]／[相手]）。
       if (step.logs.length > 0) appendBattleLogs(step.logs, { defer: true, actor: stack.queue[0].playerId, perspective: true });
-      await persist.commit(reduceBattle(bs, step.action));
+      await persist.commit(stackStepPatch(bs, step, stackResolveDeps()));
       // main update が確定してから flush（先に RPC が届いて stale な effect_stack で再実行されるのを防ぐ）
       await flushBattleLogs();
     } finally {
@@ -4234,7 +4234,9 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
       if (opcBoard.opponent !== opcOpp) {
         await persist.commit(reduceBattle(bs, { type: 'WRITE_STATE', myKey: isHost ? 'guest_state' : 'host_state', myState: opcBoard.opponent }));
       }
-      await finishOrChainSigniOnPlayCost(cardNum, paid, allEntries, remainingCostEffects, placedZone);
+      // このコストで誘発した【自】は、この【出】を最後まで処理してから（公式FAQ `WXK09-038`）。
+      const paidAt = allEntries.indexOf(costEntry);
+      await finishOrChainSigniOnPlayCost(cardNum, paid, allEntries.map((e, i) => i > paidAt ? { ...e, afterEntryId: costEntry.id } : e), remainingCostEffects, placedZone);
     } finally {
       setLoading(false);
     }

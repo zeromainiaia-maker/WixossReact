@@ -14,8 +14,8 @@ effects JSON 内の `{ type: 'STUB', id: '...' }` ノードの全一覧と実装
 | JSON で使用中の STUB id 種類 | 602 |
 | 　└ ハンドラ実装あり | 553 |
 | 　└ フォールバック（execStub 未処理） | 49 |
-| 総 STUB ノード件数 | 4084 |
-| JSON 0 件・ハンドラのみ（内部/動的生成 STUB） | 420 |
+| 総 STUB ノード件数 | 4083 |
+| JSON 0 件・ハンドラのみ（内部/動的生成 STUB） | 424 |
 
 - 「説明」列は `execStubPart*.ts` の各 `stub.id ===` 直前コメントから自動抽出（空欄＝コメント無し、要補完）。説明を充実させたい場合は該当ハンドラの直前にコメントを書いて再生成する。
 - **STUB_LOG（ゲーム効果なしのログのみ）は 0 件達成済み**（v0.284）。現在残る STUB は何らかの実処理を持つ。
@@ -89,7 +89,7 @@ execStub の if 分岐に無い id。ただし下記の一部は **CONTINUOUS �
 |---|---:|---:|---|---|
 | `STORE_LAST_PROCESSED_TARGETS` | 817 | 766 | WD12-009, WD12-013, WD12-015 |  |
 | `SELECT_TARGET_ONLY` | 802 | 753 | WD12-009, WD12-013, WD12-015 | SELECT_TARGET_ONLY（タスク12(liii)）: 「〈シグニ〉１体を対象とし、」だけを行い盤面は一切変えない対象宣言。 「それのレベル１につき〈コスト〉を支払ってもよい」族は、コスト量が対象のレベルで決まるため **対象を… |
-| `OPTIONAL_COST` | 701 | 647 | WD12-009, PR-204, PR-305 | 任意コスト（effectExecutorのSEQUENCEインターセプト対象外のエッジケース） |
+| `OPTIONAL_COST` | 700 | 646 | WD12-009, PR-204, PR-305 | 任意コスト（effectExecutorのSEQUENCEインターセプト対象外のエッジケース） |
 | `TARGET_OPP_SIGNI_OPTIONAL_COLOR_COST` | 109 | 107 | WD06-001, PR-K076, WD15-001 | 他の任意コスト系（SEQUENCEパターン外のフォールバック） |
 | `OPPONENT_PAY_OPTIONAL` | 85 | 76 | WDK10-001, SPDi43-01, SPDi43-02 | 対戦相手任意コスト（相手にCHOOSEを提示し、支払うとフラグを立てる） |
 | `ARTS_COST_REDUCTION_BY_EFFECT` | 61 | 60 | WD12-006, PR-460, WD10-006 | アーツコスト軽減／置換マーカー（コストはBattleScreen使用時に算出済み）。 「減る/増える」は `computeArtsEffectiveCost` の軽減規則、「《X》に**なる**」＝条件つき置換は 同ファイルの `comp… |
@@ -573,8 +573,8 @@ execStub の if 分岐に無い id。ただし下記の一部は **CONTINUOUS �
 | `MY_HAND_BLIND_REVEAL` | 1 | 1 | PR-K078 | 対戦相手があなたの手札を1枚見ないで選び、あなたはそれを公開する |
 | `MY_LRIG_DECK_BLIND_REVEAL` | 1 | 1 | PR-K070 | 対戦相手があなたのルリグデッキからカードを1枚見ないで選び、あなたはそれを公開する |
 | `NAMED_SIGNI_ACCE_FROM_TRASH` | 1 | 1 | WDK17-011 | あなたのトラッシュから指定の名前のカード1枚をこのシグニの【アクセ】にする |
-| `NEGATE_ABILITY` | 1 | 1 | WXDi-P08-044 | 対象にしたシグニの能力を失わせる |
 | `NEGATE_ALL_OPP_EFFECTS` | 1 | 1 | WXK02-001 | ターン終了時まで、現在影響している対戦相手のすべての効果は何もしない |
+| `NEGATE_OPP_SIGNI_ABILITY_BY_UNDER_TRASH` | 1 | 1 | WXDi-P08-044 | 対戦相手のシグニの【自】【出】【起】能力が発動する場合、このシグニの下からカード２枚をトラッシュに置いてもよい。そうした場合、代わりにその能力は何もしない |
 | `NEXT_SPELL_WILD_COST_SLOT` | 1 | 1 | WXDi-P06-066 | 🆕NEXT_SPELL_WILD_COST_SLOT: 「このターン、あなたが次にスペルを使用する場合、その使用コストに   含まれるエナコスト1つを選んで代わりに《無》として支払ってもよい」   （§5.3 `O-259` 第8バッチ… |
 | `ODD_LEVEL_SIGNI_CANT_ATTACK` | 1 | 1 | WXK03-028 | レベルが奇数の対戦相手のシグニは「アタックできない」を得る |
 | `OPP_CENTER_LRIG_LIMIT_SET_5` | 1 | 1 | WXEX1-26 | 対戦相手のセンタールリグの基本リミットは5になる |
@@ -618,7 +618,7 @@ execStub の if 分岐に無い id。ただし下記の一部は **CONTINUOUS �
 | `RETURN_TO_HAND_AT_TURN_END` | 1 | 1 | WXK08-002 | ターン終了時、それを場から手札に戻す |
 | `REVEAL_COUNT_PLUS_ONE_OPTIONAL` | 1 | 1 | WX06-033 |  |
 | `REVEAL_DECK_TOP_AND_REDUCE_LRIG_ATTACK_LIMIT` | 1 | 1 | WXDi-D04-011 | 🆕§5.3 `O-236`＝デッキの一番上を公開し、そのレベルに応じて上限を減らす（`WXDi-D04-011-E1` の【自】）。   ⚠**一致しないレベルなら何も減らさない**（原文はレベル1と2しか書いていない＝過剰に減らさない… |
-| `REVERSE_OPP_POWER_MINUS` | 1 | 1 | WXDi-P00-039 | 相手シグニのパワーマイナス修正を反転（プラスに） |
+| `REVERSE_OPP_POWER_MINUS` | 1 | 1 | WXDi-P00-039 | このシグニのパワーが対戦相手の効果によって－される場合、代わりに＋される |
 | `RISE_BANISH_SUBSTITUTE` | 1 | 1 | WX16-002 | 《ライズアイコン》を持つこのシグニがバニッシュされる場合、代わりにその下からカードをトラッシュに置いてもよい |
 | `RISE_LEAVE_DISCARD_STACK` | 1 | 1 | WXEX2-09 | 《ライズアイコン》を持つこのシグニが場を離れるとき、その下のカードをトラッシュに置く |
 | `SELECT_OPP_SIGNI_FOR_BOTTOM_MILL` | 1 | 1 | WXK03-039 | 対戦相手のシグニ1体を対象とし、デッキの下から4枚をトラッシュに置く（この方法でレベルの異なるシグニ4枚が置かれた場合、それをバニッシュする） |
@@ -654,7 +654,7 @@ execStub の if 分岐に無い id。ただし下記の一部は **CONTINUOUS �
 
 ---
 
-## 付録: 内部/動的生成 STUB（JSON 0 件・ハンドラのみ 420 種）
+## 付録: 内部/動的生成 STUB（JSON 0 件・ハンドラのみ 424 種）
 
 他の STUB やパーサーが実行時に動的生成する `INTERNAL_*` 系などが大半。JSON には静的には現れない。
 
@@ -724,6 +724,7 @@ execStub の if 分岐に無い id。ただし下記の一部は **CONTINUOUS �
 | `INTERNAL_APPLY_CARD_NAME_LOCK` | 0 | 0 |  | 宣言されたカード名を使用禁止（blacklist）／許可（whitelist）へ書き込む。 |
 | `INTERNAL_APPLY_CLASS_CHANGE` | 0 | 0 |  | 選択シグニのクラスを変更 |
 | `INTERNAL_APPLY_PRIOKE_ATTACK_TRASH` | 0 | 0 |  | 予約したアタック時トラッシュ能力を対象プリオケシグニに適用 |
+| `INTERNAL_ASK_NEGATE_ABILITY` | 0 | 0 |  | 能力を発動した側の対戦相手が、打ち消すかどうかを選ぶ |
 | `INTERNAL_ASK_SOUL_UNDER` | 0 | 0 |  | 選んだシグニの【ソウル】にするカードを、ルリグの下から選ぶ |
 | `INTERNAL_ASSIST_GROW_TO_LV3_DO` | 0 | 0 |  |  |
 | `INTERNAL_ATTACH_ACCE_TO_HOST` | 0 | 0 |  |  |
@@ -841,6 +842,8 @@ execStub の if 分岐に無い id。ただし下記の一部は **CONTINUOUS �
 | `INTERNAL_MOVE_TO_BEAT` | 0 | 0 |  | 選択シグニをビートゾーンへ移動（TRASH_SIGNI_TO_BEAT の後段） |
 | `INTERNAL_MOVE_TO_ZONE` | 0 | 0 |  |  |
 | `INTERNAL_NEGATE_ABILITY` | 0 | 0 |  | 選択シグニの能力を無効化 |
+| `INTERNAL_NEGATE_ABILITY_PAID` | 0 | 0 |  | 選んだカードをトラッシュに置く（能力は何もしない） |
+| `INTERNAL_NEGATE_ABILITY_PAY` | 0 | 0 |  | 下に置いてあるカードから、置くカードを持ち主が選ぶ（ちょうどの枚数なら選ばない） |
 | `INTERNAL_ODC_COLOR_CHECK` | 0 | 0 |  | 色宣言後、lastProcessedCards[0]の色を確認してペナルティ適用 |
 | `INTERNAL_OPEN_MB_DO` | 0 | 0 |  | MB表向き確定後のトラッシュ移動 |
 | `INTERNAL_OPP_DECK_TOP_PLACE` | 0 | 0 |  | 相手トラッシュの札を `revealed` の順（先頭＝一番上）で相手デッキの一番上へ置く |
@@ -987,6 +990,7 @@ execStub の if 分岐に無い id。ただし下記の一部は **CONTINUOUS �
 | `LRIG_ZONE_RESTRICT` | 0 | 0 |  | その他ゾーン/レベル/フェイズ制限 |
 | `MOVE_LRIG_TRASH_UNDER` | 0 | 0 |  | ルリグトラッシュからルリグをセンタールリグの下に置き、白/黒アーツをルリグデッキへ |
 | `MULTI_ACCE_FROM_HAND` | 0 | 0 |  | このカード自身を自分のシグニに【アクセ】として付ける（手札発が大半だが、   🆕§5.0 実装キュー 第221バッチ＝`WX16-074-E1`「このカードを**エナゾーンから**…【アクセ】にする」も   同じ parser catc… |
+| `NEGATE_ABILITY` | 0 | 0 |  | 対象にしたシグニの能力を失わせる |
 | `NEGATE_SPELL` | 0 | 0 |  | コスト合計5以下のスペルを打ち消す（WX11-017 ブルー・パニッシュ） |
 | `NON_LRIG_TO_LRIG_TRASH` | 0 | 0 |  | ルリグデッキにカードを追加（非ルリグをルリグトラッシュへ） |
 | `OPP_DECK_REVEAL_UNTIL` | 0 | 0 |  | デッキを条件が満たされるまで公開する 🆕**§5.3 `O-60` 第75バッチ（2026-09-05）＝停止条件も公開札の行き先も payload（`deckRevealUntil`）で受け取る。** 🔴旧実装は効果元の **カード… |

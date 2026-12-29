@@ -12892,6 +12892,19 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
   //   戻さなかった（＝空振り）ときは直後の `CONDITIONAL{IS_MY_TURN}`＝「そうした場合」が正しく落ちる。
   // ⚠`abortIfNoCandidate` は付けない＝原文は「１体**まで**」＝相手に候補が居なくても
   //   「このシグニを手札に戻す」こと自体は選べる（付けると効果ごと止まって過少になる）。
+  // WXDi-P08-044-E1 《翠将姫　ヒデヨシ》：対戦相手のシグニの【自】【出】【起】能力が発動する場合、このシグニの下から2枚置いて、その能力を何もしないことにできる。
+  // 🔴旧（parser）＝【常】の中に「コストを払って能力を失わせる」手順＝どこからも実行されず一度も働かなかった（公式FAQ）。
+  "WXDi-P08-044": [
+    {"effectId":"WXDi-P08-044-E1","effectType":"CONTINUOUS","action":{"type":"STUB","id":"NEGATE_OPP_SIGNI_ABILITY_BY_UNDER_TRASH","underTrashCount":2},"duration":"PERMANENT","mandatory":true,"parseStatus":"MANUAL"},
+  ],
+  // WXDi-D01-012-E1 / WXDi-D01-014-E1：「あなたのエナゾーンにあるシグニが持つクラスが合計３種類以上あるかぎり」。
+  // 🔴旧（parser）＝条件が `condition`（【自】の発動条件の欄）に入り、【常】の計算はそこを読まない＝**条件を満たさなくても常に＋されていた**。
+  "WXDi-D01-012": [
+    {"effectId":"WXDi-D01-012-E1","effectType":"CONTINUOUS","activeCondition":{"type":"ENERGY_COUNT_FILTER","owner":"self","filter":{"cardType":"シグニ"},"operator":"gte","value":3,"distinctClasses":true},"action":{"type":"POWER_MODIFY","target":{"type":"SIGNI","owner":"self","count":1,"filter":{"thisCardOnly":true}},"delta":4000},"duration":"PERMANENT","mandatory":true,"parseStatus":"MANUAL"},
+  ],
+  "WXDi-D01-014": [
+    {"effectId":"WXDi-D01-014-E1","effectType":"CONTINUOUS","activeCondition":{"type":"ENERGY_COUNT_FILTER","owner":"self","filter":{"cardType":"シグニ"},"operator":"gte","value":3,"distinctClasses":true},"action":{"type":"POWER_MODIFY","target":{"type":"SIGNI","owner":"self","count":1,"filter":{"thisCardOnly":true}},"delta":5000},"duration":"PERMANENT","mandatory":true,"parseStatus":"MANUAL"},
+  ],
   "WXDi-P08-053": [
     {"effectId":"WXDi-P08-053-E1","effectType":"AUTO","timing":["ON_ATTACK_PHASE_START"],
      "action":{"type":"SEQUENCE","steps":[

@@ -4,6 +4,7 @@ import { noEffectLogOf } from '../noEffectLog';
 import { abilitySourcePatch, lingeringSourceOf } from '../abilitySourceOf';
 import { consumeDelayedOnceByKey } from '../delayedTrigger';
 import { findSigniAutoPayGate, isSigniAutoAbility, wrapSigniAutoPayGate } from '../../../engine/blockAction';
+import { isNegatableSigniAbility, signiAbilityNegaters, wrapSigniAbilityNegate } from '../../../engine/signiAbilityNegate';
 import { collectForcedTargets } from '../../../engine/effectEngine';
 import { type ExecCtx, applyRefreshOnDone, executeEffect, cardOf } from '../../../engine/effectExecutor';
 import { initStack, isReadyToResolve, isStackDone, pushToStack, shiftQueue } from '../../../engine/effectStack';
@@ -13,7 +14,8 @@ import { type BattleStateRow, type CardData, type EffectStack, type PendingEffec
 import { type CardEffect } from '../../../types/effects';
 import { refreshForcesTurnEnd, refreshTurnEndDiscardCount } from '../refreshTurnEnd';
 import { applyForcedTurnEnd } from '../turnScopedState';
-import { type BattleAction } from './battleController';
+import { type BattleAction, reduceBattle } from './battleController';
+import { withBurstPlacedTriggers } from './energyAddedCommit';
 import { artsUseCollectedPatch, collectArtsUseForResolution, collectOppArtsUseForResolution, oppArtsAffectedSoFar } from './artsUseTriggers';
 import { type BoardDiffCollector, makeBoardDiffCollector } from './boardDiffTriggers';
 import { makeFillDeployCaps, makeTrigCtx } from './execCtxDeps';
@@ -177,7 +179,11 @@ export function resolveStackStep(bs: BattleStateRow, input: StackResolveDeps): S
   //   `BLOCK_OWN_SIGNI_AUTO` フィルタ）に支払い分岐は差し込めない。
   const autoPayGate = isSigniAutoAbility(entry.effect, entry.cardNum, deps.cardMap)
     ? findSigniAutoPayGate(ownerState, otherState, ctx.cardMap) : null;
-  const effectToRun = autoPayGate ? wrapSigniAutoPayGate(entry.effect, autoPayGate) : entry.effect;
+  const gatedEffect = autoPayGate ? wrapSigniAutoPayGate(entry.effect, autoPayGate) : entry.effect;
+  // 🆕2026-12-30（公式FAQ `WXDi-P08-044`）＝「対戦相手のシグニの能力が発動する場合、下から2枚置いてもよい。そうした場合、その能力は何もしない」。
+  const negaters = isNegatableSigniAbility(entry.effect, entry.cardNum, ctx.cardMap)
+    ? signiAbilityNegaters(otherState, ownerState, !isOwnerTurn, deps.effectsMap, ctx.cardMap) : [];
+  const effectToRun = negaters.length > 0 ? wrapSigniAbilityNegate(gatedEffect, negaters) : gatedEffect;
   let result = executeEffect(effectToRun, ctx);
   // デッキ0枚→リフレッシュ（効果解決後）。ターンプレイヤーの2回目リフレッシュならその後ターン終了。
   // 🔑公式ルール＝「1つの効果が終わった後、**他に発動する効果より優先して**リフレッシュ」（例：《幻獣神 オサキ》）。
@@ -331,6 +337,12 @@ export function resolveStackStep(bs: BattleStateRow, input: StackResolveDeps): S
     },
     logs,
   };
+}
+
+/** 1手ぶんの結果を書き込みの形にする（ライフバーストのカードがエナに置かれた誘発を足す＝画面・ヘッドレスとも必ずこれを通す）。 */
+export function stackStepPatch(bs: BattleStateRow, step: StackResolveStep, input: StackResolveDeps): Partial<BattleStateRow> {
+  return withBurstPlacedTriggers(bs, reduceBattle(bs, step.action), () => makeTrigCtx({ bs, effectsMap: input.effectsMap, cardMap: input.cardMap,
+    effectivePowers: input.effectivePowers, userId: input.userId }));
 }
 
 /** `collectResolvedEffectTriggers` が要る収集器（`resolveStackStep` が組み立てる `deps` と同じ形）。 */

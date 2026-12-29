@@ -176,7 +176,7 @@ export function effectImmunityCases(cards: CardData[], effectsOf: (n: string) =>
   grant('WXK10-080', 'E2', cls('水獣', 1), SIGNI, { a: { hand: ['WXK10-080'] } });
   grant('WD18-008', 'E1', P, ALL, { a: { state: { is_betting_this_effect: true } } }); C.at(-1)!.off.push({ ...C.at(-1)!.on, active: 'A' });
   grant('WXK01-001', 'E2', P, ALL, { lrig: true, a: { lrig: ['WXK01-001'], hand: [P, P] } });
-  grant('WXK10-104', 'E1', P, ALL, { lrig: true, opt: '対戦相手の効果を受けない' });
+  grant('WXK10-104', 'E1', P, ALL, { lrig: true, opt: '選択肢2' });
   C.push({ card: 'WX17-001', lrig: true, blocks: () => true, on: { active: 'B', a: { lrig: ['WX17-001'] } }, off: [{ active: 'B', a: { lrig: [L4] } }] });
 
   // ── 実行

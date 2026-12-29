@@ -28,7 +28,7 @@ export type EnaMultiStrip = boolean | ReadonlySet<string>;
 type EnaAction = {
   type?: string; id?: string; keyword?: string; holds?: boolean;
   target?: { type?: string; count?: unknown };
-  oppEnaMultiStrip?: { noNewGrant?: boolean };
+  oppEnaMultiStrip?: { noNewGrant?: boolean; effectImmunity?: boolean };
 };
 
 /** エナ全体に与える常時能力か。 */
@@ -79,7 +79,9 @@ export function resolveEnaMulti(
   const strips = sources(opponent, payer, !isPayerTurn, effects, cardMap, isEnaMultiStripEffect);
   const lastStrip = Math.max(-1, ...strips.map(s => at(opponent, s.key)));
   const noNew = strips.some(s => s.action.oppEnaMultiStrip?.noNewGrant);
-  const wins = (key: string, holds: boolean): boolean => strips.length === 0 || ((holds || !noNew) && at(payer, key) > lastStrip);
+  // 🔴2026-12-30（公式FAQ `WXK11-020`）＝「対戦相手の効果を受けない」エナは、`payer` の効果では【マルチエナ】を持つことも得ることもない（順番によらない）。
+  const immune = strips.some(s => s.action.oppEnaMultiStrip?.effectImmunity);
+  const wins = (key: string, holds: boolean): boolean => strips.length === 0 || (!immune && (holds || !noNew) && at(payer, key) > lastStrip);
   const all = sources(payer, opponent, isPayerTurn, effects, cardMap, isEnaAllMultiGrant).some(s => wins(s.key, !!s.action.holds))
     || (!!payer.game_energy_all_multi_ena && wins('m:game', false))
     || (!!payer.turn_energy_all_multi_ena && wins(`m:turn:${payer.turn_energy_all_multi_ena}`, false));

@@ -60,7 +60,7 @@ WD10-007-E1	base/both	自が自手札から2（断れる）→TRASH ⇒ 自が�
 ## P4 断れる：原文に「まで／てもよい／好きな」が無いのに、対象を選ばないで済む（1）
 WX26-P1-072-E2	base/both	自が自エナから1（断れる）→PLACE_UNDER_SOURCE_SIGNI
 
-## P5 選択なし：原文は「を対象とし」なのに、選ばせずに盤面が動いた（133）
+## P5 選択なし：原文は「を対象とし」なのに、選ばせずに盤面が動いた（132）
 WX12-Re14-E3	base/both	差分: 相トラッシュ対象: 相トラッシュ → 相デッキ[0]
 WX13-037-E3	base/both	差分: 自S源: 自シグニ0(上) → 自トラッシュ ; 自状態 left_field_attrs: なし → {"自S源":{"power":10000,"level":3,"zone":0,"up":true}}
 WX14-030-BURST	base/both	差分: WD01-001: 状態[なし]→[凍結,ダウン]
@@ -95,7 +95,7 @@ WX25-P3-102-E1	base/both	差分: 自デッキ上1: 自デッキ[0] → 自トラ
 WXK01-004-E2	base/both	差分: 自トラッシュ対象: 自トラッシュ → 自デッキ[0]
 WXK01-106-E1	base/both	差分: 自デッキ上1: 自デッキ[0] → 自トラッシュ ; 自デッキ上2: 自デッキ[1] → 自トラッシュ
 WXK09-058-E1	base/both	差分: 自トラッシュ対象: 自トラッシュ → 自デッキ[12]
-WX17-063-TRAP	base/decline	差分: 相デッキの並びが変わった（残り12枚） ; 相トラッシュ1: 相トラッシュ → 相デッキ[5] ; 相トラッシュ2: 相トラッシュ → 相デッキ[13]
+WX17-063-TRAP	base/decline	差分: 相デッキの並びが変わった（残り12枚） ; 相トラッシュ1: 相トラッシュ → 相デッキ[2] ; 相トラッシュ2: 相トラッシュ → 相デッキ[11]
 WXDi-P12-050-BURST	base/both	差分: WD01-001: 状態[なし]→[凍結]
 WXDi-P15-011-E1	base/both	差分: WD01-001: 状態[なし]→[凍結]
 WX24-P3-063-BURST	base/both	差分: WD01-001: 付与[なし]→[アタックできない] ; 自状態 ability_clock: なし → 2 ; 自状態 entered_at: なし → {"自S源":1,"自S乙":1,"自S丙":1,"WD01-001":1}
@@ -108,7 +108,7 @@ WXK02-098-E1	base/both	差分: 自デッキ上1: 自デッキ[0] → 自トラ�
 SP38-005-E1	base/both	差分: 自状態 attack_phase_level_overrides: なし → {"WD01-001":3}
 SPDi43-24-E2	base/both	差分: 自状態 pending_next_opp_attack_phase_effects: なし → [{"sourceCardNum":"自S源","sourceEffectId":"SPDi43-24-E2","action":{"type":"NEGATE_ATTACK","target":{"type":"CENTER_LRIG_OR_SIGNI","owner":"opponent","count":1,"includeAssistLrig":true},"escapeDiscard":3}}]
 WX06-002-E1	base/both	差分: WD01-001: 付与[なし]→[アタックできない] ; 自状態 ability_clock: なし → 4 ; 自状態 entered_at: なし → {"自S甲":1,"自S乙":1,"自S丙":1,"WD01-001":1}
-WX19-040-E1	base/decline	差分: 自デッキの並びが変わった（残り10枚） ; 自デッキ上12: 自デッキ[11] → 自手札 ; 自デッキ上5: 自デッキ[4] → 自手札
+WX19-040-E1	base/decline	差分: 自デッキの並びが変わった（残り11枚） ; 自デッキ上3: 自デッキ[2] → 自手札 ; 自トラッシュ対象1: 自トラッシュ → 自デッキ[4]
 WXEX1-43-BURST	base/both	差分: 自デッキ上1: 自デッキ[0] → 自エナ ; 自状態 ena_charge_actions: なし → 1 ; 自状態 energy_placed_this_turn: なし → ["WD01-009:effect"]
 WXDi-D04-011-E1	base/both	差分: 自状態 delayed_triggers: なし → [{"type":"INSTALL_DELAYED_TRIGGER","duration":"THIS_TURN","once":true,"trigger":{"timing":"ON_ATTACK_LRIG"},"effect":{"type":"SEQUENCE","steps":[{"type":"SHUFFLE_DECK","owner":"self"},{"type":"STUB","id":"REVEAL_DECK_TOP_AND_REDUCE_LRIG_ATT… ; 自状態 lrig_attack_limit_this_turn: なし → 3 ; 自状態 lrig_attack_while_down_this_turn: なし → true
 WXDi-P00-037-E2	base/both	差分: 相デッキ上12: 相デッキ[11] → 相トラッシュ
@@ -141,7 +141,6 @@ WXK10-085-E1	base/both	差分: 自デッキ上1: 自デッキ[0] → 自トラ�
 WX17-002-E1b	base/both	差分: 自デッキ上1: 自デッキ[0] → 自手札 ; 自デッキ上2: 自デッキ[1] → 自手札
 WX22-033-E1	base/both	差分: 自デッキ上1: 自デッキ[0] → 自トラッシュ ; 自デッキ上2: 自デッキ[1] → 自トラッシュ ; 自デッキ上3: 自デッキ[2] → 自トラッシュ
 WX22-Re07-E1	base/both	差分: 自デッキ上1: 自デッキ[0] → 自トラッシュ ; 自デッキ上2: 自デッキ[1] → 自トラッシュ ; 自デッキ上3: 自デッキ[2] → 自トラッシュ
-WXDi-P04-070-E1	full/decline	差分: 相手札2: 相手札 → 相トラッシュ ; 相状態 hand_discarded_just_boards: なし → [{"cards":["相手札2"],"self":{"lrig":["WD01-001"],"signi":[["相S甲"],["相S乙"],["相S丙"]],"signi_down":[false,false,false],"signi_frozen":[false,false,false],"signi_charms":[null,null,null],"signi_acce":[null,null,null],"signi_virus":[0,0,0],"signi_… ; 相状態 hand_discarded_just_by_opp: なし → true
 WXDi-P07-001-E1	base/both	差分: 自制限: [なし]→[ルリグ付与能力x1] ; 自状態 ability_clock: なし → 2 ; 自状態 entered_at: なし → {"自S乙":1,"自S丙":1,"WD01-001":1}
 WXDi-P09-010-E3	base/both	差分: 自状態 delayed_triggers: なし → [{"type":"INSTALL_DELAYED_TRIGGER","duration":"THIS_TURN","trigger":{"timing":"ON_PLAY","placedByEffect":true,"triggerFilter":{"cardType":"シグニ"}},"effect":{"type":"POWER_MODIFY","target":{"type":"SIGNI","owner":"opponent","count":1,"filter"…
 WXDi-P15-033-E1	base/both	差分: WD01-001: 状態[なし]→[凍結]
@@ -207,7 +206,7 @@ WXDi-P16-062-E1	base/decline	自が相シグニから1→STUB ⇒ 相がCHOOSE �
 WXDi-P16-070-E1	base/both	自が相シグニから1→TRANSFER_TO_DECK
 WDK16-06H-E1	base/both	自が相シグニから1→BANISH
 WXDi-P07-060-E1	base/both	自が相シグニから1→BANISH
-WX26-P1-007-E1	base/decline	自がCHOOSE 公開したシグニのパワー以下の相手シグニをバニッシュし、公開したカードをデッキの一番下へ・カードを1枚引き【エナチャージ１】から1→ ⇒ 自が相シグニから1→BANISH ⇒ 自がCHOOSE 公開したシグニのパワー以下の相手シグニをバニッシュし、公開したカードをデッキの一番下へ・カードを1枚引き【エナチャージ１】から1→ ⇒ 自が相シグニから1→BANISH ⇒ 自がCHOOSE 公開したシグニのパワー以下の相手シグニをバニッシュし、公開したカードをデッキの一番下へ・カードを1枚引き【エナチャージ１】から1→
+WX26-P1-007-E1	base/decline	自がCHOOSE 選択肢1・選択肢2から1→ ⇒ 自が相シグニから1→BANISH ⇒ 自がCHOOSE 選択肢1・選択肢2から1→ ⇒ 自が相シグニから1→BANISH ⇒ 自がCHOOSE 選択肢1・選択肢2から1→ ⇒ 自が相シグニから1→BANISH
 WD21-007-E1	base/both	自がCHOOSE ①【アサシン】を得る・②【ランサー】を得る・③【ダブルクラッシュ】を得る・④バニッシュされない・⑤対象は（相手シグニ）アタックできないから1→ ⇒ 自が自シグニ・相シグニから1→STUB
 WXDi-P05-034-E1	base/both	自が相シグニから1→STUB ⇒ 自がCHOOSE 発動する（コスト: 《赤》＋《赤》）(不可)・スキップから1→
 WXDi-P15-080-E1	base/both	自が相シグニから1→POWER_MODIFY
@@ -228,7 +227,7 @@ WX05-021-E1	base/both	自が相シグニから1→BANISH
 WDK09-015-E1	base/decline	自が相トラッシュから1→TRANSFER_TO_DECK ⇒ 自が自シグニ・相シグニから1（断れる）→STUB ⇒ 自がCHOOSE ゾーン2へ移動・ゾーン3へ移動・配置しないから1→
 WX20-Re18-E2	base/both	自が相シグニから1→BANISH
 WXDi-P15-076-E1	base/both	自が相シグニから1→TRASH
-WX12-Re13-E1	base/both	自がCHOOSE あなたのシグニ1体をバニッシュする。そうした場合、パワー8000以下のシグニ1体をバニッシュする・あなたのシグニ1体をバニッシュする。そうした場合、対戦相手のエナゾーンから【マルチエナ】を持つカード1枚をトラッシュに置くから1→ ⇒ 自が自シグニから1→BANISH ⇒ 自が自シグニ・相シグニから1→BANISH
+WX12-Re13-E1	base/both	自がCHOOSE 選択肢1・選択肢2から1→ ⇒ 自が自シグニから1→BANISH ⇒ 自が自シグニ・相シグニから1→BANISH
 WX20-062-TRAP	base/both	自が相シグニから1→GRANT_KEYWORD
 WXDi-CP02-047-E1	base/both	自が相シグニから1→POWER_MODIFY ⇒ 自が相シグニから1→POWER_MODIFY ⇒ 自が相シグニから1→POWER_MODIFY
 
@@ -257,4 +256,4 @@ WXK08-024-E2	base/both	自がCHOOSE 出弓　ボウ（シグニ）・小盾　�
 ## P12 選ぶ人：相手に「払うか」を聞いたのに、払うカードを（相手の領域から）自分が選んでいる（0）
 
 ## P9 選択肢：「以下の〜から」のモード選択で、選ばせる数が原文と違う（1）
-WXK10-104-E1	base/both	自がCHOOSE シグニ1体に【ダブルクラッシュ】と【Sランサー】を与える・あなたのセンタールリグは対戦相手の効果を受けない・あなたのルリグは『アタック時に相手エナを2枚にする』を得るから3→ ⇒ 自が自シグニ・相シグニから1→STUB
+WXK10-104-E1	base/both	自がCHOOSE 選択肢1・選択肢2・選択肢3から3→ ⇒ 自が自シグニ・相シグニから1→STUB

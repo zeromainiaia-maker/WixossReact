@@ -14,7 +14,7 @@ import { centerLrigAbilitiesLost, enteredAt, perCardLossOf } from '../../../engi
 import { isTrashImmuneByOpponent, matchesFilter } from '../../../engine/execUtils';
 import { fieldSigniStacks } from '../../../engine/cheerZoneView';
 import { acceCardsAt } from '../../../utils/acce';
-import { ALL_SIGNI_CLASSES } from '../../../engine/cardClasses';
+import { ALL_SIGNI_CLASSES, signiClassesOf } from '../../../engine/cardClasses';
 import { acAll } from '../../../engine/effectConditions';
 import { buildEffectsMap } from '../../../data/effectParser';
 import type { BattleStateRow, CardData, PlayerState } from '../../../types';
@@ -42,7 +42,7 @@ export const COLOR_SOURCE_STUBS = [
 /** 場にいる間、色を**足す**宣言（`COLOR_INHERIT` だけは STUB ではなくアクション型）。 */
 export const COLOR_GAIN_STUBS = [
   'ALL_COLOR', 'ACCE_SIGNI_ALL_COLOR', 'GAIN_LRIG_COLOR', 'INHERIT_UNDER_SIGNI_COLOR', 'FIELD_ENERGY_SIGNI_GAIN_COLOR', 'ENERGY_NON_COLORLESS_ALL_COLORS',
-  /** 色ではなくクラス＝「このシグニはすべてのクラスを持つ」。同じ仕組み（順番・能力喪失・効果の途中の作り直し）に乗せる。 */ 'ALL_CLASS',
+  /** 色ではなくクラス＝「このシグニはすべてのクラスを持つ」。同じ仕組み（順番・能力喪失・効果の途中の作り直し）に乗せる。 */ 'ALL_CLASS', 'GRANT_SIGNI_CLASS',
 ] as const;
 
 /**
@@ -55,6 +55,8 @@ export const COLOR_SOURCE_CARDS: ReadonlySet<string> = new Set([
   'WX11-032', 'WX14-017', 'WX22-025', 'WX22-043', 'WXEX2-81', 'WXDi-P06-040', 'WXDi-P12-010', 'WXDi-P16-058', 'WXK05-029',
   // 「すべてのクラスを持つ」
   'WX21-021',
+  // 「＜X＞を持つ」
+  'WX21-Re03',
 ]);
 
 /** そのプレイヤーの「色の変化」の発生源の鍵（場の発生源＝個体番号／1回きりの変化＝`o:`・`x:` ＋個体番号）。 */
@@ -252,7 +254,7 @@ export function applyColorChanges(
 
     const lost = new Set<string>(fieldSigniStacks(st).map(s => s?.at(-1)).filter((n): n is string => !!n && !!perCardLossOf(st, n)));
     const signi = fieldSigniStacks(st).map(s => s?.at(-1)).filter((n): n is string => !!n);
-    if (signi.some(n => (fe.get(n) ?? []).some(e => (COLOR_SOURCE_STUBS as readonly string[]).includes(continuousStub(e)?.id ?? '') || continuousStub(e)?.id === 'ALL_CLASS'))) {
+    if (signi.some(n => (fe.get(n) ?? []).some(e => (COLOR_SOURCE_STUBS as readonly string[]).includes(continuousStub(e)?.id ?? '') || ['ALL_CLASS', 'GRANT_SIGNI_CLASS'].includes(continuousStub(e)?.id ?? '')))) {
       for (const n of collectContinuousAbilitiesRemovedSigni(st, other, turn, fe, m)) lost.add(n);
     }
     const center = st.field.lrig?.at(-1);
@@ -306,6 +308,19 @@ export function applyColorChanges(
       if (lost.has(n) || st.abilities_removed?.includes(n)) continue;
       if ((fe.get(n) ?? []).some(e => continuousStub(e)?.id === 'ALL_CLASS' && checkActiveCondition(acAll(e), st, other, turn, m, n))) {
         push(n, 2, () => setCard(n, { CardClass: ALL_SIGNI_CLASSES }));
+      }
+    }
+    // 🆕2026-12-30＝「このシグニは＜X＞を持つ。（場にあるかぎり有効である）」（`WX21-Re03`・旧＝宣言をどこも読まず効いていなかった）。
+    for (const n of signi) {
+      if (lost.has(n) || st.abilities_removed?.includes(n)) continue;
+      for (const e of fe.get(n) ?? []) {
+        const name = continuousStub(e)?.id === 'GRANT_SIGNI_CLASS' ? continuousStub(e)?.grantSigniClass?.cardClass : undefined;
+        const add = name && (signiClassesOf(ALL_SIGNI_CLASSES).find(c => c.endsWith(`：${name}`)) ?? name);
+        if (!add || !checkActiveCondition(acAll(e), st, other, turn, m, n)) continue;
+        push(n, 2, () => {
+          const now = out.get(n)?.CardClass ?? '';
+          if (!now.includes(add)) setCard(n, { CardClass: now && now !== '-' ? `${now}/${add}` : add });
+        });
       }
     }
     // 「色を得る」＝宣言した色・ルリグの色・下のシグニの色・すべての色。

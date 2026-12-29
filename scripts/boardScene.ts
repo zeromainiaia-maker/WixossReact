@@ -7,6 +7,7 @@
  * - 席＝A が先手側（人間の席）・B が CPU の席。どちらの対話にも CPU の判断が答える。答えを決めたいときは `answer`。
  * - `push` はきっかけを待たずに効果をスタックへ積む。`atk` / `latk` / `summon` / `spell` は対戦と同じ実行関数を通す。
  */
+import { isEnaMultiStripped } from '../src/screens/battle/costs';
 import { getResonaSummonCandidate } from '../src/screens/battle/resonaSummon';
 import type { CardData, PlayerState } from '../src/types';
 import type { CardEffect } from '../src/types/effects';
@@ -33,7 +34,7 @@ export interface SideSetup {
 type Seat = 'A' | 'B';
 export type SceneAct =
   | { push: string; by?: Seat; trig?: string }
-  | { atk: number; by?: Seat } | { latk: true; by?: Seat }
+  | { atk: number; by?: Seat; extraOpZone?: number; targetOpZone?: number } | { latk: true; by?: Seat }
   | { resona: string; pay: { zone: 'hand' | 'energy' | 'field'; index: number; group?: number }[]; zone: number; by?: Seat }
   | { summon: number; zone: number; by?: Seat } | { spell: number; cost?: number[]; by?: Seat }
   | { piece: string; by?: Seat }
@@ -121,7 +122,7 @@ export function createBoardScene(cards: CardData[], effectsOf: (num: string) => 
         } else {
           const m = createHeadlessMatch(structuredClone(row), deps), r = m.row() as any, ctx = m.ctxOf(id);
           const seat = { attacker: r[key], defender: r[other], actor: r[key], opponent: r[other], attackerId: id, defenderId: isA ? SEAT_B : SEAT_A, actorId: id, opponentId: isA ? SEAT_B : SEAT_A, attackerKey: key, actorKey: key, isActorTurn: row.active_user_id === id } as any;
-          if ('atk' in act) await performSigniAttack(act.atk, seat, ctx);
+          if ('atk' in act) await performSigniAttack(act.atk, { ...seat, extraOpZone: act.extraOpZone, targetOpZone: act.targetOpZone }, ctx);
           else if ('advance' in act) await doPhaseAdvance(undefined, ctx, { openEndDiscard: n => act.onDiscard?.(n) });
           else if ('latk' in act) await performLrigAttack(seat, ctx);
           else if ('piece' in act) await performKeyPiece(byNum.get(act.piece)!, new Set(), { ...seat, energyPayPool: [], coinNeeded: 0,
@@ -129,7 +130,7 @@ export function createBoardScene(cards: CardData[], effectsOf: (num: string) => 
           else if ('spell' in act) {
             const energyPayPool = r[key].energy.map((c: string, i: number) => ({ cardNum: c, num: c, source: 'energy', kind: 'energy', index: i, instanceId: c }));
             await performSpell(byNum.get(baseOf(r[key].hand[act.spell]))!, { costIndices: new Set(act.cost ?? []), handIdx: act.spell },
-              { ...seat, energyPayPool, blockedSelf: calcContinuousBlockedActions(r[key], r[other], row.active_user_id === id, ctx.effectsMap, ctx.cardMap).forSelf, enaAllMulti: false, enaMultiStripped: {} }, ctx);
+              { ...seat, energyPayPool, blockedSelf: calcContinuousBlockedActions(r[key], r[other], row.active_user_id === id, ctx.effectsMap, ctx.cardMap).forSelf, enaAllMulti: false, enaMultiStripped: isEnaMultiStripped(r[key], r[other], row.active_user_id === id, ctx.effectsMap, ctx.cardMap) }, ctx);
           } else if ('resona' in act) {
             const cardNum = r[key].lrig_deck.find((x: string) => baseOf(x) === act.resona);
             const candidate = getResonaSummonCandidate(cardNum, r[key], ctx.cardMap, ctx.effectsMap, row.turn_phase === 'MAIN' ? 'MAIN' : 'ATTACK');

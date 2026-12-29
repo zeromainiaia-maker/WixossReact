@@ -7463,13 +7463,14 @@ test('2026-12-12 WXK10-005: 対戦相手のシグニゾーンも指定でき、�
   const zone = designatedZones(applied.otherState)[0];
   const nums = [a, b, c3];
   const pw = (op: PlayerState) => calcFieldPowers(applied.ownerState, op, true, effectsMap, cardMap as Map<string, CardData>);
-  const basePw = (op: PlayerState) => calcFieldPowers(base.ownerState, op, true, effectsMap, cardMap as Map<string, CardData>);
-  eq(pw(applied.otherState).get(nums[zone]), basePw(base.otherState).get(nums[zone])! - 10000, '🔴指定した相手のゾーンのシグニが－10000になっていない');
+  // 基準＝「＋される代わりに－」だけが効いている盤面（【常】の＋も反転する）。
+  const basePw = (op: PlayerState) => calcFieldPowers(pre.ownerState, op, true, effectsMap, cardMap as Map<string, CardData>);
+  eq(pw(applied.otherState).get(nums[zone]), basePw(pre.otherState).get(nums[zone])! - 10000, '🔴指定した相手のゾーンのシグニが－10000になっていない');
   const other = zone === 0 ? 1 : 0;
-  eq(pw(applied.otherState).get(nums[other]), basePw(base.otherState).get(nums[other]), '指定していないゾーンは変わらない');
+  eq(pw(applied.otherState).get(nums[other]), basePw(pre.otherState).get(nums[other]), '指定していないゾーンは変わらない');
   const newcomer = findCard(c => isNumP(c) && !nums.includes(c.CardNum));
   const swapped: Array<string | null> = [...nums]; swapped[zone] = newcomer;
-  eq(pw(withFieldSigni(applied.otherState, swapped)).get(newcomer), basePw(withFieldSigni(base.otherState, swapped)).get(newcomer)! - 10000, '🔴後からそのゾーンに出たシグニに効いていない');
+  eq(pw(withFieldSigni(applied.otherState, swapped)).get(newcomer), basePw(withFieldSigni(pre.otherState, swapped)).get(newcomer)! - 10000, '🔴後からそのゾーンに出たシグニに効いていない');
 }));
 
 // §6.4 O-16（続き455）: 「シグニゾーンを**２つまで**指定し」＝`designated_zone` が1つしか持てず
@@ -48254,12 +48255,13 @@ for (const [effectId, zone, count] of [
   test(`task12(lxx) Batch A ${effectId}: ${zone}のクラス種類数未達では条件不成立`, () => {
     const cardNum = effectId.replace(/-E\d+$/, '');
     const effect = effectsMap.get(cardNum)!.find(e => e.effectId === effectId)!;
-    ok(!!condOf(effect), 'effect-level conditionを持つ');
+    const cond = condOf(effect) ?? effect.activeCondition;
+    ok(!!cond, 'effect-level conditionを持つ');
     const ctx = mkCtx({}, {}, cardNum);
     const low = mkState({ energy: 0, trash: 0 });
     const same = findCard(c => isSigni(c) && (c.CardClass ?? '') === '精武：アーム');
     low[zone].push(...Array(Math.max(1, count - 1)).fill(same));
-    eq(evalUseCondition(condOf(effect)!, low, ctx.otherState, cardMap, cardNum, 'MAIN'), false, '同一クラスだけでは不成立');
+    eq(evalUseCondition(cond as never, low, ctx.otherState, cardMap, cardNum, 'MAIN'), false, '同一クラスだけでは不成立');
   });
 }
 
@@ -93486,7 +93488,7 @@ test('§5.1 V-232: シグニの【トリプルクラッシュ】は3枚クラッ
   //   （live 4効果＝`WDK01-007-E1` / `WX15-032-E1` / `WX18-006-E1` / `WXEX1-33-E2b`）。
   // 🔑**ルリグアタック側は元から正しかった**＝**同じ規則を2箇所に書いた**典型（§4.4 冒頭）。
   const battleSource = battleScreenSource();
-  ok(battleSource.includes('const extraCrashCount = Math.min(Math.max(0, crashesLeft - 1), newOpState.life_cloth.length);')
+  ok(battleSource.includes('const extraWanted = Math.min(Math.max(0, crashesLeft - 1), newOpState.life_cloth.length);')
     && battleSource.includes(': 0) : crashCount;'),
     '🔴シグニアタック側の追加クラッシュが `crashCount` から枚数を出していない（1枚に焼き込まれている）');
   ok(!battleSource.includes('const secondCard = newOpState.life_cloth[newOpState.life_cloth.length - 1];'),
@@ -93494,7 +93496,7 @@ test('§5.1 V-232: シグニの【トリプルクラッシュ】は3枚クラッ
   // ルリグアタック側（元から正しい）も一緒に固定する＝片方だけ直す事故を止める。
   // 🆕§5.6 `C-9` `R-06`（2026-09-17）＝ルリグ側の枚数判定は `getLrigAttackCrashState` へ出した
   //   （トリプルだけ CONTINUOUS 付与を読み落としていたため）。**枚数の出どころは変わらず「規則の値−1」**。
-  ok(battleSource.includes("Math.min(lrigCrash.crashCount - 1, lifeAfterCrash.length)"),
+  ok(battleSource.includes("'damage', lrigCrash.crashCount") && battleSource.includes("Math.min(lifeCrashAllowed - 1, lifeAfterCrash.length)"),
     '🔴ルリグアタック側の追加クラッシュ枚数が消えている');
 });
 
@@ -118185,6 +118187,199 @@ test('v1.105 「すべてのシグニをデッキに置く」は、効果を受�
     eq(r.otherState.deck.length, c.otherState.deck.length + 2, `🔴${n}: デッキの枚数`);
   }
 }));
+
+// ── v1.106（2026-12-30）公式FAQの未読716問を盤面で動かして見つけたもの ──
+const sc1106 = () => {
+  const s = createBoardScene([...cardMap.values()], n => effectsMap.get(n)), H = 'host_state', G = 'guest_state';
+  type Row = { host_state: PlayerState; guest_state: PlayerState };
+  const top = (r: Row, k: 'host_state' | 'guest_state', z: number) => r[k].field.signi[z]!.at(-1)!;
+  return {
+    ...s, P: [0, 1, 2, 3, 4].map(l => s.plain(Math.max(1, l))),
+    kw: (k: 'host_state' | 'guest_state', z: number, ...w: string[]) => ({ edit: (r: Row) => { r[k].keyword_grants = { [top(r, k, z)]: w }; } }),
+    under: (k: 'host_state' | 'guest_state', z: number, ids: string[]) => ({ edit: (r: Row) => { r[k].field.signi[z] = [...ids.map((x, i) => `${x}#9${i}`), ...r[k].field.signi[z]!]; } }),
+    atkA: { phase: 'ATTACK_SIGNI', active: 'A' as const }, atkB: { phase: 'ATTACK_SIGNI', active: 'B' as const }, H, G,
+    pow: (r: { row: BattleStateRow }, id: string) => {
+      const m = buildBattleMaterials({ bs: r.row, cards: [...cardMap.values()], userId: r.row.host_id, baseEffectsMap: new InstanceMap(effectsMap) }).effectivePowers;
+      return m.get(id);
+    },
+    pickLabel: (rx: RegExp) => (pe: { interaction?: { type: string; options?: { id: string; label: string; available?: boolean }[] } }, res: object) => {
+      const o = pe.interaction?.type === 'CHOOSE' ? pe.interaction.options?.find(x => rx.test(x.label) && x.available !== false) : undefined;
+      return o ? { ...res, selected: [o.id] } : res;
+    },
+    at: (l: string[], w: RegExp) => l.findIndex(x => w.test(x)),
+  };
+};
+
+asyncTest('v1.106 公式FAQ WX20-032「ライフクロスは１ターンに１枚まで」は【ダブルクラッシュ】でも守られ、次のアタックでも数える', async () => {
+  const s = sc1106(), P = s.P;
+  const guard = { signi: [null, null, 'WX20-032'] as (string | null)[] };   // 正面はゾーン0＝ゾーン1・2でアタックする
+  // ⚠落ち着いた後まで `steps` を足すと、続けてほかのアタックまで始まる。
+  const life = async (acts: object[]) => (await s.scene({ signi: [null, P[2], P[3]] }, guard, acts as never)).B.life_cloth.length;
+  eq(await life([s.kw('host_state', 1, 'ダブルクラッシュ'), s.atkA, { atk: 1 }]), 4, '🔴【ダブルクラッシュ】で2枚割れた');
+  eq(await life([s.atkA, { atk: 1 }, { atk: 2 }]), 4, '2回目のアタックでは割れない');
+  const lrig = { edit: (r: { host_state: PlayerState }) => { r.host_state.keyword_grants = { [r.host_state.field.lrig[0]]: ['ダブルクラッシュ'] }; } };
+  eq(await life([lrig, { phase: 'ATTACK_LRIG' }, { latk: true }]), 4, '🔴ルリグの【ダブルクラッシュ】で2枚割れた');
+});
+
+asyncTest('v1.106 公式FAQ WXDi-P08-054《ヘスチア》ライフクロスがクラッシュされる場合、代わりにこのシグニをトラッシュに置く（1回分をまとめて）', async () => {
+  const s = sc1106(), P = s.P, A = { signi: ['WXDi-P08-054', null, null] }, B = { signi: [P[4], null, null] };
+  const w = await s.scene(A, B, [s.kw('guest_state', 0, 'ダブルクラッシュ'), s.atkB, { atk: 0, by: 'B' }] as never);
+  const names = `ラ${w.A.life_cloth.length} 場${w.A.field.signi[0]?.length ?? 0} ト${w.A.trash.length}`;
+  eq(names, 'ラ5 場0 ト1', '🔴【ダブルクラッシュ】の2枚分をまとめて防がない');
+  const lost = await s.scene(A, B, [{ edit: (r: { host_state: PlayerState }) => { r.host_state.abilities_removed = [r.host_state.field.signi[0]![0]]; } }, s.atkB, { atk: 0, by: 'B' }] as never);
+  ok(!lost.logs.some(l => l.includes('代わりに') && l.includes('ヘスチア')), '能力を失っていれば働かない');
+});
+
+asyncTest('v1.106 公式FAQ WXEX2-10：相手の手札を見て選ぶシグニは、いれば必ず選ぶ', async () => {
+  const s = sc1106(), P = s.P;
+  const no = (pe: { interaction: { type: string; optional?: boolean } }, res: object) => pe.interaction.type === 'SELECT_TARGET' && pe.interaction.optional ? { ...res, selected: [] } : res;
+  const r = await s.scene({ lrig: ['WXEX2-10'] }, { signi: [P[2], null, null], hand: [P[1]] }, [{ push: 'WXEX2-10-E3' }], { answer: no });
+  eq(r.B.field.signi.filter(z => z?.length).length, 1, '🔴選ばずに断れた');
+});
+
+asyncTest('v1.106 公式FAQ WXDi-P00-039《アミノサン》：相手の効果で－される代わりに＋される（自分の効果・能力喪失は－のまま）', async () => {
+  const s = sc1106(), go = async (...pre: object[]) => {
+    const r = await s.scene({ signi: ['WD11-013', null, null] }, { signi: ['WXDi-P00-039', null, null] }, [...pre, { push: 'WD11-013-E1' }] as never);
+    return (r.B.temp_power_mods ?? []).reduce((n, m) => n + m.delta, 0);
+  };
+  const on = await go();
+  ok(on > 0, `🔴＋にならない（${on}）`);
+  eq(await go({ edit: (r: { guest_state: PlayerState }) => { r.guest_state.abilities_removed = [r.guest_state.field.signi[0]![0]]; } }), -on, '能力を失っていれば－のまま');
+});
+
+asyncTest('v1.106 公式FAQ WX09-021《ヴィックス》・WXK10-005：＋される代わりに－される（あとから付く＋だけ）', async () => {
+  const s = sc1106(), P = s.P;
+  const r = await s.scene({ lrig: ['WX14-003'], signi: ['WX09-021', null, null] }, { signi: [P[4], null, null] }, [{ push: 'WX13-018-E1', by: 'B' }]);
+  const base = await s.scene({ lrig: ['WX14-003'] }, { signi: [P[4], null, null] }, [{ push: 'WX13-018-E1', by: 'B' }]);
+  const sum = (x: PlayerState) => (x.temp_power_mods ?? []).reduce((n, m) => n + m.delta, 0);
+  ok(sum(base.B) > 0, '（前提）＋の効果'); eq(sum(r.B), -sum(base.B), '🔴＋のまま付いた');
+  const pl = [{ push: 'WX13-018-E1', by: 'B' }, { push: 'WXK10-005-E1' }] as never;
+  const old = await s.scene({ lrig: ['WX14-003'] }, { signi: [P[4], null, null] }, pl, { answer: s.pickLabel(/対戦相手/) });
+  ok((old.B.temp_power_mods ?? []).some(m => m.delta > 0), '🔴すでに付いていた＋まで－に変わった');
+});
+
+asyncTest('v1.106 公式FAQ WX21-Re03《ワサビ》：場にあるかぎり＜地獣＞を持つ（＜地獣＞を参照する効果に数えられる）', async () => {
+  const s = sc1106(), r = await s.scene({ signi: ['WX21-Re03', null, null] }, {}, []);
+  const id = r.A.field.signi[0]![0], m = buildBattleMaterials({ bs: r.row, cards: [...cardMap.values()], userId: r.row.host_id, baseEffectsMap: new InstanceMap(effectsMap) });
+  ok(m.cardMap.get(id)?.CardClass.includes('地獣'), `🔴＜地獣＞を持たない（${m.cardMap.get(id)?.CardClass}）`);
+});
+
+asyncTest('v1.106 公式FAQ WXDi-D01-012／014：エナのシグニのクラスが3種類未満なら＋されない', async () => {
+  const s = sc1106();
+  for (const n of ['WXDi-D01-012', 'WXDi-D01-014']) {
+    const go = async (energy: string[]) => { const r = await s.scene({ signi: [n, null, null], energy }, {}, []); return s.pow(r, r.A.field.signi[0]![0])!; };
+    const own = Number(cardMap.get(n)!.Power);
+    eq(await go(['WD01-013']), own, `🔴${n} が条件なしで＋された`);
+    ok(await go(['WX21-015', 'WD01-013']) > own, `${n} は3種類あれば＋される`);
+  }
+});
+
+asyncTest('v1.106 公式FAQ WXK05-001：「効果を受けない」シグニはトラッシュに置いて支払ったことにできない', async () => {
+  const s = sc1106();
+  const seen: boolean[] = [];
+  for (const top of ['WX11-036', s.P[1]]) {
+    await s.scene({}, { signi: [top, null, null] }, [{ edit: (r: { effect_stack: unknown }) => {
+      const effect = { effectId: 'WXK05-001-X', effectType: 'AUTO', timing: ['ON_PLAY'], mandatory: true, duration: 'INSTANT', parseStatus: 'AUTO', action: { type: 'SEQUENCE', steps: [
+        { type: 'STUB', id: 'OPPONENT_PAY_OPTIONAL', opponentSigniTrash: 1 }, { type: 'CONDITIONAL', condition: { type: 'IS_MY_TURN' }, then: { type: 'DRAW', owner: 'self', count: 1 } }] } };
+      r.effect_stack = { turnPlayerId: 'host-a', pendingTurn: [], pendingOpp: [], orderTurnDone: true, orderOppDone: true, queue: [{ id: 'x', playerId: 'host-a', cardNum: 'WXK05-001', effectId: effect.effectId, label: 's', effect }] };
+    } }], { answer: (pe: { interaction: { type: string; options?: { id: string; available?: boolean }[] } }, res: object) => {
+      if (pe.interaction.type === 'CHOOSE') seen.push(!!pe.interaction.options?.some(o => o.available !== false && !/skip|decline|^no$/.test(o.id)));
+      return res;
+    } });
+  }
+  eq(seen.join(), 'false,true', '🔴動かせないシグニで払える（または普通のシグニで払えない）');
+});
+
+asyncTest('v1.106 公式FAQ WX05-025《スイボク》：自身がバニッシュされたときも「そのシグニ」＝自身を場に戻せる', async () => {
+  const s = sc1106(), P = s.P;
+  const r = await s.scene({ lrig: ['WD01-001'], signi: ['WX05-025', null, null], energy: ['WD04-013', 'WD04-013', P[1]] }, { signi: [null, null, P[4]] }, [s.atkB, { atk: 2, by: 'B' }] as never, { answer: s.prefer() });
+  ok(r.A.field.signi.some(z => z?.at(-1)?.startsWith('WX05-025')), '🔴場に戻らない');
+});
+
+asyncTest('v1.106 公式FAQ WXDi-P08-044《ヒデヨシ》：下の2枚を置いて、相手のシグニの【自】【出】【起】を何もしない（ライフバースト・スペルは対象外）', async () => {
+  const s = sc1106(), P = s.P, B = { signi: ['WXDi-P08-044', P[2], null] };
+  const go = (n: number, rx: RegExp, push = 'WD11-013-E1') => s.scene({ signi: [push.split('-E')[0].replace('-BURST', ''), null, null] }, B,
+    [s.under('guest_state', 0, Array(n).fill(P[1])), { push }] as never, { answer: s.pickLabel(rx) });
+  const used = await go(2, /何もしない/);
+  eq(`${used.B.trash.length}/${(used.B.temp_power_mods ?? []).length}/${used.B.field.signi[0]!.length}`, '2/0/1', '🔴能力を打ち消せない');
+  const skip = await go(2, /使わない/);
+  eq(`${skip.B.trash.length}/${(skip.B.temp_power_mods ?? []).length > 0}`, '0/true', '使わなければそのまま解決する');
+  const one = await go(1, /何もしない/);
+  eq(one.B.trash.length, 0, '下が1枚なら使えない');
+  const lb = await go(2, /何もしない/, 'WX05-024-BURST');
+  ok(!lb.logs.some(l => l.includes('打ち消すかを選ぶ')), 'ライフバーストは打ち消せない');
+  ok(used.logs.some(l => l.includes('打ち消すかを選ぶ')), '（前提）選ぶときのログ');
+});
+
+asyncTest('v1.106 公式FAQ WX01-099・WX24-P2-050：ライフバーストのカードは解決が終わってからエナに置かれる', async () => {
+  const s = sc1106(), P = s.P, seen: string[][] = [];
+  const own = await s.scene({ lrig: ['WX14-003'], signi: [P[4], null, null] }, { energy: [P[1]], life: ['WX01-099', 'WX01-099'] }, [s.atkA, { atk: 0 }] as never,
+    { answer: (pe: { interaction: { candidates?: string[] } }, res: object) => { if (pe.interaction.candidates) seen.push(pe.interaction.candidates.map(c => c.split('#')[0])); return res; } });
+  ok(!seen.flat().includes('WX01-099'), '🔴発動中のカード自身が候補に出た');
+  ok(own.B.energy.some(c => c.startsWith('WX01-099')) && own.B.field.check == null, '最後にエナへ置かれる');
+  // 置かれるのは解決のあと＝《スヴァローグ》がライフバーストで場を離れていれば「エナに置かれたとき」は発動しない
+  const run = (life: string) => s.scene({ lrig: ['WX14-003'], signi: ['WX24-P2-050', null, null] }, { energy: [P[1], P[1], P[1]], life: [life, life] }, [s.atkA, { atk: 0 }] as never);
+  const gone = await run('WX13-029');
+  ok(!gone.A.field.signi[0]?.length, '（前提）ライフバーストで場を離れる');
+  const fired = (x: { logs: string[] }) => x.logs.filter(l => l.includes('スヴァローグ') && l.includes('【自】') && !l.includes('アタック時')).length;
+  eq(fired(gone), 0, '🔴場を離れたシグニの【自】が発動した');
+  const stay = await run('WX11-038');
+  eq(fired(stay), 1, '🔴場に残っていれば1回だけ発動する');
+});
+
+asyncTest('v1.106 公式FAQ WDA-F03-13：同時にクラッシュされたら、ライフバーストの無いカードが先にエナに置かれる', async () => {
+  const s = sc1106(), P = s.P;
+  for (const life of [[P[1], 'WX11-038'], ['WX11-038', P[1]]]) {
+    const r = await s.scene({ lrig: ['WX14-003'], signi: [P[4], null, null] }, { life }, [s.kw('host_state', 0, 'ダブルクラッシュ'), s.atkA, { atk: 0 }, { steps: 6 }] as never, { answer: s.pickLabel(/選択肢1|引く/) });
+    eq(r.B.energy.map(c => c.split('#')[0]).join(), `${P[1]},WX11-038`, `🔴置かれる順（ライフ ${life.join()}）`);
+  }
+});
+
+test('v1.106 コストで誘発した【自】は、そのコストの能力を最後まで処理してから（公式FAQ WXK09-038 ほか）', () => {
+  const ids = (l: StackEntry[]) => l.map(e => e.effectId).join();
+  const act = { ...mkEntry('起', HOST), effect: { ...mkEntry('起', HOST).effect, effectType: 'ACTIVATED' } } as StackEntry;
+  const st = initStack(HOST, [act, mkEntry('t1', HOST), mkEntry('t2', HOST), mkEntry('o', GUEST)]);
+  eq(st.queue[0]?.effectId, '起', '🔴【起】より先に、コストの【自】の順番を聞かれる');
+  const after = shiftQueue(st).newStack;
+  eq(after.orderTurnDone, false, '【起】が済んだら順番を選べる'); eq(ids(after.pendingTurn), 't1,t2');
+  // 相手のターンに使った【起】も、ターンプレイヤーの【自】より先
+  eq(ids(initStack(GUEST, [act, mkEntry('o', GUEST)]).queue), '起,o', '🔴相手のターンに使った【起】が後回しになる');
+  // 【出】のコスト＝その【出】より前に並べても後ろへ戻る。ほかの【自】とは好きな順
+  const play = mkEntry('出', HOST), paid = { ...mkEntry('コストの自', HOST), afterEntryId: play.id } as StackEntry, other = mkEntry('別', HOST);
+  const s2 = initStack(HOST, [other, play, paid]);
+  eq(ids(confirmTurnOrder(s2, [paid.id, play.id, other.id]).queue), '出,コストの自,別', '🔴コストの【自】が【出】より先');
+  eq(ids(confirmTurnOrder(s2, [play.id, other.id, paid.id]).queue), '出,別,コストの自', '後ろなら好きな順');
+});
+
+test('v1.106 公式FAQ WXK11-020：「対戦相手の効果を受けない」エナは、相手の効果では【マルチエナ】を持つことも得ることもない', () => {
+  const m = cardMap as Map<string, CardData>, SV = [...cardMap.values()].find(c => hasPrintedMultiEna(c) && c.Type === 'シグニ')!.CardNum;
+  const go = (stripper: string | null) => resolveEnaMulti({ ...mkState({ energy: [SV] }), turn_energy_all_multi_ena: 1 as never, color_change_seq: { 'm:turn:1': 99 } },
+    { ...mkState({ signi: [stripper, null, null] }), color_change_seq: { 'm:WXK11-020': 1, 'm:WXK03-002': 1 } }, true, effectsMap, m);
+  eq(go(null).all, true, '（前提）全体に得ている');
+  eq(go('WXK11-020').all, false, '🔴後から得た【マルチエナ】で払える'); ok(!!go('WXK11-020').stripped, '印刷の【マルチエナ】も失う');
+});
+
+asyncTest('v1.106 公式FAQ WX07-006《サタン》：能力を失っている間は「場に出せるシグニは２体まで」が効かない', async () => {
+  const s = sc1106(), P = s.P;
+  const go = async (...pre: object[]) => (await s.scene({ lrig: ['WXK02-001'], signi: [P[1], P[1], null], trash: [P[1]] }, { signi: ['WX07-006', null, null] },
+    [{ phase: 'ATTACK_ARTS' }, ...pre, { push: 'WXK08-003-E1' }] as never, { answer: s.pickLabel(/トラッシュからシグニ/) })).A.field.signi.filter(z => z?.length).length;
+  eq(await go(), 2, '（前提）効いていれば3体目は出ない');
+  eq(await go({ edit: (r: { guest_state: PlayerState }) => { r.guest_state.abilities_removed = [r.guest_state.field.signi[0]![0]]; } }), 3, '🔴能力を失っているのに3体目が出ない');
+});
+
+asyncTest('v1.106 公式FAQ WXK05-001：「トラッシュに移動しない」手札・エナ（WX19-047）では支払えない', async () => {
+  const s = sc1106(), P = s.P, open = async (top: string) => {
+    let n = -1;
+    await s.scene({ lrig: ['WXK05-001'] }, { signi: [top, null, null], hand: [P[1], P[1]], energy: [P[1], P[1], P[1]] }, [{ push: 'WXK05-001-E1' }], {
+      answer: (pe: { interaction: { type: string; options?: { id: string; available?: boolean }[] } }, res: object) => {
+        if (pe.interaction.type === 'CHOOSE' && n < 0) n = pe.interaction.options!.filter(o => o.available !== false && !/skip|decline|^no$/.test(o.id)).length;
+        return res;
+      } });
+    return n;
+  };
+  eq(await open(P[1]), 2, '（前提）手札2枚・エナ3枚のどちらでも払える');
+  ok(await open('WX19-047') <= 0, '🔴動かせない札で払える');
+});
 
 void (async () => {
 for (const t of asyncTestQueue) {

@@ -39,6 +39,7 @@ import {resolveNextPhaseWithSkips, resolveNextPhaseAfterAttack, resolveNextPhase
 import {resolveTurnHandover} from '../turnHandover';
 import {allZoneBurstGrantMatches, hasNativeLifeBurst} from '../allZoneBurst';
 import {isLifeBurstSuppressed} from '../lifeBurstSuppress';
+import { crashedCardThatGoesFirst } from '../crashOrder';
 import {burstDeclareWaiting} from '../burstDeclare';
 import {performAssistGrow as performAssistGrowImpl} from './performAssistGrow';
 import {performLrigAttack as performLrigAttackImpl} from './performLrigAttack';
@@ -869,15 +870,17 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
 
   // ─── ライフバースト確認（チェックゾーンのカードを処理）───
   if (cpuSt.field?.check) {
-    const cardNum = cpuSt.field.check;
+    const burstFires = (cardNum: string) => effectiveHasBurst(cardNum, cpuSt, CPU_PLAYER_ID)
+      && !isLifeBurstSuppressed(cardNum, cpuSt, huSt, !isCpuTurnNow, effectsMap, battleCardMap);
+    // 同時にクラッシュされた中にライフバーストの発動しないカードがあれば、それが先（`crashOrder.ts`）。
+    const cardNum = (cpuSt.burst_declared ? undefined : crashedCardThatGoesFirst([cpuSt.field.check, ...(cpuSt.pending_crashed_cards ?? [])], burstFires)) ?? cpuSt.field.check;
     const burstCard = battleCardMap.get(cardNum);
     // LIFE_BURST効果があれば発動する（対人戦と同じ共通処理：ON_LIFE_CRASHED・CRASH_TO_TRASH_INSTEADを含む）
     // WD14-001: 付与された【ライフバースト】も含めて判定
-    const burstSuppressed = isLifeBurstSuppressed(cardNum, cpuSt, huSt, !isCpuTurnNow, effectsMap, battleCardMap);
-    const hasBurst = effectiveHasBurst(cardNum, cpuSt, CPU_PLAYER_ID) && !burstSuppressed;
+    const hasBurst = burstFires(cardNum);
     if (burstDeclareWaiting(cpuSt, bs)) return;
     if (!cpuSt.burst_declared) appendBattleLogs([`[CPU] ライフクロスをオープン: ${burstCard?.CardName ?? cardNum}${hasBurst ? '（ライフバースト発動）' : '（ライフバーストなし）'}`]);
-    await performLifeBurstResponse(hasBurst, undefined, {
+    await performLifeBurstResponse(hasBurst, cardNum === cpuSt.field.check ? undefined : cardNum, {
       owner: cpuSt, opponent: huSt,
       ownerId: CPU_PLAYER_ID, ownerKey: 'guest_state',
     });

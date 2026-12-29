@@ -40,7 +40,7 @@ export { matchesFilter, getCardNum, cardOf, removeFromField, evalUseCondition, p
 import { moveFieldSigniFacedown } from './facedownSigni';
 import { applyCoinGain, COIN_CAP_LOG } from './coinGain';
 import { BANISHED_STAYED } from './boardDiff';
-import { oppPowerGuardedNums, distinctCardPicks, collectContinuousAbilitiesRemovedSigni, BANISH_SHIELD_PICK, banishShieldContenders, banishSubstitutePaidNames, gainedStub, isCrossZone, isDamageUnreplaceable, isAllSigniAbilityGainBlocked, aliveKeywordGrants, calcFieldPowers, collectBanishPreventShield, consumeBanishPreventShield, activeKeyAbilitySources, oppMoveImmunityBlocksCrash, isEffectDamagePreventedByOpp, collectFrozenBanishOverrides, collectOppSigniLeaveToTrash, leaveToTrashWindowApplies, checkActiveCondition, collectBanishSubstitutes, collectMultiAcceLimits, collectForcePlaceFrontZones, applyRearrangeFrontRequirement, extractBlockActions, getCrossConditionText, keySlotCardNums, matchesStateFilter } from './effectEngine';
+import { oppMinusToPlusNums, plusToMinusMode, oppPowerGuardedNums, distinctCardPicks, collectContinuousAbilitiesRemovedSigni, BANISH_SHIELD_PICK, banishShieldContenders, banishSubstitutePaidNames, gainedStub, isCrossZone, isDamageUnreplaceable, isAllSigniAbilityGainBlocked, aliveKeywordGrants, calcFieldPowers, collectBanishPreventShield, consumeBanishPreventShield, activeKeyAbilitySources, oppMoveImmunityBlocksCrash, isEffectDamagePreventedByOpp, collectFrozenBanishOverrides, collectOppSigniLeaveToTrash, leaveToTrashWindowApplies, checkActiveCondition, collectBanishSubstitutes, collectMultiAcceLimits, collectForcePlaceFrontZones, applyRearrangeFrontRequirement, extractBlockActions, getCrossConditionText, keySlotCardNums, matchesStateFilter } from './effectEngine';
 import type { BanishSubstituteOption } from './effectEngine';
 import { deployLimitBlockReason, deployLimitLogMessage, effectPlacementSource, selfRestrictBlocksPlacement, type DeployBlockReason } from './deployLimit';
 import { allowedLifeCrashCount } from './lifeCrashGate';
@@ -3509,7 +3509,8 @@ function enforcePowerImmunity(ctx: ExecCtx, result: ExecResult): ExecResult {
   return { ...result, ownerState, otherState, logs: [...result.logs, '効果を受けないシグニのパワーは変わらない'] };
 }
 
-function stampPowerModSources<T extends { ownerState: PlayerState; otherState: PlayerState }>(ctx: ExecCtx, res: T): T {
+function stampPowerModSources<T extends { ownerState: PlayerState; otherState: PlayerState; logs: string[] }>(ctx: ExecCtx, res: T): T {
+  const flipped = new Map<string, number>();
   // 🆕2026-12-26＝「誰の効果か」も刻む（`byOpponent`）。旧＝読む側が効果元の札の居場所から当てていて、札が見つからない・相手の札を使った
   //   ときに「対戦相手の効果によって－されない」が効かなかった。
   const src = ctx.sourceCardNum;
@@ -3517,6 +3518,25 @@ function stampPowerModSources<T extends { ownerState: PlayerState; otherState: P
     let out = after;
     let guard: { minus: Set<string>; plus: Set<string> } | null | undefined;
     // 守りは**付けた時点の盤面**で見る（公式FAQ `WXK06-024`＝守りの宣言元が同じ効果で場を離れても、さかのぼって付かない）。
+    // 🆕2026-12-30（`WXDi-P00-039-E1`）＝「対戦相手の効果によって－される場合、代わりに＋される」＝付ける時点で符号を変える。
+    let flip: Set<string> | undefined;
+    let plusMode: 'own' | 'any' | 'none' | undefined;
+    const flips = (m: { cardNum: string; delta: number; baseSet?: boolean; byOpponent?: boolean }): boolean => {
+      if (m.baseSet || !m.delta || !ctx.effectsMap) return false;
+      if (m.delta > 0) {
+        // 「＋される場合、代わりに－される」（公式FAQ `WX09-021`・`WXK10-005`＝あとから付く＋だけ。すでに付いた分は変わらない）。
+        const foe = byOpponent ? res.ownerState : res.otherState;
+        plusMode ??= plusToMinusMode(after, foe, byOpponent ? ctx.isOwnerTurn === false : ctx.isOwnerTurn !== false, ctx.effectsMap, ctx.cardMap) ?? 'none';
+        if (plusMode === 'none' || (plusMode === 'own' && (m.byOpponent ?? byOpponent))) return false;
+        flipped.set(m.cardNum, m.delta);
+        return true;
+      }
+      if (!(m.byOpponent ?? byOpponent)) return false;
+      flip ??= oppMinusToPlusNums(after, res.ownerState, ctx.isOwnerTurn === false, ctx.effectsMap, ctx.cardMap);
+      if (!flip.has(m.cardNum)) return false;
+      flipped.set(m.cardNum, m.delta);
+      return true;
+    };
     const guardedOf = (cardNum: string): { guarded?: ('minus' | 'plus')[] } => {
       if (guard === undefined) guard = ctx.effectsMap ? oppPowerGuardedNums(after, res.ownerState, ctx.isOwnerTurn === false, ctx.effectsMap, ctx.cardMap) : null;
       const g = guard;
@@ -3526,16 +3546,22 @@ function stampPowerModSources<T extends { ownerState: PlayerState; otherState: P
       const now = after[k];
       if (!now || now === before[k]) continue;
       const old = new Set<unknown>(before[k] ?? []);
-      if (!now.some(m => !old.has(m) && ((src && m.srcCardNum === undefined) || m.byOpponent === undefined || (byOpponent && m.guarded === undefined)))) continue;
+      if (!now.some(m => !old.has(m) && ((src && m.srcCardNum === undefined) || m.byOpponent === undefined || (byOpponent && m.guarded === undefined) || flips(m)))) continue;
       const srcType = srcTypeOf(ctx);
       out = { ...out, [k]: now.map(m => (old.has(m) ? m
-        : { ...m, byOpponent: m.byOpponent ?? byOpponent, ...(byOpponent && m.byOpponent !== false && m.guarded === undefined ? guardedOf(m.cardNum) : {}),
+        : { ...m, ...(flips(m) ? { delta: -m.delta } : {}), byOpponent: m.byOpponent ?? byOpponent, ...(byOpponent && m.byOpponent !== false && m.guarded === undefined ? guardedOf(m.cardNum) : {}),
           ...(src && m.srcCardNum === undefined ? { srcCardNum: src, ...(m.srcType === undefined && srcType ? { srcType } : {}) } : {}) })) };
+    }
+    const fieldMods = after.field_power_mods;
+    if (fieldMods && fieldMods !== before.field_power_mods) {
+      const old = new Set<unknown>(before.field_power_mods ?? []);
+      if (fieldMods.some(m => !old.has(m) && flips(m))) out = { ...out, field_power_mods: fieldMods.map(m => (!old.has(m) && flips(m) ? { ...m, delta: -m.delta } : m)) };
     }
     return out;
   };
   const ownerState = side(ctx.ownerState, res.ownerState, false), otherState = side(ctx.otherState, res.otherState, true);
-  return ownerState === res.ownerState && otherState === res.otherState ? res : { ...res, ownerState, otherState };
+  const logs = [...flipped].map(([n, d]) => `${cardOf(ctx.cardMap, n)?.CardName ?? n}のパワーは${d < 0 ? `－される代わりに＋${-d}` : `＋される代わりに－${d}`}`);
+  return ownerState === res.ownerState && otherState === res.otherState ? res : { ...res, ownerState, otherState, ...(logs.length > 0 ? { logs: [...res.logs, ...logs] } : {}) };
 }
 
 // 発生元カード（ctx.sourceCardNum）の Type を返す（'シグニ'/'スペル'/'アーツ'/'ルリグ' 等）。
@@ -6461,7 +6487,8 @@ function execAddToField(a: AddToFieldAction, ctx: ExecCtx): ExecResult {
   }
   // 「捨てたそのカードを場に出す」等は対象選択を挟まない。triggeringCardNum で1枚に絞った
   // 既存の targetsTriggerSource を、そのまま即時配置の合図としても消費する。
-  if (a.targetsTriggerSource && src.type === 'TRASH_CARD') {
+  // 🔴2026-12-30（公式FAQ `WX05-025`）＝エナゾーンからの「そのシグニを場に出す」も1枚に決まっている＝払ったあとに選ばせない。
+  if (a.targetsTriggerSource && (src.type === 'TRASH_CARD' || (src.type === 'ENERGY_CARD' && !a.optional))) {
     return cands.length > 0 ? done(applyToField(cands, ctx)) : done({ ...ctx, lastProcessedCards: [] });
   }
   // 選べる上限は空きゾーンの数（ライズはシグニの上にも出せるので3）。
@@ -6494,7 +6521,8 @@ function execAddToField(a: AddToFieldAction, ctx: ExecCtx): ExecResult {
       || srcDefined.type === 'ENERGY_CARD');
   // 🔴2026-12-24（公式FAQ `WXDi-P09-030`）＝手札は非公開なので、条件に合うシグニを持っていても**出さないことを選べる**。
   //   旧＝「手札からシグニ１枚を場に出す」で必ず1枚出させられていた（同じ文型の全カードに効く）。
-  const hiddenPickAF = srcDefined.type === 'HAND_CARD' && !a.targetsStored;
+  //   🔴2026-12-30（公式FAQ `WXEX2-10`「手札を見て〜を選び」）＝**相手の手札を見て自分が選ぶ**形は、1枚でもあれば必ず選ぶ。
+  const hiddenPickAF = srcDefined.type === 'HAND_CARD' && !a.targetsStored && (srcDefined.owner === 'self' || oppPicksAF);
   return selectOrInteract(cands, count, (a.optional ?? false) || (src.upToCount ?? false) || hiddenPickAF, scope, a, undefined, ctx, oppPicksAF, { selectionConstraint: src.selectionConstraint });
 }
 
@@ -9053,8 +9081,16 @@ function execSequence(seq: SequenceAction, ctx: ExecCtx): ExecResult {
           //   `nounOfOPO` と**対で直す**（片方だけだと逆翻訳と実機のラベルが食い違う）。
           const handLabelNoun = handFilter?.hasGuard ? '《ガードアイコン》を持つカード'
             : handFilter?.color ? `${handFilter.color}のカード` : '手札';
+          // 🔴2026-12-30（公式FAQ `WXK05-001`）＝「対戦相手の効果によってトラッシュ／デッキに移動しない」領域の札は動かせない＝その払い方は選べない
+          //   （旧＝選べて、1枚も動かないのに払った扱いになっていた）。
+          const handStuck = (n: number, to: 'trash' | 'deck') => n > 0 && oppZoneMoveBlocked('hand', 'opponent', cur, to);
+          const enaStuck = (n: number, to: 'trash' | 'deck') => n > 0 && oppZoneMoveBlocked('energy', 'opponent', cur, to);
           const enSpec = stub.opponentEnergyTrash;
           const enCount = enSpec === 'ALL' ? cur.otherState.energy.length : (enSpec ?? 0);
+          // 🔴2026-12-30（公式FAQ `WX22-025`）＝「効果を受けない」「移動しない」シグニは動かせない＝**払ったことにならない**ので選ばせない
+          //   （旧＝選ぶと場に残ったまま払った扱いになり、ダメージも受けなかった）。
+          const payableSigni = fieldSigniStacks(cur.otherState).map(z => z?.at(-1)).filter((n): n is string => !!n && !isImmovableByEffect(n, cur));
+          const trashableSigni = payableSigni.filter(n => !(cur.otherTrashFieldProtectedNums ?? []).includes(n));
           const options = [
             // ⚠**エナコストを持つときだけ「支払う」枝を出す**（タスク12(ci)）。costColors 非搭載の
             //   STUB（＝原文の回避手段が手札捨て/エナトラッシュ等**のみ**の札。live 68効果中 33効果）で
@@ -9074,7 +9110,7 @@ function execSequence(seq: SequenceAction, ctx: ExecCtx): ExecResult {
                 type: 'TRASH',
                 target: { type: 'HAND_CARD', owner: 'opponent', count: handSpec === 'ALL' ? 'ALL' : handCount, ...(handFilter ? { filter: handFilter } : {}) },
               } as EffectAction),
-              available: eligibleHand.length >= handCount,
+              available: eligibleHand.length >= handCount && !handStuck(handCount, 'trash'),
             }] : []),
             // 🆕§6.4 O-9(a)「対戦相手は手札を**N枚まで**捨ててもよい」＝**枚数が可変**。
             // ⚠all-or-nothing の `opponentHandDiscard` で近似すると **0枚かN枚**に丸まり、
@@ -9091,7 +9127,7 @@ function execSequence(seq: SequenceAction, ctx: ExecCtx): ExecResult {
                     type: 'TRASH',
                     target: { type: 'HAND_CARD', owner: 'opponent', count: k, ...(handFilter ? { filter: handFilter } : {}) },
                   } as EffectAction),
-                  available: eligibleHand.length >= k,
+                  available: eligibleHand.length >= k && !handStuck(k, 'trash'),
                 }))
               : []),
             ...(enSpec !== undefined && (enCount > 0 || enSpec === 'ALL') ? [{
@@ -9102,7 +9138,7 @@ function execSequence(seq: SequenceAction, ctx: ExecCtx): ExecResult {
                 target: { type: 'ENERGY_CARD', owner: 'opponent', count: enSpec === 'ALL' ? 'ALL' : enCount },
                 opponentSelects: true,   // 🔴2026-12-24（報告 `c3a6a1da`）＝払うのは対戦相手＝選ぶのも対戦相手（旧＝効果の持ち主が選んでいた）
               } as EffectAction),
-              available: cur.otherState.energy.length >= enCount,
+              available: cur.otherState.energy.length >= enCount && !enaStuck(enCount, 'trash'),
             }] : []),
             // 🆕2026-11-27（`O-548`・`WX26-P2-009`）＝「自分のライフクロス１枚をトラッシュに置かないかぎり」。
             ...(stub.opponentLifeTrash !== undefined && stub.opponentLifeTrash > 0 ? [{
@@ -9122,9 +9158,9 @@ function execSequence(seq: SequenceAction, ctx: ExecCtx): ExecResult {
               action: payBranch({
                 type: 'TRASH',
                 target: { type: 'SIGNI', owner: 'opponent', count: stub.opponentSigniTrash, filter: { cardType: 'シグニ' } },
-                opponentSelects: true,
+                opponentSelects: true, fixedCardNums: trashableSigni,
               } as EffectAction),
-              available: fieldSigniStacks(cur.otherState).filter(s => s && s.length > 0).length >= stub.opponentSigniTrash,
+              available: trashableSigni.length >= stub.opponentSigniTrash,
             }] : []),
             ...(stub.opponentSigniToDeckTop !== undefined && stub.opponentSigniToDeckTop > 0 ? [{
               id: 'signiToDeckTop',
@@ -9134,9 +9170,9 @@ function execSequence(seq: SequenceAction, ctx: ExecCtx): ExecResult {
                 source: { type: 'SIGNI', owner: 'opponent', count: stub.opponentSigniToDeckTop, filter: { cardType: 'シグニ' } },
                 shuffle: false,
                 position: 'top',
-                opponentSelects: true,
+                opponentSelects: true, pickableCardNums: payableSigni,
               } as EffectAction),
-              available: fieldSigniStacks(cur.otherState).filter(s => s && s.length > 0).length >= stub.opponentSigniToDeckTop,
+              available: payableSigni.length >= stub.opponentSigniToDeckTop,
             }] : []),
             // 「エナゾーンのカードと手札を合計N枚デッキの一番上に置く」枝（タスク12(lxi) 第11波・`WXK06-067-E1`）。
             // ⚠**ゾーンを跨ぐ単一プール**＝「手札からN枚」「エナからN枚」の2枝に割ると内訳の自由度を失う
@@ -9151,7 +9187,8 @@ function execSequence(seq: SequenceAction, ctx: ExecCtx): ExecResult {
                 position: 'top',
                 opponentSelects: true,
               } as EffectAction),
-              available: cur.otherState.hand.length + cur.otherState.energy.length >= stub.opponentHandOrEnergyToDeckTop,
+              available: (handStuck(1, 'deck') ? 0 : cur.otherState.hand.length)
+                + (enaStuck(1, 'deck') ? 0 : cur.otherState.energy.length) >= stub.opponentHandOrEnergyToDeckTop,
             }] : []),
             // ⚠可変枚数（§6.4 O-9(a)）では skip が **「0枚捨てる」**＝原文の合法な選択肢なので、
             //   「支払わない」ではなく枚数の言葉で出す（0枚も選べることが実機で判別できるようにする）。
@@ -10808,7 +10845,8 @@ function execTransferToDeck(a: TransferToDeckAction, ctx: ExecCtx): ExecResult {
   if (src.type === 'HAND_OR_ENERGY_CARD') {
     const handCandsHE = handCandidates(state, src.filter, ctx.cardMap, ctx.treatAsClassAllZones);
     const enCandsHE = state.energy.filter(n => matchesFilter(cardOf(ctx.cardMap, n), src.filter));
-    const candsHE = [...handCandsHE, ...enCandsHE];
+    // 「対戦相手の効果によって…デッキに移動しない」領域の札は候補にしない。
+    const candsHE = [...(oppZoneMoveBlocked('hand', src.owner, ctx, 'deck') ? [] : handCandsHE), ...(oppZoneMoveBlocked('energy', src.owner, ctx, 'deck') ? [] : enCandsHE)];
     const scopeHE: TargetScope = src.owner === 'self' ? 'self_hand_energy' : 'opp_hand_energy';
     const applyHandOrEnergyToDeck = (selected: string[], c: ExecCtx): ExecCtx => {
       const s = ownerState(src.owner, c);
@@ -10900,6 +10938,7 @@ function execTransferToDeck(a: TransferToDeckAction, ctx: ExecCtx): ExecResult {
       const autoTTD = ctx.triggeringCardNum ?? ctx.sourceCardNum;
       cands = autoTTD ? cands.filter(n => n === autoTTD) : [];
     }
+    if (a.pickableCardNums) cands = cands.filter(n => a.pickableCardNums!.includes(n));
     if (a.fixedCardNums) cands = cands.filter(n => a.fixedCardNums!.includes(n));
     const count = src.count === 'ALL' ? cands.length : resolveNum(src.count);
     const scope: TargetScope = anyTTD ? anyTTD.scope : src.owner === 'self' ? 'self_field' : 'opp_field';
@@ -15720,6 +15759,10 @@ function resumeSelectTargetImpl(
   // 🆕2026-12-05 §5.3 `O-584`＝効果で複合条件のライズを出す途中の選択（下に置くシグニ・下に重ねる材料）。
   if (pending.thenAction.type === 'STUB' && (pending.thenAction as StubAction).id === 'INTERNAL_RISE_EFFECT_PLACE') {
     return resumeRiseEffectSelection(String((pending.thenAction as StubAction).value ?? '{}'), selected, cur);
+  }
+  // 🆕2026-12-30（`WXDi-P08-044-E1`）＝相手が選んだ「このシグニの下のカード」をまとめてトラッシュへ。
+  if (pending.thenAction.type === 'STUB' && (pending.thenAction as StubAction).id === 'INTERNAL_NEGATE_ABILITY_PAID') {
+    return executeAction(pending.thenAction, { ...cur, lastProcessedCards: selected });
   }
   if (pending.thenAction.type === 'STUB' && (pending.thenAction as StubAction).id === 'INTERNAL_TRASH_UNDER_SIGNI') {
     const signi = cur.ownerState.field.signi.map(stack => stack ? stack.filter(n => !selected.includes(n)) : stack) as (string[] | null)[];

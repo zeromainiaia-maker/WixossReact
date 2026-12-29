@@ -3719,6 +3719,8 @@ export interface PlaceLrigsUnderCenterAction {
 
 // トラッシュ/エナ/フィールドからデッキへ移動
 export interface TransferToDeckAction {
+  /** 🆕2026-12-30＝選べる場のシグニをこの中に絞る（engine が実行時に書く）。⚠`fixedCardNums` は「この全部を動かす」。 */
+  pickableCardNums?: string[];
   type: 'TRANSFER_TO_DECK';
   source: EffectTarget;
   shuffle: boolean;
@@ -6218,6 +6220,11 @@ export interface StubAction {
   changeSigniColor?: { color: string; filter?: TargetFilter };
   /** `GRANT_SIGNI_CLASS`＝このシグニが得る＜クラス＞（原文「このシグニは＜X＞を持つ」）。 */
   grantSigniClass?: { cardClass: string };
+  /** `NEGATE_OPP_SIGNI_ABILITY_BY_UNDER_TRASH`（`WXDi-P08-044-E1`）＝打ち消すためにこのシグニの下から置く枚数。 */
+  underTrashCount?: number;
+  /** `INTERNAL_ASK_NEGATE_ABILITY`（engine 内部）＝打ち消しを使えるシグニ／使われなかったときに解決する元の能力。 */
+  negaters?: { cardNum: string; count: number }[];
+  negatedAction?: EffectAction;
   /** `DECK_SIGNI_LEVEL_OVERRIDE`＝デッキ内の＜クラス＞と、参照時に扱うレベル。 */
   deckSigniLevelOverride?: { story: string; level: number; optional?: boolean };
   /**

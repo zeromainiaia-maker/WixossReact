@@ -29,14 +29,16 @@ export function StackOrderModal(p: StackOrderModalProps) {
     .map(id => myPending.find(e => e.id === id))
     .filter((e): e is NonNullable<typeof e> => !!e);
 
+  // コストで誘発した【自】は、その能力より前へは動かせない（`effectStack.keepAfter` と同じ決まり）。
+  const stuck = (idx: number) => idx > 0 && ordered[idx]?.afterEntryId === ordered[idx - 1]?.id;
   const moveUp = (idx: number) => {
-    if (idx === 0) return;
+    if (idx === 0 || stuck(idx)) return;
     const next = [...stackOrderIds];
     [next[idx - 1], next[idx]] = [next[idx], next[idx - 1]];
     setStackOrderIds(next);
   };
   const moveDown = (idx: number) => {
-    if (idx >= stackOrderIds.length - 1) return;
+    if (idx >= stackOrderIds.length - 1 || stuck(idx + 1)) return;
     const next = [...stackOrderIds];
     [next[idx], next[idx + 1]] = [next[idx + 1], next[idx]];
     setStackOrderIds(next);
@@ -78,16 +80,16 @@ export function StackOrderModal(p: StackOrderModalProps) {
                   )}
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                  <button onClick={() => moveUp(idx)} disabled={idx === 0 || loading}
+                  <button onClick={() => moveUp(idx)} disabled={idx === 0 || stuck(idx) || loading}
                     style={{ padding: '2px 8px', borderRadius: 4, border: 'none',
-                      backgroundColor: idx === 0 ? C.disabled : C.bgButton,
-                      color: C.text, cursor: idx === 0 ? 'default' : 'pointer', fontSize: 12 }}>
+                      backgroundColor: idx === 0 || stuck(idx) ? C.disabled : C.bgButton,
+                      color: C.text, cursor: idx === 0 || stuck(idx) ? 'default' : 'pointer', fontSize: 12 }}>
                     ↑
                   </button>
-                  <button onClick={() => moveDown(idx)} disabled={idx >= ordered.length - 1 || loading}
+                  <button onClick={() => moveDown(idx)} disabled={idx >= ordered.length - 1 || stuck(idx + 1) || loading}
                     style={{ padding: '2px 8px', borderRadius: 4, border: 'none',
-                      backgroundColor: idx >= ordered.length - 1 ? C.disabled : C.bgButton,
-                      color: C.text, cursor: idx >= ordered.length - 1 ? 'default' : 'pointer', fontSize: 12 }}>
+                      backgroundColor: idx >= ordered.length - 1 || stuck(idx + 1) ? C.disabled : C.bgButton,
+                      color: C.text, cursor: idx >= ordered.length - 1 || stuck(idx + 1) ? 'default' : 'pointer', fontSize: 12 }}>
                     ↓
                   </button>
                 </div>
