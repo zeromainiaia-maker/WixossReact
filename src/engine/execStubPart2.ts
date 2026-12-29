@@ -828,7 +828,7 @@ export function execStubPart2(
     // シグニをフィールドへ（空きゾーンへ順番に配置）
     const fieldRSTF = [...newOwnerRSTF.field.signi] as (string[] | null)[];
     for (const cn of signiRSTF) {
-      const emptyZoneRSTF = openSigniZones({ ...newOwnerRSTF, field: { ...newOwnerRSTF.field, signi: fieldRSTF } })[0] ?? -1;
+      const emptyZoneRSTF = openSigniZones({ ...newOwnerRSTF, field: { ...newOwnerRSTF.field, signi: fieldRSTF } }, ctx.cardMap)[0] ?? -1;
       if (emptyZoneRSTF >= 0) {
         fieldRSTF[emptyZoneRSTF] = [cn];
         const di = newOwnerRSTF.deck.indexOf(cn);
@@ -1007,7 +1007,7 @@ export function execStubPart2(
     const seenLTSTF = [...new Set([deckLTSTF[0], deckLTSTF[deckLTSTF.length - 1]])];
     const restLTSTF = { type: 'STUB', id: 'INTERNAL_LOOKED_REST_TO_HAND', value: JSON.stringify(seenLTSTF) } as StubAction as EffectAction;
     const signiLTSTF = seenLTSTF.filter(cn => isSigniCard(cardOf(ctx.cardMap, cn)));
-    const zoneLTSTF = openSigniZones(ctx.ownerState).length > 0;
+    const zoneLTSTF = openSigniZones(ctx.ownerState, ctx.cardMap).length > 0;
     if (signiLTSTF.length === 0 || !zoneLTSTF) return exec(restLTSTF, ctx);
     return needsInteraction(logLooked(ctx, 'デッキの一番上と一番下', seenLTSTF, { note: '（シグニを1枚まで場に出し、残りを手札に加える）' }), {
       type: 'SEARCH', visibleCards: signiLTSTF, lookedCards: seenLTSTF, maxPick: 1, optional: true,
@@ -1658,11 +1658,11 @@ export function execStubPart2(
       : (ctx.lastProcessedCards?.[0] ?? ctx.ownerState.trash.at(-1));
     if (!cnFTCZ) return done(addLog(ctx, 'トラッシュにカードなし'));
     const sFTCZ = ctx.ownerState;
-    if (!canPlaceInSigniZone(sFTCZ, 1)) return done(addLog(ctx, '中央のシグニゾーンにはシグニを配置できない'));
+    if (!canPlaceInSigniZone(sFTCZ, 1, ctx.cardMap)) return done(addLog(ctx, '中央のシグニゾーンにはシグニを配置できない'));
     // 🔴2026-12-26（公式FAQ `WXDi-P03-087`）＝効果で出すときも、レベル・リミットを超える／中央にすでにシグニがあるなら場に出ない。
     //   旧＝どちらも見ず、中央のシグニを（原文に無い）バニッシュしてまで出していた。
     const nameFTCZ = cardOf(ctx.cardMap, cnFTCZ)?.CardName ?? cnFTCZ;
-    if (!openSigniZones(sFTCZ).includes(1)) return done(addLog(ctx, `中央のシグニゾーンが空いていないため${nameFTCZ}を場に出せない`));
+    if (!openSigniZones(sFTCZ, ctx.cardMap).includes(1)) return done(addLog(ctx, `中央のシグニゾーンが空いていないため${nameFTCZ}を場に出せない`));
     const blockedFTCZ = deployLimitBlockReason({
       placingState: sFTCZ, opponentState: ctx.otherState, cardNum: cnFTCZ, cardMap: ctx.cardMap, effectsMap: ctx.effectsMap,
       contCountCap: ctx.deployCountCapSelf, lrigLimit: ctx.lrigLimitSelf, isPlacingOwnerTurn: ctx.isOwnerTurn, zoneIndex: 1,
@@ -3546,7 +3546,7 @@ export function execStubPart2(
       //   ＝シードのカードが消えた（自己対戦の `VANISH`＝《満開の巫女　ユキ》の【起】で、シグニのいるゾーンのシードを選んだ）。
       return done(addLog(ctxIBS, `開花：ゾーン${zoneIdxIBS + 1}にシグニあり（開花不可）`));
     }
-    if (!canPlaceInSigniZone(ctxIBS.ownerState, zoneIdxIBS)) {
+    if (!canPlaceInSigniZone(ctxIBS.ownerState, zoneIdxIBS, ctx.cardMap)) {
       return done(addLog(ctxIBS, `開花：ゾーン${zoneIdxIBS + 1}にはシグニを配置できない（開花不可）`));
     }
     const seedCardDataIBS = ctxIBS.cardMap.get(seedCardIBS);
@@ -3776,7 +3776,7 @@ export function execStubPart2(
     // 表向きにする。公式FAQ＝スペルはシグニゾーンに単独で存在できない→トラッシュ／ゾーンにシグニがいれば**どちらか**をトラッシュに置く。
     //   🔴旧はゾーンのシグニを上書きしていた（下のカードごと消えた）。
     const topFF = ctx.ownerState.field.signi[pfFF.zoneIndex]?.at(-1);
-    if (isSigniCard(cardFF) && topFF && !stub.fixedCardNums && canPlaceInSigniZone(ctx.ownerState, pfFF.zoneIndex)) {
+    if (isSigniCard(cardFF) && topFF && !stub.fixedCardNums && canPlaceInSigniZone(ctx.ownerState, pfFF.zoneIndex, ctx.cardMap)) {
       return needsInteraction(addLog(ctx, `${nameFF}を表向きにする（シグニゾーン${pfFF.zoneIndex + 1}にシグニが2体＝どちらかをトラッシュに置く）`), {
         type: 'CHOOSE', count: 1,
         options: [
@@ -3787,7 +3787,7 @@ export function execStubPart2(
     }
     fdFF[pfFF.zoneIndex] = null;
     let sFF: PlayerState = { ...clearedFF, field: { ...clearedFF.field, facedown_signi: fdFF } };
-    if (!isSigniCard(cardFF) || !canPlaceInSigniZone(ctx.ownerState, pfFF.zoneIndex) || (topFF && stub.fixedCardNums?.includes(pfFF.cardNum))) {
+    if (!isSigniCard(cardFF) || !canPlaceInSigniZone(ctx.ownerState, pfFF.zoneIndex, ctx.cardMap) || (topFF && stub.fixedCardNums?.includes(pfFF.cardNum))) {
       return done(addLog({ ...ctx, ownerState: settleFlippedSigni({ ...sFF, trash: [...sFF.trash, pfFF.cardNum] }, []) }, `${nameFF}を表向きにする→トラッシュへ`));
     }
     let cFF = ctx;

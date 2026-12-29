@@ -32,7 +32,7 @@ export function summonZoneBlock(p: {
     const forced = collectForcePlaceFrontZones(op, my, cardMap, effectsMap, !p.isActorTurn);
     if (forced.size > 0 && !forced.has(zoneIndex)) return 'FORCE_FRONT';
   }
-  if (!p.riseOnField && !resolveSigniZonePlacement(my, zoneIndex).allowed) return 'ZONE_BLOCKED';
+  if (!p.riseOnField && !resolveSigniZonePlacement(my, zoneIndex, cardMap).allowed) return 'ZONE_BLOCKED';
   return null;
 }
 

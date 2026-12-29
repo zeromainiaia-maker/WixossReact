@@ -1,4 +1,4 @@
-import type { CardData, PlayerState } from '../types';
+import type { BattleStateRow, CardData, PlayerState } from '../types';
 import { isPieceType } from '../utils/cardType';
 import type { CardEffect, StubAction } from '../types/effects';
 import { pairedFaceOf } from '../utils/deckBuildLimits';
@@ -116,6 +116,8 @@ export function enforceResonaZoneRule(
   state: PlayerState,
   cardMap: Map<string, CardData>,
   effectsMap?: Map<string, CardEffect[]>,
+  /** シグニ（レゾナ・シグニのクラフト）だけを戻す＝使用中のアーツ・スペルのクラフトには触らない（`settleSigniZones`）。 */
+  signiOnly = false,
 ): PlayerState {
   let moved = false;
   // 🔴2026-12-23（公式FAQ `WX19-002`）＝場で別のシグニになっていたレゾナ（《サーバント　ＺＥＲＯ》ほか）は、場を離れたら**元のレゾナに戻り**ルリグデッキへ。
@@ -137,7 +139,9 @@ export function enforceResonaZoneRule(
     if (!cards?.length) continue;
     const kept: string[] = [];
     for (const num of cards) {
-      const dest = resonaLeaveDestination(outOfFieldNum(num), cardMap, effectsMap);
+      const real = outOfFieldNum(num);
+      const dest = signiOnly && !/シグニ|レゾナ/.test((cardMap.get(real) ?? cardMap.get(real.split('#')[0]))?.Type ?? '') ? null
+        : resonaLeaveDestination(real, cardMap, effectsMap);
       if (dest === 'lrig_deck') { toLrigDeck.push(num); moved = true; continue; }
       if (dest === 'lrig_trash') { toLrigTrash.push(num); moved = true; continue; }
       if (dest === 'exile') { toExcluded.push(num); moved = true; continue; }
@@ -147,7 +151,7 @@ export function enforceResonaZoneRule(
   }
   // 🔴2026-12-21（公式用語集「クラフト」）＝クラフトはルリグデッキとチェックゾーン（と場）にしか居られない＝**アーツ・ピース・スペルの
   //   クラフトも、ルリグトラッシュほかへ置かれる代わりに除外**される（旧＝シグニだけ見ており、使ったあとのアーツ／クラフトがルリグトラッシュに残った）。
-  for (const zone of ['lrig_trash', ...RESONA_ILLEGAL_ZONES] as const) {
+  if (!signiOnly) for (const zone of ['lrig_trash', ...RESONA_ILLEGAL_ZONES] as const) {
     const cards = next[zone] ?? state[zone] ?? [];
     const crafts = cards.filter(n => isCraftNum(outOfFieldNum(n), cardMap));
     if (!crafts.length) continue;
@@ -163,4 +167,24 @@ export function enforceResonaZoneRule(
     lrig_trash: toLrigTrash.length ? [...(next.lrig_trash ?? state.lrig_trash), ...toLrigTrash] : (next.lrig_trash ?? state.lrig_trash),
     excluded: toExcluded.length ? [...(state.excluded ?? []), ...toExcluded] : state.excluded,
   };
+}
+
+/**
+ * 🆕2026-12-30（報告 `7d166a5c`・公式FAQ `WX10-024`「エナゾーンに置かれる代わりにルリグデッキに戻ります」）＝
+ * **効果の解決以外（エナチャージ・リムーブ・コスト・出現条件・ターン終了時）で動いたレゾナ／シグニのクラフトを戻す**。
+ * 🔴旧＝戻すのは効果の解決・バトル・一部のルール処理の終わりだけ＝エナチャージしたレゾナはエナに残り、支払いにも使えた。
+ *
+ * - 誘発を集める処理は、**集める前に**これを通す（戻った札は「エナに置かれた」「トラッシュに置かれた」ではない）。
+ * - それ以外の書き込みは、盤面を書く口（`useBattleSync`／`createHeadlessMatch`）が `settleSigniZonesPatch` で必ず通す。
+ */
+export function settleSigniZones(state: PlayerState, cardMap: Map<string, CardData>): PlayerState {
+  return enforceResonaZoneRule(state, cardMap, undefined, true);
+}
+
+/** 盤面の書き込み（両者の state）に上の1本を通す。変わらなければ同じパッチを返す。 */
+export function settleSigniZonesPatch(patch: Partial<BattleStateRow>, cardMap: Map<string, CardData>): Partial<BattleStateRow> {
+  const host = patch.host_state && settleSigniZones(patch.host_state, cardMap);
+  const guest = patch.guest_state && settleSigniZones(patch.guest_state, cardMap);
+  if (host === patch.host_state && guest === patch.guest_state) return patch;
+  return { ...patch, ...(host ? { host_state: host } : {}), ...(guest ? { guest_state: guest } : {}) };
 }

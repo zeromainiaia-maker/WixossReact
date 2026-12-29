@@ -302,7 +302,7 @@ export function cpuDeployZoneOpen(ctx: CpuMoveCtx, s: PlayerState, zone: number,
   const forced = collectForcePlaceFrontZones(ctx.opponent, s, ctx.cardMap, ctx.effectsMap, false);
   if (forced.size > 0 && !forced.has(zone)) return false;
   // BLOCK_OPP_ZONE_PLACEMENT / REMOVE_SIGNI_ZONE＝配置禁止ゾーンは飛ばす（《無》回避つきは払えるときだけ）。
-  return resolveSigniZonePlacement(s, zone).allowed;
+  return resolveSigniZonePlacement(s, zone, ctx.cardMap).allowed;
 }
 
 /**
@@ -376,7 +376,7 @@ export function listCpuDeploys(ctx: CpuMoveCtx): Extract<CpuMove, { kind: 'deplo
     for (const h of cpuDeployPlaceable(ctx, s, zone, handSignis, budget)) {
       const energy = cpuPaySigniCostEnergy(ctx, s, h.card);
       if (!energy) continue;
-      if (!resolveSigniZonePlacement({ ...s, energy }, zone).allowed) continue;
+      if (!resolveSigniZonePlacement({ ...s, energy }, zone, ctx.cardMap).allowed) continue;
       out.push({ kind: 'deploy', handIndex: h.idx, id: h.id, zone });
     }
   }

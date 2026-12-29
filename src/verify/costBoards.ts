@@ -28,7 +28,7 @@ export class Maker {
     this.byNum = new Map(all.map(c => [c.CardNum, c]));
     // 効果の少ない札から使う（盤面に余計な能力を持ち込まない）
     const w = (c: CardData) => ((c as { effects?: unknown[] }).effects?.length ?? 0) * 2 + (/マルチエナ|ガード/.test(`${c.EffectText}`) || c.Guard === '1' ? 9 : 0) + (/[/／]/.test(c.Color ?? '') ? 3 : 0) + (/シグニ|スペル/.test(c.Type) ? 0 : 1) + lvOf(c) * 0.1;
-    this.pool = all.filter(c => /^(シグニ|スペル|アーツ|レゾナ)$/.test(c.Type)).sort((a, b) => w(a) - w(b));
+    this.pool = all.filter(c => /^(シグニ|スペル|アーツ|レゾナ)$/.test(c.Type) && !(c.Type === 'シグニ' && pairedFaceOf(c.CardNum))).sort((a, b) => w(a) - w(b));
   }
   id(num: string) { this.n += 1; return `${num}#${this.n}`; }
   card(id: string) { return this.byNum.get(id.split('#')[0]); }

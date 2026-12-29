@@ -227,7 +227,6 @@ export async function doPhaseAdvance(upkeepPay: readonly UpkeepPay[] | undefined
       const myFieldAfterCoinCheck = stepOneEND.state.field;
       const myExcludedEND = stepOneEND.state.excluded;
       const myEnergyEND = stepOneEND.state.energy;
-      const myLrigDeckReturned = stepOneEND.lrigDeckReturned;
 
       // 🆕2026-09-29（報告 001668ea の同型）＝**予約型の「ターン終了時」（このシグニをトラッシュ／手札に戻す／カードを引く…）も
       //   エンドフェイズに入った時点で解決する**。→END の遷移で `__TURN_END_ON_ENTRY__` を立てた回は、ここで①の結果だけを
@@ -296,7 +295,7 @@ export async function doPhaseAdvance(upkeepPay: readonly UpkeepPay[] | undefined
         //   `lrig_deck` は元のまま＝戻り先がどこにも無い状態で永続化されていた。
         //   ⚠**手札上限**超過側（`openEndDiscard` 直前）と `confirmEndDiscard` 側には既に同じ加算がある
         //   ＝**3経路のうちこの1本だけが抜けていた**（「手札が少ないターンだけ消える」型の無言の不整合）。
-        ...(myLrigDeckReturned.length > 0 ? { lrig_deck: [...myEndState.lrig_deck, ...myLrigDeckReturned] } : {}),
+        //   🔴2026-12-30＝いまは①の結果（`stepOneEND.state`）に戻した分が入っている＝ここで組み直さない（トラッシュに置かれる代わりに戻ったレゾナが消える）。
         turn_end_return_to_lrig_deck: undefined, last_summoned_resonas: undefined, // 一時レゾナ返却の残骸をリセット
         // LIFE_BURST_DOUBLE の2キーは clearTurnEndScopedState で両プレイヤー・全終了経路を一括失効する。
         lrig_granted_auto_effects: clearTurnGrantedLrigAbilities(my).lrig_granted_auto_effects, // ターン終了時まで付与されたルリグ能力をクリア（「このゲームの間」付与は残す）

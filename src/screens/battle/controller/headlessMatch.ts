@@ -20,6 +20,7 @@ import { handleCutinPass as handleCutinPassImpl } from './cutinPass';
 import { resolvePendingPiece as resolvePendingPieceImpl } from './resolvePendingPiece';
 import { makeEffectInteractionHandlers } from './effectInteraction';
 import { makeTrigCtx } from './execCtxDeps';
+import { settleSigniZonesPatch } from '../../../engine/resonaZone';
 import { createMemoryPersist, type MemoryBattlePersist } from './memoryPersist';
 import { performArts as performArtsImpl } from './performArts';
 import { performAssistGrow as performAssistGrowImpl } from './performAssistGrow';
@@ -179,7 +180,9 @@ export function createHeadlessMatch(initial: BattleStateRow, d: HeadlessMatchDep
   if (initial.guest_id !== CPU_PLAYER_ID) {
     throw new Error(`createHeadlessMatch: guest_id は CPU_PLAYER_ID である必要がある（${initial.guest_id}）`);
   }
-  const persist = createMemoryPersist(initial);
+  const memory = createMemoryPersist(initial);
+  // 画面（`useBattleSync`）と同じく、書き込みは必ずレゾナの行き先の規則を通す。
+  const persist: MemoryBattlePersist = { ...memory, commit: patch => memory.commit(settleSigniZonesPatch(patch, clientCtx().cardMap)) };
   const { io, logs } = createHeadlessIo(persist, d.initialLogs ?? [], initial.host_id);
   const row = () => persist.current()!;
   const cpuPlan = d.cpuPlan ?? normalizeCpuDeckPlan(undefined);

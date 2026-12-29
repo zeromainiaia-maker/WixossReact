@@ -26,8 +26,8 @@ import {
  *   ③一緒に出すカードは、ライズの下に重ねる材料にならない。
  *   🔴旧＝1枚ずつ順に置いていた＝空の場に2枚出すと、2枚目が1枚目の上にライズできた。
  */
-export function simultaneousStartOf(state: PlayerState, nums: readonly string[]): SimultaneousPlacement {
-  return { nums: [...nums], tops: [0, 1, 2].map(zi => state.field.signi[zi]?.at(-1) ?? null), open: openSigniZones(state) };
+export function simultaneousStartOf(state: PlayerState, nums: readonly string[], cardMap: Map<string, CardData>): SimultaneousPlacement {
+  return { nums: [...nums], tops: [0, 1, 2].map(zi => state.field.signi[zi]?.at(-1) ?? null), open: openSigniZones(state, cardMap) };
 }
 
 /** ライズの判定に使う盤面＝出し始めてから変わったゾーンのシグニと、一緒に出すカードを除いたもの。 */
@@ -103,7 +103,7 @@ export function riseDestZonesForEffect(cardNum: string, state: PlayerState, card
   if (!req) return [];
   const my = withoutCard(state, cardNum);
   if (req.materials.length > 0 && !canPayRiseMaterials(my, req, cardMap)) return [];
-  if (req.base.kind === 'empty') return openSigniZones(my);
+  if (req.base.kind === 'empty') return openSigniZones(my, cardMap);
   if (riseFieldTotal(req.base) === 1) {
     const filter = req.base.groups[0].filter;
     return [0, 1, 2].filter(zi => {

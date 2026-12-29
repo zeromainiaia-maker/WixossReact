@@ -3,7 +3,7 @@
 //   通知の取りこぼしの見張り（セットアップ・自分の書き込み）。
 //   ⚠CPU の見張り（`runCpuTurn` まわり）は CPU の起動と一体なので画面側に残した＝ここが返す ref を読む。
 //   判定はすべて `cpuDriver.ts` の純関数（golden で固定）。ここは配線だけ。
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { supabase } from '../../../supabaseClient';
 import type { BattleStateRow, PlayerState } from '../../../types';
 import { useOnResume } from '../../../utils/resumeSync';
@@ -35,10 +35,12 @@ export function normalizeBattleRow(row: BattleStateRow): BattleStateRow {
 const syncTraceOn = (() => { try { return typeof localStorage !== 'undefined' && localStorage.getItem('syncTrace') === '1'; } catch { return false; } })();
 const syncTrace = (msg: string) => { if (syncTraceOn) console.debug(`[sync] ${Date.now()} ${msg}`); };
 
-export function useBattleSync({ roomId, onRoomDeleted }: {
+export function useBattleSync({ roomId, onRoomDeleted, settlePatchRef }: {
   roomId: string;
   /** 部屋（`rooms`）が消えた通知を受けたとき。 */
   onRoomDeleted: () => void;
+  /** 書き込む前に盤面へ必ず通す規則（レゾナの行き先＝`settleSigniZonesPatch`）。カードの表は後で組むので控えで受け取る。 */
+  settlePatchRef: RefObject<(patch: Partial<BattleStateRow>) => Partial<BattleStateRow>>;
 }) {
   const [bs, setBsRaw] = useState<BattleStateRow | null>(null);
   /** 最後に盤面へ入れた行（部屋と `updated_at`）＝古い行で上書きしないための控え（`incomingRowIsStale`）。 */
@@ -77,7 +79,7 @@ export function useBattleSync({ roomId, onRoomDeleted }: {
     commit: async (patch: Parameters<typeof persistRaw.commit>[0]) => {
       pendingCommitsRef.current += 1;
       try {
-        const res = await persistRaw.commit(patch);
+        const res = await persistRaw.commit(settlePatchRef.current(patch));
         const ua = res.data?.[0]?.updated_at;
         lastCommitAtRef.current = Date.now();
         syncTrace(`commit ua=${ua ?? '-'} err=${res.error ? res.error.message : '-'}`);

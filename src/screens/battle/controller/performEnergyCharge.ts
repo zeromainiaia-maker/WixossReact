@@ -3,6 +3,7 @@ import { removeFromField } from '../../../engine/execUtils';
 import type { CardData, PlayerState } from '../../../types';
 import type { CardEffect } from '../../../types/effects';
 import { collectOppEnergyColorRestrictions, energyColorRestrictionBlocks } from '../../../engine/effectEngine';
+import { resonaLeaveDestination, settleSigniZones } from '../../../engine/resonaZone';
 import { recordEnergyPlacements } from '../../../engine/energyPlacement';
 
 /**
@@ -66,6 +67,15 @@ export function performEnergyCharge(
   if (!taken) return { state: actor, charged: null, toTrash: false, logs: [] };
   const { charged, base } = taken;
   const name = (cardMap.get(charged) ?? cardMap.get(charged.split('#')[0]))?.CardName ?? charged;
+  // 🔴2026-12-30（報告 `7d166a5c`・公式FAQ `WX10-024`）＝場のレゾナはエナに置かれる代わりにルリグデッキへ戻る（クラフトは除外）。
+  const leave = source.from === 'field' ? resonaLeaveDestination(charged.split('#')[0], cardMap) : null;
+  if (leave) {
+    return {
+      state: settleSigniZones({ ...base, energy: [...base.energy, charged], actions_done: [...(actor.actions_done ?? []), 'ENERGY'] }, cardMap),
+      charged, toTrash: false,
+      logs: [`${label}エナチャージ→${leave === 'lrig_deck' ? 'ルリグデッキに戻る' : leave === 'lrig_trash' ? 'ルリグトラッシュ' : 'ゲームから除外'}（${name}）`],
+    };
+  }
   // 🔴2026-12-14＝宣言色はこのシグニごと（2体いれば両方の制限）＝`collectOppEnergyColorRestrictions`。
   const colorRestricts = collectOppEnergyColorRestrictions(opponent, effectsMap);
   const colorRestrict = colorRestricts.join('・');

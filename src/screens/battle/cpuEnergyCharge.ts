@@ -1,3 +1,4 @@
+import { resonaLeaveDestination } from '../../engine/resonaZone';
 import type { CardData, PlayerState } from '../../types';
 import type { CardEffect } from '../../types/effects';
 import { cardOf } from '../../engine/execUtils';
@@ -128,6 +129,8 @@ const powerOf = (id: string | undefined, cardMap: Map<string, CardData>, powers?
 export function fieldChargeAllowed(p: CpuEnergyChargeInput, zone: number): boolean {
   const mine = p.actor.field.signi[zone]?.at(-1);
   if (!mine) return false;
+  // レゾナ・クラフトはエナに置かれない（ルリグデッキへ戻る／除外）＝エナが増えないので選ばない。
+  if (resonaLeaveDestination(mine.split('#')[0], p.cardMap)) return false;
   const theirs = p.opponent.field.signi[2 - zone]?.at(-1);
   const minePower = powerOf(mine, p.cardMap, p.powers);
   // ① 正面に格上がいる（いなければ、そのシグニは仕事をしている）。

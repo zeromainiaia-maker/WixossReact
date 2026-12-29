@@ -1,5 +1,5 @@
-import { isEnergyPayBlocked } from '../../engine/energyPayLimit';
-import type { PlayerState, SigniZoneBlock } from '../../types';
+import { payableEnergy } from '../../engine/energyPayLimit';
+import type { CardData, PlayerState, SigniZoneBlock } from '../../types';
 
 /**
  * シグニゾーンへの新規配置禁止（タスク12(lxi) 第10波）。
@@ -62,24 +62,27 @@ export interface SigniZonePlacementResult {
 export function resolveSigniZonePlacement(
   state: PlayerState,
   zoneIndex: number,
+  cardMap: Map<string, CardData>,
 ): SigniZonePlacementResult {
   const block = findSigniZoneBlock(state, zoneIndex);
   if (!block) return { allowed: true, state, paidColorless: 0 };
   const cost = block.colorless ?? 0;
   // 支払い回避のないブロック＝無条件で配置不可。
   if (cost <= 0) return { allowed: false, state, paidColorless: 0 };
-  if (state.energy.length < cost || isEnergyPayBlocked(state)) return { allowed: false, state, paidColorless: 0 };
-  const paid = state.energy.slice(-cost);
+  // 「エナコストを支払えない」「無色のカードで支払えない」も見る（`payableEnergy`）。
+  const payable = payableEnergy(state, cardMap);
+  if (payable.length < cost) return { allowed: false, state, paidColorless: 0 };
+  const paid = payable.slice(-cost);
   return {
     allowed: true,
-    state: { ...state, energy: state.energy.slice(0, -cost), trash: [...state.trash, ...paid] },
+    state: { ...state, energy: state.energy.filter(n => !paid.includes(n)), trash: [...state.trash, ...paid] },
     paidColorless: cost,
   };
 }
 
 /** UI（ゾーン選択モーダル）とCPU用：盤面を変えずに「配置できるか」だけを見る。 */
-export function canPlaceInSigniZone(state: PlayerState, zoneIndex: number): boolean {
-  return resolveSigniZonePlacement(state, zoneIndex).allowed;
+export function canPlaceInSigniZone(state: PlayerState, zoneIndex: number, cardMap: Map<string, CardData>): boolean {
+  return resolveSigniZonePlacement(state, zoneIndex, cardMap).allowed;
 }
 
 /**
@@ -87,8 +90,8 @@ export function canPlaceInSigniZone(state: PlayerState, zoneIndex: number): bool
  * 🔴2026-12-26（公式FAQ `WX08-032`「手札を始めとした**あらゆる領域から**出したり、**移動させたり**できない」・`WXK03-005`・`PR-K085`）＝
  *   旧＝手札からの召喚だけが禁止を見ており、**効果で場に出す・他のシグニゾーンへ動かす**ときは消えたゾーンにも置けていた。
  */
-export function openSigniZones(state: PlayerState): number[] {
-  return [0, 1, 2].filter(zi => !(state.field.signi[zi]?.length) && canPlaceInSigniZone(state, zi));
+export function openSigniZones(state: PlayerState, cardMap: Map<string, CardData>): number[] {
+  return [0, 1, 2].filter(zi => !(state.field.signi[zi]?.length) && canPlaceInSigniZone(state, zi, cardMap));
 }
 
 /** 効果で消されているシグニゾーンか（そこにはシグニ以外のもの＝【ウィルス】【ゲート】【トラップ】なども置けない）。 */
@@ -97,8 +100,8 @@ export function isSigniZoneErased(state: PlayerState, zoneIndex: number): boolea
 }
 
 /** そのシグニゾーンへ置くときの支払い（《無》の回避コスト）を済ませた state。支払いが無ければそのまま。 */
-export function payZonePlacement(state: PlayerState, zoneIndex: number): PlayerState {
-  return resolveSigniZonePlacement(state, zoneIndex).state;
+export function payZonePlacement(state: PlayerState, zoneIndex: number, cardMap: Map<string, CardData>): PlayerState {
+  return resolveSigniZonePlacement(state, zoneIndex, cardMap).state;
 }
 
 /**

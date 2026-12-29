@@ -16,6 +16,7 @@ import { reduceBattle } from '../controller/battleController';
 import { type ResonaPaymentSelection, type ResonaSummonCandidate, type ResonaPaymentResult, formatResonaPaymentLog, getResonaSummonCandidate, payResonaAppearanceAndPlace } from '../resonaSummon';
 import { EMPTY_RISE_SELECTION, type RiseSelection, payRiseMaterials, riseConsumedZones, validateRiseField, validateRiseMaterials } from '../riseSummon';
 import { resolveSigniZonePlacement } from '../signiZoneBlock';
+import { settleSigniZones } from '../../../engine/resonaZone';
 import type { PerformCtx } from './performCtx';
 
 /**
@@ -134,7 +135,7 @@ export const performSummonSigni = async (
   // BLOCK_OPP_ZONE_PLACEMENT / REMOVE_SIGNI_ZONE（タスク12(lxi) 第10波）: 「新たに配置できない」ゾーン。
   // 《無》×N の支払い回避つきならエナから徴収して通す（不足なら不成立＝ガード追加《無》と同じ作法）。
   // ライズは既存シグニへの上乗せ＝「新たに配置」ではないので対象外。
-  const zoneBlockPay = riseOnField ? null : resolveSigniZonePlacement(my, zoneIndex);
+  const zoneBlockPay = riseOnField ? null : resolveSigniZonePlacement(my, zoneIndex, ctx.cardMap);
   if (zoneBlockPay && !zoneBlockPay.allowed) return;
   // レゾナは表示後にも盤面が変わり得るため、確定時に条件・支払い・ルリグデッキ在籍を再検証する。
   if (resona) {
@@ -195,7 +196,8 @@ export const performSummonSigni = async (
         my, cardNum, resona.candidate.payment, resona.selection, zoneIndex, ctx.cardMap,
       );
       if (!paidAndPlaced) return;
-      placed = paidAndPlaced.state;
+      // 出現条件でトラッシュに置くレゾナはルリグデッキへ戻る（公式FAQ `WX10-024` と同じ規則）。
+      placed = settleSigniZones(paidAndPlaced.state, ctx.cardMap);
       placed = {
         ...placed,
         signi_played_from_non_hand_this_turn: [
@@ -227,12 +229,11 @@ export const performSummonSigni = async (
     // ゾーン配置禁止の《無》回避コストを徴収する（WXDi-P11-009-E3）。可否は上で確定済みなので
     // ここでは支払いだけを placed へ適用する（レゾナ出現条件の支払い後のエナから取る）。
     if ((zoneBlockPay?.paidColorless ?? 0) > 0) {
-      const zbCost = zoneBlockPay!.paidColorless;
       // レゾナ出現条件でエナを使った後は my 時点の残量より減りうるため、支払い直前に再検証する。
-      if (placed.energy.length < zbCost) return;
-      const zbPaid = placed.energy.slice(-zbCost);
-      placed = { ...placed, energy: placed.energy.slice(0, -zbCost), trash: [...placed.trash, ...zbPaid] };
-      ctx.io.appendLogs([`シグニゾーン${zoneIndex + 1}への配置コスト《無》×${zbCost}を支払う`]);
+      const zbPay = resolveSigniZonePlacement(placed, zoneIndex, ctx.cardMap);
+      if (!zbPay.allowed) return;
+      placed = zbPay.state;
+      ctx.io.appendLogs([`シグニゾーン${zoneIndex + 1}への配置コスト《無》×${zbPay.paidColorless}を支払う`]);
     }
 
     // フィールド上の他のシグニの「他のシグニが出たとき」トリガーを収集

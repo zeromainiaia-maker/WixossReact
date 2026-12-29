@@ -78,7 +78,8 @@ export function shapeIssues(r: BattleStateRow, cardMap: Map<string, CardData>): 
     const ov = { ...(r.host_state.card_identity_overrides ?? {}), ...(r.guest_state.card_identity_overrides ?? {}) } as Record<string, string>;
     const ty = (id: string) => cardMap.get(numOf(ov[id] ?? id))?.Type ?? '?';
     for (const [z, arr] of [['手札', s.hand], ['デッキ', s.deck], ['エナ', s.energy], ['ライフ', s.life_cloth], ['トラッシュ', s.trash]] as [string, string[]][])
-      for (const id of arr) if (LRIG_TYPES.has(ty(id)) && ty(id) !== 'レゾナ' && ty(id) !== 'クラフト') out.push(`${side}${z}にルリグデッキ系 ${id}(${ty(id)})`);
+      // 🔴2026-12-30＝レゾナも数える（旧＝除外していた＝エナチャージしたレゾナがエナに残る報告 `7d166a5c` を検査が見逃した）。
+      for (const id of arr) if ((LRIG_TYPES.has(ty(id)) && ty(id) !== 'クラフト') || /レゾナ/.test(ty(id))) out.push(`${side}${z}にルリグデッキ系 ${id}(${ty(id)})`);
     // 《レゾネーター》は原文で「場を離れる場合、代わりにルリグトラッシュに置かれる」。
     for (const id of s.lrig_trash) if (['シグニ', 'スペル'].includes(ty(id)) && numOf(id) !== 'PR-K065B') out.push(`${side}ルリグトラッシュにメイン系 ${id}(${ty(id)})`);
     s.field.signi.forEach((st, z) => { const top = st?.at(-1); if (top && !/^(シグニ|レゾナ)/.test(ty(top))) out.push(`${side}シグニ${z}の上が ${top}(${ty(top)})`); });

@@ -142,7 +142,7 @@ import { collectZoneBlockMarks } from '../src/screens/battle/zoneBlockMarks';
 import { collectZoneEffectMarks } from '../src/screens/battle/zoneEffectMarks';
 import { matchedSigniAttackBans } from '../src/screens/battle/signiAttackBan';
 import { summonZoneBlock } from '../src/screens/battle/summonZoneGate';
-import { activateNextTurnSigniZoneBlocks, canPlaceInSigniZone, resolveSigniZonePlacement } from '../src/screens/battle/signiZoneBlock';
+import { activateNextTurnSigniZoneBlocks, canPlaceInSigniZone, openSigniZones, payZonePlacement, resolveSigniZonePlacement } from '../src/screens/battle/signiZoneBlock';
 // 2026-09-23（ユーザー要望＋バグ報告 `5658e3f6`／`1f6f080a`）＝ログの視点・手札枚数・「何手目に戻る」。
 import { flipLogPerspective, logTextFor, splitLogActor, splitLogTag, tagLogText, toWriterPerspective, withLogActor } from '../src/screens/battle/logPerspective';
 import { handCountLogLines, lifeCountLogLines, coinCountLogLines } from '../src/screens/battle/handCountLog';
@@ -165,7 +165,7 @@ import { buildRearrangeSigniArrangement } from '../src/screens/battle/rearrangeS
 import { fixedSelectionCountCanConfirm, fixedSelectionPickLimit, noValidPick, selectTargetSkipAllowed } from '../src/screens/battle/effectInteractionSelection';
 import { BUG_TAGS, REPORT_LOG_TAIL, buildBugReport, stackLenOf } from '../src/screens/battle/bugReport';
 import { battleOutcome, battleOutcomeLabel, lancerCrushTriggers } from '../src/screens/battle/battleOutcome';
-import { enforceResonaZoneRule, resonaLeaveDestination, pairedFaceBlocksSummon } from '../src/engine/resonaZone';
+import { enforceResonaZoneRule, resonaLeaveDestination, pairedFaceBlocksSummon, settleSigniZonesPatch } from '../src/engine/resonaZone';
 import { crasherTypeOf, getLrigAttackCrashState } from '../src/screens/battle/lrigCrash';
 import { REFRESH_TURN_END_COUNT, refreshForcesTurnEnd, refreshTurnEndDiscardCount } from '../src/screens/battle/refreshTurnEnd';
 import { isLingeringKey, leavesOf, updateLingeringNotes } from '../src/screens/battle/lingeringEffects';
@@ -29181,7 +29181,7 @@ test('(lxxvi) virus：【ウィルス】のあるゾーンを全部禁止し、�
   const withVirus = mkCtx({}, {});
   withVirus.otherState.field.signi_virus = [1, 0, 1];
   const r = run(block, withVirus);
-  const openOf = (s: PlayerState, virus: number[]) => [0, 1, 2].filter(zi => canPlaceInSigniZone({ ...s, field: { ...s.field, signi: [null, null, null], signi_virus: virus } } as PlayerState, zi)).join('');
+  const openOf = (s: PlayerState, virus: number[]) => [0, 1, 2].filter(zi => canPlaceInSigniZone({ ...s, field: { ...s.field, signi: [null, null, null], signi_virus: virus } } as PlayerState, zi, cardMap)).join('');
   eq(openOf(r.otherState, [1, 0, 1]), '1', 'ウィルスのある2ゾーンをまとめて禁止（複数ゾーン）');
   eq(openOf(r.otherState, [0, 0, 1]), '01', '🔴【ウィルス】が取り除かれたゾーンに置けない');
   eq(openOf(r.otherState, [1, 1, 1]), '', '🔴あとから【ウィルス】が置かれたゾーンに置ける');
@@ -29526,20 +29526,20 @@ test('第10波 engine 実走：DESIGNATE→BLOCK が相手 state のこのター
 test('第10波 配置フロー：無条件禁止は不可／《無》回避は徴収して可／エナ不足は不可', () => {
   const savedCursor = cursor;
   const hardBlocked = { ...mkState({ energy: 5 }), signi_zone_blocks: [{ zone: 1 }] };
-  eq(resolveSigniZonePlacement(hardBlocked, 1).allowed, false, '回避なしのゾーンには置けない');
-  eq(resolveSigniZonePlacement(hardBlocked, 0).allowed, true, '別ゾーンは影響を受けない');
-  eq(canPlaceInSigniZone(hardBlocked, 1), false, 'UI 用の判定も同じ');
+  eq(resolveSigniZonePlacement(hardBlocked, 1, cardMap).allowed, false, '回避なしのゾーンには置けない');
+  eq(resolveSigniZonePlacement(hardBlocked, 0, cardMap).allowed, true, '別ゾーンは影響を受けない');
+  eq(canPlaceInSigniZone(hardBlocked, 1, cardMap), false, 'UI 用の判定も同じ');
   const payBlocked = { ...mkState({ energy: 5, trash: 0 }), signi_zone_blocks: [{ zone: 2, colorless: 5 }] };
-  const paid = resolveSigniZonePlacement(payBlocked, 2);
+  const paid = resolveSigniZonePlacement(payBlocked, 2, cardMap);
   eq(paid.allowed, true, '《無》×5 を払えるなら置ける');
   eq(paid.paidColorless, 5, '5枚徴収する');
   eq(paid.state.energy.length, 0, 'エナ5→0');
   eq(paid.state.trash.length, 5, '払ったカードはトラッシュへ');
   const poor = { ...mkState({ energy: 4 }), signi_zone_blocks: [{ zone: 2, colorless: 5 }] };
-  const poorRes = resolveSigniZonePlacement(poor, 2);
+  const poorRes = resolveSigniZonePlacement(poor, 2, cardMap);
   eq(poorRes.allowed, false, 'エナ不足なら置けない');
   eq(poorRes.state, poor, 'エナ不足のときは state を変えない（取りこぼしを作らない）');
-  eq(resolveSigniZonePlacement(mkState({}), 0).allowed, true, 'ブロックが無ければ常に可');
+  eq(resolveSigniZonePlacement(mkState({}), 0, cardMap).allowed, true, 'ブロックが無ければ常に可');
   cursor = savedCursor;
 });
 test('第10波 予約の昇格：次ターン分をこのターン分へ移す／予約なしはこのターン分も失効', () => {
@@ -29560,7 +29560,7 @@ test('第10波 REMOVE_SIGNI_ZONE：消したゾーンはそのターン配置不
   ok(r.done, '解決が完了する');
   eq(JSON.stringify(r.otherState.signi_zone_blocks), JSON.stringify([{ zone: 0, erased: true }]), '消したゾーンは無条件で配置不可');
   eq(r.otherState.signi_zone_blocks_next_turn, undefined, '「ターン終了時まで」なので次ターン予約はしない');
-  eq(canPlaceInSigniZone(r.otherState, 0), false, '配置フローからも不可に見える');
+  eq(canPlaceInSigniZone(r.otherState, 0, cardMap), false, '配置フローからも不可に見える');
   cursor = savedCursor;
 });
 
@@ -53960,7 +53960,12 @@ test('V-19 一時レゾナ: funnel の戻り値が全ターン終了出口で lr
   // 🆕2026-10-21＝出口は4つ（上限超過で中断／通常／confirmEndDiscard／共通のエンドフェイズ①＝CPU も通る）。
   const sites = (src.match(/lrig_deck: \[\.\.\.(?:myEndState|endState)\.lrig_deck, \.\.\./g) ?? []).length;
   // 🔁2026-12-30＝「①だけ確定／上限超過で中断」の出口は①の結果（`turnEndStepOne`）をそのまま書く＝自前の戻し入れは3つ。
-  eq(sites, 3, `ターン終了の出口（通常／confirmEndDiscard／turnEndStepOne）すべてで戻し入れる（現在 ${sites} 箇所）`);
+  // 🔁2026-12-30（報告 `7d166a5c`）＝通常の出口も①の結果をそのまま引き継ぐ（組み直すと、トラッシュの代わりに戻ったレゾナが消える）＝自前の戻し入れは2つ。
+  eq(sites, 2, `confirmEndDiscard／turnEndStepOne で戻し入れる（現在 ${sites} 箇所）`);
+  const normal = fs.readFileSync(join(root, 'src/screens/battle/controller/phaseAdvance.ts'), 'utf8');
+  ok(normal.includes('...stepOneEND.state,') && !/lrig_deck: \[/.test(normal), '通常の出口が①の lrig_deck を上書きしている');
+  const kept = resolveTurnEndStepOne({ ...mkState({ signi: ['WX07-006#1', 'WX10-024#1', null] }), turn_end_return_to_lrig_deck: ['WX07-006#1'], turn_end_field_trash_targets: ['WX10-024#1'] } as PlayerState, cardMap).state;
+  ok(['WX07-006#1', 'WX10-024#1'].every(n => kept.lrig_deck.filter(x => x === n).length === 1), `①の結果に2枚とも戻っていない: ${kept.lrig_deck.join()}`);
   ok(/after: stepOneEND\.state/.test(src) && /myState: \{ \.\.\.endLeft\.ender/.test(src), '①で中断する出口が①の結果をそのまま書いていない');
 });
 
@@ -88937,21 +88942,21 @@ test('O-362③ E2E: 長期ゾーン消去は相手ターン中も配置不可、
   const ctx = mkCtx({}, { signi: [target, null, null] }, 'WXDi-P09-003');
   const applied = run(liveEff('WXDi-P09-003', 'WXDi-P09-003-E1').action, ctx);
   eq(applied.otherState.field.signi[0], null, '指定ゾーンのシグニをトラッシュへ移す');
-  eq(resolveSigniZonePlacement(applied.otherState, 0).allowed, false, '発動ターン中は配置不可');
+  eq(resolveSigniZonePlacement(applied.otherState, 0, cardMap).allowed, false, '発動ターン中は配置不可');
   eq(JSON.stringify(applied.otherState.signi_zone_blocks_next_turn), JSON.stringify([{ zone: 0, erased: true }]),
     'ブロックを受ける側の次の自分ターンへ予約');
 
   const oppTurn = activateNextTurnSigniZoneBlocks(clearTurnEndScopedState(applied.otherState));
-  eq(resolveSigniZonePlacement(oppTurn, 0).allowed, false, '次の対戦相手ターン中も配置不可');
+  eq(resolveSigniZonePlacement(oppTurn, 0, cardMap).allowed, false, '次の対戦相手ターン中も配置不可');
   eq(oppTurn.signi_zone_blocks_next_turn, undefined, '予約はactiveへ1回だけ昇格');
   const nextOwnTurn = activateNextTurnSigniZoneBlocks(clearTurnEndScopedState(oppTurn));
-  eq(resolveSigniZonePlacement(nextOwnTurn, 0).allowed, true, 'その次の自分ターンには配置可能');
+  eq(resolveSigniZonePlacement(nextOwnTurn, 0, cardMap).allowed, true, 'その次の自分ターンには配置可能');
 
   const shortCtx = mkCtx({}, { signi: [target, null, null] }, 'WXDi-P00-015');
   const short = run(liveEff('WXDi-P00-015', 'WXDi-P00-015-E2').action, shortCtx);
   eq(short.otherState.signi_zone_blocks_next_turn, undefined, '既存4効果は次ターン予約を持たない');
   const shortEnded = activateNextTurnSigniZoneBlocks(clearTurnEndScopedState(short.otherState));
-  eq(resolveSigniZonePlacement(shortEnded, 0).allowed, true, '既存のターン終了時まで4効果は境界で解除');
+  eq(resolveSigniZonePlacement(shortEnded, 0, cardMap).allowed, true, '既存のターン終了時まで4効果は境界で解除');
 }));
 
 // ═══ §5.3 索引G `O-346`＝「対戦相手は自分の〜」＝**誰が選ぶか**の取り違え ═══
@@ -117861,6 +117866,60 @@ test('v1.101 効果の途中とガードの支払いにも「エナコストを�
   eq(g([none], {}), 1, '制限が無ければ無色で払ってガードできる');
   eq(g([none], ban), 0, '🔴無色のカードで追加コストを払ってガードできる');
   eq(g([red], ban), 1, '有色なら払える');
+}));
+
+// 2026-12-30 `O-627`＝「《無》×５を支払わないかぎり配置できない」（WXDi-P11-009）の支払いにも、払えるエナの制限（WXK07-001・WX25-P2-004）が掛かる。
+test('v1.102 O-627: 配置コスト《無》×5 は「無色で払えない」「エナコストを支払えない」を見る', () => withSavedCursor(() => {
+  const m = cardMap as Map<string, CardData>;
+  const none = [...m.values()].find(c => c.Type === 'シグニ' && c.Color === '無')!.CardNum, red = [...m.values()].find(c => c.Type === 'シグニ' && c.Color === '赤')!.CardNum;
+  const reds = [1, 2, 3, 4, 5].map(i => `${red}#${i}`);
+  const st = (energy: string[], o: Partial<PlayerState>) => ({ ...mkState({ trash: 0 }), energy, ...o, signi_zone_blocks: [{ zone: 1, colorless: 5 }] }) as PlayerState;
+  const ban: Partial<PlayerState> = { cannot_pay_colorless_this_attack_phase: true };
+  const four = [...reds.slice(0, 4), `${none}#9`];
+  eq(openSigniZones(st(four, {}), m).join(), '0,1,2', '制限が無ければ無色も払える');
+  eq(openSigniZones(st(four, ban), m).join(), '0,2', '🔴無色を数えて配置できる');
+  const mixed = [...reds, `${none}#9`];
+  eq(openSigniZones(st(mixed, ban), m).join(), '0,1,2', '有色が5枚あれば置ける');
+  eq(payZonePlacement(st(mixed, ban), 1, m).energy.join(), `${none}#9`, '🔴無色のカードで払っている');
+  eq(openSigniZones(st(reds, { blocked_actions: ['PAY_ENERGY_COST'] }), m).join(), '0,2', 'エナコストを支払えないなら置けない');
+}));
+// 2026-12-30 報告 7d166a5c＝《黒幻蟲　クマムス》をエナチャージしたらエナに置かれた（公式FAQ WX10-024「エナゾーンに置かれる代わりにルリグデッキに戻ります」）。
+test('v1.102 報告7d166a5c: レゾナ・クラフトのシグニはエナチャージ・リムーブ・コスト・ターン終了時・出現条件でも規則の行き先へ（全カード）', () => withSavedCursor(() => {
+  const m = cardMap as Map<string, CardData>;
+  const ZONES = ['energy', 'trash', 'hand', 'deck'] as const;
+  let n = 0;
+  for (const c of m.values()) {
+    if (c.Type !== 'レゾナ' && !c.Type.includes('レゾナクラフト') && c.Type !== 'シグニ/クラフト') continue;
+    n++;
+    const id = `${c.CardNum}#1`, under = 'WD01-013#2';
+    const base = mkState({ signi: [null, id, null] }), op = mkState({});
+    const st = { ...base, field: { ...base.field, signi: [null, [under, id], null] } } as PlayerState;
+    const check = (s: PlayerState, how: string) => {
+      ok(!s.field.signi.flat().includes(id), `${c.CardNum} ${how} 場に残っている`);
+      for (const z of ZONES) ok(!s[z].includes(id), `🔴${c.CardNum} ${how} ${z}に置かれた`);
+      ok((c.Type === 'レゾナ' ? s.lrig_deck : s.excluded ?? []).filter(x => x === id).length === 1, `🔴${c.CardNum} ${how} 行き先が違う`);
+      ok(s.trash.includes(under), `${c.CardNum} ${how} 下のカードはトラッシュ`);
+    };
+    const ena = { ...trigCtx(HOST), turnPhase: 'ENERGY' as const }, main = { ...trigCtx(HOST), turnPhase: 'MAIN' as const };
+    const ch = performEnergyCharge(st, op, { from: 'field', zone: 1 }, m, effectsMap);
+    check(ch.state, 'エナチャージ');
+    eq(ch.state.energy.join(), st.energy.join(), `${c.CardNum} エナは増えない`);
+    ok(ch.state.actions_done?.includes('ENERGY'), 'エナチャージは使ったことになる');
+    check(performRemove({ me: st, opp: op, meId: HOST, meIsHost: true, zones: [1], cardMap: m, trigCtx: main }).me, 'リムーブ');
+    const moved = { ...st, field: { ...st.field, signi: [null, null, null] }, trash: [...st.trash, under, id] } as PlayerState;
+    const paid = withCostBoardTriggers(main, { before: st, paid: moved, opponent: op, actorId: HOST });
+    check(paid.paid, 'コスト');
+    ok(!paid.entries.some(e => e.effect?.timing?.includes('ON_TRASH') && e.cardNum === id), `🔴${c.CardNum} ルリグデッキに戻ったのに「トラッシュに置かれたとき」が誘発した`);
+    check(resolveTurnEndStepOne({ ...st, turn_end_field_trash_targets: [id] } as PlayerState, m).state, 'ターン終了時');
+    check(settleSigniZonesPatch({ host_state: moved }, m).host_state!, '書き込み口');
+    const wl = effectsMap.get(c.CardNum)?.some(e => e.timing?.includes('ON_LEAVE_FIELD'));
+    if (!wl) ok(!withLeaveTriggers(ena, { before: st, after: ch.state, opponent: op, ownerId: HOST, cause: 'rule' }).entries.some(e => e.cardNum === id), `${c.CardNum} 余計な誘発`);
+  }
+  ok(n >= 50, `対象が少なすぎる: ${n}`);
+  // 使用中のアーツのクラフト・ふつうのシグニには触らない。
+  const art = [...m.values()].find(c => c.Type === 'アーツ/クラフト')?.CardNum;
+  const plain = { host_state: { ...mkState({}), lrig_trash: art ? [art] : [] } as PlayerState };
+  eq(settleSigniZonesPatch(plain, m) === plain, true, '動かすものが無ければ同じパッチ');
 }));
 
 void (async () => {

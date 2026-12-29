@@ -3,6 +3,7 @@ import {
   detectLeftFieldSigniToTrash, detectMilledFromDeck, detectNewlyDowned, detectTrashedSigni, detectUnderSigniTrashed,
 } from '../../engine/boardDiff';
 import { sweepFacedownAttached } from '../../engine/execUtils';
+import { settleSigniZones } from '../../engine/resonaZone';
 import {
   type TrigCtx, collectAcceToTrashTriggers, collectAnyZoneTrashSelfTriggers, collectBanishTriggers, collectCharmToTrashTriggers,
   collectDeckTrashSelfTriggers, collectLeaveFieldTriggers, collectLrigUnderMovedTriggers, collectMillTriggers, collectOppEnergyAddedTriggers,
@@ -53,7 +54,8 @@ export function withCostBoardTriggers(trigCtx: TrigCtx, p: {
   const cause = p.cause ?? 'cost';
   const isHost = actorId === trigCtx.hostId;
   const entries: StackEntry[] = [];
-  let my = sweepFacedownAttached(p.paid);
+  // レゾナはルリグデッキへ戻してから集める（「トラッシュに置かれたとき」ではない）。
+  let my = settleSigniZones(sweepFacedownAttached(p.paid), trigCtx.cardMap);
   let op = p.opponent;
   const use = (st: PlayerState, ids: string[]) => (ids.length > 0 ? { ...st, actions_done: [...(st.actions_done ?? []), ...ids] } : st);
   const host = () => (isHost ? my : op);

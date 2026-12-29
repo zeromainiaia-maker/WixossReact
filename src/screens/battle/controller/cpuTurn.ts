@@ -1506,7 +1506,7 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
       const cpuStAfterCost = cpuPaidEnergy === newCpuSt.energy ? newCpuSt : { ...newCpuSt, energy: cpuPaidEnergy };
       // ゾーン配置禁止の《無》回避コストを徴収する。シグニコスト支払い後のエナで再検証し、
       // 足りなくなっていたらこのゾーンには置かない（エナは減らさない）。
-      const cpuZonePay = resolveSigniZonePlacement(cpuStAfterCost, zone);
+      const cpuZonePay = resolveSigniZonePlacement(cpuStAfterCost, zone, battleCardMap);
       if (!cpuZonePay.allowed) continue;
       if (cpuZonePay.paidColorless > 0) {
         appendBattleLogs([`[CPU] シグニゾーン${zone + 1}への配置コスト《無》×${cpuZonePay.paidColorless}を支払う`]);

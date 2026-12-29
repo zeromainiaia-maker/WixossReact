@@ -1990,7 +1990,7 @@ export function unplaceableCardsFor(pending: PendingInteractionDef, ctx: ExecCtx
 /** シグニゾーンへ置くときの支払い（「《無》×５を支払わないかぎり配置できない」）を済ませ、払ったらログに残す。 */
 export function payZoneEntry(ctx: ExecCtx, owner: 'self' | 'opponent', zoneIndex: number): ExecCtx {
   const key = owner === 'opponent' ? 'otherState' : 'ownerState';
-  const paid = resolveSigniZonePlacement(ctx[key], zoneIndex);
+  const paid = resolveSigniZonePlacement(ctx[key], zoneIndex, ctx.cardMap);
   return paid.paidColorless > 0
     ? addLog({ ...ctx, [key]: paid.state }, `シグニゾーン${zoneIndex + 1}に配置するため《無》×${paid.paidColorless}を支払う`)
     : ctx;
@@ -2018,7 +2018,7 @@ export function needsInteraction(ctx: ExecCtx, pendingIn: PendingInteractionDef)
   if ((pending.type === 'SELECT_ZONE' || (pending.type === 'SELECT_SIGNI_ZONE' && !pending.riseOnto))) {
     const placing = pending.owner === 'opponent' ? ctx.otherState : ctx.ownerState;
     if (placing.signi_zone_blocks?.length) {
-      const open = openSigniZones(placing);
+      const open = openSigniZones(placing, ctx.cardMap);
       const base = pending.allowedZones ?? [0, 1, 2];
       pending = { ...pending, allowedZones: base.filter(zi => open.includes(zi)) };
     }

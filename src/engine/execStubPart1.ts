@@ -534,7 +534,7 @@ export function execStubPart1(
       const topPFSP = ctx.otherState.field.signi[zi]?.at(-1);
       if (!topPFSP) continue;
       const frontPFSP = 2 - zi;
-      if (!openSigniZones(ctx.ownerState).includes(frontPFSP)) continue; // 正面が埋まっている・置けない
+      if (!openSigniZones(ctx.ownerState, ctx.cardMap).includes(frontPFSP)) continue; // 正面が埋まっている・置けない
       const pwPFSP = ctx.effectivePowers?.get(topPFSP)
         ?? Number.parseInt(cardOf(ctx.cardMap, topPFSP)?.Power ?? '', 10);
       if (!Number.isFinite(pwPFSP)) continue;
@@ -1675,7 +1675,7 @@ export function execStubPart1(
       return done(addLog(ctx, `ライフクロス${ctx.ownerState.life_cloth.length}枚（REV条件不成立）`));
     }
     // 空きゾーンを探してREVシグニを配置
-    const emptyZone = (openSigniZones(ctx.ownerState)[0] ?? -1);
+    const emptyZone = (openSigniZones(ctx.ownerState, ctx.cardMap)[0] ?? -1);
     if (emptyZone < 0) return done(addLog(ctx, `${revCardNum}を場に出す空きゾーンなし`));
     // 🔴2026-10-21＝原文は「チェックゾーンにある**このカード**を裏返して」＝**使ったスペル自身**が裏面になって場に出る。
     //   旧＝個体番号の無い `PR-Di017B` を**新しく作って**置いていた＝使ったスペルはトラッシュへも行き、1枚が2か所に存在した（自己対戦で発見）。
@@ -1683,7 +1683,7 @@ export function execStubPart1(
     //   ⚠使い終わりの配置（`finalizeUsedCardPlacement`）は場に出た使用カードをトラッシュへ置かない。
     const srcPRV = ctx.sourceCardNum && getCardNum(ctx.sourceCardNum) !== revCardNum ? ctx.sourceCardNum : revCardNum;
     // 🔴2026-12-24＝置くシグニゾーンは持ち主が選ぶ（旧＝左の空きゾーンへ自動）。
-    if (srcPRV !== revCardNum && openSigniZones(ctx.ownerState).length > 1) {
+    if (srcPRV !== revCardNum && openSigniZones(ctx.ownerState, ctx.cardMap).length > 1) {
       return needsInteraction({ ...ctx, ownerState: { ...ctx.ownerState,
         card_identity_overrides: { ...(ctx.ownerState.card_identity_overrides ?? {}), [srcPRV]: revCardNum } } },
       { type: 'SELECT_SIGNI_ZONE', cardNum: srcPRV, owner: 'self', fromNonHand: true, placedSoFar: [] });
@@ -1691,7 +1691,7 @@ export function execStubPart1(
     const newSigniPRV = [...ctx.ownerState.field.signi] as (string[] | null)[];
     newSigniPRV[emptyZone] = [srcPRV];
     const newOwnerPRV: PlayerState = {
-      ...payZonePlacement(ctx.ownerState, emptyZone), field: { ...ctx.ownerState.field, signi: newSigniPRV },
+      ...payZonePlacement(ctx.ownerState, emptyZone, ctx.cardMap), field: { ...ctx.ownerState.field, signi: newSigniPRV },
       ...(srcPRV !== revCardNum ? { card_identity_overrides: { ...(ctx.ownerState.card_identity_overrides ?? {}), [srcPRV]: revCardNum } } : {}),
     };
     return done(addLog({ ...ctx, ownerState: newOwnerPRV }, `≪REV:アンコーリング≫(${revCardNum})を場に出した`));
@@ -2312,7 +2312,7 @@ export function execStubPart1(
       const who = order[step] as 'self' | 'opponent';
       const st = ownerState(who, cur);
       const cards = looked[who] ?? [];
-      const empty = openSigniZones(st).length;
+      const empty = openSigniZones(st, ctx.cardMap).length;
       const visible = empty > 0 ? cards.filter(n => isSigniCard(cardOf(ctx.cardMap, n))) : [];
       if (cards.length === 0) return exec(next({}), { ...cur, lastProcessedCards: [] });
       return needsInteraction(logLooked({ ...cur, lastProcessedCards: [] }, `${who === 'self' ? 'あなた' : '対戦相手'}のデッキの上から${cards.length}枚`, cards, { viewer: who }), {
@@ -2686,7 +2686,7 @@ export function execStubPart1(
     // 「対象とし、あなたのターンの場合」の先行宣言済み対象だけを使う。
     if (stub.targetsStored) oppTrashSPP = oppTrashSPP.filter(cn => (ctx.storedTargetCards ?? []).includes(cn));
     if (oppTrashSPP.length === 0) return done(addLog(ctx, '相手トラッシュにシグニなし'));
-    const emptyZonesSPP = openSigniZones(ctx.ownerState).length;
+    const emptyZonesSPP = openSigniZones(ctx.ownerState, ctx.cardMap).length;
     if (emptyZonesSPP === 0) return done(addLog(ctx, '空きシグニゾーンなし（傀儡を出せない）'));
     const wantSPP = pp?.count ?? (ctx.ownerState.is_betting_this_effect ? 2 : 1);
     const countSPP = Math.min(wantSPP, oppTrashSPP.length, emptyZonesSPP);
@@ -2703,7 +2703,7 @@ export function execStubPart1(
     if (!cnPP) return done(ctx);
     if (!ctx.otherState.trash.includes(cnPP)) return done(ctx);
     const signiPP = [...ctx.ownerState.field.signi] as (string[] | null)[];
-    const zPP = openSigniZones(ctx.ownerState)[0] ?? -1;
+    const zPP = openSigniZones(ctx.ownerState, ctx.cardMap)[0] ?? -1;
     if (zPP < 0) return done(addLog(ctx, '空きゾーンなし（傀儡配置スキップ）'));
     // 🔴2026-12-24＝配置制限（レベル・リミット・体数）と、置くシグニゾーンの選択（旧＝制限を見ず、左の空きゾーンへ自動で置いていた）。
     const blockedPP = deployLimitBlockReason({
@@ -2712,7 +2712,7 @@ export function execStubPart1(
       placementSource: effectPlacementSource(ctx.sourceCardNum, ctx.cardMap), placementSourceCardNum: ctx.sourceCardNum,
     });
     if (blockedPP) return done(addLog({ ...ctx, lastProcessedCards: [] }, deployLimitLogMessage(blockedPP, cardOf(ctx.cardMap, cnPP)?.CardName ?? cnPP)));
-    if (openSigniZones(ctx.ownerState).length > 1) {
+    if (openSigniZones(ctx.ownerState, ctx.cardMap).length > 1) {
       return needsInteraction({ ...ctx, otherState: { ...ctx.otherState, trash: ctx.otherState.trash.filter(x => x !== cnPP) } }, {
         type: 'SELECT_SIGNI_ZONE', cardNum: cnPP, owner: 'self', fromNonHand: true,
         continuation: { type: 'STUB', id: 'INTERNAL_MARK_PUPPET', value: cnPP } as StubAction as EffectAction,
@@ -2720,7 +2720,7 @@ export function execStubPart1(
     }
     signiPP[zPP] = [cnPP];
     const newOwnerPP: PlayerState = {
-      ...payZonePlacement(ctx.ownerState, zPP),
+      ...payZonePlacement(ctx.ownerState, zPP, ctx.cardMap),
       field: { ...ctx.ownerState.field, signi: signiPP, puppet_signi: [...(ctx.ownerState.field.puppet_signi ?? []), cnPP] },
     };
     const newOtherPP: PlayerState = { ...ctx.otherState, trash: ctx.otherState.trash.filter(x => x !== cnPP) };
@@ -3204,7 +3204,7 @@ export function execStubPart1(
       return done(addLog({ ...ctx, lastProcessedCards: [] }, 'ミルされたシグニがトラッシュにない'));
     }
     const signiPM = [...ctx.ownerState.field.signi] as (string[] | null)[];
-    const zonePM = openSigniZones(ctx.ownerState)[0] ?? -1;
+    const zonePM = openSigniZones(ctx.ownerState, ctx.cardMap)[0] ?? -1;
     const namePM = cardOf(ctx.cardMap, milledPM)?.CardName ?? milledPM;
     if (zonePM < 0) return done(addLog({ ...ctx, lastProcessedCards: [] }, `空きシグニゾーンなし（${logCardLabel(ctx, milledPM)}を場に出せない）`));
     const blockedPM = deployLimitBlockReason({
@@ -3220,11 +3220,11 @@ export function execStubPart1(
       turn_end_field_trash_targets: [...new Set([...(ctx.ownerState.turn_end_field_trash_targets ?? []), milledPM])],
     };
     // 🔴2026-12-24＝置くシグニゾーンは持ち主が選ぶ（旧＝左の空きゾーンへ自動）。
-    if (openSigniZones(ctx.ownerState).length > 1) {
+    if (openSigniZones(ctx.ownerState, ctx.cardMap).length > 1) {
       return needsInteraction({ ...ctx, ownerState: takenPM }, { type: 'SELECT_SIGNI_ZONE', cardNum: milledPM, owner: 'self', fromNonHand: true, placedSoFar: [] });
     }
     signiPM[zonePM] = [milledPM];
-    const newOwnerPM: PlayerState = { ...payZonePlacement(takenPM, zonePM), field: { ...takenPM.field, signi: signiPM } };
+    const newOwnerPM: PlayerState = { ...payZonePlacement(takenPM, zonePM, ctx.cardMap), field: { ...takenPM.field, signi: signiPM } };
     return done(addLog({ ...ctx, ownerState: newOwnerPM, lastProcessedCards: [milledPM] },
       `${namePM}を場に出す（ターン終了時にトラッシュ）`));
   }
@@ -5182,14 +5182,14 @@ export function execStubPart1(
       ? collectForcePlaceFrontZones(ctx.otherState, ctx.ownerState, ctx.cardMap, ctx.effectsMap, !(ctx.isOwnerTurn ?? true))
       : new Set<number>();
     const emptyZones = [0, 1, 2].filter(i =>
-      i !== currentZone && openSigniZones(ctx.ownerState).includes(i)
+      i !== currentZone && openSigniZones(ctx.ownerState, ctx.cardMap).includes(i)
       && (forcedMov.size === 0 || forcedMov.has(i)));
     // 🆕§5.3 `O-237`（2026-09-04）＝**`allowSwap` のときだけ占有ゾーンも候補にする**（原文に
     //   「そのシグニゾーンにシグニがある場合、…場所を入れ替える」と書いてある札だけ）。
     //   ⚠既定は空きゾーンだけ＝入れ替え条項の無い5枚（`WX14-050` ほか）の挙動を変えない。
     const swapZones = stub.moveSelfZone?.allowSwap
       ? [0, 1, 2].filter(i => i !== currentZone && (ctx.ownerState.field.signi[i]?.length ?? 0) > 0
-        && canPlaceInSigniZone(ctx.ownerState, i) && canPlaceInSigniZone(ctx.ownerState, currentZone))
+        && canPlaceInSigniZone(ctx.ownerState, i, ctx.cardMap) && canPlaceInSigniZone(ctx.ownerState, currentZone, ctx.cardMap))
       : [];
     if (emptyZones.length === 0 && swapZones.length === 0) return done(addLog(ctx, 'ゾーン移動：空きゾーンなし'));
     const moveOptions = [
@@ -5219,11 +5219,11 @@ export function execStubPart1(
     const curZone = ctx.ownerState.field.signi.findIndex(s => s?.at(-1) === srcZ);
     if (curZone < 0 || curZone === targetZoneNum) return done(addLog(ctx, 'ゾーン移動：ゾーン特定不可'));
     // 行き先にシグニがいれば入れ替わる（占有ゾーンを候補に出すのは `allowSwap` のときだけ＝§5.3 `O-237`）。
-    if (!canPlaceInSigniZone(ctx.ownerState, targetZoneNum)) return done(addLog(ctx, `ゾーン${targetZoneNum + 1}にはシグニを配置できない`));
+    if (!canPlaceInSigniZone(ctx.ownerState, targetZoneNum, ctx.cardMap)) return done(addLog(ctx, `ゾーン${targetZoneNum + 1}にはシグニを配置できない`));
     const newFieldMov = swapSigniZones(ctx.ownerState.field, curZone, targetZoneNum);
     // ON_ZONE_MOVED トリガー検出用フラグ（BattleScreen が collectZoneMovedTriggers で発火・クリア）。
     // 旧実装はここで原文「移動したとき…パワー+N」を読んで即時適用していたが、ON_ZONE_MOVED 配線に一本化。
-    const ctxMov = addLog({ ...ctx, ownerState: { ...payZonePlacement(ctx.ownerState, targetZoneNum), field: newFieldMov,
+    const ctxMov = addLog({ ...ctx, ownerState: { ...payZonePlacement(ctx.ownerState, targetZoneNum, ctx.cardMap), field: newFieldMov,
       zone_moved_just: [...(ctx.ownerState.zone_moved_just ?? []), srcZ] } },
       `${ctx.cardMap.get(srcZ)?.CardName ?? srcZ}をゾーン${curZone + 1}→ゾーン${targetZoneNum + 1}に移動`);
     return done(ctxMov);

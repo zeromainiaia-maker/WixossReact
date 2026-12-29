@@ -1,6 +1,7 @@
 import type { TrigCtx } from '../../engine/triggerCollect';
 import type { StackEntry } from '../../types';
 import { withLeaveTriggers } from './costBoardTriggers';
+import { settleSigniZones } from '../../engine/resonaZone';
 import { quotedNames } from '../../engine/movedNamesLog';
 import type { CardData, PlayerState } from '../../types';
 import { cardOf } from '../../engine/effectExecutor';
@@ -125,7 +126,7 @@ export function resolveTurnEndStepOne(endState: PlayerState, cardMap: Map<string
   // 遅延自己除外：場に残っていてもターン終了時には除外する。
   const ex = resolvePendingExiles({ ...endState, hand, deck, trash, field }, true);
   return {
-    state: {
+    state: settleSigniZones({
       ...endState,
       hand: ex.hand, deck: ex.deck, trash: ex.trash,
       field: { ...ex.field, beat_zone: ex.field.beat_zone ?? [] },
@@ -140,7 +141,7 @@ export function resolveTurnEndStepOne(endState: PlayerState, cardMap: Map<string
       turn_end_draw_count: undefined,
       coin_condition_signi_instances: undefined, turn_end_field_trash_targets: undefined, turn_end_energy_trash_targets: undefined,
       end_turn_effects_resolved: true,
-    },
+    }, cardMap),
     lrigDeckReturned,
     logs,
   };

@@ -47,6 +47,8 @@ export const SCENES: Record<string, Scene> = {
   'アンコールのキー': { window: 'EncoreKeyPicker', phase: 'MAIN', tap: /lrig-deck|ルリグデッキ|セレクト|使用|アンコール|^encore-key/, set: (h, _g, k) => { h.hand = []; h.lrig_deck = [k.id('SPK01-13')]; h.field.key_piece = k.id('WDK06-R09'); h.field.key_piece_extra = [k.id('WX20-021')]; } },
   // 2026-12-29＝場のシグニをエナに置く・リムーブすると「場を離れたとき」が発動する（FAQ WX08-078）
   'エナに置いて場を離れる': { window: 'EffectInteractionModal:-', phase: 'ENERGY', tap: /^my-signi-zone|エナに送る/, set: leaveAuto },
+  // 2026-12-30 報告 7d166a5c＝レゾナはエナに置かれずルリグデッキへ戻る（FAQ WX10-024）。誘発は無い＝窓は出ず、ログで見る
+  'レゾナをエナチャージ': { window: 'EffectInteractionModal:-', phase: 'ENERGY', tap: /^my-signi-zone|エナに送る/, set: (h, _g, k) => { h.hand = []; h.field.signi = [null, [k.id('WX10-024')], null]; } },
   'リムーブで場を離れる': { window: 'EffectInteractionModal:-', phase: 'MAIN', tap: /リムーブ|トラッシュ|ゾーン/, set: leaveAuto },
   'ターン終了時に場を離れる': { window: 'EffectInteractionModal:-', phase: 'ATTACK_LRIG', tap: /^エンドフェイズへ/, set: (h, g, k, r) => { leaveAuto(h, g, k, r); h.field.lrig_down = true; h.turn_end_field_trash_targets = [h.field.signi[1]![0]]; } },
   // 2026-12-30＝処理するものが無いエンドフェイズは「ターン終了」を押さずに進む（手札超過なら捨てる画面が直接開く）

@@ -6007,7 +6007,7 @@ function execPlaceSigniOnField(a: import('../types/effects').PlaceSigniOnFieldAc
     return afterAction ? executeAction(afterAction, completed) : done(completed);
   }
   if (!a.simultaneous && a.cardNums.length >= 2) {
-    const start = simultaneousStartOf(ownerState(a.owner, ctx), a.cardNums);
+    const start = simultaneousStartOf(ownerState(a.owner, ctx), a.cardNums, ctx.cardMap);
     const { ok: placeable, ctx: checked } = dropSelfRestrictedTogether(a.owner, a.cardNums, ctx);
     return execPlaceSigniOnField({ ...a, cardNums: placeable, simultaneous: start }, checked);
   }
@@ -6213,7 +6213,7 @@ function execAddToField(a: AddToFieldAction, ctx: ExecCtx): ExecResult {
   // ゲーム外からトークン生成（cardName指定時）
   if (!src && a.cardName) {
     const state = ownerState(tgtOwner, ctx);
-    if (openSigniZones(state).length === 0) {
+    if (openSigniZones(state, ctx.cardMap).length === 0) {
       return done(addLog(ctx, `空きシグニゾーンなし（${a.cardName}配置不可）`));
     }
     // 配置制限（「シグニをN体までしか場に出せない」）。⚠ゾーン選択UIを出す**前**に弾く。
@@ -6242,7 +6242,7 @@ function execAddToField(a: AddToFieldAction, ctx: ExecCtx): ExecResult {
     // 個体番号は両者の盤面のどこにも無い番号（除外ゾーンを含む＝`freshTokenInstanceId` の1本）。
     const instanceId = freshTokenInstanceId(tokenBase, ctx.ownerState, ctx.otherState);
     const signi = [...state.field.signi] as (string[] | null)[];
-    const emptyZones = openSigniZones(state).map(i => ({ i, empty: true }));
+    const emptyZones = openSigniZones(state, ctx.cardMap).map(i => ({ i, empty: true }));
     if (emptyZones.length >= 2) {
       return needsInteraction(ctx, {
         type: 'SELECT_SIGNI_ZONE',
@@ -6254,7 +6254,7 @@ function execAddToField(a: AddToFieldAction, ctx: ExecCtx): ExecResult {
     }
     signi[emptyZones[0].i] = [instanceId];
     const newS: PlayerState = markPlacedAbilitiesRemoved(
-      recordNonHandPlacement({ ...payZonePlacement(state, emptyZones[0].i), field: { ...state.field, signi } }, instanceId),
+      recordNonHandPlacement({ ...payZonePlacement(state, emptyZones[0].i, ctx.cardMap), field: { ...state.field, signi } }, instanceId),
       instanceId,
       a.abilitiesRemoved,
     );
@@ -6268,7 +6268,7 @@ function execAddToField(a: AddToFieldAction, ctx: ExecCtx): ExecResult {
     const state = ownerState(tgtOwner, ctx);
     if (state.deck.length === 0) return done(ctx);
     // 空きゾーンがなければスキップ
-    if (openSigniZones(state).length === 0) {
+    if (openSigniZones(state, ctx.cardMap).length === 0) {
       return done(addLog(ctx, `空きシグニゾーンがないため${logCardLabel(ctx, state.deck[0], 'デッキの一番上のカード')}を場に出せない`));
     }
     const cardNum = state.deck[0];
@@ -6366,7 +6366,7 @@ function execAddToField(a: AddToFieldAction, ctx: ExecCtx): ExecResult {
   function applyToField(selected: string[], c: ExecCtx): ExecCtx {
     let cur = c;
     const placed: string[] = [];
-    const start = selected.length >= 2 ? simultaneousStartOf(ownerState(tgtOwner, c), selected) : undefined;
+    const start = selected.length >= 2 ? simultaneousStartOf(ownerState(tgtOwner, c), selected, ctx.cardMap) : undefined;
     if (start) {
       const checked = dropSelfRestrictedTogether(tgtOwner, selected, cur);
       selected = checked.ok; cur = checked.ctx;
@@ -6378,7 +6378,7 @@ function execAddToField(a: AddToFieldAction, ctx: ExecCtx): ExecResult {
       //   🔴旧は無条件に「最初の空き」へ置いていたので、効果配置だけがゾーン制限を素通りしていた。
       // 🆕2026-12-04＝【ライズ】は条件を満たすシグニの上（公式FAQ `WX15-005`）。
       const riseZonesA = a.ignoreRise ? null : riseZonesWithinLimit(tgtOwner, n, riseZonesTogether(n, s, start, cur), cur);
-      const emptyZones = riseZonesA ?? simultaneousZones(s, openSigniZones(s), start);
+      const emptyZones = riseZonesA ?? simultaneousZones(s, openSigniZones(s, ctx.cardMap), start);
       const placeZone = emptyZones.find(zi => !deployLimitBlockedFor(tgtOwner, n, cur, 0, zi, a.ignoreRise));
       if (riseZonesA && riseZonesA.length === 0) {
         cur = addLog(cur, `ライズの条件を満たすシグニがないため${logCardLabel(cur, n)}を場に出せない`);
@@ -6434,7 +6434,7 @@ function execAddToField(a: AddToFieldAction, ctx: ExecCtx): ExecResult {
       } else if (riseZonesA) newS = placeRiseOnto(newS, emptyIdx, n);
       else {
         if (emptyIdx >= 0) signi[emptyIdx] = [n];
-        newS = { ...payZonePlacement(newS, emptyIdx), field: { ...newS.field, signi } };
+        newS = { ...payZonePlacement(newS, emptyIdx, ctx.cardMap), field: { ...newS.field, signi } };
       }
       newS = markPlacedAbilitiesRemoved(newS, n, a.abilitiesRemoved);
       // 出自記録: この配置が効果起因（sourceCardNum あり・自身の再配置でない）なら発生源を記録（WX26-CP1-048）。
@@ -6466,7 +6466,7 @@ function execAddToField(a: AddToFieldAction, ctx: ExecCtx): ExecResult {
   }
   // 選べる上限は空きゾーンの数（ライズはシグニの上にも出せるので3）。
   const placeableMax = cands.some(n => (riseRequirementOfCard(n, ctx.cardMap) ?? 'none') !== 'none') ? 3
-    : openSigniZones(state).length;
+    : openSigniZones(state, ctx.cardMap).length;
   if (src.count === 'ALL' && src.upToCount && cands.length > 0 && placeableMax === 0) {
     return done({ ...addLog(ctx, '空きシグニゾーンがないため場に出せない'), lastProcessedCards: [] });
   }
@@ -7905,7 +7905,7 @@ function execGrantEffect(a: GrantEffectAction, ctx: ExecCtx): ExecResult {
 function placeableTogether(nums: string[], ctx: ExecCtx): boolean {
   let me = ctx.ownerState;
   for (const n of nums) {
-    const zone = openSigniZones(me)[0];
+    const zone = openSigniZones(me, ctx.cardMap)[0];
     if (zone === undefined) return false;
     const pending = { type: 'SEARCH', visibleCards: [n], maxPick: 1, optional: true, thenAction: { type: 'ADD_TO_FIELD', owner: 'self' } } as unknown as PendingInteractionDef;
     if (unplaceableCardsFor(pending, { ...ctx, ownerState: me }).length > 0) return false;
@@ -11502,7 +11502,7 @@ function execRevealAndPick(a: RevealAndPickAction, ctx: ExecCtx): ExecResult {
   // 公開札を場に出す場合、選択上限を空きシグニゾーン数までに絞る。
   // 配置段階だけで切り捨てると、選択済みだが置けなかった札が remainder からも除外され消失する。
   if (a.then.type === 'ADD_TO_FIELD') {
-    const emptyZones = openSigniZones(state).length;
+    const emptyZones = openSigniZones(state, ctx.cardMap).length;
     maxPick = Math.min(maxPick, emptyZones);
   }
 
@@ -11726,7 +11726,7 @@ function execLookPickChain(a: import('../types/effects').LookPickChainAction, ct
       if (stageMax <= 0) { stages = stages.slice(1); prevPicks = []; continue; }
     }
     if (stage.then === 'field') {
-      stageMax = Math.min(stageMax, openSigniZones(state).length);
+      stageMax = Math.min(stageMax, openSigniZones(state, ctx.cardMap).length);
       if (stageMax === 0) { stages = stages.slice(1); prevPicks = []; continue; }
     }
     const cont = { type: 'LOOK_PICK_CHAIN', owner, revealCount: a.revealCount, stages: stages.slice(1), remainder: a.remainder, _revealed: revealed,
@@ -12016,7 +12016,7 @@ function execRevealUntil(a: import('../types/effects').RevealUntilAction, ctx: E
   if (!remainder) return done(addLog(ctx, `残りの行き先 ${a.restDestination} は選択式処理で未対応`));
   let cappedPick = maxPick;
   if (a.hit.destination === 'field') {
-    const emptyZones = openSigniZones(state).length;
+    const emptyZones = openSigniZones(state, ctx.cardMap).length;
     cappedPick = Math.min(cappedPick, emptyZones);
   }
   if (cappedPick === 0) {
@@ -12100,7 +12100,7 @@ function execRevealUntilToField(a: import('../types/effects').RevealUntilToField
   // 公開したシグニを場に出す
   const fieldState = ownerState(a.owner, cur);
   const signi = [...fieldState.field.signi] as (string[] | null)[];
-  const emptyZones = openSigniZones(fieldState).map(i => ({ i, empty: true }));
+  const emptyZones = openSigniZones(fieldState, ctx.cardMap).map(i => ({ i, empty: true }));
   // 配置制限で出せない場合も「場に出すことのできないシグニ」＝原文どおりトラッシュへ送る。
   const blockedRU = emptyZones.length > 0 ? deployLimitBlockedFor(a.owner, hit, cur) : null;
   if (emptyZones.length === 0 || blockedRU) {
@@ -12116,7 +12116,7 @@ function execRevealUntilToField(a: import('../types/effects').RevealUntilToField
   if (emptyZones.length === 1 || (a.owner !== 'self' && a.owner !== 'opponent')) {
     // 空きゾーンが1つ（または非プレイヤー owner）なら選択不要 → 自動配置して継続
     signi[emptyZones[0].i] = [hit];
-    cur = addLog(setOwnerState(a.owner, recordNonHandPlacement({ ...payZonePlacement(fieldState, emptyZones[0].i), field: { ...fieldState.field, signi } }, hit), cur),
+    cur = addLog(setOwnerState(a.owner, recordNonHandPlacement({ ...payZonePlacement(fieldState, emptyZones[0].i, ctx.cardMap), field: { ...fieldState.field, signi } }, hit), cur),
       `${ctx.cardMap.get(hit)?.CardName ?? hit}を場に出す`);
     cur = { ...cur, lastProcessedCards: [...(cur.lastProcessedCards ?? []), hit] };
     return executeAction(next, cur);
@@ -15589,13 +15589,13 @@ function notPlacedReason(place: AddToFieldAction, cands: string[], unplaceable: 
   const isPublic = cands.length > 0 && cands.every(n => logCardLabel(ctx, n, '') !== '');
   // 🔴2026-12-28（報告 4d7387d4）＝場が埋まっているときの公開は、選べる枚数が0枚になるだけで「出せない札」の印が付かない
   //   ＝理由が出ず「場に出さなかった」（出せたのに出さなかった）と読めた。空きゾーンの有無は公開情報＝非公開の札なら名前を書かずに理由だけ出す。
-  if (cands.length > 0 && openSigniZones(ownerState(owner, ctx)).length === 0) {
+  if (cands.length > 0 && openSigniZones(ownerState(owner, ctx), ctx.cardMap).length === 0) {
     return `空きシグニゾーンがないため${isPublic ? `${[...new Set(cands.map(n => logCardLabel(ctx, n)))].join('・')}を` : ''}場に出せない`;
   }
   if (!isPublic || !cands.every(n => unplaceable?.includes(n))) return '場に出さなかった';
   const names = (ns: string[]) => [...new Set(ns.map(n => logCardLabel(ctx, n)))].join('・');
   if ((ownerState(owner, ctx).blocked_actions ?? []).includes('PLACE_SIGNI')) return `自分の効果によってシグニを場に出せないため${names(cands)}を場に出せない`;
-  if (openSigniZones(ownerState(owner, ctx)).length === 0) return `空きシグニゾーンがないため${names(cands)}を場に出せない`;
+  if (openSigniZones(ownerState(owner, ctx), ctx.cardMap).length === 0) return `空きシグニゾーンがないため${names(cands)}を場に出せない`;
   const byReason = new Map<DeployBlockReason, string[]>();
   for (const n of cands) {
     const r = deployLimitBlockedFor(owner, n, ctx, 0, undefined, place.ignoreRise) ?? 'LIMIT_OVER';
@@ -16196,7 +16196,7 @@ function resumeSearchImpl(
   if (pending.handOrField && picked.length > 0) {
     const ownerHF = (pending.thenAction as { owner?: Owner }).owner ?? 'self';
     const card = picked[0];
-    const hasEmptyHF = openSigniZones(ownerState(ownerHF, cur)).length > 0;
+    const hasEmptyHF = openSigniZones(ownerState(ownerHF, cur), ctx.cardMap).length > 0;
     const contPartsHF: EffectAction[] = [];
     for (const extra of picked.slice(1)) contPartsHF.push({ type: 'STUB', id: 'INTERNAL_PICK_TO_HAND', value: extra } as EffectAction);
     if (pending.afterAction) contPartsHF.push(pending.afterAction);
@@ -16984,7 +16984,7 @@ function execRearrangeSigni(a: import('../types/effects').RearrangeSigniAction, 
   // 🆕2026-12-21（PLAN `O-600`・ユーザー決定）＝自分のシグニを配置し直すなら、相手の《ギロッポン》の正面に1体は置く。
   //   相手のシグニを配置し直す（配置するのは自分＝「対戦相手が配置する」ではない）ときは掛けない。
   // 🔴2026-12-26（公式FAQ `WX08-032`）＝シグニを新しく置けないゾーンへは動かせない。
-  const noEnterZones = [0, 1, 2].filter(zi => !canPlaceInSigniZone(state, zi));
+  const noEnterZones = [0, 1, 2].filter(zi => !canPlaceInSigniZone(state, zi, ctx.cardMap));
   const requireFrontZones = tgtOwner === 'self' && ctx.effectsMap
     ? [...collectForcePlaceFrontZones(ctx.otherState, ctx.ownerState, ctx.cardMap, ctx.effectsMap, !(ctx.isOwnerTurn ?? true), true)].sort()
     : [];
@@ -17203,7 +17203,7 @@ function resumeRearrangeSigniImpl(
     return resumeRearrangeSigni(arrangement, { ...pending, mode: 'rearrange' }, ctx);
   }
   // 🔴2026-12-26（公式FAQ `WX08-032`）＝新しく置けないゾーン（消えている・配置禁止）へ別のシグニを動かす配置・入れ替えは何も動かさない。
-  if ([0, 1, 2].some(zi => !!newArrangement[zi] && newArrangement[zi] !== f.signi[zi]?.at(-1) && !canPlaceInSigniZone(state, zi))) {
+  if ([0, 1, 2].some(zi => !!newArrangement[zi] && newArrangement[zi] !== f.signi[zi]?.at(-1) && !canPlaceInSigniZone(state, zi, ctx.cardMap))) {
     newArrangement = f.signi.map(s => s?.at(-1) ?? '');
   }
   // 動かせないシグニのゾーンは今のまま（画面は選べない＝安全網）。そこを崩す配置は「何も動かさない」に倒す。
@@ -17223,7 +17223,7 @@ function resumeRearrangeSigniImpl(
   const rearrMoved = [0, 1, 2]
     .filter(ni => { const num = newArrangement[ni]; return !!num && oldZoneOf(num) !== ni; })
     .map(ni => newArrangement[ni]);
-  const paidStateR = [0, 1, 2].reduce((st, ni) => (rearrMoved.includes(newArrangement[ni]) ? payZonePlacement(st, ni) : st), state);
+  const paidStateR = [0, 1, 2].reduce((st, ni) => (rearrMoved.includes(newArrangement[ni]) ? payZonePlacement(st, ni, ctx.cardMap) : st), state);
   const newState: PlayerState = { ...paidStateR, field: newField,
     ...(rearrMoved.length > 0 ? { zone_moved_just: [...(state.zone_moved_just ?? []), ...rearrMoved] } : {}) };
   // §6.4 O-8(b)：後続文「この方法で**他のシグニゾーンに移動した**シグニを〜」の照応先は
@@ -17860,7 +17860,7 @@ function applyDirectActionImpl(action: EffectAction, cardNum: string, ctx: ExecC
       //   置けないときは `ctx` を変えずにログだけ残す（取り除いた後の盤面を確定させると
       //   カードがどこにも無くなる＝場が満杯だと「場に出す」カードが消えていた・132効果）。
       const startD = (action as AddToFieldAction).simultaneous;
-      const openNowD = openSigniZones(state);
+      const openNowD = openSigniZones(state, ctx.cardMap);
       const openD = simultaneousZones(state, openNowD, startD);
       let emptyZones = openD.map(i => ({ i, empty: true }));
       // 🆕`gateZoneOnly`＝「【ゲート】があるあなたのシグニゾーンに出す」（`WXDi-P15-079-E1`）。
@@ -17986,7 +17986,7 @@ function applyDirectActionImpl(action: EffectAction, cardNum: string, ctx: ExecC
         return done(addLog(setOwnerState(owner, newS, ctx), `${ctx.cardMap.get(cardNum)?.CardName ?? cardNum}をライズして場に出す`));
       }
       signi[emptyZones[0].i] = [cardNum];
-      newS = { ...payZonePlacement(newS, emptyZones[0].i), field: { ...newS.field, signi } };
+      newS = { ...payZonePlacement(newS, emptyZones[0].i, ctx.cardMap), field: { ...newS.field, signi } };
       newS = markPlacedAbilitiesRemoved(newS, cardNum, (action as AddToFieldAction).abilitiesRemoved);
       if (asDown) {
         const newDown = [...(newS.field.signi_down ?? [false, false, false])] as boolean[];

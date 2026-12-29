@@ -1,6 +1,7 @@
 import { payableEnergy } from '../engine/energyPayLimit';
 import { retryLoad } from '../utils/retryLoad';
 import { usageIdOf } from '../engine/usageKey';
+import { settleSigniZones, settleSigniZonesPatch } from '../engine/resonaZone';
 import { withEnergyAddedTriggers } from './battle/controller/energyAddedCommit';
 import { collectAbilityMarks, collectFieldMarks } from './battle/fieldMarks';
 import { collectZoneBlockMarks } from './battle/zoneBlockMarks';
@@ -230,8 +231,9 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
   const endAckedRef = useRef(false);
   const [showDebug, setShowDebug] = useState(false);
   // 盤面の同期（state・書き込みの記録・Realtime・取りこぼしの見張り）＝`battle/hooks/useBattleSync.ts`
+  const settlePatchRef = useRef((patch: Partial<BattleStateRow>) => patch);
   const { bs, setBs, bsRef, persist, pendingCommitsRef, lastCommitUpdatedAtRef, ownCommitsArrived } = useBattleSync({
-    roomId,
+    roomId, settlePatchRef,
     onRoomDeleted: () => { if (!leavingRef.current) { leavingRef.current = true; onBack(!endAckedRef.current); } },
   });
   // 発動中の効果のカードを金色に光らせる（光っている間は次の効果へ進まない＝`resolveStackNext`）。
@@ -865,6 +867,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
     // 🆕§5.7 `S-5d` 第3段（2026-09-19）＝本体は `controller/battleMaterials.ts`（ヘッドレスは同じ関数で材料を作る）。
     return buildBattleCardMap({ bs, baseCards, userId: user.id, baseEffectsMap: nameRuleEffectsMap });
   }, [cards, battleCardNums, bs, user.id, nameRuleEffectsMap]);
+  settlePatchRef.current = patch => settleSigniZonesPatch(patch, battleCardMap);
 
   // ── 対戦開始：ルリグの自動配置（デッキ編成の指定どおり） ──────────────
   // 🆕2026-09-17（ユーザー決定）＝対戦開始時のルリグ選択画面を廃止し、**デッキで指定したセンター／アシスト左右をそのまま置く**。
@@ -3836,7 +3839,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
     setLoading(true);
     try {
       const removed = removeFromField(signiNum, my);
-      await commitAltGuardNoDiscard({ ...removed, trash: [...removed.trash, signiNum] },
+      await commitAltGuardNoDiscard(settleSigniZones({ ...removed, trash: [...removed.trash, signiNum] }, battleCardMap),
         `ガード代替：${battleCardMap.get(signiNum)?.CardName ?? signiNum}を場からトラッシュに置く`, signiNum);
     } finally { setLoading(false); }
   };
