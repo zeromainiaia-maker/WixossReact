@@ -1,6 +1,6 @@
 import type { PlayerState, TurnPhase } from '../../types';
 import type { CardEffect } from '../../types/effects';
-import { artsHandLossPenalty, attackTriggerGap, evaluateBoard, oneShotWhiffPenalty, surplusHandGain, surplusHandPenalty, weakTargetArtsPenalty } from './cpuLookahead';
+import { artsHandLossPenalty, attackTriggerGap, evaluateBoard, exceedWhiffPenalty, pinchWaitPenalty, oneShotWhiffPenalty, surplusHandGain, surplusHandPenalty, weakTargetArtsPenalty } from './cpuLookahead';
 import { cardUseEffects } from './cardUseEffects';
 import { getCardNum } from '../../engine/execUtils';
 import { lookaheadView } from './cpuBoardView';
@@ -215,6 +215,12 @@ export function searchCpuMove(ctx: CpuMoveCtx, phase: TurnPhase, opts: CpuSearch
   //   🔴旧は探索が `pickCpuDeployCard` の温存規則を通らず、採点の `guardKept`（800×1枚）が場のシグニの価値に
   //     負けて【ガード】持ちを場に出していた（実測＝4デッキ12戦でガード札の配置28回／ガードできなかったルリグアタック58回）。
   const keepGuards = ctx.lookahead?.policy?.searchKeepGuards ?? DEFAULT_CPU_POLICY.searchKeepGuards;
+  const pinchWaitOf = (move: Extract<CpuMove, { kind: 'arts' | 'spell' }>, b: CpuSimBoard): number => {
+    const id = move.choice.card.CardNum;
+    const inst = (move.kind === 'spell' ? b.cpu.hand : b.cpu.lrig_deck).find(x => x === id || x.startsWith(`${id}#`)) ?? id;
+    const paid = { ...b.cpu, hand: b.cpu.hand.filter(x => x !== inst), lrig_deck: b.cpu.lrig_deck.filter(x => x !== inst), energy: b.cpu.energy.filter((_, i) => !move.choice.costIndices.has(i)) };
+    return pinchWaitPenalty(cardUseEffects(ctx.lookahead.effectsOf(id)), inst, paid, b.opp, ctx.lookahead);
+  };
   /** 1手を適用した後の節（点数・期待損・加点）。並べ替えの比較（`reorderLine`）でも同じものを使う。 */
   const scoreStep = (node: Node, move: CpuMove, after: CpuSimBoard): Node => {
     // 🆕§5.7 `S-17` 第3段＝**期待損は手順に沿って累積する**（2回ライフを割れば2回ぶん背負う）。
@@ -238,7 +244,10 @@ export function searchCpuMove(ctx: CpuMoveCtx, phase: TurnPhase, opts: CpuSearch
     const short = waitPol.reviveShortCost > 0 && (move.kind === 'arts' || move.kind === 'spell')
       ? reviveShortfall(ctx.lookahead.effectsOf(move.choice.card.CardNum), node.board.cpu, after.cpu) * waitPol.reviveShortCost : 0;
     const weak = move.kind === 'arts' || (move.kind === 'spell' && move.choice.fromLrigDeck) ? weakTargetArtsPenalty(node.board.cpu, node.board.opp, after.cpu, after.opp, ctx.lookahead) : 0;
-    const handLoss = move.kind === 'arts' ? artsHandLossPenalty(node.board.cpu, after.cpu, ctx.lookahead) : 0;
+    // 🆕2026-12-29（報告 661f7af1）＝手札・場・エナ・ライフが少ないときに使うほうが得な札は、その差のぶん待つ。
+    const pinch = move.kind === 'arts' || move.kind === 'spell' ? pinchWaitOf(move, node.board) : 0;
+    const handLoss = Math.max(move.kind === 'arts' ? artsHandLossPenalty(node.board.cpu, after.cpu, ctx.lookahead) : 0, pinch);
+    const emptyShot = move.kind === 'lrigActivate' || move.kind === 'keyActivate' ? exceedWhiffPenalty(move.choice.effect, node.board.opp, ctx.lookahead) : 0;
     // 🆕2026-12-27（報告 26dac03b・c9c91231）＝1回きりの札で手札を余らせる・除く相手がいないのに使う、の減点。
     const oneShot = move.kind === 'arts' || move.kind === 'assistGrow' || (move.kind === 'spell' && !!move.choice.fromLrigDeck);
     const surplus = node.surplus + (oneShot ? surplusHandGain(node.board.cpu, after.cpu, ctx.lookahead) : 0);
@@ -251,7 +260,7 @@ export function searchCpuMove(ctx: CpuMoveCtx, phase: TurnPhase, opts: CpuSearch
     const exposed = move.kind === 'signiAttack' || move.kind === 'lrigAttack' ? 0
       : Math.max(0, node.board.opp.life_cloth.length - after.opp.life_cloth.length) * waitPol.crashExposure
         * node.board.cpu.field.signi.filter(z => z?.length).length;
-    const bonus = node.bonus + (opts.moveBonus?.(move, node.board) ?? 0) + cycle - wait - removed - short - weak - whiff - exposed - handLoss
+    const bonus = node.bonus + (opts.moveBonus?.(move, node.board) ?? 0) + cycle - wait - removed - short - weak - whiff - exposed - handLoss - emptyShot
       // 能力を渡したシグニの上には付けない（次のターンに重ねればよい）。
       + (move.kind === 'rise' && !node.board.cpu.keyword_grants?.[node.board.cpu.field.signi[move.zone]?.at(-1) ?? '']?.length ? waitPol.riseSearch : 0);   // 🆕2026-12-21＝重ねて出す以外に使い道が無い札（報告 949ce279）
     const score = evaluateBoard(after.cpu, after.opp, ctx.lookahead) - risk + bonus - surplusHandPenalty(surplus, after.cpu, ctx.lookahead);

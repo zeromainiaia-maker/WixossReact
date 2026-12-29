@@ -443,7 +443,7 @@ import { numberedLogRows } from '../src/screens/battle/BattleLogPanel';
 import { cpuAttackValueOf, deferSpeculativeRemove, heavenKeywordGrant, pickCpuAttackZone, pickCpuDeployCard } from '../src/screens/battle/cpuBoardEval';
 import { CPU_KEEP_GUARDS, isGuardDeployHeldBack } from '../src/screens/battle/cpuBoardEval';
 import { cpuAttackProfiles } from '../src/screens/battle/cpuBoardEval';
-import { BOARD_WEIGHTS, energyUnits, evaluateBoard, heavenForecast, cpuFieldDownPicks, scoreEffectGain, hideOpponentCards, weakTargetArtsPenalty, artsHandLossPenalty, surplusHandGain, surplusHandPenalty, oneShotWhiffPenalty, trashFuelOf, type LookaheadCtx } from '../src/screens/battle/cpuLookahead';
+import { BOARD_WEIGHTS, energyUnits, evaluateBoard, heavenForecast, cpuFieldDownPicks, scoreEffectGain, hideOpponentCards, weakTargetArtsPenalty, artsHandLossPenalty, pinchWaitUnits, exceedWhiffPenalty, surplusHandGain, surplusHandPenalty, oneShotWhiffPenalty, trashFuelOf, type LookaheadCtx } from '../src/screens/battle/cpuLookahead';
 import { CPU_POLICIES, DEFAULT_CPU_POLICY, resolveCpuPolicy, patchCpuPolicy, type CpuPolicy } from '../src/screens/battle/cpuPolicy';
 import { weightZeroSpecs, formatWeightEffect, isLiveSearchPhase } from './cpuWeightEffect';
 import { cpuBetCoinsFor, cpuBetCoinsNeeded, withCpuBet } from '../src/screens/battle/cpuBet';
@@ -117507,6 +117507,57 @@ test('v1.095 報告e9fee14a: パワーマイナスの対象を、残りのパワ
   eq(target(OLD1094()), null, '反転：旧は従来の選び方のまま');
   eq(target(DEFAULT_CPU_POLICY, { ...me, energy: [] } as PlayerState), null, 'このあと使えるパワーマイナスが無ければ変えない');
 }));
+
+// ─── 2026-12-29 CPU観戦の報告2件（v1.096）─────────────────────────────────
+const OLD1095 = () => CPU_POLICIES['legacy-v1095'];
+/** 使うカードを手札・ルリグデッキから出したあとの盤面で、ピンチを待つ価値（枚数）を測る。 */
+const pinchOf = (num: string, o: Partial<PlayerState> = {}, field: Partial<PlayerState['field']> = {}, foe?: PlayerState) => {
+  const L = cp37();
+  return pinchWaitUnits(cardUseEffects(L.effectsOf(num)), `${num}#use`,
+    mk37({ hand: [`${V37}#h1`, `${V37}#h2`, `${V37}#h3`], energy: [`${V37}#e1`, `${V37}#e2`], life_cloth: [1, 2, 3, 4, 5].map(n => `${V37}#l${n}`), ...o }, { signi: [[`${V37}#f1`], [`${V37}#f2`], null], ...field }),
+    foe ?? mk37({ hand: [`${V37}#o1`], energy: [`${V37}#o2`, `${V37}#o3`] }, { signi: [[`${V37}#x`], [`${V37}#y`], null] }), L);
+};
+
+test('v1.096 報告661f7af1: 良い盤面で使うと損になる札は、ピンチまで待つ（全部失う札だけではない）', () => withSavedCursor(() => {
+  // 《歳月不待》＝場のシグニ2体と手札3枚を失う＝何も無いときに使えば5枚ぶん得。
+  eq(pinchOf('SP24-009'), 5, '🔴失う枚数ぶん待つ価値がある');
+  eq(pinchOf('SP24-009', { hand: [], energy: [], life_cloth: [`${V37}#l1`] }, { signi: [null, null, null] }), 0, '🔴ピンチなら待たない');
+  // 一部だけ失う札（手札を２枚捨てる）。
+  eq(pinchOf('WDK01-009'), 2, '🔴手札を2枚捨てる札は、手札が無いときのほうが2枚得');
+  eq(pinchOf('WDK01-009', { hand: [] }), 0, '手札が無いなら待たない');
+  // ライフが2枚以下だと強くなる札。
+  ok(pinchOf('WX06-003') >= 1, '🔴《火福糾縄》＝ライフが2枚以下になるのを待つ価値がある');
+  eq(pinchOf('WX06-003', { life_cloth: [`${V37}#l1`, `${V37}#l2`] }), 0, 'ライフ2枚なら待たない');
+  // ピンチでも同じ働きの札は待たない。
+  eq(pinchOf('WX01-026'), 0, '《チャージング》は待たない');
+  // 払う札が無いと何も起きないだけの札は、待っても得をしない。
+  eq(pinchOf('WD02-007'), 0, '🔴《背炎之陣》＝手札が無ければ何も起きない');
+  eq(pinchOf('WX12-Re18'), 0, '🔴《犠牲》＝場にシグニが無ければ何も起きない');
+  // 探索でも選ばない。
+  const pick = (policy: CpuPolicy, o: Partial<PlayerState>, signi: (string[] | null)[]) => {
+    const me = mk37({ energy: ['WX15-037#1', 'WX15-037#2', 'WX15-037#3', 'WX15-037#4'], lrig_deck: ['SP24-009#1'], deck: Array.from({ length: 12 }, (_, i) => `WX15-094#d${i}`), actions_done: ['GROW'], ...o },
+      { signi, lrig: ['WD20-005#1', 'WD20-004#1', 'WD20-003#1', 'WD20-002#1'] });
+    const foe = mk37({}, { signi: [[`${V37}#x`], [`${V37}#y`], null] });
+    return searchCpuMove(ctx1094(me, foe, policy), 'MAIN', { width: 4, depth: 4, pendingSpell: false }).line.some(m => m.kind === 'arts');
+  };
+  const good = { hand: ['WX16-030#1', 'WX15-056#1', 'WX10-100#1'], life_cloth: [1, 2, 3, 4, 5].map(n => `${V37}#l${n}`) };
+  eq(pick(DEFAULT_CPU_POLICY, good, [['WX16-071#1'], ['WX15-094#1'], null]), false, '🔴シグニ2体・手札3枚・ライフ5で《歳月不待》を使う');
+  eq(pick(OLD1095(), good, [['WX16-071#1'], ['WX15-094#1'], null]), true, '反転：旧は使う');
+  eq(pick(DEFAULT_CPU_POLICY, { hand: [], life_cloth: [`${V37}#l1`] }, [null, null, null]), true, '🔴場も手札も空・ライフ1なら使う');
+}));
+
+test('v1.096 報告dff28b9a: 【チャーム】にするだけの札はトラッシュを使う札に数えない・相手のシグニがいないのにエクシードを払って除去を使わない', () => {
+  const L = cp37();
+  const st = mk37({ deck: ['WDK12-017#1', 'WDK12-013#1', 'WXK07-046#1', 'WXK07-030#1'] });
+  eq(trashFuelOf(st, L.effectsOf), 0, '🔴チャームの札をトラッシュを使う札に数えている');
+  ok(trashFuelOf(st, L.effectsOf, false) > 0, '反転：旧は数える');
+  ok(trashFuelOf(mk37({ deck: ['WX13-025#1'] }), L.effectsOf) > 0, 'トラッシュから場に出す札は従来どおり数える');
+  const key = (effectsMap.get('WXK02-028')![0].action as unknown as { abilities: CardEffect[] }).abilities[1];
+  const foe = (signi: (string[] | null)[]) => mk37({}, { signi });
+  eq(exceedWhiffPenalty(key, foe([null, null, null]), L), DEFAULT_CPU_POLICY.oneShotWhiffCost, '🔴相手のシグニがいないのに減点しない');
+  eq(exceedWhiffPenalty(key, foe([[`${V37}#x`], null, null]), L), 0, '相手のシグニがいれば引かない');
+  eq(exceedWhiffPenalty(key, foe([null, null, null]), cp37(true, OLD1095())), 0, '反転：旧は引かない');
+});
 
 void (async () => {
 for (const t of asyncTestQueue) {

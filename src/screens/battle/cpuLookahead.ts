@@ -129,14 +129,16 @@ const TRASH_FUEL_RE = /"TRASH_CARD"[^}]*"owner":"self"|"type":"TRASH_(?:HAS|COUN
  * 🆕2026-12-19（CPU観戦の報告 6e91cc5d＝《グレイブ・メイカー》を使わない）＝**自分のカードのうちトラッシュを使う札の割合**（0〜1）。
  * 🔑見るのは自分のデッキの中身（集合）＝順序は見ない。4枚に1枚以上がトラッシュを使うなら 1。
  */
-export function trashFuelOf(st: PlayerState, effectsOf: (id: string) => readonly CardEffect[]): number {
+export function trashFuelOf(st: PlayerState, effectsOf: (id: string) => readonly CardEffect[], charmNotFuel = true): number {
+  // 🆕2026-12-29（報告 dff28b9a「トラッシュ活用の少ないデッキなので無駄」）＝【チャーム】にする札は1枚あれば足りる＝枚数が増えても得をしない。
+  const textOf = (e: CardEffect) => JSON.stringify(e, charmNotFuel ? (k, v) => (k === 'charm' ? undefined : v) : undefined);
   const ids = [...st.deck, ...st.hand, ...st.trash, ...st.energy, ...st.lrig_deck, ...st.field.lrig, ...st.field.signi.flatMap(z => z ?? [])];
   if (ids.length === 0) return 0;
   const memo = new Map<readonly CardEffect[], boolean>();
   const uses = ids.filter(id => {
     const effs = effectsOf(id);
     let v = memo.get(effs);
-    if (v === undefined) { v = effs.some(e => e.effectType !== 'LIFE_BURST' && TRASH_FUEL_RE.test(JSON.stringify(e))); memo.set(effs, v); }
+    if (v === undefined) { v = effs.some(e => e.effectType !== 'LIFE_BURST' && TRASH_FUEL_RE.test(textOf(e))); memo.set(effs, v); }
     return v;
   }).length;
   return Math.min(1, (uses / ids.length) * 4);
@@ -2268,12 +2270,13 @@ export function scoreCardUseGain(
     actor = after.cpu;
     other = after.opp;
   }
+  const start = { cpu: { ...paid, energy: paid.energy.slice(0, Math.max(0, paid.energy.length - costCount)), hand: paid.hand.filter(h => h !== cardId) }, opp };
   const waste = from === 'lrig_deck' && (lctx.isCpuTurn ?? true)
     ? weakTargetArtsPenalty(cpu, opp, actor, other, lctx) + oneShotWhiffPenalty(acts, cpu, opp, lctx)
       + surplusHandPenalty(surplusHandGain(cpu, actor, lctx), actor, lctx)
     // 🆕2026-12-29（報告 5d46dbb1・975a4a7d）＝相手のターンも、レベル1のシグニを倒すだけのアーツは惜しむ（ライフが減れば使う）。
     : from === 'lrig_deck' ? weakTargetArtsPenalty(cpu, opp, actor, other, lctx) * (lctx.policy ?? DEFAULT_CPU_POLICY).weakTargetDefense * oneShotWaitScale(cpu, lctx) : 0;
-  const handLoss = from === 'lrig_deck' ? artsHandLossPenalty(cpu, actor, lctx) : 0;
+  const handLoss = Math.max(from === 'lrig_deck' ? artsHandLossPenalty(cpu, actor, lctx) : 0, pinchWaitPenalty(acts, cardId, start.cpu, start.opp, lctx));
   return evaluateBoard(actor, other, lctx) - before - waste - handLoss;
 }
 
@@ -2290,6 +2293,84 @@ const oneShotWaitScale = (me: PlayerState, lctx: LookaheadCtx): number => {
 export function artsHandLossPenalty(before: PlayerState, after: PlayerState, lctx: LookaheadCtx): number {
   const cost = (lctx.policy ?? DEFAULT_CPU_POLICY).artsHandLossCost;
   return cost > 0 ? Math.max(0, before.hand.length - after.hand.length) * cost * oneShotWaitScale(before, lctx) : 0;
+}
+
+/** 札の枚数で見た有利不利（自分の手札・場・ライフ・エナ − 相手の同じもの。エナは半分）。盤面の良し悪しで重みが変わらない。 */
+const resourceUnits = (me: PlayerState, opp: PlayerState): number => {
+  const of = (s: PlayerState) => s.hand.length + s.field.signi.filter(z => z?.length).length + s.life_cloth.length + s.energy.length / 2;
+  return of(me) - of(opp);
+};
+
+/** 自分のライフが N 枚以下なら強くなる札の N（いちばん大きいもの・無ければ -1）。 */
+function lowLifeBonusAt(effects: readonly CardEffect[]): number {
+  let best = -1;
+  const walk = (n: unknown): void => {
+    if (!n || typeof n !== 'object') return;
+    const o = n as { type?: string; owner?: string; operator?: string; value?: number };
+    if (o.type === 'LIFE_COUNT' && o.owner === 'self' && typeof o.value === 'number' && (o.operator === 'lte' || o.operator === 'lt')) {
+      best = Math.max(best, o.operator === 'lt' ? o.value - 1 : o.value);
+    }
+    Object.values(n).forEach(walk);
+  };
+  effects.forEach(e => walk(e.action));
+  return best;
+}
+
+/**
+ * 🆕2026-12-29（報告 661f7af1《歳月不待》「もっとピンチな時に使うカード」・ユーザー指示「良い盤面の時に使うと損になるカードをわかるように」）＝
+ * **同じ札を「いまの盤面」と「手札・場・エナ・ライフのどれか（または全部）が少ない盤面」で使い比べ、少ないときのほうが得をする枚数**。
+ * 🔑カードの文型では見分けない＝全部失う札も、一部だけ捨てる札も、少ないほど多く引ける札も、同じ比べ方で出る。
+ * 渡すのは**コストを払い、使う札を手札・ルリグデッキから出したあと**の自分の盤面。
+ */
+export function pinchWaitUnits(effects: readonly CardEffect[], cardId: string, me: PlayerState, opp: PlayerState, lctx: LookaheadCtx): number {
+  const gainOf = (st: PlayerState): number | null => {
+    let a = st, b = opp;
+    for (const e of effects) {
+      const r = simulateEffect(e, cardId, a, b, lctx);
+      if (!r) return null;
+      a = r.cpu; b = r.opp;
+    }
+    return resourceUnits(a, b) - resourceUnits(st, opp);
+  };
+  const lowLife = lowLifeBonusAt(effects);
+  const byText = lowLife >= 0 && me.life_cloth.length > lowLife ? 1 : 0;
+  const now = gainOf(me);
+  if (now === null) return byText;
+  const noHand = { hand: [] as string[] };
+  const noField = { field: { ...me.field, signi: me.field.signi.map(() => null) } };
+  const noEnergy = { energy: [] as string[] };
+  const lifeLow = { life_cloth: me.life_cloth.slice(0, 2) };
+  const pinches: PlayerState[] = [];
+  if (me.hand.length > 0) pinches.push({ ...me, ...noHand });
+  if (me.field.signi.some(z => z?.length)) pinches.push({ ...me, ...noField });
+  if (me.energy.length > 0) pinches.push({ ...me, ...noEnergy });
+  if (me.life_cloth.length > 2) pinches.push({ ...me, ...lifeLow });
+  if (pinches.length > 1) pinches.push({ ...me, ...noHand, ...noField, ...noEnergy, ...lifeLow });
+  // ⚠少ない盤面で**得をする**ときだけ数える＝「手札を３枚捨てる。そうした場合」のように、払えず何も起きないだけなら待つ理由にならない。
+  return pinches.reduce((best, st) => { const g = gainOf(st); return g !== null && g > 0 ? Math.max(best, g - now) : best; }, byText);
+}
+
+/** `pinchWaitUnits` 1枚ごとの減点（`pinchWaitCost`・ライフが減るほど軽い＝抱えたまま負けない）。 */
+export function pinchWaitPenalty(effects: readonly CardEffect[], cardId: string, me: PlayerState, opp: PlayerState, lctx: LookaheadCtx): number {
+  const cost = (lctx.policy ?? DEFAULT_CPU_POLICY).pinchWaitCost * oneShotWaitScale(me, lctx);
+  return cost > 0 ? pinchWaitUnits(effects, cardId, me, opp, lctx) * cost : 0;
+}
+
+/**
+ * 🆕2026-12-29（報告 dff28b9a）＝**エクシードを払う【起】で、除く相手のシグニが1体もいない**ときの減点。
+ * ルリグの下の札は戻らない。「〜した場合、パワーを－N」のように条件の中にある除去も見る。
+ */
+export function exceedWhiffPenalty(effect: CardEffect, opp: PlayerState, lctx: LookaheadCtx): number {
+  const pol = lctx.policy ?? DEFAULT_CPU_POLICY;
+  if (pol.exceedWhiff <= 0 || !effect.cost?.exceed || opp.field.signi.some(z => z?.length)) return 0;
+  const hitsOpp = (n: unknown): boolean => {
+    const o = n as { type?: string; steps?: unknown[]; then?: unknown; target?: { type?: string; owner?: string } } | undefined;
+    if (!o) return false;
+    if (o.type === 'SEQUENCE') return (o.steps ?? []).some(hitsOpp);
+    if (o.type === 'CONDITIONAL') return hitsOpp(o.then);
+    return (REMOVAL_TYPES.has(o.type ?? '') || o.type === 'POWER_MODIFY') && o.target?.type === 'SIGNI' && o.target.owner === 'opponent';
+  };
+  return hitsOpp(effect.action) ? pol.oneShotWhiffCost : 0;
 }
 
 /** 🆕2026-12-27（報告 26dac03b）＝1回きりの札で、手札が `oneShotHandKeep` 枚を超えて増えた枚数。 */

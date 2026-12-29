@@ -705,7 +705,7 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
     // 🆕2026-12-19（報告 383b8db0／b59458ce）＝このターンにアタックフェイズが無い（先攻の1ターン目など）。
     noAttackPhase: isCpuTurnNow && !String(bs.turn_phase ?? '').startsWith('ATTACK')
       && resolveNextPhaseAfterMain(bs.turn_count, cpuSt, calcContinuousBlockedActions(cpuSt, huSt, true, effectsMap, battleCardMap).forSelf) !== 'ATTACK_ARTS',
-    trashFuel: cpuPolicy.trashFuelValue > 0 ? trashFuelOf(cpuSt, id => effectsMap.get(id) ?? []) : 0,
+    trashFuel: cpuPolicy.trashFuelValue > 0 ? trashFuelOf(cpuSt, id => effectsMap.get(id) ?? [], cpuPolicy.charmNotFuel > 0) : 0,
     // 🆕§5.7 `S-18`＝**次のグロウのコストをいま払えるか**（判定は人間の支払いと同じ `cpuGrowReserve`）。
     //   ⚠グロウ先が1枚も無ければ `undefined`＝加点も減点もしない。
     canPayNextGrow: st => {
