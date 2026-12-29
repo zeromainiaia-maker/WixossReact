@@ -1,3 +1,4 @@
+import { payableEnergy } from '../../engine/energyPayLimit';
 import type { CardData, PlayerState } from '../../types';
 import type { CardEffect, StubAction } from '../../types/effects';
 import { getCardNum, cardOf } from '../../engine/execUtils';
@@ -118,7 +119,7 @@ export function guardableHandIndices(p: GuardableHandInput): number[] {
   if (oppGuardPrevented(op, my) || guardBlockedOutright) return [];
   // ⚠ガードは常に相手ターン中＝防御側は非ターンプレイヤー（`performGuardResponse` と同じ `true`）。
   const extraColorless = collectOppGuardExtraColorlessCost(op, my, cardMap, effectsMap, true);
-  if (my.energy.length < extraColorless) return [];
+  if (payableEnergy(my, cardMap, 'ATTACK_LRIG').length < extraColorless) return [];
   const guardCardCountInHand = my.hand.filter(cn => canCardGuard(cn, my, cardMap, effectsMap)).length;
   if (collectOppExtraGuardFromHand(op, cardMap, effectsMap) && guardCardCountInHand < 2) return [];
   const declaredRestrictLv = op.declared_guard_restrict_level;

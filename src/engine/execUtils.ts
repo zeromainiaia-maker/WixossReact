@@ -1,3 +1,4 @@
+import { isColorlessPayBanned, isEnergyPayBlocked, payableEnergy } from './energyPayLimit';
 import { probeCondition } from './routeProbe';
 import { isSigniZoneErased, openSigniZones, resolveSigniZonePlacement } from '../screens/battle/signiZoneBlock';
 import { askQueuedAdditionalCost } from './effectUseGate';
@@ -946,7 +947,7 @@ export function maxConstrainedSelectionSize(
 // 支払い可能か（エナ色・手札・エナゾーンの在庫）。handDiscardGroups は呼び出し側の既存判定に残す。
 export function canAffordOptionalCostSpec(spec: OptionalCostSpec, ctx: ExecCtx): boolean {
   if (spec.levelUnavailable) return false;
-  if (spec.costColors.length > 0 && !canPayOptionalCost(spec.costColors, ctx.ownerState, ctx.cardMap)) return false;
+  if (spec.costColors.length > 0 && !canPayOptionalCost(spec.costColors, ctx.ownerState, ctx.cardMap, ctx.currentPhase)) return false;
   if (spec.exceed !== undefined) {
     // エクシード＝**ルリグの下**のカード（センター＋アシスト左右。各ゾーンの最上段＝ルリグ本体は除く）。
     const underCount = [ctx.ownerState.field.lrig, ctx.ownerState.field.assist_lrig_l, ctx.ownerState.field.assist_lrig_r]
@@ -1861,12 +1862,14 @@ export const formatCostSlot = (slot: string): string => slot.split('|').map(c =>
  *   CPU 自動応答はこの戻り値をそのまま `resumeOpponentPayOptional`／`resumeOptionalCost` へ渡す。
  */
 export function selectOptionalCostEnergy(
-  costColors: string[], state: PlayerState, cardMap: Map<string, CardData>,
+  costColors: string[], state: PlayerState, cardMap: Map<string, CardData>, turnPhase?: string,
 ): string[] | null {
+  // 🔴「エナコストを支払えない」「無色のカードでエナコストを支払えない」もここで見る（旧＝`state.energy` をそのまま使い、効果の途中の支払いには効かなかった）。
+  const energy = payableEnergy(state, cardMap, turnPhase);
   // 色つきの枠を先に割り当てる（【マルチエナ】は最後に使う）。残りの《無》はエナの並び順に取る。
   const colored = costColors.filter(c => !costSlotIsAny(c));
   const colorOf = (n: string) => enaCostColor(cardOf(cardMap, n));
-  const pool = [...state.energy].map((n, i) => ({ n, i, wild: colorOf(n) === WILD_ENA_COLOR ? 1 : 0 })).sort((x, y) => x.wild - y.wild || x.i - y.i).map(x => x.n);
+  const pool = [...energy].map((n, i) => ({ n, i, wild: colorOf(n) === WILD_ENA_COLOR ? 1 : 0 })).sort((x, y) => x.wild - y.wild || x.i - y.i).map(x => x.n);
   const takenBy: number[] = colored.map(() => -1); // 枠 → pool の位置
   const place = (slot: number, seen: Set<number>): boolean => pool.some((n, i) => {
     if (seen.has(i) || !energyMatchesCostSlot(colorOf(n), colored[slot])) return false;
@@ -1878,13 +1881,22 @@ export function selectOptionalCostEnergy(
   });
   for (let k = 0; k < colored.length; k++) if (!place(k, new Set())) return null;
   const picked = takenBy.map(i => pool[i]);
-  const rest = state.energy.filter(n => !picked.includes(n));
+  const rest = energy.filter(n => !picked.includes(n));
   const anyCount = costColors.length - colored.length;
   return rest.length >= anyCount ? [...picked, ...rest.slice(0, anyCount)] : null;
 }
 
-export function canPayOptionalCost(costColors: string[], state: PlayerState, cardMap: Map<string, CardData>): boolean {
-  return selectOptionalCostEnergy(costColors, state, cardMap) !== null;
+export function canPayOptionalCost(costColors: string[], state: PlayerState, cardMap: Map<string, CardData>, turnPhase?: string): boolean {
+  return selectOptionalCostEnergy(costColors, state, cardMap, turnPhase) !== null;
+}
+
+/** 選んだエナでそのコストを払えるか（払えるならエナごとの枠の位置）。画面の確定ボタンと解決側の検算が同じこれを見る。 */
+export function optionalCostSlotsOf(
+  costColors: readonly string[], energyNums: readonly string[], state: PlayerState, cardMap: Map<string, CardData>, turnPhase?: string,
+): number[] | null {
+  if (energyNums.length > 0 && isEnergyPayBlocked(state, turnPhase)) return null;
+  if (energyNums.some(n => isColorlessPayBanned(state, cardOf(cardMap, n)))) return null;
+  return assignEnergyToSlots(energyNums.map(n => enaCostColor(cardOf(cardMap, n))), costColors);
 }
 
 /**

@@ -2,7 +2,7 @@
 import { createPortal } from 'react-dom';
 import { useState, type Dispatch, type SetStateAction } from 'react';
 import { getCardNum, cardOf } from '../../../engine/effectExecutor';
-import { assignEnergyToSlots, enaCostColor, formatCostSlot, canAddToSelection, satisfiesSelectionConstraint, maxConstrainedSelectionSize } from '../../../engine/execUtils';
+import { optionalCostSlotsOf, formatCostSlot, canAddToSelection, satisfiesSelectionConstraint, maxConstrainedSelectionSize } from '../../../engine/execUtils';
 import { C } from '../../../components/BoardComponents';
 import { buildOptionalCostPayload, optionalCostOptions } from '../optionalCostUi';
 import { energyPayEntryLabel } from '../energyPaySource';
@@ -497,7 +497,7 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
             const totalReq = costColors.length;
             const selectedNums = [...selectedOptCost].map(i => myEnergyPayPool[i].cardNum);
             // 可否はエンジンの支払い（`resumeOptionalCost`）と同じ関数で見る（【マルチエナ】・多色のエナ）。
-            const colorValid = !!assignEnergyToSlots(selectedNums.map(n => enaCostColor(battleCardMap.get(n))), costColors);
+            const colorValid = !!optionalCostSlotsOf(costColors, selectedNums, my, battleCardMap, bs.turn_phase);
             const canConfirm = selectedOptCost.size === totalReq && colorValid;
 
             return createPortal(

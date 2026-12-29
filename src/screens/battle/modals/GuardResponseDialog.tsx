@@ -1,4 +1,5 @@
 // ガード応答ダイアログ（自分が攻撃されたとき・バースト処理中は非表示）。BattleScreen.tsx から Stage 1 で抽出。
+import { payableEnergy } from '../../../engine/energyPayLimit';
 import { createPortal } from 'react-dom';
 import type { PlayerState } from '../../../types';
 import { isSelfTrashBanned } from '../../../engine/zoneColors';
@@ -77,8 +78,8 @@ export function GuardResponseDialog(p: GuardResponseDialogProps) {
               // game_guard_alt_hand: 自分が能力付与→ガードアイコン代わりに手札N枚捨てでガード可
               const myGuardAltHand = Math.max(my.game_guard_alt_hand ?? 0, my.guard_alt_hand_until_opp_turn ?? 0);
               const guardCardCountInHand = my.hand.filter(cn => canCardGuard(cn, my, battleCardMap, effectsMap)).length;
-              // エナゾーンが空の場合はガード不可
-              const guardBlockedByExtraCost = my.energy.length < oppGuardExtraColorless;
+              const payableForGuard = payableEnergy(my, battleCardMap, 'ATTACK_LRIG');
+              const guardBlockedByExtraCost = payableForGuard.length < oppGuardExtraColorless;
               // 追加ガードカードが1枚しかない場合はガード不可（ガード用1枚＋追加コスト用1枚=2枚必要）
               const guardBlockedByExtraGuard = oppExtraGuardFromHand && guardCardCountInHand < 2;
               // GUARD_ALTERNATIVE_COST: エナゾーンから指定クラスシグニをトラッシュしてガード可能
@@ -130,7 +131,7 @@ export function GuardResponseDialog(p: GuardResponseDialogProps) {
                       padding: '6px 10px', background: 'rgba(240,160,48,0.1)', borderRadius: 6,
                       border: '1px solid rgba(240,160,48,0.3)' }}>
                       ⚠ 追加で《無》×{oppGuardExtraColorless}（エナ{oppGuardExtraColorless}枚）を支払わないとガードできません
-                      {guardBlockedByExtraCost && `（エナ${my.energy.length}枚では不足）`}
+                      {guardBlockedByExtraCost && `（支払えるエナが${payableForGuard.length}枚）`}
                     </p>
                   )}
                   {oppExtraGuardFromHand && (
@@ -148,7 +149,7 @@ export function GuardResponseDialog(p: GuardResponseDialogProps) {
                       ⚠ 追加で手札1枚か《無》×1を支払わないとガードできません（自動消費）
                     </p>
                   )}
-                  {guardAltCollab && my.energy.length >= guardAltCollab.colorless
+                  {guardAltCollab && payableForGuard.length >= guardAltCollab.colorless
                     && (my.liver_tokens ?? 0) >= guardAltCollab.collab && (
                     <button onClick={() => handleGuardWithCollabAlternative(guardAltCollab.colorless, guardAltCollab.collab)} disabled={loading}
                       data-testid="guard-alt-collab"

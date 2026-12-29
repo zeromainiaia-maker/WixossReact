@@ -154,7 +154,7 @@ export function askEffectUsePayment(
       label: `使用する${parts.length ? `（${parts.join('')}）` : ''}`,
       ...(colors.length ? { costColors: colors } : {}),
       action: needsDeclare ? { type: 'SEQUENCE', steps: [declare as EffectAction, resume(e)] } as EffectAction : resume(e),
-      available: colors.length === 0 || canPayOptionalCost(colors, my, ctx.cardMap),
+      available: colors.length === 0 || canPayOptionalCost(colors, my, ctx.cardMap, ctx.currentPhase),
     });
   }
   if (options.length === 1 && !options[0].costColors) return null;

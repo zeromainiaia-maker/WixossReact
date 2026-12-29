@@ -3838,7 +3838,7 @@ const STATE_CONDITION_CLAUSES_V2: Array<[RegExp, (g: string[]) => Condition]> = 
   [/あなたの手札が対戦相手より多い場合/,
     () => ({ type: 'HAND_DIFF', operator: 'gt', value: 0 })],
   [/対戦相手のセンタールリグが(白|赤|青|緑|黒|無色)の場合/,
-    g => ({ type: 'LRIG_COLOR', owner: 'opponent', color: g[0] })],
+    g => ({ type: 'LRIG_COLOR', owner: 'opponent', color: g[0] === '無色' ? '無' : g[0] })],
   [/あなたの場に傀儡状態のシグニが([０-９\d]+)体以上ある場合/,
     g => ({ type: 'HAS_CARD_IN_FIELD', owner: 'self', filter: { cardType: 'シグニ', isPuppet: true }, minCount: parseNum(g[0]) })],
   // 「場にレベルN、レベルM、レベルKのシグニがある場合」＝各レベルのシグニがそれぞれ存在する（PR-K073）。
@@ -21658,7 +21658,7 @@ function parseActionTextInner(text: string): EffectAction {
         if (noBurst) {
           steps.push({ type: 'CONDITIONAL', condition: { type: 'LAST_PROCESSED_HAS_BURST', negate: true }, then: parseSingleSentence(noBurst[1]) });
         } else if (lrigColorBranch) {
-          steps.push({ type: 'CONDITIONAL', condition: { type: 'LRIG_COLOR', owner: 'opponent', color: lrigColorBranch[1] }, then: parseSingleSentence(lrigColorBranch[2]) });
+          steps.push({ type: 'CONDITIONAL', condition: { type: 'LRIG_COLOR', owner: 'opponent', color: lrigColorBranch[1] === '無色' ? '無' : lrigColorBranch[1] }, then: parseSingleSentence(lrigColorBranch[2]) });
         } else {
           const parsed = parseSingleSentence(clean);
           // 「その後、対戦相手は…ないかぎり…」の標準ペアは直前アクションと同じ SEQUENCE に置く。

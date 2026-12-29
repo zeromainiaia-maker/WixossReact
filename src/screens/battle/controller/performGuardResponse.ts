@@ -1,3 +1,4 @@
+import { payableEnergy } from '../../../engine/energyPayLimit';
 import { damageDefenseAskOptions, resolveDamageDefense } from '../effectDamage';
 import { isDefeatPrevented } from '../../../engine/defeatPrevention';
 import { collectOppExtraGuardFromHand, collectOppGuardExtraColorlessCost } from '../../../engine/effectEngine';
@@ -46,23 +47,24 @@ export const performGuardResponse = async (handIndex: number | null, p: {
       // （ガードは常に相手ターン中＝防御側は非ターンプレイヤー）
       const extraEnergyCount = collectOppGuardExtraColorlessCost(op, my, ctx.cardMap, ctx.effectsMap, true);
       // UIだけに依存せず、CPU/直接呼出でも不足時はガードを成立させない。
-      if (my.energy.length < extraEnergyCount) return;
+      const payable = [...payableEnergy(my, ctx.cardMap, 'ATTACK_LRIG')];
+      if (payable.length < extraEnergyCount) return;
       // EXTRA_GUARD_COST_FROM_HAND: 相手フィールドにアクティブな場合、手札から追加でガードカードを1枚捨てる
       const needsExtraGuardCard = collectOppExtraGuardFromHand(op, ctx.cardMap, ctx.effectsMap);
       // game_opp_extra_guard_hand_or_colorless: 相手が能力付与→ガード時に追加でエナか手札捨て
       const needsOppHandOrColorless = (op.game_opp_extra_guard_hand_or_colorless ?? 0) > 0;
       let energyAfterGuard = my.energy;
       const extraTrash: string[] = [];
-      if (extraEnergyCount > 0 && my.energy.length >= extraEnergyCount) {
-        const removedEnergy = my.energy.slice(-extraEnergyCount);
-        energyAfterGuard = my.energy.slice(0, -extraEnergyCount);
+      if (extraEnergyCount > 0) {
+        const removedEnergy = payable.splice(-extraEnergyCount);
+        energyAfterGuard = my.energy.filter(n => !removedEnergy.includes(n));
         extraTrash.push(...removedEnergy);
       }
       if (needsOppHandOrColorless) {
         // エナがあれば消費、なければ手札を1枚捨てる
-        if (energyAfterGuard.length > 0) {
-          const removedEnHOC = energyAfterGuard[energyAfterGuard.length - 1];
-          energyAfterGuard = energyAfterGuard.slice(0, -1);
+        const removedEnHOC = payable.pop();
+        if (removedEnHOC) {
+          energyAfterGuard = energyAfterGuard.filter(n => n !== removedEnHOC);
           extraTrash.push(removedEnHOC);
         } else {
           const extraHandIdx = my.hand.findIndex((_, i) => i !== handIndex);

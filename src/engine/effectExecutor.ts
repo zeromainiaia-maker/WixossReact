@@ -1,3 +1,4 @@
+import { payableEnergy } from './energyPayLimit';
 import { noteEffectRun, probeCondition, probeVisit } from './routeProbe';
 import { usageIdOf, usedCount } from './usageKey';
 import { canUseByEffect } from './effectUseGate';
@@ -25,7 +26,7 @@ import {
   done, doneFailed, processedLevelOf, fieldLevelOf, handDiscardedMark, markSelfMoved, discardByOwnReplacement, addLog, addPrivateLog, logCardLabel, needsInteraction, payZoneEntry, ownerState, setOwnerState, shuffle, resolveNum, resolveCountRef,
   matchesFilter, getCardNum, cardOf, splitCardColors, removeFromField, moveFieldSigniUnder, clearOnFieldAcquiredState, fieldCandidates, kwCtxFor, placeRiseOnto, riseFieldTotal, type RiseRequirement, handCandidates,
   trashCandidates, evalCondition, selectOrInteract, dropShadowedTargets, blocksGainOfImmune, isEffectImmuneTarget, withDownStateImmunity, isImmovableByEffect, cannotLeaveFieldByEffect, canPayOptionalCost, isTrashImmuneByOpponent,
-  costSlotIsAny, assignEnergyToSlots, enaCostColor, splitColors,
+  costSlotIsAny, assignEnergyToSlots, optionalCostSlotsOf, enaCostColor, splitColors,
   evalUseCondition, banishDestination, banishDestinationOptions, banishRedirectOpts, sweepPuppets, payBeatSigniCost, payBeatSigniFromTrashCost, addToBeatZone, analyzeBeatSigniCost, beatSigniCostCount,
   canAddToSelection, findValidConstrainedSelection, satisfiesSelectionConstraint, fieldCandidatesByOwner, sideOfFieldCard,
   resolveOptionalCostSpec, canAffordOptionalCostSpec, optionalCostPaySteps, optionalCostExtraLabels, selectOptionalCostEnergy, energyCandidatesForOwner,
@@ -1196,7 +1197,7 @@ export function applyEffectLeavePayLoseSelfAbilitySubstitute(
       let paidState = state;
       const paidLabels: string[] = [];
       if (spec.costColors?.length) {
-        const picked = paidCards && !spec.handDiscard ? [...paidCards] : selectOptionalCostEnergy(spec.costColors, paidState, ctx.cardMap);
+        const picked = paidCards && !spec.handDiscard ? [...paidCards] : selectOptionalCostEnergy(spec.costColors, paidState, ctx.cardMap, ctx.currentPhase);
         if (!picked) continue;
         const rest = [...paidState.energy];
         for (const n of picked) { const i = rest.indexOf(n); if (i >= 0) rest.splice(i, 1); }
@@ -1221,7 +1222,7 @@ export function applyEffectLeavePayLoseSelfAbilitySubstitute(
       return {
         payable: spec.handDiscard
           ? distinctCardPicks(state.hand, spec.handDiscard, ctx.cardMap)
-          : distinctCardPicks(state.energy, spec.costColors?.length ?? 0, ctx.cardMap)
+          : distinctCardPicks(payableEnergy(state, ctx.cardMap, ctx.currentPhase), spec.costColors?.length ?? 0, ctx.cardMap)
             .filter(ns => assignEnergyToSlots(ns.map(n => enaCostColor(cardOf(ctx.cardMap, n))), spec.costColors ?? []) !== null),
         payJa: spec.handDiscard ? '手札から' : `${(spec.costColors ?? []).map(formatCostSlot).join('')}＝エナから`,
         ctx: addLog(setOwnerState(victimOwner, nextState, ctx),
@@ -8790,7 +8791,7 @@ function execSequence(seq: SequenceAction, ctx: ExecCtx): ExecResult {
             if (cont) return executeAction(cont, cur);
             return done(addLog(cur, '任意コストの対象なし'));
           }
-          const canAffordTOSOC = costColors.length === 0 || canPayOptionalCost(costColors, cur.ownerState, cur.cardMap);
+          const canAffordTOSOC = costColors.length === 0 || canPayOptionalCost(costColors, cur.ownerState, cur.cardMap, cur.currentPhase);
           // パーサーバグ修正: conditional.then の target.owner='self'/'any' → 'opponent'
           const fixOwnerTOSOC = (a: EffectAction): EffectAction => {
             if (!a || typeof a !== 'object') return a;
@@ -9022,8 +9023,8 @@ function execSequence(seq: SequenceAction, ctx: ExecCtx): ExecResult {
           const attackCountOPO = cur.otherState.attacked_signi_ids?.length ?? 0;
           const costColorsOPO = perAttackOPO ? Array<string>(attackCountOPO).fill('無') : costColors;
           const canOppAfford = perAttackOPO
-            ? attackCountOPO > 0 && canPayOptionalCost(costColorsOPO, cur.otherState, cur.cardMap)
-            : costColorsOPO.length === 0 || canPayOptionalCost(costColorsOPO, cur.otherState, cur.cardMap);
+            ? attackCountOPO > 0 && canPayOptionalCost(costColorsOPO, cur.otherState, cur.cardMap, cur.currentPhase)
+            : costColorsOPO.length === 0 || canPayOptionalCost(costColorsOPO, cur.otherState, cur.cardMap, cur.currentPhase);
           const payLabel = costColorsOPO.length > 0
             ? `支払う（コスト: ${costColorsOPO.map(formatCostSlot).join('')}）`
             : '支払う';
@@ -9230,7 +9231,7 @@ function execSequence(seq: SequenceAction, ctx: ExecCtx): ExecResult {
               // 🆕§5.3 `O-59`＝エナ以外の対価（手札を捨てる枝）も可否を見る。
               //   🔴無いと `costColors` が空の枝は常に available ＝**捨てられない盤面でも押せて**
               //   支払いが空振りしたまま帰結だけ通る（過剰実行）。
-              available: canPayOptionalCost(choice.costColors, cur.ownerState, cur.cardMap)
+              available: canPayOptionalCost(choice.costColors, cur.ownerState, cur.cardMap, cur.currentPhase)
                 && (!choice.handDiscard
                   || cur.ownerState.hand.filter(cn =>
                     !choice.handDiscard!.filter
@@ -10413,7 +10414,7 @@ function execPlaceKeyFromLrigDeck(
     const { coins, colors } = printedKeyCost(c?.Cost);
     const need = Math.max(0, coins - (a.coinReduction ?? 0));
     if ((state.coins ?? 0) < need) return false;
-    return colors.length === 0 || selectOptionalCostEnergy(colors, state, ctx.cardMap) !== null;
+    return colors.length === 0 || selectOptionalCostEnergy(colors, state, ctx.cardMap, ctx.currentPhase) !== null;
   };
   const cands = (a._instanceId ? inDeck.filter(n => n === a._instanceId) : inDeck).filter(affordable);
   if (cands.length === 0) {
@@ -10440,7 +10441,7 @@ function execPlaceKeyFromLrigDeck(
   if (a.payPrintedCost) {
     const { coins, colors } = printedKeyCost(foundCard?.Cost);
     const needCoins = Math.max(0, coins - (a.coinReduction ?? 0));
-    const payEnergy = colors.length > 0 ? (selectOptionalCostEnergy(colors, state, ctx.cardMap) ?? []) : [];
+    const payEnergy = colors.length > 0 ? (selectOptionalCostEnergy(colors, state, ctx.cardMap, ctx.currentPhase) ?? []) : [];
     paidState = {
       ...markSelfMoved(state, payEnergy),
       coins: Math.max(0, (state.coins ?? 0) - needCoins),
@@ -16494,7 +16495,7 @@ function resumeOptionalCostImpl(
 
   // :
      const costColors = [...(payOpt?.costColors ?? [])];
-  const slotAt = assignEnergyToSlots(energyNums.map(n => enaCostColor(cardOf(ctx.cardMap, n))), costColors);
+  const slotAt = optionalCostSlotsOf(costColors, energyNums, ctx.ownerState, ctx.cardMap, ctx.currentPhase);
   if (!slotAt) return done(addLog(ctx, energyNums.length < costColors.length ? 'コスト支払いエラー: エナ不足' : 'コスト支払いエラー: 色が合わない'));
 
   const newEnergy = ctx.ownerState.energy.filter(n => !energyNums.includes(n));
@@ -16570,7 +16571,7 @@ function resumeOpponentPayOptionalImpl(
 
   //  otherState
    const costColors = [...(payOpt?.costColors ?? [])];
-  if (!assignEnergyToSlots(energyNums.map(n => enaCostColor(cardOf(ctx.cardMap, n))), costColors)) {
+  if (!optionalCostSlotsOf(costColors, energyNums, ctx.otherState, ctx.cardMap, ctx.currentPhase)) {
     return done(addLog(ctx, energyNums.length < costColors.length ? 'コスト支払いエラー: エナ不足' : 'コスト支払いエラー: 色が合わない'));
   }
 

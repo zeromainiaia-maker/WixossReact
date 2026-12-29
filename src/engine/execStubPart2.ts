@@ -1,3 +1,4 @@
+import { payableEnergy } from './energyPayLimit';
 import { holdUsingCard, idleCheckRest, releaseUsingCard } from './usingCards';
 import { isExiledAfterUse } from './resonaZone';
 import { usageIdOf, usedCount } from './usageKey';
@@ -231,16 +232,13 @@ export function execStubPart2(
     const newOwnerNM = consumeDeclaredGuardRestrictLevel(ctx.ownerState);
     return done(addLog({ ...ctx, ownerState: newOwnerNM }, `デッキトップ公開：${name}（Lv${lv}）→不一致、デッキトップに戻す`));
   }
-  // 相手の手札のシグニを見て捨てさせる（宣言数字フィルタ or 有色フィルタ）
+  // 表示: 対戦相手の手札を見て無色ではないシグニを1枚選び、捨てさせる
+  // 🔴旧＝このターンに別の効果で数字を宣言していると、無色を除かずそのレベルで絞っていた（`WX16-066`）。
   if (stub.id === 'LOOK_OPP_HAND_DISCARD_SIGNI') {
-    const declaredLvLOD = ctx.ownerState.declared_number ?? ctx.ownerState.declared_guard_restrict_level;
     const oppHandLOD = ctx.otherState.hand;
     const candsLOD = oppHandLOD.filter(cn => {
       const c = ctx.cardMap.get(cn);
       if (!isSigniCard(c)) return false;
-      if (declaredLvLOD !== undefined) {
-        return parseInt(c.Level ?? '-1') === declaredLvLOD;
-      }
       const color = c?.Color ?? '';
       return color.length > 0 && color !== '無';
     });
@@ -4301,7 +4299,7 @@ export function execStubPart2(
       ? collectIncreaseActCost(ctx.otherState, ctx.isOwnerTurn ?? true, ctx.effectsMap)
         + lrigActCostIncreaseOf(calcActiveCostMods(ctx.ownerState, ctx.otherState, ctx.isOwnerTurn ?? true, ctx.effectsMap, ctx.cardMap).forMy)
       : 0;
-    if (extraUOLA > 0 && ctx.ownerState.energy.length < extraUOLA) {
+    if (extraUOLA > 0 && payableEnergy(ctx.ownerState, ctx.cardMap, ctx.currentPhase).length < extraUOLA) {
       return done(addLog(ctx, `追加の使用コスト《無×${extraUOLA}》を支払えないため使用できない`));
     }
     const freeOf = (c: CandUOLA): EffectAction => {
@@ -4740,7 +4738,7 @@ export function execStubPart2(
     const liveFRP = pendFRP.find(t => fdRFP[t.zoneIndex] === t.cardNum
       && !(ctx.ownerState.field.signi[t.zoneIndex]?.length));
     if (!liveFRP) return done(addLog(ctx, '表向きにできる裏向きシグニがない（同じ場所にシグニがある）'));
-    const canEnergyFRP = ctx.ownerState.energy.length >= liveFRP.colorlessCost;
+    const canEnergyFRP = payableEnergy(ctx.ownerState, ctx.cardMap, ctx.currentPhase).length >= liveFRP.colorlessCost;
     const canHandFRP = ctx.ownerState.hand.length >= liveFRP.handDiscard;
     if (!canEnergyFRP && !canHandFRP) return done(addLog(ctx, '表向きにするコストを支払えない'));
     const flipFRP: StubAction = { type: 'STUB', id: 'INTERNAL_FACEDOWN_RELEASE_FLIP', value: liveFRP.cardNum };

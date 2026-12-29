@@ -307,7 +307,7 @@ import { cpuPlanBoardCtx, cpuPlanDeploysFit, planAllowsUseIn, cpuTargetCondHolds
 import { performCpuMulligan } from '../src/screens/battle/controller/performMulligan';
 import { decideCpuInteractionResponse } from '../src/screens/battle/cpuInteractionRespond';
 import { numberInputChoiceId, parseDeclaredNumberInput } from '../src/screens/battle/declareNumberInput';
-import { processedLevelOf } from '../src/engine/execUtils';
+import { processedLevelOf, optionalCostSlotsOf } from '../src/engine/execUtils';
 import { beatProgress } from '../src/screens/battle/cpuBeat';
 import { clearRevealedLevels, recordRevealedLevels, refreshDeckLevels } from '../src/engine/deckLevels';
 import { findCpuWinMove } from '../src/screens/battle/cpuLethal';
@@ -117801,6 +117801,67 @@ asyncTest('v1.100 エンドフェイズに処理するものが無ければそ�
   const auto = await run({ signi: ['WX20-030', null, null] }, quiet, 1);
   ok(auto.r.row.turn_phase === 'END' && !auto.r.A.actions_done.includes('__TURN_END_IDLE__'), '🔴「ターン終了時」の【自】があるのに「何も無い」と数えた');
 });
+
+test('v1.101 「無色」: WXK09-003 は無色のルリグにも最後の効果・WX16-066 は数字の宣言に影響されない', () => withSavedCursor(() => {
+  const run = (lrig: string) => {
+    const c0 = mkCtx({}, { signi: ['WX24-D5-15', 'WX14-039', null] }, 'WXK09-003');
+    const c = { ...c0, otherState: { ...c0.otherState, trash: [], field: { ...c0.otherState.field, lrig: [lrig] } } } as ExecCtx;
+    return finish(executeEffect(effectsMap.get('WXK09-003')!.find(e => e.effectId === 'WXK09-003-E1')!, c), c).otherState.trash.length;
+  };
+  eq(run(findCard(c => c.Type === 'ルリグ' && c.Color === '無')), 1, '🔴無色のルリグで「トラッシュに置く」が起きない');
+  eq(run(findCard(c => c.Type === 'ルリグ' && c.Color === '赤')), 0, '赤のルリグでは起きない');
+
+  const colored = findCard(c => c.Type === 'シグニ' && c.Color === '赤' && c.Level === '3');
+  const none = findCard(c => c.Type === 'シグニ' && c.Color === '無' && c.Level === '1');
+  const c1 = mkCtx({}, {}, 'WX16-066');
+  const ctx = { ...c1, ownerState: { ...c1.ownerState, declared_number: 1 }, otherState: { ...c1.otherState, hand: [none, colored] } } as ExecCtx;
+  const r = executeEffect(effectsMap.get('WX16-066')!.find(e => e.effectId === 'WX16-066-E1')!, ctx);
+  const picks = r.done ? r.otherState.trash.filter(n => n === none || n === colored) : (r.pending as { candidates?: string[] }).candidates ?? [];
+  eq(JSON.stringify(picks), JSON.stringify([colored]), '🔴数字を宣言したターンに無色を選べる／有色を選べない');
+}));
+
+test('v1.101 効果の途中とガードの支払いにも「エナコストを支払えない」「無色のカードで支払えない」が効く（WXK07-001・WX25-P2-004・SPK01-10）', () => withSavedCursor(() => {
+  const none = findCard(c => c.Type === 'シグニ' && c.Color === '無' && (c.EffectText ?? '').includes('【マルチエナ】'));
+  const red = findCard(c => c.Type === 'シグニ' && c.Color === '赤');
+  const st = (energy: string[], o: Partial<PlayerState> = {}) => ({ ...mkState({}), energy, ...o }) as PlayerState;
+  const ban = { cannot_pay_colorless_this_attack_phase: true };
+  eq(selectOptionalCostEnergy(['無'], st([none]), cardMap)?.length, 1, '制限が無ければ無色で払える');
+  eq(selectOptionalCostEnergy(['無'], st([none], ban), cardMap), null, '🔴無色のカードで払えてしまう');
+  eq(selectOptionalCostEnergy(['赤'], st([none], ban), cardMap), null, '🔴【マルチエナ】でも無色のカードでは払えない（公式FAQ `WXK07-001`）');
+  eq(JSON.stringify(selectOptionalCostEnergy(['無'], st([none, red], ban), cardMap)), JSON.stringify([red]), '有色のカードを選ぶ');
+  eq(optionalCostSlotsOf(['無'], [none], st([none], ban), cardMap), null, '🔴画面で無色を選んで確定できる');
+  const all = { blocked_actions: ['PAY_ENERGY_COST'] }, step = { blocked_actions: ['PAY_ENERGY_COST_SIGNI_ATTACK_STEP'] };
+  eq(selectOptionalCostEnergy(['無'], st([red], all), cardMap), null, '🔴「１以上のエナコストを支払えない」のに払える');
+  eq(selectOptionalCostEnergy([], st([red], all), cardMap)?.length, 0, 'エナ0枚のコストは払える');
+  eq(selectOptionalCostEnergy(['無'], st([red], step), cardMap, 'ATTACK_SIGNI'), null, '🔴シグニアタックステップで払える');
+  eq(selectOptionalCostEnergy(['無'], st([red], step), cardMap, 'ATTACK_LRIG')?.length, 1, 'ほかのステップでは払える');
+
+  // WX25-P2-004＝「《無》×3を支払わないかぎりバニッシュ」＋「エナコストを支払えない」。
+  const sub = (function find(n: unknown): CardEffect | undefined {
+    if (!n || typeof n !== 'object') return undefined;
+    if ((n as CardEffect).effectId === 'WX25-P2-004-sub-E1') return n as CardEffect;
+    for (const v of Object.values(n)) { const f = find(v); if (f) return f; }
+    return undefined;
+  })(effectsMap.get('WX25-P2-004'))!;
+  const fire = (o: Partial<PlayerState>) => {
+    const base = mkCtx({ signi: ['WX24-D5-15', null, null] }, {}, 'WX24-D5-15');
+    const c = { ...base, currentPhase: 'ATTACK_SIGNI', ownerState: { ...base.ownerState, energy: [red, red + '#2', red + '#3'], ...o } } as ExecCtx;
+    const r = executeEffect(sub, c);
+    return !r.done && r.pending.type === 'CHOOSE' && r.pending.options.some(x => x.id !== 'skip' && x.available);
+  };
+  ok(fire({}), '制限が無ければ払える');
+  ok(!fire(step), '🔴支払えないステップなのに払う選択肢が使える');
+
+  // ガードの追加コスト《無》。
+  const guard = [...cardMap.keys()].find(n => canCardGuard(n, mkState({}), cardMap, effectsMap))!;
+  const g = (energy: string[], o: Partial<PlayerState>) => guardableHandIndices({
+    responder: { ...st(energy, o), hand: [guard] }, attacker: { ...mkState({}), game_opp_guard_extra_colorless: true } as PlayerState,
+    cardMap, effectsMap, contBlockedForSelf: [], handGuardClasses: [],
+  }).length;
+  eq(g([none], {}), 1, '制限が無ければ無色で払ってガードできる');
+  eq(g([none], ban), 0, '🔴無色のカードで追加コストを払ってガードできる');
+  eq(g([red], ban), 1, '有色なら払える');
+}));
 
 void (async () => {
 for (const t of asyncTestQueue) {

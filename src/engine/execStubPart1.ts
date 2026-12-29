@@ -1,3 +1,4 @@
+import { payableEnergy } from './energyPayLimit';
 import { applyEffectUseDeclare, askEffectUsePayment, canUseByEffect, payQueuedAdditionalCost, skipEffectUse } from './effectUseGate';
 import { basicLrigLimit } from '../screens/battle/lrigLimit';
 import { cannotLeaveFieldByEffect, isEffectImmuneTarget, isImmovableByEffect, logLooked, oppZoneMoveBlocked } from './execUtils';
@@ -1252,7 +1253,7 @@ export function execStubPart1(
     const costLen = stub.opponentPayColorlessPerSigniAttack === true
       ? (ctx.otherState.attacked_signi_ids?.length ?? 0)
       : (stub.costColors?.length ?? 0);
-    if (costLen === 0 || ctx.otherState.energy.length < costLen) {
+    if (costLen === 0 || payableEnergy(ctx.otherState, ctx.cardMap, ctx.currentPhase).length < costLen) {
       const newOwner = { ...ctx.ownerState, opponent_paid_optional_cost: false };
       return done(addLog({ ...ctx, ownerState: newOwner }, `対戦相手任意コスト：支払不可（${costLen}無色不足）`));
     }
@@ -1268,7 +1269,9 @@ export function execStubPart1(
   }
   if (stub.id === 'INTERNAL_OPP_PAY_COST') {
     const costLen = typeof stub.value === 'number' ? stub.value : parseInt(String(stub.value ?? '0'));
-    const newOther = { ...ctx.otherState, energy: ctx.otherState.energy.slice(costLen) };
+    const paidOPC = payableEnergy(ctx.otherState, ctx.cardMap, ctx.currentPhase).slice(0, costLen);
+    // 🔴旧＝エナを消すだけでトラッシュに置いておらず、払ったカードがゲームから消えていた。
+    const newOther = { ...ctx.otherState, energy: ctx.otherState.energy.filter(n => !paidOPC.includes(n)), trash: [...ctx.otherState.trash, ...paidOPC] };
     const newOwner = { ...ctx.ownerState, opponent_paid_optional_cost: true };
     return done(addLog({ ...ctx, ownerState: newOwner, otherState: newOther },
       `対戦相手が《無×${costLen}》を支払った（結果効果スキップ）`));

@@ -1,3 +1,4 @@
+import { payableEnergy } from './energyPayLimit';
 import { askEffectUsePayment, canUseByEffect, cannotUseByEffect } from './effectUseGate';
 import { isResonaType, isSigniCard } from '../utils/cardType';
 import { askRevealPlusOneStub } from './revealPlusOne';
@@ -5109,7 +5110,7 @@ export function execStubPart3(
     if (lrigInTrashORL.length === 0) {
       return done(addLog(ctx, 'ルリグトラッシュにルリグなし→スキップ'));
     }
-    const canAffordORL = canPayOptionalCost(costColorsORL, ctx.ownerState, ctx.cardMap);
+    const canAffordORL = canPayOptionalCost(costColorsORL, ctx.ownerState, ctx.cardMap, ctx.currentPhase);
     const payLabelORL = `発動する（${costColorsORL.map(formatCostSlot).join('')}）`;
     const payActionORL: StubAction = { type: 'STUB', id: 'INTERNAL_RETURN_LRIG_TO_DECK' };
     const noopORL: import('../types/effects').SequenceAction = { type: 'SEQUENCE', steps: [] };
@@ -6262,7 +6263,7 @@ export function execStubPart3(
     if (!inLrigTrash) {
       return done(addLog(ctx, `${selfNum} はルリグトラッシュにない`));
     }
-    const canAffordASR = costCs.length === 0 || canPayOptionalCost(costCs, ctx.ownerState, ctx.cardMap);
+    const canAffordASR = costCs.length === 0 || canPayOptionalCost(costCs, ctx.ownerState, ctx.cardMap, ctx.currentPhase);
     const costLabelASR = costCs.length > 0 ? `（${costCs.map(formatCostSlot).join('')}）` : '';
     const recycleAction: StubAction = { type: 'STUB', id: 'INTERNAL_ARTS_RECYCLE_EXECUTE' };
     const skipAction: SequenceAction = { type: 'SEQUENCE', steps: [] };
@@ -6324,7 +6325,7 @@ export function execStubPart3(
 
   // OPP_DISCARD_OR_PAY_ENERGY: アタックフェイズ開始時、対戦相手は《無》を支払うか手札を1枚捨てる
   if (stub.id === 'OPP_DISCARD_OR_PAY_ENERGY') {
-    const canPayDPE    = ctx.otherState.energy.length >= 1;
+    const canPayDPE    = payableEnergy(ctx.otherState, ctx.cardMap, ctx.currentPhase).length >= 1;
     const canDiscardDPE = ctx.otherState.hand.length >= 1;
     const optsDPE: { id: string; label: string; action: EffectAction; available: boolean }[] = [];
     if (canPayDPE) {
@@ -6341,9 +6342,9 @@ export function execStubPart3(
     });
   }
   if (stub.id === 'INTERNAL_DPE_PAY') {
-    if (ctx.otherState.energy.length === 0) return done(addLog(ctx, '対戦相手：エナなし'));
-    const lastEn = ctx.otherState.energy[ctx.otherState.energy.length - 1];
-    const newOtherDPE: PlayerState = { ...ctx.otherState, energy: ctx.otherState.energy.slice(0, -1), trash: [...ctx.otherState.trash, lastEn] };
+    const lastEn = payableEnergy(ctx.otherState, ctx.cardMap, ctx.currentPhase).at(-1);
+    if (!lastEn) return done(addLog(ctx, '対戦相手：支払えるエナなし'));
+    const newOtherDPE: PlayerState = { ...ctx.otherState, energy: ctx.otherState.energy.filter(n => n !== lastEn), trash: [...ctx.otherState.trash, lastEn] };
     return done(addLog({ ...ctx, otherState: newOtherDPE }, `対戦相手が《無》を消費（${ctx.cardMap.get(lastEn)?.CardName ?? lastEn}）`));
   }
   if (stub.id === 'INTERNAL_DPE_SELECT_DISCARD') {
@@ -6521,7 +6522,7 @@ export function execStubPart3(
       const c = ctx.cardMap.get(n);
       return isSigniCard(c) && (c.CardClass ?? '').includes('美巧');
     });
-    if (!canPayOptionalCost(costColorsODN, ctx.ownerState, ctx.cardMap) || !hasBikoODN) {
+    if (!canPayOptionalCost(costColorsODN, ctx.ownerState, ctx.cardMap, ctx.currentPhase) || !hasBikoODN) {
       return done(ctx); // コスト不能：何もしない（アタックはそのまま通る）
     }
     // pay: ＜美巧＞シグニを手札から選んで捨てる（TRASH選択UI）→ エナ支払い＋アタッカー無効化フラグ（continuation）
@@ -6545,7 +6546,7 @@ export function execStubPart3(
   // アタッカー(otherState)の cancel_current_signi_attack を立てる（＜美巧＞捨ては直前のTRASHステップで実行済み）。
   if (stub.id === 'OPP_DIRECT_ATTACK_NEGATE_PAY') {
     const costColorsPay = stub.costColors ?? ['緑', '無'];
-    const paidEnergy = selectOptionalCostEnergy(costColorsPay, ctx.ownerState, ctx.cardMap);
+    const paidEnergy = selectOptionalCostEnergy(costColorsPay, ctx.ownerState, ctx.cardMap, ctx.currentPhase);
     if (!paidEnergy) return done(addLog(ctx, 'アタック無効化：エナ不足で支払い不能')); // 念のため
     const newEnergy = ctx.ownerState.energy.filter(n => !paidEnergy.includes(n));
     const newOwnerODN: PlayerState = {

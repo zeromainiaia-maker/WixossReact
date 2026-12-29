@@ -1,3 +1,4 @@
+import { payableEnergy } from '../engine/energyPayLimit';
 import { retryLoad } from '../utils/retryLoad';
 import { usageIdOf } from '../engine/usageKey';
 import { withEnergyAddedTriggers } from './battle/controller/energyAddedCommit';
@@ -3637,13 +3638,13 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
    */
   const handleGuardWithCollabAlternative = async (colorless: number, collab: number) => {
     if (!my.field.lrig_attacked || loading) return;
-    if (my.energy.length < colorless) return;
+    const paid = payableEnergy(my, battleCardMap, 'ATTACK_LRIG').slice(0, colorless);
+    if (paid.length < colorless) return;
     // 🆕§5.3 `O-292`＝コラボ＝ライバートークンを取り除く（提示側 `GuardResponseDialog` と同じ検算）。
     if ((my.liver_tokens ?? 0) < collab) return;
     setLoading(true);
     try {
       const stateKey = isHost ? 'host_state' : 'guest_state';
-      const paid = my.energy.slice(0, colorless);
       const { entries: guardTriggers, usedOncePerTurnIds: guardUsedIds } =
         collectSelfEventTriggers('ON_GUARD', my, op, 'ガード時');
       const attackerId = isHost ? bs.guest_id : bs.host_id;
@@ -3654,7 +3655,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
       const newMyState: PlayerState = {
         ...my,
         liver_tokens: (my.liver_tokens ?? 0) - collab,
-        energy: my.energy.slice(colorless),
+        energy: my.energy.filter(n => !paid.includes(n)),
         trash: [...my.trash, ...paid],
         field: { ...my.field, lrig_attacked: false },
         // ⚠§5.3 `O-458`：**防御側**の「センタールリグ１体がアタックしたとき」の《ターン1回》もここで消費する

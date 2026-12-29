@@ -1,3 +1,4 @@
+import { isEnergyPayBlocked } from '../../engine/energyPayLimit';
 import type { PlayerState, SigniZoneBlock } from '../../types';
 
 /**
@@ -67,7 +68,7 @@ export function resolveSigniZonePlacement(
   const cost = block.colorless ?? 0;
   // 支払い回避のないブロック＝無条件で配置不可。
   if (cost <= 0) return { allowed: false, state, paidColorless: 0 };
-  if (state.energy.length < cost) return { allowed: false, state, paidColorless: 0 };
+  if (state.energy.length < cost || isEnergyPayBlocked(state)) return { allowed: false, state, paidColorless: 0 };
   const paid = state.energy.slice(-cost);
   return {
     allowed: true,
