@@ -139,6 +139,7 @@ export const SCAN_KNOBS: readonly ScanKnob[] = [
   { key: 'keyTrashAbility', base: 0, values: [1] },
   // ── 🆕§5.7 `S-22`＝対象選択を置き場で決めるか（0＝旧挙動＝乱数）。⚠つまみではなく**反転確認の口**。
   { key: 'targetIntentByScope', base: 1, values: [0] },
+  { key: 'neutralTarget', base: 1, values: [0] },
   // ── 🆕§5.7 `S-24`＝マリガンで確保しに行くレベル1の枚数（0＝旧規則＝レベル2を掘らない）。
   { key: 'mulliganLv1Target', base: 2, values: [0, 3] },
   // ── 🆕§5.6 `C-11`＝カットインで打ち消すのに要る「得」の下限（0＝損でなければ打ち消す）。

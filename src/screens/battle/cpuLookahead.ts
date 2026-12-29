@@ -1018,7 +1018,7 @@ function answer(pending: PendingInteractionDef, ctx: ExecCtx, lctx: LookaheadCtx
   const opponentChooses = 'opponentResponds' in pending && pending.opponentResponds === true;
   const me = opponentChooses ? ctx.otherState : ctx.ownerState;
   const them = opponentChooses ? ctx.ownerState : ctx.otherState;
-  const ictx: CpuInteractionCtx = { cpuState: me, oppState: them, cardMap: lctx.cardMap, effectsOf: lctx.effectsOf, followUpCost, policy: lctx.policy };
+  const ictx: CpuInteractionCtx = { cpuState: me, oppState: them, cardMap: lctx.cardMap, effectsOf: lctx.effectsOf, isCpuTurn: opponentChooses ? lctx.isCpuTurn === false : lctx.isCpuTurn, followUpCost, policy: lctx.policy };
   switch (pending.type) {
     case 'SELECT_TARGET': {
       const heuristic = pickCpuTargets(pending, ictx);

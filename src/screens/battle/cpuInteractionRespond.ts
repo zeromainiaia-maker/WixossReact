@@ -5,7 +5,7 @@ import { getCardNum } from '../../engine/execUtils';
 import { choiceTextOf } from './effectSourceInfo';
 import { displaySourceOf } from './abilitySourceOf';
 import type { CardData, PendingEffect, PlayerState, TurnPhase } from '../../types';
-import type { CardEffect } from '../../types/effects';
+import type { CardEffect, SetBaseLevelAction } from '../../types/effects';
 import { buildCpuGrowReserve, withEnaPayRank } from './cpuGrowReserve';
 import { planEffectPick, planTargetBonus, resolveCpuTargetSpec, PLAN_WEIGHTS, type CpuDeckPlan } from './cpuDeckPlan';
 import { calcFieldPowers } from '../../engine/effectEngine';
@@ -14,7 +14,7 @@ import { cpuDeployGain, type CpuMoveCtx } from './cpuMoves';
 import { searchCpuMove, withBoard } from './cpuSearch';
 import {
   cpuPayForOption, isDeclineOption, pickCpuAllocatePower, pickCpuChoice, pickCpuEmptySigniZone, pickRiseOntoZone, pickCpuLookReorder, pickCpuRearrange,
-  pickCpuSearch, pickCpuTargets, pickCpuVirusZone, targetIntentFor, type CpuInteractionCtx,
+  pickCpuSearch, pickCpuTargets, pickCpuVirusZone, picksTargetAtRandom, type CpuInteractionCtx,
 } from './cpuInteraction';
 import { declarationScalingCost } from './cpuDeclarationCost';
 import { isHandPick, pickCpuAcceptByLookahead, pickCpuChoiceByLookahead, pickCpuMultiChoiceByLookahead, pickCpuRearrangeByLookahead, pickCpuResponderChoiceByLookahead, pickCpuOptionalCostByLookahead, pickCpuTargetsByLookahead, pickCpuFieldSearchByLookahead, pickCpuSearchNoneByGoal, type LookaheadCtx } from './cpuLookahead';
@@ -112,6 +112,7 @@ export function decideCpuInteractionResponse(
     // 🆕2026-09-25＝属性での指定は削った。コンボの手が名指しした札（その効果の選ぶ先）を優先する。
     targetBonus: id => planTargetBonus(id, d.policy, pick),
     policy: d.policy,
+    isCpuTurn: d.activePlayerId === d.cpuPlayerId,
     // 🆕§5.7 `S-29`（2026-09-22）＝**この宣言の帰結のコスト**（「それのレベル１につき〈コスト〉」）を
     //   効果の木から読んで渡す（対話そのものには入っていない）。⚠見つからなければ `undefined`＝挙動不変。
     followUpCost: declarationScalingCost(
@@ -226,17 +227,27 @@ export function decideCpuInteractionResponse(
   /** 自分のメインフェイズの続きを浅く探索した点。 */
   const searchOn = (c: PlayerState, o: PlayerState): number =>
     searchCpuMove(withBoard(moveCtx(), c, o), 'MAIN', { width: 2, depth: 2, pendingSpell: false }).score;
+  /** 次の自分のメインフェイズだと思って読んだ点（いまの手札とエナのまま＝候補どうしを比べるためだけに使う）。 */
+  const searchNextMain = (c: PlayerState, o: PlayerState): number => {
+    const m = moveCtx();
+    return searchCpuMove(withBoard({ ...m, lookahead: { ...m.lookahead, turnPhase: 'MAIN', isCpuTurn: true, noAttackPhase: false, goal: undefined } }, c, o),
+      'MAIN', { width: 2, depth: 2, pendingSpell: false }).score;
+  };
   if (inter.type === 'SELECT_TARGET') {
     selected = pickCpuTargets(inter, cpuCtx);
+    // 🆕2026-12-30（`O-624`）＝基本レベルを変える効果も、下げたシグニを続きの【起】・スペルで取れるか・リミットが空くかを読む。
+    //   「次のあなたのターンのターン終了時まで」（`WXK07-032`）は、自分のメインフェイズの外でも次のメインフェイズとして読む。
+    const setsBaseLevel = inter.thenAction?.type === 'SET_BASE_LEVEL' && (d.policy ?? DEFAULT_CPU_POLICY).neutralTarget > 0;
+    const levelLasts = setsBaseLevel && !inMyMain && (inter.thenAction as SetBaseLevelAction).until === 'UNTIL_NEXT_OWN_TURN_END';
     // 🆕2026-10-26＝**候補ごとに効果を解決した盤面で比べ、従来の選び方より良ければ差し替える**（`targetLookahead`）。
     //   ⚠CPU の効果のときだけ（相手の効果で CPU が選ぶ形は、効果の持ち主の目線で解決するので採点が逆になる）。
     const looked = pe.sourcePlayerId === d.cpuPlayerId && !('opponentResponds' in inter && inter.opponentResponds)
       ? pickCpuTargetsByLookahead(inter, lookCtx(), lookLctx(), selected,
         // 🆕2026-12-27（報告 bf6fe6ff）＝レベルを変える効果は、リミットの空きで次のシグニが出せるかまで読む（`levelTargetSearch`）。
-        inMyMain && (d.policy ?? DEFAULT_CPU_POLICY).levelTargetSearch > 0 && inter.thenAction?.type === 'LEVEL_MODIFY'
+        inMyMain && (d.policy ?? DEFAULT_CPU_POLICY).levelTargetSearch > 0 && (inter.thenAction?.type === 'LEVEL_MODIFY' || setsBaseLevel)
           || d.turnPhase === 'GROW' && inMyMain
           // 🆕2026-12-28（報告 dce8a5bd）＝手札から1枚選ぶ（捨てる・場に出してもよい）は、このあとの配置まで読む（`handPickSearch`）。
-          || inMyMain && isHandPick(inter, cpuCtx.cpuState, d.policy) ? searchOn : undefined)
+          || inMyMain && isHandPick(inter, cpuCtx.cpuState, d.policy) ? searchOn : levelLasts ? searchNextMain : undefined)
       : null;
     // ⚠先読みで選んだことはログに出さない（2026-12-01 ユーザー指示＝対戦ログに流す必要はない）。
     if (looked) selected = looked;
@@ -251,8 +262,7 @@ export function decideCpuInteractionResponse(
     //   ⚠**選ぶ余地が無い形（候補 ≦ 必要数）は数えない**＝どう選んでも同じ。⚠文言は `playCensus.ts` の契約。
     // 🔴2026-12-27＝先読みで選べたとき（`looked`）は乱数ではない＝数えない。
     if (!looked && inter.candidates.length > (typeof inter.count === 'number' ? inter.count : 1)
-      && cpuCtx.followUpCost?.storedAction?.type !== 'STRIP_ATTACHED_AND_UNDER'
-      && targetIntentFor(inter, cpuCtx.policy, cpuCtx.followUpCost?.storedAction) === 'unknown') {
+      && picksTargetAtRandom(inter, cpuCtx)) {
       logs.push(`[CPU] 対象を乱数で選んだ: ${(inter.thenAction as { type?: string } | undefined)?.type ?? '?'}/${inter.targetScope}`);
     }
   } else if (inter.type === 'CHOOSE') {

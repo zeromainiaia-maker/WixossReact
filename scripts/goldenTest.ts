@@ -351,7 +351,7 @@ import { applyMulligan } from '../src/screens/battle/mulligan';
 import { buildLrigSetupState } from '../src/screens/battle/lrigSetup';
 import { phaseButtonLabel, resolveNextPhaseAfterMain } from '../src/screens/battle/attackStepPhase';
 import { cpuTrapToHandPicks } from '../src/screens/battle/cpuTrapValue';
-import { CPU_GUARD_KEEP_VALUE, isDeclineOption, pickCpuAllocatePower, pickCpuChoice, pickCpuEmptySigniZone, pickCpuLookReorder, pickCpuSearch, pickCpuVirusZone, pickCpuTargets, targetBeatsFrontBy, targetIntentFor, targetIntentOf, targetIsUp, targetKillableBy } from '../src/screens/battle/cpuInteraction';
+import { picksTargetAtRandom, CPU_GUARD_KEEP_VALUE, isDeclineOption, pickCpuAllocatePower, pickCpuChoice, pickCpuEmptySigniZone, pickCpuLookReorder, pickCpuSearch, pickCpuVirusZone, pickCpuTargets, targetBeatsFrontBy, targetIntentFor, targetIntentOf, targetIsUp, targetKillableBy } from '../src/screens/battle/cpuInteraction';
 import { deckUnusableReasons, isDeckUsable } from '../src/utils/deckUsable';
 import { assignLrigRole, autoAssignLrigRoles, deckLrigSetupProblem, isStartingLrig, lrigRoleBlockReason, lrigRoleOf, lrigRolesOfRow, pruneLrigRoles, resolveDeckLrigSetup } from '../src/utils/deckLrigSetup';
 import { buildVariantNumIndex, cardMatchesSearch, matchedVariantNums } from '../src/utils/cardSearch';
@@ -117921,6 +117921,74 @@ test('v1.102 報告7d166a5c: レゾナ・クラフトのシグニはエナチャ
   const plain = { host_state: { ...mkState({}), lrig_trash: art ? [art] : [] } as PlayerState };
   eq(settleSigniZonesPatch(plain, m) === plain, true, '動かすものが無ければ同じパッチ');
 }));
+
+// ── 🆕2026-12-30（§5.3 `O-624`）＝得損が効果の種類で決まらない対象（基本レベル・基本パワー・クラス・置き場所）──
+test('O-624 両方の場から選ぶ効果の全数＝CPU が乱数で選ぶ形が残っていない', () => {
+  const bad: string[] = [];
+  let seen = 0;
+  for (const es of effectsMap.values()) for (const e of es) {
+    const walk = (n: any): void => {
+      if (!n || typeof n !== 'object') return;
+      const t = n.selectTarget ?? n.target ?? n.source;
+      const one = (t?.type === 'SIGNI' && t.owner === 'any' && t.count !== 'ALL') || (n.type === 'STUB' && n.id === 'SIGNI_REPOSITION' && n.owner === 'any')
+        || (n.type === 'STUB' && ['COPY_TARGET_POWER', 'CLASS_CHANGE'].includes(n.id));
+      // アタックしているシグニは1体しかいない＝選ぶ余地が無い
+      if (one && !t?.filter?.isAttacking) {
+        seen++;
+        const inter = { type: 'SELECT_TARGET', candidates: [], count: 1, optional: false, targetScope: 'both_field',
+          thenAction: n.id === 'SELECT_TARGET_ONLY' ? { type: 'STUB', id: 'INTERNAL_NOOP' } : n, continuation: n.id === 'SELECT_TARGET_ONLY' ? e.action : undefined } as never;
+        const ctx = { cpuState: mkState(), oppState: mkState(), cardMap, followUpCost: declarationScalingCost(e) ?? undefined };
+        if (picksTargetAtRandom(inter, ctx)) bad.push(`${e.effectId}:${n.type}${n.id ? '/' + n.id : ''}`);
+      }
+      for (const v of Object.values(n)) if (v && typeof v === 'object') walk(v);
+    };
+    walk(e.action);
+  }
+  ok(seen >= 80, `前提崩れ＝両方の場から選ぶ効果が ${seen} 件しか見つからない`);
+  eq(bad.join(' '), '', '🔴CPU が乱数で選ぶ対象が残っている（`cpuNeutralTarget.ts` か `targetIntentOf` に足す）');
+});
+
+asyncTest('O-624 CPU は意味の無い任意の対象を選ばず、下げたレベルを使えるときは選ぶ（実際の進行）', async () => {
+  const sc = createBoardScene([...cardMap.values()], n => effectsMap.get(n));
+  const LR = findCard(c => c.Type === 'ルリグ' && Number(c.Limit) >= 12 && c.Level === '5');
+  const BIG = sc.plain(4, 1);
+  const run = async (id: string, b: object, opts: object = {}) => (await sc.scene(
+    { signi: [sc.plain(3), sc.plain(4), sc.plain(3, 1)], lrig: [LR] }, { signi: [sc.plain(2), BIG, null], lrig: [LR], ...b }, [{ push: id, by: 'B' }],
+    { active: 'B', phase: 'MAIN', ...opts })).logs.join('\n');
+  const old = { policy: CPU_POLICIES['legacy-neutraltarget'] };
+  // 《WXK07-032》「基本レベルを１にしてもよい」＝次に使う札が無ければ選ばない／レベル１を手札に戻すスペルがあれば相手の大きいシグニ
+  const lv = (spell: boolean) => ({ trash: ['WXK07-032'], energy: ['WD01-009', 'WD01-009'], hand: [spell ? 'WXDi-P08-055' : sc.plain(2)] });
+  for (const active of ['A', 'B']) {
+    ok(!/基本レベルを1に変更/.test(await run('WXK07-032-E2', lv(false), { active })), `🔴得の無い対象を取った（ターン ${active}）`);
+    ok(/ゴッドイーターの基本レベルを1に変更/.test((await run('WXK07-032-E2', lv(true), { active }))), `🔴下げれば手札に戻せる相手を取らなかった（ターン ${active}）`);
+  }
+  const before = await run('WXK07-032-E2', lv(false), old);
+  ok(/基本レベルを1に変更/.test(before), '前提崩れ＝旧ポリシーで旧挙動（得の無い対象を取る）に戻らない');
+  // 動かせる場所が無いときの「配置してもよい」（全ゾーンが埋まり、入れ替えても変わらない）・パワーの写し・クラス
+  for (const id of ['WXDi-P02-079-E1', 'WXDi-P09-051-E1']) {
+    const log = await run(id, { signi: [id.replace(/-E1$/, ''), sc.plain(2), null] });
+    ok(!/乱数/.test(log) && /ゴッドイーターから/.test(log), `🔴${id}＝一番パワーの高いシグニを写していない`);
+  }
+  const donna = (active: string) => run('WXEX2-06-E1', { lrig: ['WXEX2-06'], signi: [sc.plain(2), sc.plain(1), null] }, { active, phase: 'ATTACK_ARTS' });
+  ok(/ゴッドイーターのクラスを＜怪異＞/.test(await donna('A')), '🔴相手のターンにアタックしてくるシグニを＜怪異＞にしていない');
+  ok(!/ゴッドイーターのクラスを＜怪異＞/.test(await donna('B')), '🔴自分のターンに、アタックする自分のシグニを＜怪異＞にしていない');
+});
+
+test('O-624 候補の並び＝任意なら得のある候補だけ・必ず選ぶなら損の小さい順', () => {
+  const mk = (n: string, level: string, power: number): [string, CardData] => [n, { CardNum: n, CardName: n, Type: 'シグニ', Level: level, Power: String(power), Color: '白', CardClass: '' } as unknown as CardData];
+  const cm = new Map<string, CardData>([mk('MY3', '3', 3000), mk('OPP1', '1', 1000), mk('OPP4', '4', 12000)]);
+  const ctx = { cpuState: mkState({ signi: ['MY3', null, null] }), oppState: mkState({ signi: ['OPP1', 'OPP4', null] }), cardMap: cm, effectsOf: () => [] as CardEffect[] };
+  const pick = (thenAction: object, optional = false, extra: object = {}) => pickCpuTargets({ type: 'SELECT_TARGET', candidates: ['MY3', 'OPP4', 'OPP1'], count: 1, optional,
+    targetScope: 'both_field', thenAction, ...extra } as never, ctx).join();
+  const LV = { type: 'SET_BASE_LEVEL', value: 1, until: 'END_OF_TURN' };
+  eq(pick(LV, true), '', '🔴任意なのに得の無い対象を選んだ');
+  eq(pick(LV), 'OPP1', '🔴必ず選ぶなら、何も変わらないレベル1が先');
+  eq(pick({ type: 'POWER_SET', value: 10000 }), 'MY3', '🔴10000 にするなら伸びの大きい自分のシグニ');
+  eq(pick({ type: 'POWER_SET', value: 1000 }), 'OPP4', '🔴1000 にするなら下がりの大きい相手のシグニ');
+  eq(pick({ type: 'STUB', id: 'RULE_REMINDER_TEXT' }, true, { continuation: { type: 'STUB', id: 'SIGNI_REPOSITION', owner: 'any' } }), '', '🔴動かす得が無いのに選んだ');
+  eq(targetIntentFor({ thenAction: { type: 'STUB', id: 'INTERNAL_NOOP' }, targetScope: 'both_field' } as never, undefined, { type: 'TRANSFER_TO_DECK' }), 'harm', '🔴場のシグニをデッキの下に置く宣言が除去と読めていない');
+  eq(targetIntentOf({ type: 'POWER_MODIFY', delta: { $ref: 'declared_number', times: 1000 } }), 'benefit', '🔴「＋宣言した数字×1000」の向きが読めない');
+});
 
 void (async () => {
 for (const t of asyncTestQueue) {

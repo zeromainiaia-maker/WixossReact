@@ -16,6 +16,7 @@ import type { CpuEnergyReserve } from './cpuActivate';
 import { reserveKeptAfterPaying } from './cpuGrowReserve';
 import { canAffordDeclarationCost, type DeclarationScalingCost } from './cpuDeclarationCost';
 import { bestCrossZones } from './cpuCrossSlot';
+import { neutralTargetAction, neutralTargetOrder } from './cpuNeutralTarget';
 import { cpuCondKeep, cpuCrossKeep, cpuLevelKeep, cpuLrigLevelOf } from './cpuHandLimit';
 
 /**
@@ -83,6 +84,8 @@ export interface CpuInteractionCtx {
    * （`declarationScalingCost`）。⚠**省略できる**＝渡さなければ `S-22`／`S-32` のときの挙動。
    */
   followUpCost?: DeclarationScalingCost;
+  /** いまのターンが CPU のターンか（省略＝CPU のターン・`cpuNeutralTarget.ts`）。 */
+  isCpuTurn?: boolean;
   /**
    * 🆕§5.7 `S-6` 第2段＝この CPU のポリシー（強さ表の重み・【ガード】温存の点数）。省略時は既定。
    * ⚠**席ごとに違うものが来る**（自己対戦の A/B）＝ここから先で `WEIGHTS`／`CPU_GUARD_KEEP_VALUE` を直接読まない。
@@ -128,7 +131,8 @@ export type TargetIntent = 'harm' | 'benefit' | 'cost' | 'unknown';
 export function targetIntentOf(action: { type: string; delta?: unknown } | undefined): TargetIntent {
   if (!action) return 'unknown';
   if (action.type === 'POWER_MODIFY' || action.type === 'LEVEL_MODIFY') {
-    const d = Number(action.delta);
+    // 🆕2026-12-30（`O-624`）＝「＋「宣言した数字×1000」」は `{$ref, times}`＝倍率の符号で読む（`WX26-P2-027`）。
+    const d = Number((action.delta as { times?: unknown } | undefined)?.times ?? action.delta);
     return Number.isFinite(d) && d !== 0 ? (d < 0 ? 'harm' : 'benefit') : 'unknown';
   }
   // 🆕§5.7 `S-22`＝`POWER_MODIFY_PER_*` 族は `delta` を持たず、**1単位あたりの増減**に符号がある。
@@ -174,7 +178,10 @@ export function targetIntentFor(
   const scope = String(inter.targetScope);
   const isSelf = scope.startsWith('self_');
   if (isSelf && action && SELF_COST_ACTIONS.has(action.type)) return 'cost';
-  return scope.startsWith('opp_') ? 'harm' : isSelf ? 'benefit' : targetIntentOf(storedAction);
+  if (scope.startsWith('opp_')) return 'harm';
+  if (isSelf) return 'benefit';
+  // 🆕2026-12-30（`O-624`）＝場のシグニを「デッキの一番下に置く」は除去（`WX26-P2-063`・`WXDi-P03-009`）。🔴旧＝乱数。
+  return storedAction?.type === 'TRANSFER_TO_DECK' && scope === 'both_field' ? 'harm' : targetIntentOf(storedAction);
 }
 
 /** instance ID が CPU の盤面のどこかにあるか（無ければ相手側とみなす）。 */
@@ -374,6 +381,25 @@ function pickCpuTrapCards(cands: readonly string[], max: number, upTo: boolean, 
     fromHand ? policy.boardWeights.hand : 0, id => cardValue(id, ctx));
 }
 
+/** 🆕2026-12-30（`O-624`）＝得損を候補ごとに数えて並べる（`cpuNeutralTarget.ts`）。読めない形・`legacy-neutraltarget` は `null`。 */
+function neutralOrder(inter: Inter<'SELECT_TARGET'>, candidates: readonly string[], ctx: CpuInteractionCtx): string[] | null {
+  if ((ctx.policy ?? DEFAULT_CPU_POLICY).neutralTarget <= 0) return null;
+  let powers: ReadonlyMap<string, number> | undefined;
+  return neutralTargetOrder(inter, candidates, ctx.followUpCost?.storedAction, {
+    cpuState: ctx.cpuState, oppState: ctx.oppState, cardMap: ctx.cardMap, effectsOf: ctx.effectsOf, isCpuTurn: ctx.isCpuTurn,
+    value: id => cardValue(id, ctx, inter.candidatePowers),
+    powerOf: id => inter.candidatePowers?.[id] ?? (powers ??= ctx.fieldPowers?.() ?? new Map()).get(id) ?? (parseInt(cardOf(ctx.cardMap, id)?.Power ?? '', 10) || 0),
+    isMine: id => isCpuOwned(id, ctx.cpuState),
+  });
+}
+
+/** `pickCpuTargets` がこの対話を乱数で決めるか（`census:play` の `targetRandom`＝0 が正）。 */
+export function picksTargetAtRandom(inter: Inter<'SELECT_TARGET'>, ctx: CpuInteractionCtx): boolean {
+  const stored = ctx.followUpCost?.storedAction;
+  return stored?.type !== 'STRIP_ATTACHED_AND_UNDER' && targetIntentFor(inter, ctx.policy, stored) === 'unknown'
+    && !((ctx.policy ?? DEFAULT_CPU_POLICY).neutralTarget > 0 && neutralTargetAction(inter, stored));
+}
+
 export function pickCpuTargets(inter: Inter<'SELECT_TARGET'>, ctx: CpuInteractionCtx): string[] {
   const { cardMap, cpuState } = ctx;
   // 🆕**選んでも場に出せない候補は選ばない**（§5.3 `O-534`・`R-48`①）＝engine が `unplaceableCards` で印を付ける。
@@ -430,7 +456,7 @@ export function pickCpuTargets(inter: Inter<'SELECT_TARGET'>, ctx: CpuInteractio
     const gain = (id: string) => (isCpuOwned(id, cpuState) ? -1 : 1) * strippableCount(id, ctx);
     ordered = [...candidates].sort((a, b) => (gain(b) - gain(a)) || (Number(isCpuOwned(a, cpuState)) - Number(isCpuOwned(b, cpuState))) || (cardValue(b, ctx, inter.candidatePowers) - cardValue(a, ctx, inter.candidatePowers)));
   } else if (intent === 'unknown') {
-    ordered = rngShuffle(candidates);
+    ordered = neutralOrder(inter, candidates, ctx) ?? rngShuffle(candidates);
   } else if (intent === 'cost') {
     // 🆕§5.7 `S-22`＝手放す札は**価値の低い順**（持ち主で分けない＝候補は全部自分の置き場にある）。
     const value = (id: string) => cardValue(id, ctx, inter.candidatePowers);
