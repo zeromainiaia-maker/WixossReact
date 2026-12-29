@@ -49,4 +49,6 @@ export const SCENES: Record<string, Scene> = {
   'エナに置いて場を離れる': { window: 'EffectInteractionModal:-', phase: 'ENERGY', tap: /^my-signi-zone|エナに送る/, set: leaveAuto },
   'リムーブで場を離れる': { window: 'EffectInteractionModal:-', phase: 'MAIN', tap: /リムーブ|トラッシュ|ゾーン/, set: leaveAuto },
   'ターン終了時に場を離れる': { window: 'EffectInteractionModal:-', phase: 'ATTACK_LRIG', tap: /^エンドフェイズへ/, set: (h, g, k, r) => { leaveAuto(h, g, k, r); h.field.lrig_down = true; h.turn_end_field_trash_targets = [h.field.signi[1]![0]]; } },
+  // 2026-12-30＝処理するものが無いエンドフェイズは「ターン終了」を押さずに進む（手札超過なら捨てる画面が直接開く）
+  'エンドフェイズの自動進行': { window: 'EndDiscardModal', phase: 'ATTACK_LRIG', tap: /^エンドフェイズへ/, set: (h, _g, k) => { h.field.lrig_down = true; h.field.signi = [null, null, null]; h.hand = k.find(c => c.Type === 'シグニ', 8); } },
 };

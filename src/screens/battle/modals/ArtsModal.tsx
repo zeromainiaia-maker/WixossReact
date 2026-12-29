@@ -8,7 +8,7 @@ import { useState, type Dispatch, type SetStateAction } from 'react';
 import type { CardData } from '../../../types';
 import { matchesFilter, cardOf } from '../../../engine/execUtils';
 import { C } from '../../../components/BoardComponents';
-import { centerLrigUnderPoolOf, ignoreArtsCostColors, colorlessPayableColorsOf, computeCostReplacement, costReplacementOf, isEnergyPaymentSelectionValid, parseGrowCost, betOptionsOf, boostCostOf, encoreCostOf, isMultiEna, coinPayableFor, declaredChooseScalingOf, declaredChooseMaxOf } from '../costs';
+import { declaredExtraEnergyCosts, centerLrigUnderPoolOf, ignoreArtsCostColors, colorlessPayableColorsOf, computeCostReplacement, costReplacementOf, isEnergyPaymentSelectionValid, parseGrowCost, betOptionsOf, boostCostOf, encoreCostOf, isMultiEna, coinPayableFor, declaredChooseScalingOf, declaredChooseMaxOf } from '../costs';
 import { resolveUseTimeCost, useTimeCostCandidates, applyUseTimeCostReduction, useTimeCostSelectionValid } from '../useTimeCost';
 import { UseCostPaymentPanel } from './UseCostPaymentPanel';
 import { energyPayEntryLabel } from '../energyPaySource';
@@ -118,11 +118,10 @@ export function ArtsModal(p: ArtsModalProps) {
               const encoreCostForCard = encoreCostOf(pendingArtsCard.CardNum, effectsMap);
               const encoreExtraEna: { color: string; count: number }[] = encoreCostForCard?.energy ?? [];
               const boostCostForCard = boostCostOf(pendingArtsCard.CardNum, effectsMap);
-              const boostExtraEna = isBoosting ? boostCostForCard : [];
+              const declaredExtraEna = declaredExtraEnergyCosts(pendingArtsCard.CardNum, effectsMap, { boosting: isBoosting, encore: isEncore });
               const keySubCount = keySubstituteEnabled && myEnergyTrashSubInfo.keySubInstId ? 2 : 0;
               const baseReq = costItems.reduce((s, c) => s + c.count, 0) +
-                (isEncore ? encoreExtraEna.reduce((s, e) => s + e.count, 0) : 0) +
-                boostExtraEna.reduce((s, e) => s + e.count, 0);
+                declaredExtraEna.reduce((s, e) => s + e.count, 0);
               const totalReq = Math.max(0, baseReq - keySubCount);
               const selectedNums = [...selectedArtsCost].map(i => myEnergyPayPool[i].cardNum);
               // 🆕§5.3 `O-199`＝アンコールの**テキスト形コスト**（アイコンではない支払い）。
@@ -150,17 +149,11 @@ export function ArtsModal(p: ArtsModalProps) {
               const energyValid = isEnergyPaymentSelectionValid({
                 ...payerAffordFields(myArtsPayerCtx, my),
                 selectedEnergyNums: selectedNums, cards: battleCards, baseCost: effectiveCostAfterPay,
-                extraCosts: boostExtraEna,
+                extraCosts: declaredExtraEna,
                 extraWildCount: keySubCount,
                 colorlessPayableColors: colorlessPayableColorsOf(pendingArtsCard.CardNum, effectsMap, cardOf(battleCardMap, my.field.lrig.at(-1) ?? '')?.Color),
                 requiredSelectionCount: totalReq,
-              }) &&
-                (!isEncore || encoreExtraEna.every(req =>
-                  selectedNums.filter(n => {
-                    const c = battleCardMap.get(n);
-                    return c?.Color?.includes(req.color) || isMultiEna(n, battleCards, my.keyword_grants, myEnaAllMulti, myEnaMultiStripped);
-                  }).length >= req.count
-                ));
+              });
               // 🆕アンコールのテキスト形手札捨ては**条件つき**＝選んだ札が条件を満たすことまで見る。
               const encoreDiscardOk = encoreDiscardNeed === 0
                 || [...selectedArtsDiscard].filter(i => encoreHandOk(my.hand[i])).length >= encoreDiscardNeed;

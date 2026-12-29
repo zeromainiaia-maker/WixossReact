@@ -146,6 +146,7 @@ import { isSelfTrashBanned } from '../engine/zoneColors';
 import {buildBattleCardMap, buildBaseEffectsMap, buildAugmentedEffectsMap, buildEffectivePowers} from './battle/controller/battleMaterials';
 // 🆕§5.7 `S-5d` 第3段（2026-09-19）＝ルール処理8本の本体（画面の `useEffect` から回る受け皿）。
 import {makeRuleChecks, createRuleCheckMemo} from './battle/controller/ruleChecks';
+import {endPhaseAutoAdvances} from './battle/endPhaseAuto';
 import {collectOnAcceTriggers} from './battle/controller/acceTriggers';
 import {collectEnergyPowerTriggers} from './battle/controller/energyPowerWatch';
 import {makeTrigCtx} from './battle/controller/execCtxDeps';
@@ -166,7 +167,7 @@ import type { UpkeepPay } from './battle/upkeepCost';
 import {confirmEndDiscard as confirmEndDiscardImpl} from './battle/controller/endDiscard';
 import {handleCutinPass as handleCutinPassImpl} from './battle/controller/cutinPass';
 import {cpuTurnAction as cpuTurnActionImpl} from './battle/controller/cpuTurn';
-import {resolvePendingSigniBattleFor as resolvePendingSigniBattleImpl} from './battle/controller/resolveSigniBattle';
+import {resolvePendingSigniBattleFor as resolvePendingSigniBattleImpl, powerZeroBanishCandidates } from './battle/controller/resolveSigniBattle';
 import {performLifeBurstResponse as performLifeBurstResponseImpl} from './battle/controller/performLifeBurstResponse';
 import {performGrow as performGrowImpl} from './battle/controller/performGrow';
 import {performSpell as performSpellImpl} from './battle/controller/performSpell';
@@ -2020,11 +2021,14 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
     if (bs.effect_stack || bs.pending_effect) return;
     const localIsHost = user.id === bs.host_id;
     const localMy = localIsHost ? bs.host_state : bs.guest_state;
-    if (!(localMy.actions_done?.includes('__TURN_END__'))) return;
+    // 解決しきっていないもの（バースト・パワー0以下のバニッシュ）があるうちは進めない＝盤面が変わればこの処理がもう一度走る。
+    if (bs.host_state.field.check || bs.guest_state.field.check || localMy.pending_signi_battle) return;
+    if (powerZeroBanishCandidates(bs, bs.host_state, bs.guest_state, effectsMap, battleCardMap).length > 0) return;
     // エンドフェイズ開始時に収集した回（phaseAdvance.ts の →END 収集）＝【自】の解決後に1回だけ進めて
     // 予約型の「ターン終了時」（①の残り）を解決し、あとは「ターン終了」ボタンを待つ。
-    if (localMy.actions_done?.includes('__TURN_END_ON_ENTRY__') && localMy.end_turn_effects_resolved) return;
-    const autoKey = `${bs.room_id}:${bs.turn_count}:${bs.active_user_id}:${localMy.actions_done?.includes('__TURN_END_ON_ENTRY__') ? 'entry' : 'end'}`;
+    // 🆕2026-12-30＝処理するものが何も無ければ、ここからそのままターンを終える（`endPhaseAuto.ts`）。
+    if (!endPhaseAutoAdvances(localMy)) return;
+    const autoKey = `${bs.room_id}:${bs.turn_count}:${bs.active_user_id}:${localMy.actions_done?.includes('__TURN_END_ON_ENTRY__') ? 'entry' : localMy.actions_done?.includes('__TURN_END__') ? 'end' : 'none'}`;
     if (turnEndAutoKeyRef.current === autoKey) return;
     turnEndAutoKeyRef.current = autoKey;
     doPhaseAdvanceRef.current?.();
@@ -2462,7 +2466,9 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
     if (my.field.check || op.field.check) return; // チェックゾーンにカードがある間はブロック
     // 🆕2026-09-29＝エンドフェイズ①（予約型の「ターン終了時」）の自動解決が画面に届くまでは「ターン終了」を受け付けない
     //   （届く前に押すと古い state から①をもう一度計算し、ログが二重に出て END に留まる＝実機で観測）。
-    if (bs.turn_phase === 'END' && my.actions_done?.includes('__TURN_END_ON_ENTRY__') && !my.end_turn_effects_resolved) return;
+    //   ⚠パワー0以下のシグニが残って自動で進まない場面では、ボタンを受け付ける（手詰まりにしない）。
+    if (bs.turn_phase === 'END' && endPhaseAutoAdvances(my)
+      && powerZeroBanishCandidates(bs, bs.host_state, bs.guest_state, effectsMap, battleCardMap).length === 0) return;
     // UPKEEP_OR_NO_UP: センタールリグのアップ条件未払いなら確認を挟む
     if (bs.turn_phase === 'UP' && my.lrig_upkeep_condition) {
       setShowUpkeepPayConfirm(true);

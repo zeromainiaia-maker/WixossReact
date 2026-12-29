@@ -125,6 +125,8 @@ import { finalizeUsedCardPlacement } from '../src/screens/battle/spellPlacement'
 import { applyNextArtsCostReduction, remainingNextArtsReductions, colorlessPayableColorsOf } from '../src/screens/battle/costs';
 import { collectExceedCostTriggers as collectExceedCostTriggersG, exceedPaidCardsOf as exceedPaidCardsOfG } from '../src/screens/battle/exceedCostTriggers';
 import { performRemove } from '../src/screens/battle/controller/performRemove';
+import { declaredExtraEnergyCosts, energyCostToString } from '../src/screens/battle/costs';
+import { endPhaseAutoAdvances } from '../src/screens/battle/endPhaseAuto';
 import { withCostBoardTriggers, withLeaveTriggers } from '../src/screens/battle/costBoardTriggers';
 import { addNColorToCost, removeNColorFromCost, costScalingOf, declaredChooseScalingOf, declaredChooseMaxOf, handDiscardSigniAffordable, handDiscardSigniCostSatisfied, canAddHandDiscardSigniIndex, applyCostScalingTerms, applyMeltFactPreUseCost, computeArtsEffectiveCost, computeCostReplacement, matchesOptionalDiscardGroup, optionalDiscardSatisfied, optionalDiscardCostOf, costReplacementOf, parseGrowCost, parseCoinCost, betOptionsOf, energyTrashCostSatisfied, canAddEnergyTrashIndex, energyTrashGroupsSatisfied, canAddEnergyTrashGroupIndex, energyTrashGroupsAffordable } from '../src/screens/battle/costs';
 import { resolveUseTimeCost, applyUseTimeCostReduction, useTimeCostCandidates, useTimeCostSelectionValid, payUseTimeCost } from '../src/screens/battle/useTimeCost';
@@ -53959,7 +53961,7 @@ test('V-19 一時レゾナ: funnel の戻り値が全ターン終了出口で lr
   const sites = (src.match(/lrig_deck: \[\.\.\.(?:myEndState|endState)\.lrig_deck, \.\.\./g) ?? []).length;
   // 🔁2026-12-30＝「①だけ確定／上限超過で中断」の出口は①の結果（`turnEndStepOne`）をそのまま書く＝自前の戻し入れは3つ。
   eq(sites, 3, `ターン終了の出口（通常／confirmEndDiscard／turnEndStepOne）すべてで戻し入れる（現在 ${sites} 箇所）`);
-  ok(/after: stepOneEND\.state/.test(src) && /myState: endLeft\.ender/.test(src), '①で中断する出口が①の結果をそのまま書いていない');
+  ok(/after: stepOneEND\.state/.test(src) && /myState: \{ \.\.\.endLeft\.ender/.test(src), '①で中断する出口が①の結果をそのまま書いていない');
 });
 
 
@@ -103440,11 +103442,11 @@ test('2026-09-28 報告 001668ea＝「ターン終了時」はエンドフェイ
   const src = fs.readFileSync(join(root, 'src/screens/battle/controller/phaseAdvance.ts'), 'utf-8');
   ok(/nextPhase === 'END'[^\n]*\n\s*const endRes = collectTurnTriggers\('ON_TURN_END', newMyState, op, 'END'\)/.test(src),
     '🔴→END の遷移で ON_TURN_END を収集していない');
-  ok(src.includes("'__TURN_END__', '__TURN_END_ON_ENTRY__'"), '収集済みの印が無い（押下時に二重に収集する）');
-  ok(battleScreenSource().includes("includes('__TURN_END_ON_ENTRY__') && localMy.end_turn_effects_resolved) return;"),
+  ok(src.includes("TURN_END_COLLECTED, TURN_END_ON_ENTRY, ...(endRes.entries.length > 0 ? [] : [TURN_END_IDLE])"), '収集済みの印が無い（押下時に二重に収集する）');
+  ok(battleScreenSource().includes('if (!endPhaseAutoAdvances(localMy)) return;'),
     '🔴入口で収集した回に自動でターン終了してしまう（手札調整の前にボタンで止まらない）');
   // 🆕2026-09-29 同型＝予約型の「ターン終了時」（トラッシュ／手札に戻す／引く…）もエンドフェイズ開始時に解決して止まる
-  ok(src.includes("const stopAfterStepOne = !turnEndEffectsAlreadyResolved && !!my.actions_done?.includes('__TURN_END_ON_ENTRY__');")
+  ok(src.includes('const stopAfterStepOne = !turnEndEffectsAlreadyResolved && processedInEnd;')
     && src.includes('if (stopAfterStepOne) return;'), '🔴予約型のターン終了時がボタン押下時まで遅れる');
   ok(/turn_end_draw_count: undefined,\s*end_turn_effects_resolved: undefined,/.test(src),
     '🔴①解決済みの印が通常の終了経路で消えない（次ターンの予約型が飛ばされる）');
@@ -117751,6 +117753,54 @@ test('v1.099 ターン終了時に手札・ルリグデッキへ戻るシグニ�
     ok(!((r as unknown as Record<string, string[] | undefined>)[key] ?? []).includes('WD01-012#1'), `${key} 果たした予約が残った`);
   }
 }));
+
+test('v1.100 報告93640e12: 【アンコール】の《無》は色のあるエナで払える・同じ1枚を二重に数えない（全カード）', () => withSavedCursor(() => {
+  const cards = [...cardMap.values()] as CardData[];
+  const ofColor = (c: string) => cards.find(x => x.Type === 'シグニ' && x.Color === c && !/マルチエナ/.test(x.EffectText ?? ''))!.CardNum;
+  const valid = (num: string, picks: string[], encore = true) => {
+    const base = energyCostToString((effectsMap.get(num) ?? []).find(e => e.cost?.encoreCost)!.cost!.energy ?? []);
+    return isEnergyPaymentSelectionValid({ selectedEnergyNums: picks, cards, baseCost: base, extraCosts: declaredExtraEnergyCosts(num, effectsMap, { boosting: false, encore }) });
+  };
+  let n = 0;
+  for (const [num, effs] of effectsMap) {
+    const cost = effs.find(e => e.cost?.encoreCost?.energy?.length)?.cost;
+    if (!cost) continue;
+    n++;
+    const all = [...(cost.energy ?? []), ...cost.encoreCost!.energy].flatMap(e => Array(e.count).fill(e.color) as string[]);
+    const other = all.includes('緑') ? '赤' : '緑';
+    ok(valid(num, all.map(c => ofColor(c === '無' ? other : c))), `🔴${num} ちょうどのエナでアンコールできない（${all.join('')}）`);
+    ok(!valid(num, all.slice(1).map(c => ofColor(c === '無' ? other : c))), `🔴${num} 1枚足りないのに払えた`);
+    const colored = all.findIndex(c => c !== '無');
+    if (colored >= 0) ok(!valid(num, all.map((c, i) => ofColor(i === colored || c === '無' ? other : c))), `🔴${num} 色が足りないのに払えた`);
+  }
+  eq(n, 9, 'アンコールにエナを払う札の数');
+  // 同じ支払いを通る【ブースト】＝《青》《無》を青1枚と別の色1枚（どちらの順で選んでも）・マルチエナ2枚で払える
+  const boost = (picks: string[]) => isEnergyPaymentSelectionValid({ selectedEnergyNums: picks, cards, baseCost: 'なし', extraCosts: declaredExtraEnergyCosts('WX25-P1-006', effectsMap, { boosting: true, encore: false }) });
+  ok(boost([ofColor('青'), ofColor('緑')]) && boost([ofColor('緑'), ofColor('青')]) && !boost([ofColor('緑'), ofColor('緑')]), '🔴【ブースト】の支払い');
+  ok(boost(['WD01-017', 'WD01-017']), '🔴【ブースト】をマルチエナで払えない');
+  ok(valid('WX17-Re05', ['WX08-046', 'WX16-Re05']), '🔴報告の盤面（黒エナ2枚）で《チャーム・タクティクス》をアンコールできない');
+  ok(/declaredExtraEnergyCosts\(pendingArtsCard\.CardNum, effectsMap, \{ boosting: isBoosting, encore: isEncore \}\)/.test(fs.readFileSync(join(root, 'src/screens/battle/modals/ArtsModal.tsx'), 'utf8')), 'アーツの画面が共有の1本を使っていない');
+}));
+asyncTest('v1.100 エンドフェイズに処理するものが無ければそのままターンが終わる・あれば止まる・手札超過は捨てる画面が開く', async () => {
+  const quiet = { signi: [board.plain(2), null, null] };
+  // 画面と同じ順＝「エンドフェイズへ」→ 自動で進む（`endPhaseAutoAdvances`）
+  const run = async (a: Record<string, unknown>, b: Record<string, unknown> = quiet, times = 2) => {
+    const seen: number[] = [];
+    const acts = Array.from({ length: times }, () => ({ advance: true as const, onDiscard: (n: number) => { seen.push(n); } }));
+    const r = await board.scene(a as never, b as never, acts, { phase: 'ATTACK_LRIG', active: 'A' });
+    return { r, seen, wait: r.row.turn_phase === 'END' && !endPhaseAutoAdvances(r.A) };
+  };
+  const none = await run(quiet);
+  ok(none.r.row.turn_count === 6 && none.r.row.turn_phase !== 'END', `🔴何も無いのにターンが終わらない: ${none.r.row.turn_phase} T${none.r.row.turn_count}`);
+  const mine = await run({ signi: [board.plain(2) + '#77', null, null], state: { turn_end_field_trash_targets: [board.plain(2) + '#77'] } });
+  ok(mine.r.row.turn_count === 5 && mine.wait && !mine.r.A.field.signi[0], '🔴自分の予約を処理した回に END で止まらない');
+  const his = await run(quiet, { signi: [board.plain(2) + '#77', null, null], state: { turn_end_field_trash_targets: [board.plain(2) + '#77'] } });
+  ok(his.r.row.turn_count === 5 && his.wait && !his.r.B.field.signi[0], '🔴相手の予約を処理した回に END で止まらない');
+  const over = await run({ ...quiet, hand: Array(8).fill(board.plain(1)) });
+  ok(over.r.row.turn_count === 5 && over.seen.join() === '2', `🔴手札8枚で捨てる画面（2枚）が開かない: ${over.seen.join()}`);
+  const auto = await run({ signi: ['WX20-030', null, null] }, quiet, 1);
+  ok(auto.r.row.turn_phase === 'END' && !auto.r.A.actions_done.includes('__TURN_END_IDLE__'), '🔴「ターン終了時」の【自】があるのに「何も無い」と数えた');
+});
 
 void (async () => {
 for (const t of asyncTestQueue) {

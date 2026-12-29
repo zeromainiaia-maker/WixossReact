@@ -1709,34 +1709,10 @@ export function canAffordWithExtraCost(
   banColorlessPay?: boolean,
   colorlessPayableColors?: string[],
 ): boolean {
-  if (extraCosts.length === 0) return canAffordGrowCost(energyNums, cards, baseCost, keywordGrants, allMulti, stripped, colorlessOverrides, colorSubs, extraColorMap, trashSubWilds, trashSubColors, extraWildCount, banColorlessPay, colorlessPayableColors);
-  // 追加コスト分をプールから引いてから基本コストをチェック
-  let pool = [...energyNums];
-  for (const { color, count } of extraCosts) {
-    let needed = count;
-    const rem: string[] = [];
-    for (const n of pool) {
-      if (needed > 0) {
-        const cd = cards.find(c => c.CardNum === getCardNum(n));
-        const isColorless = colorlessOverrides?.includes(getCardNum(n)) || colorlessOverrides?.includes(n);
-        const isTrashWild = trashSubWilds?.has(n) === true;
-        const cardColor = isColorless ? '無' : (cd?.Color ?? '無');
-        // §6.4 O-10（続き512）＝無色のカードは支払いに使えない（追加コスト側も同じ規則）。
-        if (banColorlessPay && cardColor === '無') { rem.push(n); continue; }
-        const extraColor = extraColorMap?.get(n) ?? trashSubColors?.get(n);
-        const colorMatches = isTrashWild || costColorMatches(cardColor, color, { extraColor, colorSubs });
-        if (colorMatches) { needed--; continue; }
-      }
-      rem.push(n);
-    }
-    pool = rem;
-    if (needed > 0) {
-      // extraWildCountで残りを補えるか
-      if (extraWildCount && extraWildCount >= needed) break;
-      return false;
-    }
-  }
-  return canAffordGrowCost(pool, cards, baseCost, keywordGrants, allMulti, stripped, colorlessOverrides, colorSubs, extraColorMap, trashSubWilds, trashSubColors, extraWildCount, banColorlessPay, colorlessPayableColors);
+  // 🔴2026-12-30（報告 `93640e12`）＝追加コストは**印刷コストと合わせて1回で**判定する（色指定を先に、《無》を最後に充てる）。
+  //   旧＝追加コストを先に1枚ずつ取っていた＝《無》が印刷コストに要る色のエナを使ってしまい、マルチエナも追加コストには使えなかった。
+  return canAffordGrowCost(energyNums, cards, `${baseCost}${energyCostToString(extraCosts)}`, keywordGrants, allMulti, stripped, colorlessOverrides, colorSubs,
+    extraColorMap, trashSubWilds, trashSubColors, extraWildCount, banColorlessPay, colorlessPayableColors);
 }
 
 export interface WholeEnergyCostSubstituteOption {
@@ -1885,6 +1861,20 @@ export function boostCostOf(
     if (effect.cost?.boostCost) return effect.cost.boostCost;
   }
   return [];
+}
+
+/**
+ * アーツを使うとき、宣言した【ブースト】【アンコール】で**追加で払うエナ**。印刷コストと合わせて1回で検算する（`isEnergyPaymentSelectionValid` の `extraCosts`）。
+ * 🔴2026-12-30（報告 `93640e12`）＝旧は【アンコール】だけ別に「その色のエナを含むか」を見ていた＝《無》は「無色のエナ」を求めて払えず（7枚）、
+ *   印刷コストと同じ色のアンコールは同じ1枚を二重に数えていた（《黒》＋アンコール《黒》を黒1枚と別の色1枚で払えた）。
+ */
+export function declaredExtraEnergyCosts(
+  cardNum: string, effectsMap: Map<string, CardEffect[]>, declared: { boosting: boolean; encore: boolean },
+): { color: string; count: number }[] {
+  return [
+    ...(declared.boosting ? boostCostOf(cardNum, effectsMap) : []),
+    ...(declared.encore ? encoreCostOf(cardNum, effectsMap)?.energy ?? [] : []),
+  ];
 }
 
 // EnergyCost[] を growCost 文字列に変換（altCostOppTurn 用）

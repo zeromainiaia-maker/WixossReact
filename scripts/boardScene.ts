@@ -10,6 +10,7 @@
 import type { CardData, PlayerState } from '../src/types';
 import type { CardEffect } from '../src/types/effects';
 import { createHeadlessMatch } from '../src/screens/battle/controller/headlessMatch';
+import { doPhaseAdvance } from '../src/screens/battle/controller/phaseAdvance';
 import { performSigniAttack } from '../src/screens/battle/controller/performSigniAttack';
 import { performLrigAttack } from '../src/screens/battle/controller/performLrigAttack';
 import { performKeyPiece } from '../src/screens/battle/controller/performKeyPiece';
@@ -34,6 +35,8 @@ export type SceneAct =
   | { atk: number; by?: Seat } | { latk: true; by?: Seat }
   | { summon: number; zone: number; by?: Seat } | { spell: number; cost?: number[]; by?: Seat }
   | { piece: string; by?: Seat }
+  /** 人間の画面のフェイズ進行（ボタン1回）。`onDiscard`＝手札上限の捨てる画面が開いた枚数。 */
+  | { advance: true; by?: Seat; onDiscard?: (n: number) => void }
   | { phase: string; active?: Seat } | { steps: number }
   | { edit: (row: any) => void };
 export interface SceneOpts { active?: Seat; phase?: string; seed?: number; answer?: (pe: any, res: any, row: any) => any; /** 両席の CPU の判断（省略＝既定）。 */ policy?: CpuPolicy }
@@ -117,6 +120,7 @@ export function createBoardScene(cards: CardData[], effectsOf: (num: string) => 
           const m = createHeadlessMatch(structuredClone(row), deps), r = m.row() as any, ctx = m.ctxOf(id);
           const seat = { attacker: r[key], defender: r[other], actor: r[key], opponent: r[other], attackerId: id, defenderId: isA ? SEAT_B : SEAT_A, actorId: id, opponentId: isA ? SEAT_B : SEAT_A, attackerKey: key, actorKey: key, isActorTurn: row.active_user_id === id } as any;
           if ('atk' in act) await performSigniAttack(act.atk, seat, ctx);
+          else if ('advance' in act) await doPhaseAdvance(undefined, ctx, { openEndDiscard: n => act.onDiscard?.(n) });
           else if ('latk' in act) await performLrigAttack(seat, ctx);
           else if ('piece' in act) await performKeyPiece(byNum.get(act.piece)!, new Set(), { ...seat, energyPayPool: [], coinNeeded: 0,
             growForMayu: (c: any, idx: any, opt: any) => performGrow(c, idx, opt, { ...seat, energyPayPool: [], onCostOnPlay: 'auto' }, ctx) }, ctx);

@@ -276,7 +276,7 @@ export function build(m: Maker, job: Job, eff: CardEffect): Built {
   if (job.variant === 'extra') {
     my.coins = Math.max(my.coins ?? 0, 5);
     if (c.encoreCost?.trashOwnKey) f.key_piece = m.id(m.all.find(q => q.Type === 'キー')!.CardNum);
-    if (c.encoreCost?.energy) for (const e of c.encoreCost.energy) my.energy.push(...plain(e.count, () => m.ena(e.color)));
+    if (c.encoreCost?.energy) for (const e of c.encoreCost.energy) my.energy.push(...plain(e.count, () => m.ena(e.color === '無' ? '黒' : e.color)));   // 《無》は色のあるエナで払えることを見る
     if (c.encoreCost?.handDiscardSigni) my.hand.push(...m.pick({ cardType: 'シグニ', ...(c.encoreCost.handDiscardSigni.story ? { story: c.encoreCost.handDiscardSigni.story } : {}) } as TargetFilter, c.encoreCost.handDiscardSigni.count));
     if (c.boostCost) for (const e of c.boostCost) my.energy.push(...plain(e.count, () => m.ena(e.color)));
     f.lrig = [...plain(Math.max(4, c.additionalUseCost?.kind === 'exceed' ? c.additionalUseCost.count : 0), () => m.id('ZZ-U緑')), ...f.lrig];

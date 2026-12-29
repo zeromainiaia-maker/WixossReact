@@ -26,6 +26,7 @@ import {activateNextTurnSigniZoneBlocks} from '../signiZoneBlock';
 import {clearNextTurnPlayerState} from '../nextTurnPlayer';
 import {clearEndingPlayerTurnState, activateTurnStartScopedState, clearAttackPhaseScopedState, clearMainPhaseScopedState, clearTurnEndScopedState} from '../turnScopedState';
 import type { PerformCtx } from './performCtx';
+import { TURN_END_COLLECTED, TURN_END_IDLE, TURN_END_ON_ENTRY, turnEndStepOneMoved } from '../endPhaseAuto';
 import { makeTrigCtxForPhase } from './execCtxDeps';
 
 /** 画面だけが持つ UI（手札上限を超えたときの捨て札モーダル）。 */
@@ -178,7 +179,7 @@ export async function doPhaseAdvance(upkeepPay: readonly UpkeepPay[] | undefined
         if (endEntries.length > 0) {
           const markedMyState: PlayerState = {
             ...my,
-            actions_done: [...(my.actions_done ?? []), '__TURN_END__', ...endRes.usedMyIds],
+            actions_done: [...(my.actions_done ?? []), TURN_END_COLLECTED, TURN_END_ON_ENTRY, ...endRes.usedMyIds],
           };
           const oppUsedEnd = endRes.usedOpIds.length > 0
             ? {
@@ -194,7 +195,7 @@ export async function doPhaseAdvance(upkeepPay: readonly UpkeepPay[] | undefined
           await persist.commit(reduceBattle(bs, {
             type: 'WRITE_STATE', myKey: stateKey, myState: markedMyState, effectStack: stack, opp: oppUsedEnd,
           }));
-          return; // エフェクト解決後に自動で再度ターン終了処理を行う
+          return; // エフェクト解決後に自動で①へ進み、END に留まる
         }
       }
 
@@ -232,11 +233,15 @@ export async function doPhaseAdvance(upkeepPay: readonly UpkeepPay[] | undefined
       //   エンドフェイズに入った時点で解決する**。→END の遷移で `__TURN_END_ON_ENTRY__` を立てた回は、ここで①の結果だけを
       //   確定して END に留まる（BattleScreen の自動進行がここへ1回だけ来る）。②手札調整・③ターン終了はボタン押下時。
       //   ⚠確定は下の手札上限超過の経路と同じ書き込み＝`end_turn_effects_resolved` で二重適用を防ぐ。
-      const stopAfterStepOne = !turnEndEffectsAlreadyResolved && !!my.actions_done?.includes('__TURN_END_ON_ENTRY__');
       // ENDフェーズ②：手札上限チェック（①の「ターン終了時に」効果をすべて適用した後の手札で判定）
       const handLimitEND = myEffectiveHandLimit;
       // 🆕2026-12-29＝**相手側の予約も同じ①で解決し**、予約で場を離れたシグニの誘発（「場を離れたとき」ほか）を両側とも集める。
       const opStepOne = resolveTurnEndForOtherPlayer(opEndState, battleCardMap);
+      // 🆕2026-12-30（ユーザー要望）＝**処理するものが何も無かったエンドフェイズは止まらずにターンを終える**（手札が上限を超えていれば捨てる画面を開く）。
+      //   「何か処理した」＝「ターン終了時」の【自】があった・①の予約や裏向きの復帰で盤面が動いた・離場の誘発がある。
+      const processedInEnd = (!!turnEndMarked && !my.actions_done?.includes(TURN_END_IDLE))
+        || turnEndStepOneMoved(my, stepOneEND.state) || turnEndStepOneMoved(op, opStepOne.state);
+      const stopAfterStepOne = !turnEndEffectsAlreadyResolved && processedInEnd;
       const endLeft = turnEndLeaveTriggers(mkTrigCtx(),
         { before: myEndState, after: stepOneEND.state, id: user.id },
         { before: opEndState, after: opStepOne.state, id: (isHost ? bs.guest_id : bs.host_id) as string });
@@ -246,7 +251,9 @@ export async function doPhaseAdvance(upkeepPay: readonly UpkeepPay[] | undefined
         // （特に game_turn_end_trash_to_hand は「このゲーム」持続でフラグを消せないため、マーカーで抑止）。
         if (opStepOne.logs.length > 0) appendBattleLogs(opStepOne.logs.map(l => `相手の${l}`));
         await persist.commit(reduceBattle(bs, {
-          type: 'WRITE_STATE', myKey: stateKey, myState: endLeft.ender,
+          type: 'WRITE_STATE', myKey: stateKey,
+          // ①を解決して END に留まる印（アタックフェイズ終了時の【自】が積まれた回は、入った時点では付いていない）。
+          myState: { ...endLeft.ender, actions_done: [...new Set([...(endLeft.ender.actions_done ?? []), TURN_END_COLLECTED, TURN_END_ON_ENTRY])] },
           opp: { key: isHost ? 'guest_state' : 'host_state', state: endLeft.other },
           effectStack: endLeft.entries.length > 0
             ? (bs.effect_stack ? pushToStack(bs.effect_stack, endLeft.entries) : initStack(bs.active_user_id ?? user.id, endLeft.entries))
@@ -562,13 +569,13 @@ export async function doPhaseAdvance(upkeepPay: readonly UpkeepPay[] | undefined
       //   旧は END で「ターン終了」ボタンを押した時点（＝エンドフェイズが終わる時）に初めて収集していたので、
       //   `WX20-030-E1`（マイプラ）が「エンドフェイズが終わった時に発動する」ように見えていた。
       //   `__TURN_END_ON_ENTRY__` は「収集済みだがターン終了はまだ押されていない」印＝解決後の自動進行を止める
-      //   （END のボタンで止まる挙動は、トリガーの有無にかかわらず従来どおり）。
+      //   （🔁2026-12-30＝何も処理するものが無ければ止まらずにターンを終える＝`endPhaseAuto.ts`）。
       // ⚠アタックフェイズ終了時のトリガーが積まれた回は従来どおりボタン押下時に収集する
       //   （同じ並べ替えバッチへ混ぜると「アタックフェイズ終了時」より先に解決させられてしまう）。
       if (nextPhase === 'END' && !phaseStack && !bs.effect_stack) {
         const endRes = collectTurnTriggers('ON_TURN_END', newMyState, op, 'END');
         foldTurnUsed(endRes);
-        newMyState = { ...newMyState, actions_done: [...(newMyState.actions_done ?? []), '__TURN_END__', '__TURN_END_ON_ENTRY__'] };
+        newMyState = { ...newMyState, actions_done: [...(newMyState.actions_done ?? []), TURN_END_COLLECTED, TURN_END_ON_ENTRY, ...(endRes.entries.length > 0 ? [] : [TURN_END_IDLE])] };
         if (endRes.entries.length > 0) phaseStack = initStack(bs.active_user_id ?? user.id, endRes.entries);
       }
     }
