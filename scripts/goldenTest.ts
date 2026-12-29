@@ -117559,6 +117559,67 @@ test('v1.096 報告dff28b9a: 【チャーム】にするだけの札はトラッ
   eq(exceedWhiffPenalty(key, foe([null, null, null]), cp37(true, OLD1095())), 0, '反転：旧は引かない');
 });
 
+// ─── 2026-12-29 「英知＝N」の判断（v1.097）─────────────────────────────────
+const OLD1096 = () => CPU_POLICIES['legacy-v1096'];
+const L4_ICHI = ['WD20-005#1', 'WD20-004#1', 'WD20-003#1', 'WD20-002#1', 'WD20-001#1'];
+/** 場（自分）だけを変えて採点する。能力の無い＜英知＞＝WXK02-087（レベル2）・WXK02-085（3）・WXK02-083（4）。 */
+const eichiEval = (signi: string[], policy: CpuPolicy, kill?: string) => {
+  const em0 = new Map(effectsMap);
+  if (kill) { const num = kill.split('-E')[0]; em0.set(num, (effectsMap.get(num) ?? []).filter(e => e.effectId !== kill)); }
+  const em = new InstanceMap<CardEffect[]>(em0), L = { ...cp37(true, policy), effectsOf: (id: string) => em.get(id) ?? [], effectsMap: em };
+  const foe = mk37({ hand: [`${V37}#o`] }, { signi: [['WX01-051#a'], ['WX15-094#b'], ['WX10-100#c']] });
+  return evaluateBoard(mk37({}, { signi: signi.map((x, i) => [`${x}#f${i}`]), lrig: L4_ICHI }), foe, L as LookaheadCtx);
+};
+/** その能力が採点に足している点（無いものとした場合との差）。 */
+const eichiGain = (id: string, others: string[], policy: CpuPolicy = DEFAULT_CPU_POLICY) => {
+  const f = [...others, id.split('-E')[0]];
+  return Math.round(eichiEval(f, policy) - eichiEval(f, policy, id));
+};
+
+test('v1.097 英知＝N：CPU は【自】も、＜英知＞のレベルの合計がちょうど N のときだけ点に数える', () => withSavedCursor(() => {
+  const L2 = 'WXK02-087', L3 = 'WXK02-085', L4 = 'WXK02-083';
+  // 《ピタゴラージ》英知＝１１（レベル4＋4＋3）。
+  ok(eichiGain('WX17-032-E3', [L4, L3]) > 0, '🔴合計11なのに数えない');
+  eq(eichiGain('WX17-032-E3', [L4, L2]), 0, '🔴合計10なのに数えている');
+  ok(eichiGain('WX17-032-E3', [L4, L2], OLD1096()) > 0, '反転：旧は外れても数える');
+  // 《ブンドキ》英知＝４・英知＝６。
+  ok(eichiGain('WD20-013-E1', [L2]) > 0, '合計4');
+  eq(eichiGain('WD20-013-E1', [L3]), 0, '合計5では数えない');
+  // 【常】は従来どおり合うときだけ。
+  ok(eichiGain('WX17-074-E1', [L4, L3]) > 0, '《オレセン》合計8＝【アサシン】');
+  eq(eichiGain('WX17-074-E1', [L4, L2]), 0, '合計7では数えない');
+  // 《エディソン》＝アタックフェイズの間は1～9＝英知＝１２はメインフェイズの合計がずれていても働く。
+  ok(eichiGain('WX21-029-E3', [L2, L2]) > 0, '🔴アタックフェイズのレベルの読み替えを見ていない');
+  // 《ウィグナー》英知＝１１＝《シュレデ》を全部アップ＝アップできる数だけ得。
+  eq(eichiGain('WX20-068-E2', ['WX16-030', 'WX16-030']), 2 * DEFAULT_CPU_POLICY.allyUpValue / 2, '🔴《シュレデ》2体がもう1回アタックできる');
+  eq(eichiGain('WX20-068-E2', [L4, L4]), 0, '《シュレデ》がいなければ0');
+  eq(eichiGain('WX20-068-E2', ['WX16-030', L3]), 0, '合計10では0');
+  // 手札から並べるときも、合計を合わせる（レベル3のルリグ・《ブンドキ》＋レベル1・2・3）。
+  const total = (policy: CpuPolicy) => {
+    let me = mk37({ hand: ['WD20-013#a', `${L2}#b`, `${L3}#c`, 'WD20-014#d'], deck: Array.from({ length: 12 }, (_, i) => `WX15-094#d${i}`), actions_done: ['GROW'] }, { signi: [null, null, null], lrig: L4_ICHI.slice(0, 4) });
+    let foe = mk37({ hand: [`${V37}#o`], life_cloth: [1, 2, 3, 4, 5].map(n => `${V37}#l${n}`) }, { signi: [['WX01-051#a'], ['WX15-094#b'], ['WX10-100#c']] });
+    for (let k = 0; k < 4; k++) {
+      const c = ctx1094(me, foe, policy), m = searchCpuMove(c, 'MAIN', { width: 4, depth: 4, pendingSpell: false }).move, a = m && applyCpuMoveSim(c, m);
+      if (!a) break;
+      me = a.cpu; foe = a.opp;
+    }
+    return me.field.signi.reduce((n, z) => n + (z?.length ? +cardMap.get(z.at(-1)!.split('#')[0])!.Level : 0), 0);
+  };
+  eq(total(DEFAULT_CPU_POLICY), 6, '🔴《ブンドキ》の英知＝６に合わせない');
+  eq(total(OLD1096()), 7, '反転：旧は合計7（どの能力も働かない）');
+}));
+
+test('v1.097 《デアイ》の「【起】英知＝４／英知＝７」は、合計が合うときだけトラッシュから使える（人間も CPU も）', () => {
+  const cm = new InstanceMap<CardData>(cardMap), em = new InstanceMap<CardEffect[]>(effectsMap);
+  const list = (signi: string[]) => {
+    const my = mk37({ trash: ['WX19-041#t'], energy: ['WX15-037#1', 'WX15-037#2', 'WX15-037#3'] }, { signi: [0, 1, 2].map(i => (signi[i] ? [`${signi[i]}#f`] : null)), lrig: L4_ICHI });
+    return listOffFieldActivatableEffects({ zone: 'trash', cardNum: 'WX19-041#t', my, op: mk37(), turnPhase: 'ATTACK_ARTS', isMyTurn: true, cardMap: cm as never, effectsMap: em as never }).map(e => e.effectId).join();
+  };
+  eq(list(['WXK02-083']), 'WX19-041-E1', '🔴合計4で「英知＝７」まで使える');
+  eq(list(['WXK02-083', 'WXK02-085']), 'WX19-041-E2', '合計7');
+  eq(list(['WXK02-085']), '', '🔴合計3で使える');
+});
+
 void (async () => {
 for (const t of asyncTestQueue) {
   const t0 = performance.now(), failsBefore = fails.length;

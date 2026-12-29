@@ -5,14 +5,14 @@ import type { CardData, PlayerState, TurnPhase } from '../../types';
 import type { AttachAcceAction, CardEffect, EffectTiming, StubAction } from '../../types/effects';
 import { evalUseCondition } from '../../engine/effectExecutor';
 import { isTrashImmuneByOpponent, matchesFilter } from '../../engine/execUtils';
-import { collectMultiAcceLimits, signiActivateBlockedByOpponent } from '../../engine/effectEngine';
+import { checkActiveCondition, collectMultiAcceLimits, signiActivateBlockedByOpponent } from '../../engine/effectEngine';
 import { isSigniCard } from '../../utils/cardType';
 import { acceCardsAt } from '../../utils/acce';
 import type { EnergyPayEntry } from './energyPaySource';
 import { canOfferHandActivate } from './handActivateCost';
 import { canOfferTrashActivate } from './trashActivateCost';
 import { applyActivateCostZero } from './activateCostZero';
-import { condAll } from '../../engine/effectConditions';
+import { acAll, condAll } from '../../engine/effectConditions';
 
 /**
  * 🆕**場以外の【起】の提示判定**（§5.7 `S-7`・2026-09-17）＝トラッシュ／エナゾーン／手札にあるカードの【起】を
@@ -131,6 +131,8 @@ export function listOffFieldActivatableEffects(p: {
     if (eff.usageLimit === 'once_per_turn' && usedCount(my.actions_done, eff) > 0) continue;
     if (eff.usageLimit === 'twice_per_turn' && usedCount(my.actions_done, eff) >= 2) continue;
     if (eff.usageLimit === 'once_per_game' && usedCount(my.game_actions_done, eff) > 0) continue;
+    // 🔴2026-12-29＝「【起】英知＝４」（`WX19-041`）の条件。旧＝見ておらず、合計が合わなくてもトラッシュから場に出せた。
+    if (acAll(eff) && !checkActiveCondition(acAll(eff)!, my, op, p.isMyTurn, cardMap, cardNum, p.effectivePowers, undefined, p.turnPhase as TurnPhase)) continue;
     if (condAll(eff) && !evalUseCondition(condAll(eff)!, my, op, cardMap, cardNum, p.turnPhase as TurnPhase, p.effectivePowers)) continue;
     if (zone === 'hand') {
       // 払えるコストの形（エナ・自分を捨てる・相手のウィルス・場のシグニのトラッシュ）と、ウィルス／場のシグニの在庫。

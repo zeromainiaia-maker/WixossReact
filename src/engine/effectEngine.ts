@@ -4957,7 +4957,7 @@ export function isEffectDamagePreventedByOpp(args: {
  * 「【英知】能力の条件がこのシグニのレベルを参照する場合、このシグニのレベルは…であるとして扱う」＝取りうるレベルの一覧（無ければ `undefined`）。
  * 「アタックフェイズの間」を明記している札（`WX21-029`・`WXEX2-47`）はその間だけ。もう1枚は `WX20-044-CB`。
  */
-function eichiLevelOptionsOf(card: CardData | undefined, inAttackPhase: boolean): number[] | undefined {
+export function eichiLevelOptionsOf(card: CardData | undefined, inAttackPhase: boolean): number[] | undefined {
   const txt = card?.EffectText ?? '';
   if (!txt.includes('であるとして扱う') || (/アタックフェイズの間/.test(txt) && !inAttackPhase)) return undefined;
   const num = (s: string) => parseInt(s.replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)), 10);

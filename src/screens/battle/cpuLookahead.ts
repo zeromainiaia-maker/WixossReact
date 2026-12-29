@@ -44,6 +44,7 @@ import { REMOVAL_TYPES, removalTargetExists } from './cpuArts';
 import { declarationScalingCost, type DeclarationScalingCost } from './cpuDeclarationCost';
 import { cardUseEffects } from './cardUseEffects';
 import { parseGrowCost } from './costs';
+import { isEichiGated, withAttackPhaseEichi } from './cpuEichi';
 import { clearTurnEndScopedState } from './turnScopedState';
 import { acAll } from '../../engine/effectConditions';
 
@@ -179,6 +180,26 @@ function signiLrigReattacks(st: PlayerState, effectsOf: (id: string) => readonly
     return sum + (top && effectsOf(top).some(e => e.effectType === 'AUTO' && !!e.timing?.includes('ON_ATTACK_LRIG')
       && e.triggerScope === 'any_ally' && !acAll(e) && !e.cost && upsLrig(e.action) && usedCount(st.actions_done, e) === 0) ? 1 : 0);
   }, 0);
+}
+
+/**
+ * 🆕2026-12-29＝**このシグニが「アタックしたとき、あなたのシグニをアップする」（支払い・選択なし）でアップできる仲間の数**
+ *   （《ウィグナー》英知＝１１＝《シュレデ》をすべて）。`works` は条件を満たすかの判定。先にアタックした仲間がもう1回アタックできる。
+ */
+function allyUpCount(
+  st: PlayerState, zi: number, effs: readonly CardEffect[], cardMap: Map<string, CardData>, works: (e: CardEffect) => boolean,
+): number {
+  let best = 0;
+  for (const e of effs) {
+    if (e.effectType !== 'AUTO' || !e.timing?.includes('ON_ATTACK_SIGNI') || (e.triggerScope ?? 'self') !== 'self' || e.cost) continue;
+    if (e.action.type !== 'UP' || usedCount(st.actions_done, e) > 0 || !works(e)) continue;
+    const t = (e.action as { target?: { type?: string; owner?: string; count?: number | 'ALL'; filter?: Parameters<typeof matchesFilter>[1] } }).target;
+    if (t?.type !== 'SIGNI' || t.owner !== 'self') continue;
+    const { excludeSelf: _self, ...rest } = (t.filter ?? {}) as { excludeSelf?: boolean } & Record<string, unknown>;
+    const allies = st.field.signi.filter((z, i) => i !== zi && z?.length && matchesFilter(cardOf(cardMap, z.at(-1)!), rest as Parameters<typeof matchesFilter>[1])).length;
+    best = Math.max(best, t.count === 'ALL' ? allies : Math.min(allies, t.count ?? 1));
+  }
+  return best;
 }
 
 /** センタールリグが「アタックしたとき、このルリグをアップする」（支払い・条件なし）を持つか。 */
@@ -391,7 +412,10 @@ export function evaluateBoard(cpu0: PlayerState, opp0: PlayerState, ctx0: Lookah
     ? withPendingSelfLoss(st, id => (cardOf(ctx.cardMap, id) ?? ctx.cardMap.get(id))?.Guard === '1') : st;
   // 🆕2026-12-28（報告 575a8608）＝進行中の相手のシグニのアタックは、このあとのバトルまで済んだ盤面で採点する（`pendingAttackAware`）。
   const [cpuB, oppB] = afterPendingAttack(cpu0, opp0, ctx);
-  const cpu = settle(cpuB), opp = settle(oppB);
+  // 🆕2026-12-29＝「アタックフェイズの間、このシグニのレベルは１～９として扱う」を、場に出す時点の採点から見る（`eichiAware`）。
+  const eichiOn = (ctx.policy ?? DEFAULT_CPU_POLICY).eichiAware > 0;
+  const eichi = (st: PlayerState) => (eichiOn ? withAttackPhaseEichi(st, ctx.cardMap) : st);
+  const cpu = eichi(settle(cpuB)), opp = eichi(settle(oppB));
   // 🆕§5.7 `S-9`＝席ごとのポリシー（無ければ既定）。⚠`BOARD_WEIGHTS` を直接読むと A/B が効かない。
   const W = ctx.policy?.boardWeights ?? BOARD_WEIGHTS;
   const powersNow = ctx.powersOf?.(cpu, opp);
@@ -437,8 +461,11 @@ export function evaluateBoard(cpu0: PlayerState, opp0: PlayerState, ctx0: Lookah
     // 🆕2026-12-19（報告 a9e346bd）＝「相手は〜できない」「バニッシュされる場合〜」の【常】は2体目の同じ札では増えない＝1体ぶんだけ数える。
     const dup = condAware && [0, 1, 2].some(z => z < zi && topOf(st, z) !== undefined && ctx.effectsOf(topOf(st, z)!) === effs);
     const noStack = dup ? crossOk.filter(e => e.effectType !== 'CONTINUOUS' || !NON_STACKING.has(e.action.type)) : crossOk;
-    const working = condAware && noStack.some(e => e.effectType === 'CONTINUOUS' && acAll(e))
-      ? noStack.filter(e => e.effectType !== 'CONTINUOUS' || !acAll(e)
+    // 🆕2026-12-29＝「英知＝N」は【自】【起】も、いまの場の合計が合わなければ働かない（`eichiAware`）。
+    //   🔴旧＝「英知＝１１：アタックしたとき」を合計に関わらず満額で数えた＝合計を合わせて並べる得が見えなかった。
+    const conditional = (e: CardEffect) => (e.effectType === 'CONTINUOUS' || (eichiOn && isEichiGated(e))) && !!acAll(e);
+    const working = condAware && noStack.some(conditional)
+      ? noStack.filter(e => !conditional(e)
         || checkActiveCondition(acAll(e)!, st, them, true, ctx.cardMap, top, powersNow)
         || checkActiveCondition(acAll(e)!, st, them, false, ctx.cardMap, top, powersNow))
       : noStack;
@@ -450,8 +477,11 @@ export function evaluateBoard(cpu0: PlayerState, opp0: PlayerState, ctx0: Lookah
       + (condProgressW > 0 && st === cpu ? conditionAdjust(noStack, st, ctx.cardMap, ctx.policy,
         c => checkActiveCondition(c as NonNullable<CardEffect['activeCondition']>, st, them, true, ctx.cardMap, top, powersNow)
           || checkActiveCondition(c as NonNullable<CardEffect['activeCondition']>, st, them, false, ctx.cardMap, top, powersNow)) * condProgressW : 0);
-    if (turnEndTrashOn && (st.turn_end_field_trash_targets ?? []).includes(top)) return effectPart;
-    return scoringPowerOf(top, ctx, powers) * W.fieldPowerScale + effectPart;
+    const allyUpW = (ctx.policy ?? DEFAULT_CPU_POLICY).allyUpValue;
+    const allyUp = allyUpW > 0 ? allyUpW * allyUpCount(st, zi, facing, ctx.cardMap,
+      e => !acAll(e) || checkActiveCondition(acAll(e)!, st, them, true, ctx.cardMap, top, powersNow, undefined, 'ATTACK_SIGNI')) : 0;
+    if (turnEndTrashOn && (st.turn_end_field_trash_targets ?? []).includes(top)) return effectPart + allyUp;
+    return scoringPowerOf(top, ctx, powers) * W.fieldPowerScale + effectPart + allyUp;
   };
   // 🆕2026-10-26＝チアゾーンのシグニ（チアガール）は能力が働く＝効果の点数だけ数える（パワー・レーンは無い）。`cheerValue`。
   const cheerOn = (ctx.policy ?? DEFAULT_CPU_POLICY).cheerValue > 0;
@@ -2172,7 +2202,9 @@ export function cpuAttackTriggerEffectsOf(
     && (e.triggerScope === undefined || e.triggerScope === 'self')
     && e.mandatory !== false
     && !e.triggerCondition?.byEffect && !e.triggerCondition?.bySigniEffect
-    && (!acAll(e) || checkActiveCondition(acAll(e)!, cpu, opp, true, lctx.cardMap, id)));
+    // 🆕2026-12-29＝アタックフェイズだけのレベルの読み替え（《エディソン》）を見る。🔴旧＝フェイズを渡さず、読み替えが無いものとして外していた。
+    && (!acAll(e) || checkActiveCondition(acAll(e)!, cpu, opp, true, lctx.cardMap, id, undefined, undefined,
+      (lctx.policy ?? DEFAULT_CPU_POLICY).eichiAware > 0 ? (timing === 'ON_ATTACK_SIGNI' ? 'ATTACK_SIGNI' : 'ATTACK_LRIG') : undefined)));
 }
 
 export function cpuOnPlayEffectsOf(id: string, cpu: PlayerState, opp: PlayerState, lctx: LookaheadCtx): CardEffect[] {
