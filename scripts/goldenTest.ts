@@ -1,3 +1,4 @@
+import { unmetAutoValue } from '../src/screens/battle/cpuAutoCondition';
 /**
  * goldenTest.ts — 構文ゴールデンテスト（②実行の「正しさ」を DSL アクション型ごとに担保）
  *
@@ -117618,6 +117619,61 @@ test('v1.097 《デアイ》の「【起】英知＝４／英知＝７」は、�
   eq(list(['WXK02-083']), 'WX19-041-E1', '🔴合計4で「英知＝７」まで使える');
   eq(list(['WXK02-083', 'WXK02-085']), 'WX19-041-E2', '合計7');
   eq(list(['WXK02-085']), '', '🔴合計3で使える');
+});
+
+// ─── 2026-12-29 条件つきの【自】の判断（v1.098）─────────────────────────────
+const OLD1097 = () => CPU_POLICIES['legacy-v1097'];
+/** その能力が採点に足している点（無いものとした場合との差）。`zone`＝置く場所・`rest`＝他の場・`foe`＝相手の場。 */
+const autoGain = (id: string, o: { zone?: number; rest?: Record<number, string>; me?: Partial<PlayerState>; field?: Partial<PlayerState['field']>; foe?: Partial<PlayerState['field']> } = {}, policy: CpuPolicy = DEFAULT_CPU_POLICY) => {
+  const num = id.split('-E')[0], zone = o.zone ?? 0;
+  const score = (kill: boolean) => {
+    const em0 = new Map(effectsMap);
+    if (kill) em0.set(num, (effectsMap.get(num) ?? []).filter(e => e.effectId !== id));
+    const em = new InstanceMap<CardEffect[]>(em0), L = { ...cp37(true, policy), effectsOf: (x: string) => em.get(x) ?? [], effectsMap: em };
+    const signi = [0, 1, 2].map(z => (z === zone ? [`${num}#x`] : o.rest?.[z] ? [`${o.rest[z]}#f${z}`] : null));
+    return evaluateBoard(mk37(o.me ?? {}, { signi, ...(o.field ?? {}) }), mk37({ hand: [`${V37}#o`] }, { signi: [['WX01-051#a'], ['WX15-094#b'], ['WX10-100#c']], ...(o.foe ?? {}) }), L as LookaheadCtx);
+  };
+  return Math.round(score(false) - score(true));
+};
+
+test('v1.098 条件つきの【自】は、いま条件が合っているときだけ点に数える（場・置く場所・手札・ルリグ）', () => {
+  // 「あなたの場に《カーニバル　―ＴＦ―》がいる場合」。
+  ok(autoGain('WX26-P2-055-E1', { field: { lrig: ['WX26-P2-019#r'] } }) > 0, '🔴相方がいるのに数えない');
+  eq(autoGain('WX26-P2-055-E1'), 0, '🔴相方がいないのに数えている');
+  ok(autoGain('WX26-P2-055-E1', {}, OLD1097()) > 0, '反転：旧は相方がいなくても数える');
+  // 「ライフクロスが1枚以下で、中央にあるかぎり」＝置く場所を選ぶ得が見える。
+  const life1 = { life_cloth: [`${V37}#l1`] };
+  ok(autoGain('PR-426-E1', { zone: 1, me: life1 }) > 0, '中央＝働く');
+  eq(autoGain('PR-426-E1', { zone: 0, me: life1 }), 0, '🔴端なのに数えている');
+  eq(autoGain('PR-426-E1', { zone: 1 }), 0, 'ライフ3枚では働かない');
+  // 「シグニ1体を対象とし、手札が1枚以下の場合」＝対象を選ぶ手順のうしろの条件も見る。
+  ok(autoGain('WXK01-087-E1', { me: { hand: [`${V37}#h1`] } }) > 0, '手札1枚＝働く');
+  eq(autoGain('WXK01-087-E1', { me: { hand: [`${V37}#h1`, `${V37}#h2`] } }), 0, '🔴手札2枚なのに数えている');
+  // 同じゾーンの【ゲート】＋センタールリグの名前。
+  const dr = { lrig: ['WXDi-P15-011#r'] };
+  ok(autoGain('WXDi-P15-058-E2', { me: { own_gate_zones: [0] }, field: dr }) > 0, 'ゲートとルリグがそろう＝働く');
+  eq(autoGain('WXDi-P15-058-E2', { me: { own_gate_zones: [1] }, field: dr }), 0, '🔴ゲートが別のゾーン');
+  eq(autoGain('WXDi-P15-058-E2', { me: { own_gate_zones: [0] } }), 0, '🔴ルリグが違う');
+});
+
+test('v1.098 このターンに満たせる条件は0にしない（アーツを使った後のほうが高い・ダウン状態のシグニを見る条件は半分）', () => {
+  // 「このターンにあなたがアーツを使用していた場合」。
+  const before = autoGain('WXK01-097-E1'), after = autoGain('WXK01-097-E1', { me: { turn_arts_used: true } });
+  ok(before > 0 && after > before, `🔴使う前 ${before}・使った後 ${after}`);
+  eq(autoGain('WXK01-097-E1', {}, OLD1097()), after, '反転：旧は使う前から満額');
+  // 「左か右にダウン状態の＜ウェポン＞のシグニがある場合」＝隣が先にアタックすれば満たせる。
+  const side = { zone: 0, rest: { 1: 'WXDi-P11-060' } };
+  const up = autoGain('WXDi-P11-060-E1', side), down = autoGain('WXDi-P11-060-E1', { ...side, field: { signi_down: [false, true, false] } });
+  ok(up > 0 && down > up, `🔴アップのとき ${up}・ダウンのとき ${down}`);
+});
+
+test('v1.098 「代わりに〜」は、いま働くほうだけを点に数える', () => {
+  // 《ファイトラ》＝パワー7000以下をバニッシュ／ドライブ状態なら代わりに12000以下＝両方を足さない。
+  const e = effectsMap.get('WX22-020')!.find(x => x.effectId === 'WX22-020-E2')!, cm = new InstanceMap<CardData>(cardMap);
+  const both = effectValueOf([e], 'field', DEFAULT_CPU_POLICY);
+  const cut = (o: Partial<PlayerState>) => unmetAutoValue([e], { me: mk37(o, { signi: [['WX22-020#x'], null, null] }), them: mk37(), cardMap: cm, id: 'WX22-020#x' }, DEFAULT_CPU_POLICY);
+  ok(cut({}) > 0 && cut({}) < both, 'ドライブ状態でない＝強いほうを引く');
+  ok(cut({ lrig_riding_signi: ['WX22-020#x'] }) > 0, '🔴ドライブ状態でも弱いほうを足している');
 });
 
 void (async () => {

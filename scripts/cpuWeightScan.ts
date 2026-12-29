@@ -210,6 +210,7 @@ export const SCAN_KNOBS: readonly ScanKnob[] = [
   { key: 'charmNotFuel', base: 1, values: [0] },
   { key: 'exceedWhiff', base: 1, values: [0] },
   { key: 'eichiAware', base: 1, values: [0] },
+  { key: 'autoCondAware', base: 1, values: [0] },
   { key: 'allyUpValue', base: 5000, values: [0, 2500, 10000] },
   { key: 'discardCountLookahead', base: 1, values: [0] },
   // ── 🆕2026-12-14＝手番の側の手札を上限で切る／使っても手札が減らないスペルの加点。

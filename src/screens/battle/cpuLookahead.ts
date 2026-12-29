@@ -44,6 +44,7 @@ import { REMOVAL_TYPES, removalTargetExists } from './cpuArts';
 import { declarationScalingCost, type DeclarationScalingCost } from './cpuDeclarationCost';
 import { cardUseEffects } from './cardUseEffects';
 import { parseGrowCost } from './costs';
+import { autoConditionWeight, unmetAutoValue, type AutoCondEnv } from './cpuAutoCondition';
 import { isEichiGated, withAttackPhaseEichi } from './cpuEichi';
 import { clearTurnEndScopedState } from './turnScopedState';
 import { acAll } from '../../engine/effectConditions';
@@ -472,14 +473,18 @@ export function evaluateBoard(cpu0: PlayerState, opp0: PlayerState, ctx0: Lookah
     // 🆕2026-12-20（CPU観戦の報告 03e1dc29）＝「正面のシグニがアタックしたとき」は正面にシグニがいなければ働かない（壁に置く得）。
     const facing = !condAware || topOf(them, 2 - zi) !== undefined ? working
       : working.filter(e => !(e.effectType === 'AUTO' && e.timing?.length && e.timing.every(t => t === 'ON_FRONT_SIGNI_ATTACK')));
-    const effectPart = effectValueOf(facing, 'field', ctx.policy)
+    // 🆕2026-12-29＝条件つきの【自】は、合っていない分を引く（`autoCondAware`）。
+    const autoEnv: AutoCondEnv | undefined = (ctx.policy ?? DEFAULT_CPU_POLICY).autoCondAware > 0
+      ? { me: st, them, cardMap: ctx.cardMap, id: top, powers: powersNow, effectsMap: ctx.effectsMap } : undefined;
+    const effectPart = effectValueOf(facing, 'field', ctx.policy) - (autoEnv ? unmetAutoValue(facing, autoEnv, ctx.policy) : 0)
       // 🆕2026-12-25（CP-16）＝枚数の条件は達成度で数える（`conditionProgressValue`）。⚠外した【常】も見る＝`noStack` から。
       + (condProgressW > 0 && st === cpu ? conditionAdjust(noStack, st, ctx.cardMap, ctx.policy,
         c => checkActiveCondition(c as NonNullable<CardEffect['activeCondition']>, st, them, true, ctx.cardMap, top, powersNow)
           || checkActiveCondition(c as NonNullable<CardEffect['activeCondition']>, st, them, false, ctx.cardMap, top, powersNow)) * condProgressW : 0);
     const allyUpW = (ctx.policy ?? DEFAULT_CPU_POLICY).allyUpValue;
     const allyUp = allyUpW > 0 ? allyUpW * allyUpCount(st, zi, facing, ctx.cardMap,
-      e => !acAll(e) || checkActiveCondition(acAll(e)!, st, them, true, ctx.cardMap, top, powersNow, undefined, 'ATTACK_SIGNI')) : 0;
+      e => (!acAll(e) || checkActiveCondition(acAll(e)!, st, them, true, ctx.cardMap, top, powersNow, undefined, 'ATTACK_SIGNI'))
+        && (!autoEnv || autoConditionWeight(e, autoEnv) >= 1)) : 0;
     if (turnEndTrashOn && (st.turn_end_field_trash_targets ?? []).includes(top)) return effectPart + allyUp;
     return scoringPowerOf(top, ctx, powers) * W.fieldPowerScale + effectPart + allyUp;
   };
