@@ -215,7 +215,9 @@ export interface ExecCtx {
   /** 使用前処理でこのスペル自身が実際に取り除いたウィルス数。 */
   preUseVirusRemoved?: number;
   // SEQUENCE内で動的に決まる値（ステップ間の受け渡し用、最上位効果呼び出し単位でリセット）
-  seqVars?: { lastDownedLrigLevel?: number; lastDownedLrigLevelSum?: number; declaredNumber?: number };
+  seqVars?: { lastDownedLrigLevel?: number; lastDownedLrigLevelSum?: number; declaredNumber?: number;
+    /** 🆕2026-12-30（公式FAQ `WX08-032`）＝使用時に対象にしたが、解決までに場を離れた対戦相手のシグニが居たゾーン（「それがあったシグニゾーン」）。 */
+    lostTargetZones?: number[] };
 }
 
 export type ExecResult =
@@ -4576,7 +4578,11 @@ function evalConditionBase(cond: Condition, ctxIn: ExecCtx): boolean {
           || cond.filter?.nameEqDeclaredName || cond.filter?.levelEqDeclaredNumber || cond.filter?.levelEqTrigger)
           ? { ...cond.filter, noAbilities: undefined, nameEqDeclaredName: undefined, levelEqDeclaredNumber: undefined, levelEqTrigger: undefined }
           : cond.filter;
-        if (!matchesFilter(card, cardFilter)) return false;
+        // 🔴2026-12-30（`WXDi-CP02-035-E1`「それのパワーが15000以上の場合」）＝場にいれば実効パワー、離れたなら離れる直前のパワー（旧＝印刷値）。
+        const powerLPM = cardFilter?.powerRange === undefined ? undefined
+          : fieldSigniStacks(ctx.ownerState).concat(fieldSigniStacks(ctx.otherState)).some(z => z?.at(-1) === cn) ? ctx.effectivePowers?.get(cn)
+            : (ctx.ownerState.left_field_attrs?.[cn] ?? ctx.otherState.left_field_attrs?.[cn])?.power;
+        if (!matchesFilter(card, cardFilter, powerLPM)) return false;
         if (cond.levelLteCenterLrig) {
           if (centerLevel === undefined || !isSigniCard(card)) return false;
           if (!levelOptionsOf(card).some(level => level <= centerLevel)) return false;

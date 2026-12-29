@@ -2197,9 +2197,9 @@ export interface PlayerState {
    * 🆕2026-12-21 §5.3 `O-602`（RULES `R-104`・公式FAQ 06_02／05_09）＝**使用したスペルの、使用時に宣言した対象**（宣言した順）。
    * カットインの窓が開いているあいだだけ置き、解決（`cutinPass`）が取り出して消す。`none`＝使用時に対象にできるものが無かった。
    */
-  declared_spell_targets?: { sig: string; picks: string[]; none?: boolean }[];
+  declared_spell_targets?: { sig: string; picks: string[]; none?: boolean; zones?: (number | null)[] }[];   // zones＝宣言した時に居た対戦相手のシグニゾーン（picks と同じ並び）
   /** 🆕§5.3 `O-603`＝自分のスペルの使用中に別の効果が対象を宣言する間の退避（`INTERNAL_DECLARE_THEN_RESOLVE` が置き、本体の開始で戻す）。 */
-  declared_spell_targets_outer?: { sig: string; picks: string[]; none?: boolean }[];
+  declared_spell_targets_outer?: PlayerState['declared_spell_targets'];
   // このターンにアーツを使用したか（「このターンにあなたがアーツを使用していた場合」WX25-P1-106）。ターン境界でリセット
   turn_arts_used?: boolean;
   turn_arts_used_names?: string[];

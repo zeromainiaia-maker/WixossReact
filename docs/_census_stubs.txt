@@ -1,8 +1,8 @@
 ===== STUB 仕分け計器（§6.4「生ID残存＝表示or実装の穴」） =====
 生成: npx tsx scripts/censusStubs.ts   1件の内訳: --id <STUB_ID>
 
-live JSON の STUB id 種類 : 603（総ノード 4085 件）
-逆翻訳シートの [STUB:…] 総数: 252  うち生ID露出 0 箇所（0 種）
+live JSON の STUB id 種類 : 602（総ノード 4084 件）
+逆翻訳シートの [STUB:…] 総数: 251  うち生ID露出 0 箇所（0 種）
 
 ■ 仕分け結果
   A 実装の穴（ハンドラ無し＋src に消費0＝真 no-op）      : 0 種 / 0 件
@@ -10,7 +10,7 @@ live JSON の STUB id 種類 : 603（総ノード 4085 件）
       └ 無言の no-op（DEFERRED_ でない＝要対応）           : 0 種 / 0 件
   B 宣言型（ハンドラ無しだが engine 別経路が消費）        : 47 種 / 138 件
   C 表示だけの穴（実装あり＋逆翻訳に生ID露出）            : 0 種 / 0 箇所
-  D 健全（実装あり＋日本語表示）                          : 603 種
+  D 健全（実装あり＋日本語表示）                          : 602 種
   E 表示だけの穴（条件側 `[条件:…]` の生ID露出）          : 0 種 / 0 箇所
   F 表示だけの穴（STUB ラベルに内部実装の識別子）          : 0 種 / 0 箇所
   （参考）JSON 0件・ハンドラのみ（内部/動的生成）         : 420 種
@@ -64,7 +64,7 @@ live JSON の STUB id 種類 : 603（総ノード 4085 件）
         消費: src\screens\battle\guard.ts:22
      3件   3枚  STRIP_OPP_ENA_MULTI_ENA
         カード: WX19-002, WXK03-002, WXK11-020
-        消費: src\engine\enaMulti.ts:42 / src\engine\execUtils.ts:3102
+        消費: src\engine\enaMulti.ts:42 / src\engine\execUtils.ts:3104
      2件   2枚  EFFECT_LEAVE_PREVENT_LOSE_LRIG_ABILITY
         カード: SPDi44-08, WX25-P1-018
         消費: src\engine\effectExecutor.ts:1080
@@ -106,16 +106,16 @@ live JSON の STUB id 種類 : 603（総ノード 4085 件）
         消費: src\engine\effectEngine.ts:9422
      1件   1枚  GRANT_ALL_ZONE_TRAP_ICON
         カード: WXEX2-66
-        消費: src\engine\execUtils.ts:2254
+        消費: src\engine\execUtils.ts:2256
      1件   1枚  GRANT_QUOTED_ATTACK_FLIP
         カード: WXDi-P05-069
         消費: src\engine\effectEngine.ts:9367
      1件   1枚  GUARD_ALT_HAND_REPLACE
         カード: WX24-P4-026
-        消費: src\engine\effectExecutor.ts:14428
+        消費: src\engine\effectExecutor.ts:14435
      1件   1枚  HOLOGRAPH_REVEAL_REPLACE
         カード: WX16-004
-        消費: src\engine\effectExecutor.ts:14430
+        消費: src\engine\effectExecutor.ts:14437
      1件   1枚  INFECTED_NO_UP
         カード: WX19-077
         消費: src\engine\effectEngine.ts:7146
@@ -163,7 +163,7 @@ live JSON の STUB id 種類 : 603（総ノード 4085 件）
         消費: src\engine\effectExecutor.ts:2050
      1件   1枚  TRASH_ABILITY_LOSS_AND_IMMUNITY
         カード: WX12-023
-        消費: src\engine\execUtils.ts:2990
+        消費: src\engine\execUtils.ts:2992
      1件   1枚  UNDER_CARD_AS_ENERGY_COST
         カード: WXDi-P10-041
         消費: src\screens\battle\energyPaySource.ts:55

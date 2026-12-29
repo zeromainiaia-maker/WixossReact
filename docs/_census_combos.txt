@@ -22,6 +22,7 @@ D9 「デッキからエナゾーンに移動できない」のに、デッキ�
 D10 「手札以外から場に出せない」のに、手札以外からシグニが場に出る: 2件
 D11 【シャドウ】を持つシグニが対象になる: 15件
 D12 「バニッシュされる場合、代わりにトラッシュ」なのに、エナゾーンに置かれる: 6件
+E1 前半ができないと、続きの独立した効果まで消える（公式FAQ「後半の効果は発生します」）: 54件
 C0 止まる・例外・カードが消える／増える（組み合わせたときだけ）: 0件
 
 ## C1 「効果を受けない」相手のシグニが変わる
@@ -278,5 +279,61 @@ WXEX2-70-E1	base/accept	相S対象0: 相シグニ0(上) → 相エナ
 WXK11-041-E3	base/accept	相S乙: 相シグニ1(上) → 相エナ
 WD14-011-E2	base/accept	相S乙: 相シグニ1(上) → 相エナ ／ 相S対象0: 相シグニ0(上) → 相エナ
 WXEX2-18-E2	base/accept	相S対象0: 相シグニ0(上) → 相エナ
+
+## E1 前半ができないと、続きの独立した効果まで消える（公式FAQ「後半の効果は発生します」）
+WXDi-P12-055-HARMONY	base/accept	markedで消えた: 自S源:→[ダウン]
+WXDi-P14-064-E1	base/accept	oppNoneで消えた: 自S源:→ 自エナ
+WXK07-018-E1	base/accept	markedで消えた: 自S甲:→[ダウン]
+WX11-039-E1	base/accept	immuneで消えた: 相手札:→ 相シグニ(上) ／ 相手札:→ 相シグニ(上) ／ 相手札:→ 相シグニ(上)
+WXEX2-10-E3	base/accept	immuneで消えた: 相手札:→ 相シグニ(上)
+WX24-P4-022-E3	rich/accept	markedで消えた: 相エナ:→ 相手札
+WXDi-P02-042-HARMONY	base/accept	markedで消えた: 自S源:→[ダウン]
+WXDi-P04-034-HARMONY	base/accept	markedで消えた: 自S源:→[ダウン]
+WX08-032-E1	base/accept	oppNoneで消えた: 相状態 signi_zone_blocks:→ [{"zone":}] ／ 相状態 signi_zone_blocks_next_turn:→ [{"zone":}]
+WX24-P1-035-E1	base/accept	oppNoneで消えた: 自デッキ上:→ 自手札 ／ 自デッキ上:→ 自手札 ／ 自デッキ上:→ 自手札
+WXK06-067-E1	base/accept	oppNoneで消えた: 相手札:→ 相デッキ[] ／ 相手札:→ 相デッキ[]
+WXK09-020-E1	base/accept	noMoveで消えた: WXK-TK-A#:→ 自ルリグデッキ
+WXDi-P02-038-HARMONY	base/decline	markedで消えた: 自S源:→[ダウン]
+WXDi-P03-044-HARMONY	base/accept	markedで消えた: 自S源:→[ダウン]
+WX12-021-BURST	base/accept	immuneで消えた: 相エナ:→ 相トラッシュ
+WXDi-D09-P16-HARMONY	base/decline	markedで消えた: 自S源:→[ダウン]
+WXDi-CP02-043-E2	base/accept	oppNoneで消えた: 自状態 delayed_triggers:→ [{"type":"INSTALL_DELAYED_TRIGGER","duration":"THIS_TURN","trigger":{"timing":"ON_TURN_END"},"effect":{"type":"BANISH","target":{"type":"SIGNI","owner":"opponent","
+WX05-080-E1	rich/accept	markedで消えた: 自S下:→ 自トラッシュ ／ 自S下:→ 自トラッシュ ／ 自S下:→ 自トラッシュ
+WX07-017-E1	base/accept	immuneで消えた: 相トラッシュ:→ 相シグニ(上) ／ 相トラッシュ:→ 相シグニ(上) ／ 相トラッシュ:→ 相シグニ(上) ／ 相状態 signi_played_from_non_hand_this_turn:→ ["相トラッシュ対象","相トラッシュ対象","相トラッシュ対象"] ／ 相状態 signi_played_from_trash:→ ["相トラッシュ対象","相トラッシュ対象
+WX15-046-E1	base/accept	oppNoneで消えた: 自デッキ上:→ 自手札
+WX22-024-BURST	base/accept	oppNoneで消えた: 自トラッシュ:→ 自手札
+WXDi-P02-043-HARMONY	base/accept	markedで消えた: 自S源:→[ダウン]
+WXK01-042-E2	base/accept	noMoveで消えた: WXK-TK-A#:→ 自ルリグデッキ
+WX08-011-E1	base/accept	markedで消えた: 相手のシグニ: 状態[クロス]→[なし]
+WX19-002-E4	rich/accept	oppNoneで消えた: 自ルリグトラッシュのアーツ:→ 自チェック ／ 自状態 using_cards:→ [{"id":"自ルリグトラッシュのアーツ","place":"lrig_trash","by":"自S源"}]
+WXEX2-84-E2	base/accept	immuneで消えた: 相デッキ上:→ 相シグニ(上) ／ 相デッキ上:→ 相シグニ(上) ／ 相状態 signi_played_from_deck:→ ["相デッキ上","相デッキ上"] ／ 相状態 signi_played_from_non_hand_this_turn:→ ["相デッキ上","相デッキ上"]
+WXDi-P03-035-HARMONY	base/accept	markedで消えた: 自S源:→[ダウン]
+WXDi-P04-036-HARMONY	base/accept	markedで消えた: 自S源:→[ダウン]
+WXDi-P09-007-E1	base/accept	noMoveで消えた: WXDi-P-TKA#:→ 自ルリグデッキ ／ WXDi-P-TKA#:→ 自ルリグデッキ ／ WXDi-P-TKA#:→ 自ルリグデッキ
+WXDi-P13-043-E1	base/accept	immuneで消えた: 相状態 power_mods_until_next_own_turn:→ [{"cardNum":"相S対象","delta":-,"srcType":"アシストルリグ","srcCardNum":"自S源","turnEnds":,"byOpponent":true,"guarded":[]},{"cardNum":"相S対象","delta":-,"srcType":"
+PR-046-E3	base/accept	markedで消えた: 自S甲:→[凍結]
+WXDi-P02-046-HARMONY	base/accept	markedで消えた: 自S源:→[ダウン]
+WXDi-CP01-029-E3	base/accept	markedで消えた: 自S源:→[ダウン]
+WXK09-015-E1	base/accept	noMoveで消えた: WXK-TK-A#:→ 自ルリグデッキ
+WX24-P3-050-E2	base/accept	markedで消えた: 自S源:→[ダウン]
+WX26-P1-051-E1	base/accept	immuneで消えた: 相デッキ上:→ 相シグニ(上) ／ 相デッキ上:→ 相シグニ(上) ／ 相状態 signi_played_from_deck:→ ["相S乙","相デッキ上","相デッキ上"] ／ 相状態 signi_played_from_non_hand_this_turn:→ ["相S乙","相デッキ上","相デッキ上"]
+WXK02-001-E3	base/accept	markedで消えた: 相状態 innocence_cont_negated_this_turn:→ ["相S甲","相S乙","相S丙","WD-","相トラッシュ","相トラッシュ","相トラッシュ","相ルリグトラッシュ","相ルリグトラッシュ","相エナ白","相エナ青","相エナ赤","相エナ緑","相エナ黒"]
+WXK03-026-E4	base/accept	noMoveで消えた: WXK-TK-A#:→ 自ルリグデッキ
+WXK03-026-BURST	base/accept	noMoveで消えた: WXK-TK-A#:→ 自ルリグデッキ ／ WXK-TK-A#:→ 自ルリグデッキ
+WXK09-016-E1	base/accept	noMoveで消えた: WXK-TK-A#:→ 自ルリグデッキ
+WXK11-069-E2	base/accept	oppNoneで消えた: 相トラッシュ:→ 相シグニ(下)
+WXK09-017-E1	base/accept	noMoveで消えた: WXK-TK-A#:→ 自ルリグデッキ
+WXDi-P02-035-HARMONY	base/accept	markedで消えた: 自S源:→[ダウン]
+WXK09-001-E3	base/accept	noMoveで消えた: 自状態 game_declared_signi_ignore_restriction:→ true ／ 自状態 game_declared_signi_level_zero:→ true
+WXK09-018-E1	base/accept	noMoveで消えた: WXK-TK-A#:→ 自ルリグデッキ
+PR-K021-E1	base/accept	oppNoneで消えた: 自S源: パワー-
+WX08-073-E1	rich/accept	oppNoneで消えた: 自S用意: パワー+ ／ 自制限:→[シグニ付与能力x]
+WX18-028-E1	base/accept	noMoveで消えた: 自デッキ上:→ 自トラッシュ ／ 自デッキ上:→ 自トラッシュ ／ 自デッキ上:→ 自トラッシュ ／ 自デッキ上:→ 自トラッシュ ／ 自デッキ上:→ 自トラッシュ ／ 自デッキ上:→ 自トラッシュ ／ 自デッキ上:→ 自トラッシュ ／ 自デッキ上:→ 自トラッシュ ／ 自デッキ上:→ 自トラッシュ ／ 自デッキ上:→ 自トラッシュ ／ 自デッキ上:→ 自トラッシュ ／ 自
+WX24-P1-048-E3	base/accept	markedで消えた: 自S源:→[ダウン]
+WXDi-P01-026-E1	base/accept	immuneで消えた: 相デッキ上:→ 相シグニ(上) ／ 相デッキ上:→ 相シグニ(上) ／ 相トラッシュ:→ 相シグニ(上) ／ 相状態 signi_played_from_deck:→ ["相デッキ上","相デッキ上","相トラッシュ"] ／ 相状態 signi_played_from_non_hand_this_turn:→ ["相デッキ上","相デッキ上","相トラッシュ"]
+WXDi-P03-042-HARMONY	base/accept	markedで消えた: 自S源:→[ダウン]
+WXK02-004-E2	base/accept	oppNoneで消えた: 自デッキ上:→ 自トラッシュ ／ 自デッキ上:→ 自トラッシュ ／ 自デッキ上:→ 自トラッシュ ／ 自デッキ上:→ 自トラッシュ
+WXK09-002-E1	rich/accept	oppNoneで消えた: 自ルリグトラッシュのアーツ:→ 自チェック ／ 自状態 using_cards:→ [{"id":"自ルリグトラッシュのアーツ","place":"lrig_trash","by":"自S源"}]
+WXK09-019-E1	base/accept	noMoveで消えた: WXK-TK-A#:→ 自ルリグデッキ
 
 ## C0 止まる・例外・カードが消える／増える（組み合わせたときだけ）

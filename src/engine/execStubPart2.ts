@@ -116,6 +116,18 @@ function trapIconSuppressed(ctx: ExecCtx): boolean {
   return ctx.ownerState.signi_trigger_abilities_suppressed_this_turn === true;
 }
 
+/**
+ * 「それがあったシグニゾーン」（`WX08-032-E1`・2026-12-30）＝対象にしたシグニのゾーン。公式FAQ＝スペルカットインで先に場を離れても禁止は適用する。
+ * 🔴旧＝「直前に空いたゾーン」（`signi_zone_vacated_just`＝消えずに残る値）だけを見た＝対象が残った・先に離れたときに
+ *   何も起きないか、前に別のシグニが離れたゾーンを禁止した。
+ */
+function targetedZonesOf(ctx: ExecCtx): number[] {
+  const target = ctx.lastProcessedCards?.[0];
+  if (!target) return ctx.seqVars?.lostTargetZones ?? [];
+  const zi = ctx.otherState.field.signi.findIndex(z => z?.includes(target));
+  return zi >= 0 ? [zi] : ctx.otherState.signi_zone_vacated_just ?? [];
+}
+
 export function execStubPart2(
   stub: StubAction,
   ctx: ExecCtx,
@@ -634,24 +646,6 @@ export function execStubPart2(
       `デッキ上${topCardsDTDT.length}枚→トラッシュ（宣言数${declaredNumDTDT}）`));
   }
 
-  // 🆕§5.3 `O-566`（2026-12-03）＝`WXK02-004-E2`「それをバニッシュする。あなたのデッキの上から**そのシグニのレベル**と
-  //   同じ枚数のカードをトラッシュに置く」。🔴旧実装は**自分の場のシグニのレベル合計**を数えていた（実測10枚）。
-  //   ⇒ 直前の BANISH が `lastProcessedCards` に残した**バニッシュしたシグニ**のレベルを読む（live はこの1効果だけ）。
-  // 表示: デッキの上から、バニッシュしたシグニのレベルと同じ枚数をトラッシュに置く
-  if (stub.id === 'TRASH_FROM_DECK_PER_SIGNI_LEVEL') {
-    const banishedTFDPSL = ctx.lastProcessedCards?.[0];
-    const lvSumTFDPSL = banishedTFDPSL ? (parseInt(cardOf(ctx.cardMap, banishedTFDPSL)?.Level ?? '0') || 0) : 0;
-    if (lvSumTFDPSL === 0 || ctx.ownerState.deck.length === 0)
-      return done(addLog(ctx, `デッキトップトラッシュ不可（Lv合計${lvSumTFDPSL}）`));
-    const trashCountTFDPSL = Math.min(lvSumTFDPSL, ctx.ownerState.deck.length);
-    const newOwnerTFDPSL = {
-      ...ctx.ownerState,
-      deck: ctx.ownerState.deck.slice(trashCountTFDPSL),
-      trash: [...ctx.ownerState.trash, ...ctx.ownerState.deck.slice(0, trashCountTFDPSL)],
-    };
-    return done(addLog({ ...ctx, ownerState: newOwnerTFDPSL },
-      `デッキ上${trashCountTFDPSL}枚→トラッシュ（バニッシュしたシグニのレベル${lvSumTFDPSL}）`));
-  }
   // 🆕§5.0 実装キュー 第221バッチ＝`WX18-038-BURST`（原文「対戦相手の場にある【チャーム】の数に
   //   １を加えた枚数のカードを引く」）。旧実装は①**自分の**場のチャームを数え②**+1もしない**③チャーム0で
   //   「引かない」（原文はチャーム0でも1枚は引く）＝所有者・枚数の二重の誤り。live 母集団はこの1効果のみ
@@ -3914,7 +3908,7 @@ export function execStubPart2(
   if (stub.id === 'BLOCK_OPP_ZONE_PLACEMENT') {
     const zonesBOZP: number[] =
       stub.zoneBlockSource === 'vacated'
-        ? (ctx.otherState.signi_zone_vacated_just ?? [])
+        ? targetedZonesOf(ctx)
         // 【ウィルス】があるゾーン＝ここでは決めない（増減に合わせて変わる・`whileVirus`＝番号は -1）。
         : stub.zoneBlockSource === 'virus'
           ? [-1]

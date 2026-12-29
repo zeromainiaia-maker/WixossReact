@@ -1137,7 +1137,8 @@ function forceConditions<T>(node: T): T {
  *   ids＝全部のカードに個体番号／twin＝ids ＋ 両者の右端のシグニが効果元と同じカード／clone＝twin の「同じカード」を、中身が同じで番号だけ違うカードにしたもの（twin と比べる）／lost＝相手の全シグニが耐性ごと能力を失っている。
  */
 const COMBOS = ['prod', 'immune', 'noBanish', 'noBounce', 'noDown', 'big', 'small', 'lvUp', 'lost', 'ids', 'clone', 'twin',
-  'noPower', 'noMinus', 'noLoss', 'noMove', 'onlyBanish', 'zoneLock', 'lifeLock', 'noDraw', 'noDeckEna', 'noPlace', 'shadow', 'redirect'] as const;
+  'noPower', 'noMinus', 'noLoss', 'noMove', 'onlyBanish', 'zoneLock', 'lifeLock', 'noDraw', 'noDeckEna', 'noPlace', 'shadow', 'redirect',
+  'marked', 'oppNone'] as const;
 /** `this`＝ids ＋ 効果元より**前**（左のゾーン・先頭）に同じカードの身代わりを置く（場・キー・アシスト・手札・エナ・トラッシュ・ルリグトラッシュ）。
  *  `thisClone`＝その身代わりを、中身が同じで番号だけ違うカードにしたもの（`this` と結果が違えば、同名のどちらかを取り違えている）。 */
 type Combo = typeof COMBOS[number] | 'this' | 'thisClone';
@@ -1239,6 +1240,18 @@ function applyCombo(ctx: ExecCtx, labels: Map<string, string>, eff: CardEffect, 
     cards2 = new Overlay(comboCards, new Map(holders.map(h => [h, { ...comboCards.get(h)!, effects: [...(comboCards.get(h)?.effects ?? []), ce] }])));   // バニッシュの行き先の置換はカード側の能力表を読む
     fx2 = new Overlay(comboFx, new Map(holders.map(h => [h, [...(comboFx.get(h) ?? []), ce]])));
   }
+  // 前半ができない盤面（公式FAQ「前半ができなくても後半は処理する」＝報告 6923a70b の型）。`marked`＝両者のシグニに【チャーム】、相手のシグニはダウン・凍結・【アクセ】つき／`oppNone`＝相手のシグニがいない。
+  if (combo === 'marked') {
+    const mark = (st: PlayerState, k: string, full: boolean): PlayerState => {
+      const at = (z: number) => !!st.field.signi[z]?.length;
+      const put = (z: number, w: string) => { const n = `${st.life_cloth[0]}#7${k}${w}${z}`; labels.set(n, `付${k}${w}${z}`); return n; };
+      return { ...st, field: { ...st.field, signi_charms: [0, 1, 2].map(z => st.field.signi_charms?.[z] ?? (at(z) ? put(z, 'c') : null)),
+        ...(full ? { signi_down: [0, 1, 2].map(at), signi_frozen: [0, 1, 2].map(at), signi_acce: [0, 1, 2].map(z => st.field.signi_acce?.[z] ?? (at(z) ? [put(z, 'a')] : null)) } : {}) } } as PlayerState;
+    };
+    labels = new Map(labels);
+    own = mark(own, '自', false); opp = mark(opp, '相', true);
+  }
+  if (combo === 'oppNone') opp = { ...opp, field: { ...opp.field, signi: [null, null, null], cheer: null } } as PlayerState;
   if (combo === 'noDraw') own = { ...own, blocked_actions: [...(own.blocked_actions ?? []), 'DRAW_OR_ADD_TO_HAND_BY_EFFECT'] } as PlayerState;
   if (combo === 'shadow') opp = { ...opp, keyword_grants: { ...(opp.keyword_grants ?? {}), ...Object.fromEntries(victims.map(v => [v, ['シャドウ']])) } };
   if (combo === 'lost') opp = { ...opp, abilities_removed: [...(opp.abilities_removed ?? []), ...victims] };

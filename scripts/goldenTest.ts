@@ -96442,6 +96442,7 @@ test('2026-12-27 「配置不可」の印：対応する17枚すべてで印が�
   for (const n of holders) for (const stub of stubsOf((effectsMap.get(n) ?? []).map(e => e.action))) {
     const c = mkCtx({ lrig: [lrig4] }, { lrig: [lrig4], energy: 0 });
     c.otherState = { ...c.otherState, designated_zones: [2], signi_zone_vacated_just: [2], field: { ...c.otherState.field, signi_virus: [0, 0, 1] } } as PlayerState;
+    c.lastProcessedCards = [`${lv3}#8`];   // 「それがあったシグニゾーン」＝対象にしたシグニが場を離れたあと
     // ゾーンを消す＝自動操作は先頭（左）を選ぶ
     const zi = stub.id === 'REMOVE_SIGNI_ZONE' ? 0 : stub.zoneBlockSource === 'center' ? 1 : 2;
     const put = (s: string) => [0, 1, 2].map(i => i === zi ? s : '-').join('|');
@@ -118058,6 +118059,132 @@ test('O-624 候補の並び＝任意なら得のある候補だけ・必ず選�
   eq(targetIntentFor({ thenAction: { type: 'STUB', id: 'INTERNAL_NOOP' }, targetScope: 'both_field' } as never, undefined, { type: 'TRANSFER_TO_DECK' }), 'harm', '🔴場のシグニをデッキの下に置く宣言が除去と読めていない');
   eq(targetIntentOf({ type: 'POWER_MODIFY', delta: { $ref: 'declared_number', times: 1000 } }), 'benefit', '🔴「＋宣言した数字×1000」の向きが読めない');
 });
+
+
+// 🆕2026-12-30（クマムスと同じ形＝前半ができなくても後半は処理する）
+const immuneOpp = (c: ExecCtx, ...ids: string[]) => ({ ...c, otherEffectImmuneNums: new Set(ids) } as ExecCtx);
+test('v1.105 公式FAQ WX08-032: 対象にしたシグニが先に場を離れても・効果を受けなくても、そのシグニゾーンへの配置は禁止される', () => withSavedCursor(() => {
+  const act = effectsMap.get('WX08-032')!.find(e => e.effectId === 'WX08-032-E1')!.action;
+  const zones = (r: { otherState: PlayerState }) => `${(r.otherState.signi_zone_blocks ?? []).map(b => b.zone)}/${(r.otherState.signi_zone_blocks_next_turn ?? []).map(b => b.zone)}`;
+  const mk = (over: Partial<PlayerState> = {}) => { const c = mkCtx({}, { signi: [SIGNI_L1, null, SIGNI_L2] }, 'WX08-032'); return { ...c, otherState: { ...c.otherState, ...over } } as ExecCtx; };
+  const pickOn = (c: ExecCtx, n: string) => { const a = executeAction(act, c); ok(!a.done, '（前提）対象を選ぶ'); return resumeSelectTarget([n], (a as { pending: never }).pending, { ...c, ownerState: a.ownerState, otherState: a.otherState, logs: a.logs }); };
+  // 効果を受けないシグニ＝場に残るが、そのゾーンは禁止。前に離れたゾーン（印の残り＝1）は禁止しない。
+  const im = pickOn(immuneOpp(mk({ signi_zone_vacated_just: [1] }), SIGNI_L2), SIGNI_L2);
+  eq(`${im.otherState.field.signi[2]?.join()} ${zones(im)}`, `${SIGNI_L2} 2/2`, '🔴効果を受けないシグニのゾーンが禁止されない');
+  eq(zones(pickOn(mk(), SIGNI_L1)), '0/0', 'ふつうにバニッシュしたゾーン');
+  // 使用時に対象を宣言 → スペルカットインで先に離れる
+  const c0 = mk({ signi_zone_vacated_just: [1] });
+  const dec = executeAction({ type: 'STUB', id: 'INTERNAL_DECLARE_SPELL', spellNum: 'WX08-032' } as unknown as EffectAction, c0);
+  ok(!dec.done, '（前提）使用時に対象を選ぶ');
+  const said = resumeSelectTarget([SIGNI_L2], (dec as { pending: never }).pending, { ...c0, ownerState: dec.ownerState, otherState: dec.otherState });
+  for (const [label, signi] of [['別のシグニが残る', [[SIGNI_L1], null, null]], ['場が空', [null, null, null]]] as const) {
+    const gone = { ...c0, ownerState: { ...said.ownerState, declared_spell_targets: undefined }, otherState: { ...c0.otherState, field: { ...c0.otherState.field, signi: signi as never } } } as ExecCtx;
+    const eff = withDeclaredSpellTargets(effectsMap.get('WX08-032')![0], said.ownerState.declared_spell_targets);
+    const r = finish(executeAction(eff.action, gone), gone);
+    eq(zones(r), '2/2', `🔴先に離れたシグニのゾーンが禁止されない（${label}）`);
+    eq(r.otherState.field.signi[0]?.join() ?? '-', label === '場が空' ? '-' : SIGNI_L1, 'ほかのシグニはバニッシュされない');
+  }
+}));
+
+test('v1.105 WXK02-004-E2 は同じ文の WXDi-P11-048-E3 と同じ動き（効果を受けないシグニでも対象のレベル分を落とす・公式FAQ＝シグニがいなければ0枚）', () => withSavedCursor(() => {
+  const milled = (id: string, signi: (string | null)[], immune: boolean) => {
+    const act = effectsMap.get(id.replace(/-E\d$/, ''))!.find(e => e.effectId === id)!.action;
+    const c0 = mkCtx({ deckTop: Array(10).fill(SIGNI_L1) }, { signi });
+    const c = immune ? immuneOpp(c0, signi[0]!) : c0;
+    return c.ownerState.deck.length - finish(executeAction(act, c), c).ownerState.deck.length;
+  };
+  for (const id of ['WXK02-004-E2', 'WXDi-P11-048-E3']) {
+    eq([milled(id, [SIGNI_L3, null, null], false), milled(id, [SIGNI_L3, null, null], true), milled(id, [null, null, null], false)].join(), '3,3,0', `🔴${id} の落とす枚数`);
+  }
+}));
+
+test('v1.105 公式FAQ「既に〜」: 前半が既に済んだ状態でも、後半の独立した効果は処理する', () => withSavedCursor(() => {
+  const actOf = (id: string) => effectsMap.get(id.replace(/-(E\d+|BURST)$/, ''))!.find(e => e.effectId === id)!.action;
+  const [a, b] = [SIGNI_L1, SIGNI_L2];
+  const opp = (field: Partial<PlayerState['field']>, over: Partial<PlayerState> = {}) => { const c = mkCtx({}, { signi: [a, b, null] }); return { ...c, otherState: { ...c.otherState, ...over, field: { ...c.otherState.field, ...field } } } as ExecCtx; };
+  const go = (id: string, c: ExecCtx) => finish(executeAction(actOf(id), c), c);
+  const pow = (r: { otherState: PlayerState }) => (r.otherState.temp_power_mods ?? []).map(m => `${m.cardNum}:${m.delta}`).join();
+  eq(pow(go('WX17-049-BURST', opp({ signi_virus: [1, 1, 1] }))), `${a}:-5000`, '🔴【ウィルス】が3つ置かれていると−5000できない');
+  const v = opp({ signi_virus: [1, 1, 1] });
+  const ask = executeAction(actOf('WD19-009-BURST'), v);
+  ok(!ask.done && ask.pending.type === 'SELECT_VIRUS_ZONE', '（前提）ゾーンを選ぶ');
+  eq(pow(resumeSelectVirusZone(1, (ask as { pending: never }).pending, { ...v, otherState: ask.otherState })), `${b}:-8000`, '🔴【ウィルス】のあるゾーンで−8000できない');
+  const fr = opp({ signi_frozen: [true, true, false] });
+  eq(go('WX05-037-E1', fr).otherState.hand.length, fr.otherState.hand.length - 1, '🔴全員が凍結済みだと手札を捨てさせられない');
+  eq(JSON.stringify(go('WX01-085-BURST', opp({ signi_down: [true, true, false] })).otherState.field.signi_frozen), '[true,true,false]', '🔴ダウン済みのシグニが凍結しない');
+  for (const n of [0, 1]) {
+    const r = go('WXDi-P01-028-E1', opp({}, { hand: Array(n).fill(SIGNI_L3) }));
+    eq(`${r.otherState.hand.length} ${r.otherState.deck.at(-1)}`, `${n} ${a}`, `🔴手札${n}枚なのにデッキの一番下へ置かれない`);
+  }
+  // 既に【トラップ】がある所のシグニ＝旧い【トラップ】はトラッシュ
+  const t = go('WX21-025-E2', opp({ signi_traps: [SIGNI_L3, null, null] }));
+  eq(`${t.otherState.field.signi_traps?.[0]}|${t.otherState.field.signi[0]?.at(-1) ?? '-'}|${t.otherState.trash.includes(SIGNI_L3)}`, `${a}|-|true`, '🔴【トラップ】の置き換え');
+  // 既に【ソウル】が付いたシグニ＝ルリグの下のカードはそのまま
+  const s0 = mkCtx({ signi: [a, null, null] }, {}, 'WXDi-D07-004');
+  const s = { ...s0, ownerState: { ...s0.ownerState, field: { ...s0.ownerState.field, lrig: ['WXDi-D07-002', 'WXDi-D07-003', 'WXDi-D07-004'], signi_soul: ['WXDi-D07-001', null, null] } } } as ExecCtx;
+  const sr = go('WXDi-D07-004-E2', s);
+  eq(`${sr.ownerState.field.lrig.length} ${sr.ownerState.field.signi_soul?.[0]}`, '3 WXDi-D07-001', '🔴【ソウル】が2枚目に替わる');
+  // 手札に戻らなくても、同じ名前のシグニは出せない
+  const ban = (actOf('WX25-P3-001-E1') as SequenceAction).steps.at(-1) as unknown as { then: EffectAction };
+  const im = immuneOpp(opp({}), a, b);
+  const br = finish(executeAction(ban.then, im), im);
+  eq(`${br.otherState.field.signi[0]?.join()} ${br.otherState.signi_deploy_bans?.[0]?.cardNames?.join()}`, `${a} ${cardMap.get(a)!.CardName}`, '🔴手札に戻らないと同じ名前の禁止がつかない');
+  // 1体だけ＝前半と同じシグニを後半でも対象にできる（キーを置く）
+  const k0 = mkCtx({}, { signi: [a, null, null] }, 'WXK08-010');
+  const k = { ...k0, ownerState: { ...k0.ownerState, field: { ...k0.ownerState.field, key_piece: 'WXK01-010' } } } as ExecCtx;
+  const kr = finish(executeAction(actOf('WXK08-010-E1'), k), k);
+  eq(`${kr.ownerState.field.key_piece ?? '-'} ${kr.otherState.trash.includes(a)}`, '- true', '🔴1体しかいないとトラッシュに置けない');
+}));
+
+test('v1.105 WXDi-CP02-035-E1: 効果を受けないシグニでも、パワー15000以上なら手札を捨てさせる／WX11-015-E1 は捨てた枚数で2回目を決める', () => withSavedCursor(() => {
+  const act = effectsMap.get('WXDi-CP02-035')!.find(e => e.effectId === 'WXDi-CP02-035-E1')!.action;
+  for (const [pw, immune, want] of [[15000, true, 1], [14000, true, 0], [15000, false, 1]] as const) {
+    const c0 = mkCtx({}, { signi: [SIGNI_L1, null, null] });
+    const c = { ...(immune ? immuneOpp(c0, SIGNI_L1) : c0), effectivePowers: new Map([[SIGNI_L1, pw]]) } as ExecCtx;
+    const r = finish(executeAction(act, c), c);
+    eq(`${c.otherState.hand.length - r.otherState.hand.length} ${!!r.otherState.field.signi[0]?.length}`, `${want} ${immune}`, `🔴パワー${pw}・効果を受けない=${immune}`);
+  }
+  const hana = effectsMap.get('WX11-015')!.find(e => e.effectId === 'WX11-015-E1')!.action;
+  for (const [n, left] of [[3, 0], [2, 1]] as const) {
+    const c = mkCtx({}, { signi: [SIGNI_L1, SIGNI_L2, null] }); c.ownerState.hand = Array(n).fill(SIGNI_L3);
+    const r = finish(executeAction(hana, c), c);
+    eq(r.otherState.field.signi.filter(z => z?.length).length, left, `🔴手札${n}枚のとき`);
+  }
+}));
+
+test('v1.105 「対戦相手のシグニ１体を対象とし」は、どの処理でも「効果を受けない」シグニを対象に選べる（選んでも動かない）', () => withSavedCursor(() => {
+  const miss: string[] = []; let n0 = 0;
+  type Node = Record<string, unknown> & { type?: string; target?: Record<string, unknown>; source?: Record<string, unknown> };
+  const plain = (t?: Record<string, unknown>) => (t ? { ...t, count: 1, filter: undefined, selectionConstraint: undefined } : undefined);
+  const walk = (n: unknown, id: string): void => {
+    if (!n || typeof n !== 'object') return;
+    if (Array.isArray(n)) { n.forEach(x => walk(x, id)); return; }
+    const a = n as Node, t = a.target ?? a.source;
+    if (typeof a.type === 'string' && t?.type === 'SIGNI' && t.owner === 'opponent' && typeof t.count === 'number' && !a.targetsStored && !a.targetsLastProcessed && !a.targetsTriggerSource) {
+      const act = Object.fromEntries(Object.entries({ ...a, optional: undefined, ...(a.target ? { target: plain(a.target) } : { source: plain(a.source) }) }).filter(([, v]) => v !== undefined)) as unknown as EffectAction;
+      const c = immuneOpp(mkCtx({ signi: [SIGNI_L3, null, null] }, { signi: [SIGNI_L1, SIGNI_L2, null] }, SIGNI_L3), SIGNI_L1);
+      const r = executeAction(act, c);
+      if (!r.done && r.pending.type === 'SELECT_TARGET' && r.pending.candidates.includes(SIGNI_L2)) {
+        n0++;
+        if (!r.pending.candidates.includes(SIGNI_L1)) miss.push(`${id}(${a.type})`);
+        else if (a.type === 'TRANSFER_TO_DECK') eq(resumeSelectTarget([SIGNI_L1], r.pending, { ...c, ownerState: r.ownerState, otherState: r.otherState }).otherState.field.signi[0]?.join(), SIGNI_L1, `🔴${id}: 効果を受けないシグニが動いた`);
+      }
+    }
+    Object.values(a).forEach(x => walk(x, id));
+  };
+  for (const es of effectsMap.values()) for (const e of es) walk(e.action, e.effectId);
+  ok(n0 > 1000, `（前提）調べた処理の数: ${n0}`);
+  eq(miss.join(' '), '', '🔴「効果を受けない」シグニが選択肢に無い');
+}));
+
+test('v1.105 「すべてのシグニをデッキに置く」は、効果を受けないシグニだけ残して終わる（WXDi-P09-002・WXDi-CP02-036）', () => withSavedCursor(() => {
+  for (const n of ['WXDi-P09-002', 'WXDi-CP02-036']) {
+    const c = immuneOpp(mkCtx({}, { signi: [SIGNI_L1, SIGNI_L2, SIGNI_L3] }), SIGNI_L1);
+    const r = finish(executeAction(effectsMap.get(n)![0].action, c), c);
+    eq(r.otherState.field.signi.map(z => z?.at(-1) ?? '-').join(), `${SIGNI_L1},-,-`, `🔴${n}`);
+    eq(r.otherState.deck.length, c.otherState.deck.length + 2, `🔴${n}: デッキの枚数`);
+  }
+}));
 
 void (async () => {
 for (const t of asyncTestQueue) {

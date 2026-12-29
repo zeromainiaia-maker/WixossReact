@@ -9890,7 +9890,10 @@ function execSpellTargetStub(stub: StubAction & { spellNum?: string; modes?: str
     ctx = { ...ctx, ownerState: { ...ctx.ownerState, declared_spell_targets: ctx.ownerState.declared_spell_targets_outer, declared_spell_targets_outer: undefined } };
   }
   // 宣言した対象がある＝条件を満たさない効果でも、その宣言を次の対象の選択と取り違えない。
-  if (answers.length > 0) ctx = { ...ctx, keepUnmetTarget: true };
+  if (answers.length > 0) {
+    const lostTargetZones = answers.flatMap(a => (a.zones ?? []).filter((z, i): z is number => z !== null && !fieldSigniStacks(ctx.otherState).some(s => s?.includes(a.picks[i]))));
+    ctx = { ...ctx, keepUnmetTarget: true, seqVars: { ...ctx.seqVars, lostTargetZones } };
+  }
   let r: ExecResult;
   if (answers[0]?.none) {
     answers = answers.slice(1);
@@ -14185,7 +14188,8 @@ function isProtectedFromAction(action: EffectAction, cardNum: string, ctx: ExecC
  */
 function withProtectedTargets(action: EffectAction, ctx: ExecCtx, run: (c: ExecCtx) => ExecResult): ExecResult {
   const base = run(ctx);
-  const t = (action as { target?: EffectTarget }).target;
+  // 🔴2026-12-30＝「デッキに置く」（`TRANSFER_TO_DECK`）は対象を `source` に書く＝旧は見落としていて、効果を受けないシグニを対象に選べなかった。
+  const t = (action as { target?: EffectTarget }).target ?? (action.type === 'TRANSFER_TO_DECK' && action.source.type === 'SIGNI' && action.source.count !== 'ALL' ? action.source : undefined);   // 「すべて」の選択は並べる順＝対象ではない
   if (ctx.openTargeting || !t || typeof t !== 'object') return base;
   if (t.filter?.thisCardOnly || t.filter?.isTriggerSource) return base;
   const a = action as { targetsStored?: boolean; targetsLastProcessed?: boolean; targetsTriggerSource?: boolean; fixedCardNums?: string[] };
@@ -14198,7 +14202,10 @@ function withProtectedTargets(action: EffectAction, ctx: ExecCtx, run: (c: ExecC
     ownBanishProtectedNums: undefined, otherTrashFieldProtectedNums: undefined, otherEnergyMoveProtectedNums: undefined, otherAbilityGainProtectedNums: undefined,
     otherEffectImmuneNums: undefined, ownEffectImmuneNums: undefined, otherAttackNegationProtectedNums: undefined,
   });
-  if (open.done || open.pending.type !== 'SELECT_TARGET' || open.pending.thenAction.type !== action.type) return base;
+  if (open.done || open.pending.type !== 'SELECT_TARGET') return base;
+  // 枚数で決まるパワー修正（`POWER_MODIFY_PER_*`・`POWER_MODIFY_BY_SOURCE`）は、数えた後の `POWER_MODIFY` を選択に渡す。
+  const then = open.pending.thenAction.type;
+  if (then !== action.type && !(then === 'POWER_MODIFY' && action.type.startsWith('POWER_MODIFY_'))) return base;
   const protectedCards = open.pending.candidates.filter(n => guarded.includes(n));
   if (protectedCards.length === 0) return base;
   return { ...open, pending: { ...open.pending, protectedCards } };
@@ -15636,7 +15643,7 @@ function resumeSelectTargetImpl(
   }
   if (pending.declareSpellSig !== undefined) {
     const picks = selected.filter(n => pending.candidates.includes(n));
-    const rec: ExecCtx = { ...ctx, ownerState: { ...ctx.ownerState, declared_spell_targets: [...(ctx.ownerState.declared_spell_targets ?? []), { sig: pending.declareSpellSig, picks }] } };
+    const rec: ExecCtx = { ...ctx, ownerState: { ...ctx.ownerState, declared_spell_targets: [...(ctx.ownerState.declared_spell_targets ?? []), { sig: pending.declareSpellSig, picks, zones: picks.map(n => { const zi = ctx.otherState.field.signi.findIndex(z => z?.includes(n)); return zi >= 0 ? zi : null; }) }] } };
     return pending.continuation ? runContinuation(ctx, pending.continuation, rec) : done(rec);
   }
   // totalPowerMax: 選択カードの実効パワー合計が上限を超えないよう保証（超過分は順に切り捨て）
@@ -15953,10 +15960,16 @@ const firstStepOf = (a?: EffectAction): EffectAction | undefined => a?.type === 
  * 同じ・以下・より低いレベルの…」は、対象が効果を受けずに場に残っても、そのシグニのレベルを見て後半を処理する。
  * ⚠「**この方法で**〜したシグニの」（`last_processed_count`／`last_processed_level`）は動いていなければ数えない＝ここに入れない。
  */
-const refersToTargetedSigni = (then: EffectAction, cont?: EffectAction): boolean =>
-  (then.type === 'BANISH' || then.type === 'TRASH' || then.type === 'BOUNCE') && then.target.type === 'SIGNI' && then.target.owner === 'opponent'
-  && firstStepOf(cont)?.type !== 'CONDITIONAL'
-  && /"(levelEqLastProcessed|levelLtLastProcessed|levelLteLastProcessed|countIsLastProcessedLevelSum)":/.test(JSON.stringify(firstStepOf(cont) ?? {}));
+const refersToTargetedSigni = (then: EffectAction, cont?: EffectAction): boolean => {
+  const target = then.type === 'BANISH' || then.type === 'TRASH' || then.type === 'BOUNCE' ? then.target : then.type === 'TRANSFER_TO_DECK' ? then.source : undefined;
+  const next = firstStepOf(cont);
+  if (target?.type !== 'SIGNI' || target.owner !== 'opponent' || !next) return false;
+  // 🆕2026-12-30＝「それのパワーが15000以上の場合」（`WXDi-CP02-035-E1`）・「それがあったシグニゾーン」（`WX08-032-E1`）・
+  //   「それと同じ名前のシグニを場に出せない」（公式FAQ `WX25-P3-001`）も、動かせなくても対象にしたシグニを見る。
+  if (next.type === 'CONDITIONAL') return (next as ConditionalAction).condition.type === 'LAST_PROCESSED_MATCHES' && then.type === 'TRANSFER_TO_DECK';
+  if (next.type === 'SIGNI_DEPLOY_BAN') return !!next.namesFromTargets && !next.requireMovedTo;
+  return /"(levelEqLastProcessed|levelLtLastProcessed|levelLteLastProcessed|countIsLastProcessedLevelSum)":|"zoneBlockSource":"vacated"/.test(JSON.stringify(next));
+};
 
 // 「そうした場合」を表す先頭の CONDITIONAL(IS_MY_TURN) を else 側に置き換える
 /**

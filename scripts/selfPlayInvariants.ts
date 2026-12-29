@@ -19,6 +19,7 @@
  *   - `VANISH`＝開始時の ID がどの置き場にも40手以上居ない（`paths=` に state のどこに名前が残っているか）
  *   - `SHAPE`＝置き場とカード種別の食い違い（手札にアーツ・シグニゾーンの上がスペル 等）／NaN／未知のカード
  *   - 🆕`TURNLEAK`＝ターン限定の値がターンを越えて残る／`LIMIT`＝リミット超過が残る／`RESUME`（`--resume-every`）＝盤面データから作り直した試合と食い違う／`MIRROR`（`--mirror`）＝席を入れ替えた試合と食い違う
+ *   - 🆕`DUPTRIG`＝同じ手で同じ札の同じ効果が同じきっかけで2つ積まれた（2経路の二重収集・2026-12-30）
  *   - `STALL`＝**盤面もログも変わらない手が続く**（空回り＝実機なら CPU が止まる）／`IDLE`＝誰も動けない／`CAP`＝手数の上限／`CRASH`＝例外
  * ⚠**候補出し**＝`VANISH`/`NEW` は置き場の追跡漏れでも出る（`behaviorAudit.ts` の `snapshot` と同じ置き場を見ている）。
  * ⚠**0件は「壊れていない」ではない**＝CPU が踏む手と、その山が持つカードしか見ていない。シードを変えて回す。
@@ -525,6 +526,18 @@ async function play(a0: SelfPlayDeck, b0: SelfPlayDeck, seed: number, drill?: { 
     }
     // 🆕REPEAT＝同じ効果（effectId）が1ターンに12回以上スタックに載る（自分自身を使い続ける等の暴走）
     if (r.turn_count !== repTurn) { repTurn = r.turn_count; repSeen.clear(); repCount.clear(); }
+    // 🆕DUPTRIG＝同じ手で、同じ札の同じ効果が、同じ札をきっかけに2つ積まれた（2つの経路が同じ出来事を拾った＝報告 `e8c45942` の形）。
+    //   ⚠候補出し＝1手で2回起きた出来事（2枚引いた・2体離れた 等）は正しい。
+    {
+      const fresh = new Map<string, number>(), ids = new Set<string>();
+      for (const e of [...(r.effect_stack?.pendingTurn ?? []), ...(r.effect_stack?.pendingOpp ?? []), ...(r.effect_stack?.queue ?? [])]) {
+        if (repSeen.has(e.id) || ids.has(e.id)) continue;
+        ids.add(e.id);
+        const k = `${e.playerId === r.host_id ? 'H' : 'G'} ${e.cardNum} ${e.effectId} ← ${e.triggeringCardNum ?? '-'}`;
+        fresh.set(k, (fresh.get(k) ?? 0) + 1);
+      }
+      for (const [k, n] of fresh) if (n >= 2) once(`DUPTRIG:${k.replace(/#\d+/g, '')}`, { kind: 'DUPTRIG', step, turn: r.turn_count, detail: `${k} が同じ手で${n}つ積まれた`, logs: m.logs.slice(-8) });
+    }
     for (const e of [...(r.effect_stack?.pendingTurn ?? []), ...(r.effect_stack?.pendingOpp ?? []), ...(r.effect_stack?.queue ?? [])]) {
       if (!e.effectId || repSeen.has(e.id)) continue;
       repSeen.add(e.id);

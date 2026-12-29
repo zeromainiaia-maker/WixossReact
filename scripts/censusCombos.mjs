@@ -53,6 +53,7 @@ const RULES = {
   D10: '「手札以外から場に出せない」のに、手札以外からシグニが場に出る',
   D11: '【シャドウ】を持つシグニが対象になる',
   D12: '「バニッシュされる場合、代わりにトラッシュ」なのに、エナゾーンに置かれる',
+  E1: '前半ができないと、続きの独立した効果まで消える（公式FAQ「後半の効果は発生します」）',
   C0: '止まる・例外・カードが消える／増える（組み合わせたときだけ）',
 };
 const hits = Object.fromEntries(Object.keys(RULES).map(k => [k, []]));
@@ -69,7 +70,7 @@ for (const e of effects) {
     const add = (k, ev) => { if (!seen.has(k)) { seen.add(k); hits[k].push({ id: e.id, key, ev, raw: e.raw }); } };
     const p = at.prod;
     for (const [c, r] of Object.entries(at)) {
-      if (r.status !== 'OK' && p.status === 'OK') add('C0', `${c} ${r.status} ${r.detail ?? r.logs.join('/')}`);
+      if (r.status !== 'OK' && p.status === 'OK' && !/宣言する名前が無い/.test(r.detail ?? '')) add('C0', `${c} ${r.status} ${r.detail ?? r.logs.join('/')}`);
       const lost = r.diff.find(l => /\(消滅\)|⚠二重存在/.test(l));
       if (lost && !p.diff.some(l => /\(消滅\)|⚠二重存在/.test(l))) add('C0', `${c} ${lost}`);
     }
@@ -93,6 +94,21 @@ for (const e of effects) {
     show('D10', line('noPlace', /: 自(?:デッキ\[\d+\]|トラッシュ|エナ|ライフ\d*) → 自(?:シグニ\d+\(上\)|チア)/));
     if (/シグニ[^。]*対象とし/.test(raw) && at.shadow) show('D11', moved(at.shadow).map(x => `${x.who}: ${x.what}`));
     if (/バニッシュ/.test(raw) && at.redirect) show('D12', line('redirect', /^相S[^:]*: 相シグニ.* → 相エナ/));
+    // E1＝前半が防がれた・既にその状態・相手のシグニがいない。相手のシグニ以外に起きたこと（プレイヤーの制限も含む）が消えていないか
+    if (!/そうした場合|この方法で|この効果で|代わりに|アップ状態の|クラフト|ルリグデッキに加える|シグニ(?:の下)?に置く|捨てないかぎり|それが[^。]*場合|それらが[^。]*場合|それ(?:ら)?のレベル|【(?:チャーム|アクセ|ウィルス)】が(?:付|あ|な)|凍結状態の|【ウィルス】/.test(raw)) {
+      // 記録だけの項目・相手のシグニに付いている札が一緒に離れた行・何を付けたかの行は比べない（どれも前半の結果）
+      const NOTE = /出弓|状態 (?:signi_banished|signi_replayed|signi_returned|signi_color|deck_shuffled|hand_trashed|self_de|ena_charge|hand_discarded|turn_|energy_placed|rule_trashed|negated_attacks|must_attack|declared_|temp_power|abilities_removed|keyword|field|signi_attack|card_identity|charms_leaving|attack_phase_level|signi_placed|moved_)|^実効|^相制限|チャーム|アクセ|付[自相][ca]\d|自S[^:]*:→\[ダウン|の下|並びが変わった|^自S[^:]*: *→?\[/;
+      const rest = (r) => r.diff.filter(l => !V.test(l) && !NOISE.test(l) && !NOTE.test(l)).map(l => l.replace(/: .*?→/, ':→').replace(/\d+/g, '').replace(/^(自|相)(デッキ上|手札|エナ|トラッシュ|デッキ).*?:/, '$1$2:')).sort();
+      const ban = (r) => [...r.diff.filter(l => /attack_bans/.test(l)).map(() => 'アタックの制限'),
+        ...(r === at.marked || r === p ? onV(r).filter(x => !/ダウン|凍結|チャーム|アクセ|ウィルス/.test(x.what)).map(x => `相手のシグニ: ${x.what.replace(/相シグニ\d/, '').replace(/-?\d+/g, '')}`) : [])];
+      for (const c of ['immune', 'noBanish', 'noBounce', 'noDown', 'noMove', 'marked', 'oppNone']) {
+        if (!at[c]) continue;
+        const B = (r) => ban(r).filter(l => c === 'marked' || l === 'アタックの制限');
+        const left = c === 'oppNone' ? rest(at[c]) : [...rest(at[c]), ...B(at[c])];
+        const gone = (c === 'oppNone' ? rest(p) : [...rest(p), ...B(p)]).filter(l => { const i = left.indexOf(l); if (i >= 0) left.splice(i, 1); return i < 0; });
+        if (gone.length) add('E1', `${c}で消えた: ${gone.join(' ／ ')}`);
+      }
+    }
     if (!at.immune) continue;
     const both = (c, re) => onV(p).find(x => re.test(x.what) && onV(at[c]).some(y => y.who === x.who && re.test(y.what)));
     const b1 = /バニッシュ/.test(raw) && both('noBanish', /→ 相エナ/); if (b1) add('C2', `${b1.who}: ${b1.what}`);

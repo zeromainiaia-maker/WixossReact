@@ -591,7 +591,7 @@ export function parseSentencePart4(t: string): EffectAction | null {
 
   // ---- デッキの上からシグニのレベルと同じ枚数をトラッシュ ----
   if (t.match(/デッキの上からそのシグニのレベルと同じ枚数のカードをトラッシュに置く/))
-    return { type: 'STUB', id: 'TRASH_FROM_DECK_PER_SIGNI_LEVEL' } as StubAction;
+    return { type: 'MILL', owner: 'self', count: 0, countIsLastProcessedLevelSum: true, lastProcessedLevelVerbJa: 'バニッシュしたシグニ' } as EffectAction;
 
   // ---- デッキからシグニを探して公開する ----
   if (t.match(/^あなたのデッキからシグニ[１-９\d０-９]*枚を探して公開する$/))
