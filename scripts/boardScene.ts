@@ -7,6 +7,7 @@
  * - 席＝A が先手側（人間の席）・B が CPU の席。どちらの対話にも CPU の判断が答える。答えを決めたいときは `answer`。
  * - `push` はきっかけを待たずに効果をスタックへ積む。`atk` / `latk` / `summon` / `spell` は対戦と同じ実行関数を通す。
  */
+import { getResonaSummonCandidate } from '../src/screens/battle/resonaSummon';
 import type { CardData, PlayerState } from '../src/types';
 import type { CardEffect } from '../src/types/effects';
 import { createHeadlessMatch } from '../src/screens/battle/controller/headlessMatch';
@@ -33,6 +34,7 @@ type Seat = 'A' | 'B';
 export type SceneAct =
   | { push: string; by?: Seat; trig?: string }
   | { atk: number; by?: Seat } | { latk: true; by?: Seat }
+  | { resona: string; pay: { zone: 'hand' | 'energy' | 'field'; index: number; group?: number }[]; zone: number; by?: Seat }
   | { summon: number; zone: number; by?: Seat } | { spell: number; cost?: number[]; by?: Seat }
   | { piece: string; by?: Seat }
   /** 人間の画面のフェイズ進行（ボタン1回）。`onDiscard`＝手札上限の捨てる画面が開いた枚数。 */
@@ -128,6 +130,11 @@ export function createBoardScene(cards: CardData[], effectsOf: (num: string) => 
             const energyPayPool = r[key].energy.map((c: string, i: number) => ({ cardNum: c, num: c, source: 'energy', kind: 'energy', index: i, instanceId: c }));
             await performSpell(byNum.get(baseOf(r[key].hand[act.spell]))!, { costIndices: new Set(act.cost ?? []), handIdx: act.spell },
               { ...seat, energyPayPool, blockedSelf: calcContinuousBlockedActions(r[key], r[other], row.active_user_id === id, ctx.effectsMap, ctx.cardMap).forSelf, enaAllMulti: false, enaMultiStripped: {} }, ctx);
+          } else if ('resona' in act) {
+            const cardNum = r[key].lrig_deck.find((x: string) => baseOf(x) === act.resona);
+            const candidate = getResonaSummonCandidate(cardNum, r[key], ctx.cardMap, ctx.effectsMap, row.turn_phase === 'MAIN' ? 'MAIN' : 'ATTACK');
+            if (!candidate) throw new Error(`レゾナを出せない: ${act.resona}`);
+            await performSummonSigni(0, act.zone, { candidate, selection: { items: act.pay } }, undefined, seat, ctx);
           } else await performSummonSigni(act.summon, act.zone, undefined, undefined, seat, ctx);
           take(m);
         }

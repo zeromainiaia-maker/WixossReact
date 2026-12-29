@@ -7176,6 +7176,10 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
     {"effectId":"WX04-029-BURST","effectType":"LIFE_BURST","timing":["ON_LIFE_BURST"],"action":{"type":"CHOOSE","choose_count":1,"from_count":2,"choices":[{"choiceId":"hand","label":"手札に加える","action":{"type":"SEARCH","from":{"location":"deck","owner":"self"},"filter":{"cardType":"シグニ","story":"迷宮"},"maxCount":1,"revealPicked":true,"then":{"type":"ADD_TO_HAND","owner":"self"},"afterSearch":{"type":"SHUFFLE_DECK","owner":"self"}}},{"choiceId":"field","label":"場に出す","action":{"type":"SEARCH","from":{"location":"deck","owner":"self"},"filter":{"cardType":"シグニ","story":"迷宮"},"maxCount":1,"revealPicked":true,"then":{"type":"ADD_TO_FIELD","owner":"self"},"afterSearch":{"type":"SHUFFLE_DECK","owner":"self"}}}]},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL"},
   ],
 
+  // 報告 6923a70b＝【チャーム】が付いているシグニも対象にでき、付かなくてもアタックの制限はつく（公式FAQ）。
+  'WX10-024': [
+    {"effectId":"WX10-024-E2","effectType":"AUTO","timing":["ON_PLAY"],"action":{"type":"SEQUENCE","steps":[{"type":"ATTACH_CHARM","hostMayHaveCharm":true,"charm":{"type":"DECK_CARD","owner":"opponent","count":1},"to":{"type":"SIGNI","owner":"opponent","count":1}},{"type":"SIGNI_ATTACK_BAN","owner":"opponent","targetsStored":true,"unlessPayColorless":3}]},"duration":"INSTANT","mandatory":true,"parseStatus":"MANUAL","onPlayIcon":true},
+  ],
   'WX10-025': [
     {
       effectId: 'WX10-025-E1', effectType: 'ACTIVATED', timing: ['MAIN', 'ATTACK'],

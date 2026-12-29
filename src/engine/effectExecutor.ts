@@ -11193,6 +11193,22 @@ function execAttachCharm(a: AttachCharmAction, ctx: ExecCtx): ExecResult {
     return done({ ...addLog(ctx2, `${attachCount}体へチャームを一斉付与`), lastProcessedCards: cards });
   }
 
+  // 🔴2026-12-30 報告 6923a70b（公式FAQ `WX10-024`）＝**付けられないシグニも対象にできる形**。先に対象を選び、付けられなければ対象だけを続きへ渡す。
+  if (a.hostMayHaveCharm) {
+    const { hostMayHaveCharm: _hm, _hostPick, ...rest } = a;
+    const hosts = fieldCandidates(toState, a.to.filter, ctx.cardMap, ctx.effectivePowers, undefined, undefined, kwCtxFor(toState, ctx));
+    if (!_hostPick && hosts.length > 1) {
+      return selectOrInteract(hosts, 1, false, toOwner === 'self' ? 'self_field' : 'opp_field', { ...a, _hostPick: true } as EffectAction, undefined, ctx);
+    }
+    const host = _hostPick ? (ctx.lastProcessedCards ?? []).find(n => hosts.includes(n)) : hosts[0];
+    if (!host) return done(addLog(ctx, 'チャーム付与対象なし'));
+    const zone = fieldSigniStacks(toState).findIndex(s => s?.at(-1) === host);
+    if (toState.field.signi_charms?.[zone] || (a.charm.type === 'DECK_CARD' && charmSrc.deck.length === 0)) {
+      return done({ ...addLog(ctx, `${cardOf(ctx.cardMap, host)?.CardName ?? host}には【チャーム】を付けられない`), storedTargetCards: [host] });
+    }
+    return execAttachCharm({ ...rest, _hostFixed: [host] }, ctx);
+  }
+
   // 「カードをN枚まで × シグニN体まで」＝**複数ペア**（続き377n）。従来は charm/to とも先頭1件しか見ず、
   // `WX07-045-E2`（トラッシュから3枚まで）・`WXEX1-22-E2`（3枚→3体）・`WXK07-070-E1`／`WX17-Re05-E1`（2枚→2体）が
   // **常に1組だけ**になる過小実行だった。ペア数＝min(チャーム候補, 付与先候補, charm.count, to.count)。

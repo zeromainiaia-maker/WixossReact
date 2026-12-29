@@ -3842,6 +3842,8 @@ export interface AttachCharmAction {
   to: EffectTarget;    // 付ける対象シグニ（to.filter.thisCardOnly=効果元シグニ自身）
   optional?: boolean;  // true=「チャームにしてもよい」（付ける/付けないを選択）
   perAllSigni?: boolean; // 各シグニへデッキトップから1枚ずつ一斉付与
+  /** 【チャーム】が既に付いているシグニも対象にする＝付かなくても、続きの「それ」には効く（公式FAQ `WX10-024`）。 */
+  hostMayHaveCharm?: boolean;
   /**
    * 🆕`charm.type:'SIGNI'`＝**場のシグニ自身をチャームに変える**（2026-08-31 続き759・`WXEX1-28-E1`
    * 「対象の対戦相手のシグニ１体を、対象の対戦相手の**他の**シグニ１体の【チャーム】にする」）。

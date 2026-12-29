@@ -1099,7 +1099,8 @@ export function makeBoardDiffCollector(deps: BoardDiffDeps): BoardDiffCollector 
         return [{ ...e, oncePerEffectKey: perEffectKey }];
       });
       for (const placedNum of detectPlacedSigni(beforeHost, h)) {
-        if (bloomedSetSE.has(placedNum)) continue;
+        // 🔴2026-12-30 報告 e8c45942＝レゾナの召喚の「場に出たとき」は召喚の処理（`performSummonSigni`）が集める＝ここで集めると2回発動する。
+        if (bloomedSetSE.has(placedNum) || placedNum === meta.resonaConditionCardNum) continue;
         const placedFromZone = detectPlacedFromZone(beforeHost, placedNum, h);
         arrivedMaps = arrivedMapsOf(h, g, bs.host_id, placedNum);
         if (meta.collectPlacedSelfOnPlay) {
@@ -1118,7 +1119,8 @@ export function makeBoardDiffCollector(deps: BoardDiffDeps): BoardDiffCollector 
         entries.push(...oncePerEffect(ft.entries)); useHost(ft.usedHostIds); useGuest(ft.usedGuestIds);
       }
       for (const placedNum of detectPlacedSigni(beforeGuest, g)) {
-        if (bloomedSetSE.has(placedNum)) continue;
+        // 🔴2026-12-30 報告 e8c45942＝レゾナの召喚の「場に出たとき」は召喚の処理（`performSummonSigni`）が集める＝ここで集めると2回発動する。
+        if (bloomedSetSE.has(placedNum) || placedNum === meta.resonaConditionCardNum) continue;
         const placedFromZone = detectPlacedFromZone(beforeGuest, placedNum, g);
         arrivedMaps = arrivedMapsOf(g, h, bs.guest_id, placedNum);
         if (meta.collectPlacedSelfOnPlay) {

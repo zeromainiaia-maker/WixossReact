@@ -53,4 +53,10 @@ export const SCENES: Record<string, Scene> = {
   'ターン終了時に場を離れる': { window: 'EffectInteractionModal:-', phase: 'ATTACK_LRIG', tap: /^エンドフェイズへ/, set: (h, g, k, r) => { leaveAuto(h, g, k, r); h.field.lrig_down = true; h.turn_end_field_trash_targets = [h.field.signi[1]![0]]; } },
   // 2026-12-30＝処理するものが無いエンドフェイズは「ターン終了」を押さずに進む（手札超過なら捨てる画面が直接開く）
   'エンドフェイズの自動進行': { window: 'EndDiscardModal', phase: 'ATTACK_LRIG', tap: /^エンドフェイズへ/, set: (h, _g, k) => { h.field.lrig_down = true; h.field.signi = [null, null, null]; h.hand = k.find(c => c.Type === 'シグニ', 8); } },
+  // 2026-12-30 報告 4eb05226＝クラッシュのあとに選択が続く効果。相手のクラッシュ確認が選択画面を覆わず、最後まで進んでからバーストの確認が出る
+  'クラッシュのあとの選択': { window: 'LifeBurstCheckModal', phase: 'MAIN', set: (h, g, k, r) => {
+    const src = signi(k)[0]; h.field.signi = [null, [src], null]; const [a, b] = signi(k, () => true, 2); g.field.signi = [[a], null, [b]];
+    r.effect_stack = { turnPlayerId: r.host_id, pendingTurn: [], pendingOpp: [], orderTurnDone: true, orderOppDone: true, queue: [{ id: 'scene', playerId: r.host_id, cardNum: src, effectId: 'SCENE-E1', label: '検査',
+      effect: { effectId: 'SCENE-E1', effectType: 'AUTO', duration: 'INSTANT', mandatory: true, action: { type: 'SEQUENCE', steps: [{ type: 'LIFE_CRASH', owner: 'opponent', count: 1, triggerBurst: true },
+        { type: 'BANISH', target: { type: 'SIGNI', owner: 'opponent', count: 1, filter: { cardType: 'シグニ' } } }] } } }] } as never; } },
 };

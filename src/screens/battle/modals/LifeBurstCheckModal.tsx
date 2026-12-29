@@ -127,8 +127,9 @@ export function LifeBurstCheckModal(p: LifeBurstCheckModalProps) {
         document.body,
       )}
 
-      {/* 相手のライフクロスクラッシュ確認（攻撃側・読み取り専用） */}
-      {!my.field.check && op.field.check && !burstDeclareWaiting(op, p.ctx.bs) && createPortal(
+      {/* 相手のライフクロスクラッシュ確認（攻撃側・読み取り専用）。
+          🔴2026-12-30 報告 4eb05226＝効果の途中の選択があるうちは出さない（旧＝選択画面を覆って操作できなくなった。バーストは効果を最後まで処理してから）。 */}
+      {!my.field.check && op.field.check && !p.ctx.bs.pending_effect && !burstDeclareWaiting(op, p.ctx.bs) && createPortal(
         <div style={{
           position: 'fixed', inset: 0, zIndex: 4400,
           backgroundColor: 'rgba(0,0,0,0.80)',

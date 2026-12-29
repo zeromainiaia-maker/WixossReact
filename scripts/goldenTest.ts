@@ -127,6 +127,7 @@ import { collectExceedCostTriggers as collectExceedCostTriggersG, exceedPaidCard
 import { performRemove } from '../src/screens/battle/controller/performRemove';
 import { declaredExtraEnergyCosts, energyCostToString } from '../src/screens/battle/costs';
 import { endPhaseAutoAdvances } from '../src/screens/battle/endPhaseAuto';
+import { startPhaseAutoAdvances } from '../src/screens/battle/startPhaseAuto';
 import { withCostBoardTriggers, withLeaveTriggers } from '../src/screens/battle/costBoardTriggers';
 import { addNColorToCost, removeNColorFromCost, costScalingOf, declaredChooseScalingOf, declaredChooseMaxOf, handDiscardSigniAffordable, handDiscardSigniCostSatisfied, canAddHandDiscardSigniIndex, applyCostScalingTerms, applyMeltFactPreUseCost, computeArtsEffectiveCost, computeCostReplacement, matchesOptionalDiscardGroup, optionalDiscardSatisfied, optionalDiscardCostOf, costReplacementOf, parseGrowCost, parseCoinCost, betOptionsOf, energyTrashCostSatisfied, canAddEnergyTrashIndex, energyTrashGroupsSatisfied, canAddEnergyTrashGroupIndex, energyTrashGroupsAffordable } from '../src/screens/battle/costs';
 import { resolveUseTimeCost, applyUseTimeCostReduction, useTimeCostCandidates, useTimeCostSelectionValid, payUseTimeCost } from '../src/screens/battle/useTimeCost';
@@ -117786,6 +117787,74 @@ test('v1.100 報告93640e12: 【アンコール】の《無》は色のあるエ
   ok(valid('WX17-Re05', ['WX08-046', 'WX16-Re05']), '🔴報告の盤面（黒エナ2枚）で《チャーム・タクティクス》をアンコールできない');
   ok(/declaredExtraEnergyCosts\(pendingArtsCard\.CardNum, effectsMap, \{ boosting: isBoosting, encore: isEncore \}\)/.test(fs.readFileSync(join(root, 'src/screens/battle/modals/ArtsModal.tsx'), 'utf8')), 'アーツの画面が共有の1本を使っていない');
 }));
+asyncTest('v1.104 報告e8c45942: レゾナの召喚で「場に出たとき」は1回だけ発動する・「効果によって場に出たとき」は発動しない', async () => {
+  const bugs = () => ({ signi: ['WX08-046', 'WX08-047', null] as (string | null)[], lrigDeck: ['WX08-006'] });
+  const act = { resona: 'WX08-006', pay: [{ zone: 'field' as const, index: 0 }, { zone: 'field' as const, index: 1 }], zone: 0 };
+  const lrig = (id: string) => (cardMap.get(id)!.Type === 'ルリグ');
+  ok(lrig('WX19-Re17'), '（前提）WX19-Re17 はルリグ');
+  const mine = await board.scene({ ...bugs(), lrig: ['WX19-Re17'] } as never, {}, [act], { phase: 'MAIN' });
+  ok(board.tops(mine.A)[0] === 'WX08-006', '（前提）レゾナが場に出た');
+  eq(mine.A.energy.length, 1, '🔴《ミュウ＝イマゴ》のエナチャージの回数（1体で1回）');
+  // 相手の場が見ている形（「対戦相手のシグニ１体が場に出たとき」）も1回
+  const seen = await board.scene({ ...bugs(), lrig: ['WX19-Re17'] } as never, { signi: ['WX08-006', null, null] } as never, [act], { phase: 'MAIN' });
+  eq(seen.logs.filter(l => l.includes('チャームとして付与')).length, 1, '🔴相手の《アラクネ・パイダ》の【チャーム】の回数');
+  // 「効果によって場に出たとき」（WD12-011＝1枚引く）は召喚では発動しない
+  const byEffect = await board.scene({ signi: ['WX08-046', 'WX08-047', 'WD12-011'], lrigDeck: ['WX08-006'], lrig: ['WX19-Re17'] } as never, {}, [act], { phase: 'MAIN' });
+  eq(byEffect.A.hand.length, 0, '🔴レゾナの召喚を「効果によって場に出た」と数えた');
+});
+
+test('v1.104 報告6923a70b: WX10-024 は【チャーム】が付いているシグニも対象にでき、付かなくてもアタックの制限はつく（公式FAQ）', () => withSavedCursor(() => {
+  const act = effectsMap.get('WX10-024')!.find(e => e.effectId === 'WX10-024-E2')!.action;
+  const mk = (signi: (string | null)[], charms: (string | null)[], over: Partial<PlayerState> = {}) => {
+    const c0 = mkCtx({ signi: ['WX10-024', null, null] }, { signi }, 'WX10-024');
+    return { ...c0, otherState: { ...c0.otherState, ...over, field: { ...c0.otherState.field, signi_charms: charms } } } as ExecCtx;
+  };
+  const banned = (r: { otherState: PlayerState }) => (r.otherState.signi_attack_bans_this_turn ?? []).flatMap(b => (b.unlessPayColorless === 3 ? b.cardNums ?? [] : []));
+  const [a, b, old] = [SIGNI, SIGNI_P3000, 'WX08-074'];
+  const one = mk([a, null, null], [old, null, null]);
+  const r1 = finish(executeAction(act, one), one);
+  eq(banned(r1).join(), a, '🔴全員に【チャーム】が付いているとアタックの制限がつかない');
+  eq(`${r1.otherState.field.signi_charms?.[0]}/${r1.otherState.deck.length}`, `${old}/${one.otherState.deck.length}`, '付いていた【チャーム】とデッキは動かない');
+  // 付いているシグニと付いていないシグニ＝どちらも選べる
+  const two = mk([a, b, null], [old, null, null]);
+  const ask = executeAction(act, two);
+  ok(!ask.done && (ask.pending as { candidates: string[] }).candidates.join() === [a, b].join(), '🔴【チャーム】付きのシグニが選択肢に無い');
+  for (const pick of [a, b]) {
+    const r = resumeSelectTarget([pick], (ask as { pending: never }).pending, { ...two, ownerState: ask.ownerState, otherState: ask.otherState, logs: ask.logs });
+    ok(r.done && banned(r).join() === pick, `🔴選んだシグニに制限がつかない: ${pick}`);
+    eq(!!r.otherState.field.signi_charms?.[1], pick === b, '【チャーム】は付いていないシグニを選んだときだけ増える');
+  }
+  const empty = mk([a, null, null], [null, null, null], { deck: [], trash: [] });
+  eq(banned(finish(executeAction(act, empty), empty)).join(), a, 'デッキが0枚でも制限はつく');
+}));
+
+test('v1.104 報告4eb05226: 効果の途中の選択があるうちは、相手のクラッシュ確認・ガードの画面を重ねない', () => {
+  const read = (f: string) => fs.readFileSync(join(root, 'src/screens/battle/modals', f), 'utf8');
+  ok(/!my\.field\.check && op\.field\.check && !p\.ctx\.bs\.pending_effect/.test(read('LifeBurstCheckModal.tsx')), '🔴相手のクラッシュ確認が選択画面を覆う');
+  ok(/my\.field\.check && !p\.ctx\.bs\.pending_effect/.test(read('LifeBurstCheckModal.tsx')), '🔴自分のバースト確認が選択の途中で出る');
+  ok(/my\.field\.lrig_attacked && !bs\.pending_effect/.test(read('GuardResponseDialog.tsx')), '🔴ガードの画面が選択画面を覆う');
+});
+
+asyncTest('v1.104 アップ・ドローフェイズは処理するものが無ければ自動で進む・あれば止まる', async () => {
+  const row = async (state: Record<string, unknown> = {}, lrig = ['WD01-001'], times = 1) =>
+    (await board.scene({ lrig, signi: [board.plain(2), null, null], state } as never, {}, Array.from({ length: times }, () => ({ advance: true as const })), { phase: 'UP', active: 'A' })).row;
+  const draw = await row();
+  ok(draw.turn_phase === 'DRAW' && draw.host_state.hand.length === 2, `（前提）アップ→ドローで2枚引く: ${draw.turn_phase} ${draw.host_state.hand.length}`);
+  ok(startPhaseAutoAdvances(draw, false), '🔴何も無いドローフェイズで止まる');
+  ok(!startPhaseAutoAdvances(draw, true), '🔴効果を処理したドローフェイズで止まらない');
+  ok(!startPhaseAutoAdvances({ ...draw, host_state: { ...draw.host_state, refresh_count_this_turn: 2 } }, false), '🔴2回目のリフレッシュでターンが終わる前に進む');
+  ok((await row({}, ['WD01-001'], 2)).turn_phase === 'ENERGY', 'ドローの次はエナフェイズ');
+  const up = { ...draw, turn_phase: 'UP' };
+  ok(startPhaseAutoAdvances(up, false), '🔴何も無いアップフェイズで止まる');
+  const held = (o: object) => startPhaseAutoAdvances({ ...up, host_state: { ...up.host_state, ...o } }, false);
+  ok(!held({ lrig_upkeep_condition: 'discard_or_colorless1' }), '🔴ルリグのアップ条件を聞かずに進む');
+  ok(!held({ field: { ...up.host_state.field, check: 'WX08-046' } }), '🔴チェックゾーンの処理の前に進む');
+  ok(startPhaseAutoAdvances({ ...up, guest_state: { ...up.guest_state, lrig_upkeep_condition: 'pay_colorless3' } }, false), '相手のアップ条件では止まらない');
+  for (const k of ['effect_stack', 'pending_effect', 'pending_spell']) ok(!startPhaseAutoAdvances({ ...draw, [k]: {} }, false), `🔴${k} があるのに進む`);
+  ok(!startPhaseAutoAdvances({ ...draw, turn_phase: 'ENERGY' }, false), '🔴エナフェイズまで自動で進む');
+  ok(battleScreenSource().includes('if (!startPhaseAutoAdvances(bs, memo.handled === phaseKey)) return;'), '🔴画面が判定を通っていない');
+});
+
 asyncTest('v1.100 エンドフェイズに処理するものが無ければそのままターンが終わる・あれば止まる・手札超過は捨てる画面が開く', async () => {
   const quiet = { signi: [board.plain(2), null, null] };
   // 画面と同じ順＝「エンドフェイズへ」→ 自動で進む（`endPhaseAutoAdvances`）

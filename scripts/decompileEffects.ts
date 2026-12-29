@@ -3311,7 +3311,7 @@ function actionJa(a?: Action, effectType?: string): string {
         : a.to?.filter?.isTriggerSource ? 'そのシグニ（場に出たシグニ）'
         : a.to?.count === 'ALL' ? `${ownerJa(a.to?.owner)}好きな数の${filterJa(a.to?.filter)}シグニ`
         : `${ownerJa(a.to?.owner)}${filterJa(a.to?.filter)}シグニ${toCntJa}`;
-      return `${charmJa}を${a.toOther ? '他の' : ''}${toJa}の【チャーム】にする${a.optional ? '（してもよい）' : ''}`;
+      return `${charmJa}を${a.toOther ? '他の' : ''}${toJa}の【チャーム】にする${a.optional ? '（してもよい）' : ''}${a.hostMayHaveCharm ? '（【チャーム】が付いているシグニも対象にできる）' : ''}`;
     }
     case 'SET_BASE_LEVEL': {
       // §5.3 `O-296`＝期間は3種（ターン終了時まで／次の対戦相手のターン終了時まで／次のターンの間）。

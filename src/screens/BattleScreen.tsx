@@ -149,6 +149,7 @@ import {buildBattleCardMap, buildBaseEffectsMap, buildAugmentedEffectsMap, build
 // 🆕§5.7 `S-5d` 第3段（2026-09-19）＝ルール処理8本の本体（画面の `useEffect` から回る受け皿）。
 import {makeRuleChecks, createRuleCheckMemo} from './battle/controller/ruleChecks';
 import {endPhaseAutoAdvances} from './battle/endPhaseAuto';
+import { startPhaseAutoAdvances } from './battle/startPhaseAuto';
 import {collectOnAcceTriggers} from './battle/controller/acceTriggers';
 import {collectEnergyPowerTriggers} from './battle/controller/energyPowerWatch';
 import {makeTrigCtx} from './battle/controller/execCtxDeps';
@@ -509,6 +510,8 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
   //   ①（予約型の「ターン終了時」）を3回計算してログが三重に出た。古い state のまま書き戻すと、
   //   「ターン終了」で進めたフェイズを END へ戻してしまう危険もある。⇒ ターン単位の鍵で止める。
   const turnEndAutoKeyRef                = useRef<string | null>(null);
+  /** アップ・ドローフェイズの自動進行＝進めたフェイズ（1回だけ）と、効果を処理したフェイズ（止まって見せる）。 */
+  const startPhaseAutoRef                = useRef<{ key: string | null; handled: string | null }>({ key: null, handled: null });
   const triggerPendingCrashRef           = useRef<(() => Promise<void>) | null>(null);
   const resolveStackNextRef              = useRef<(() => Promise<void>) | null>(null);
   const handleCutinPassRef               = useRef<(() => Promise<void>) | null>(null);
@@ -2041,6 +2044,24 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
   //   「自動解決が届くまで受け付けない」で止まる＝**エンドフェイズから永久に進めない**。⚠二重には動かない（`autoKey`）。
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bs?.turn_phase, bs?.effect_stack, bs?.pending_effect, bs?.global_phase, bs?.active_user_id, bs?.host_state, bs?.guest_state, loading]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // 🆕2026-12-30（ユーザー要望）＝アップ・ドローフェイズに処理するものが無ければ自動で次へ進む（判定は `startPhaseAuto.ts`）。
+  useEffect(() => {
+    if (!bs || !user) return;
+    if (bs.turn_phase !== 'UP' && bs.turn_phase !== 'DRAW') { startPhaseAutoRef.current = { key: null, handled: null }; return; }
+    const memo = startPhaseAutoRef.current;
+    const phaseKey = `${bs.room_id}:${bs.turn_count}:${bs.active_user_id}:${bs.turn_phase}`;
+    if (bs.effect_stack || bs.pending_effect) { memo.handled = phaseKey; return; }
+    if (bs.active_user_id !== user.id || loading) return;
+    if (!ownCommitsArrived(bs)) return;
+    if (!startPhaseAutoAdvances(bs, memo.handled === phaseKey)) return;
+    // パワー0以下のバニッシュは先に片付ける（盤面が変わればもう一度ここへ来る）。
+    if (bs.turn_phase === 'DRAW' && powerZeroBanishCandidates(bs, bs.host_state, bs.guest_state, effectsMap, battleCardMap).length > 0) return;
+    if (memo.key === phaseKey) return;
+    memo.key = phaseKey;
+    doPhaseAdvanceRef.current?.();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bs, loading]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /**
    * §6.4 O-10（続き515）＝`CHECK_ZONE_FLIP_FREE_GROW` の予約（`pending_flip_grow_card`）を消費して

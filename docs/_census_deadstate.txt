@@ -7,10 +7,10 @@ PlayerState のキー: 471
 
 ## 参考：書き込みの多い順（上位40）
   2285 読 / 132 書  energy
-  1951 読 /  93 書  deck
-  2681 読 /  91 書  hand
+  1952 読 /  93 書  deck
+  2687 読 /  91 書  hand
   2228 読 /  88 書  trash
-  5143 読 /  83 書  field
+  5148 読 /  83 書  field
    359 読 /  41 書  lrig_deck
    293 読 /  35 書  lrig_trash
     66 読 /  32 書  temp_power_mods
