@@ -16,6 +16,7 @@ import { refreshForcesTurnEnd, refreshTurnEndDiscardCount } from '../refreshTurn
 import { cpuLrigLevelOf, pickCpuHandLimitDiscards } from '../cpuHandLimit';
 import { applyForcedTurnEnd } from '../turnScopedState';
 import { isSelectedPowerZeroBanishRedirect } from '../battleUtils';
+import { withLeaveTriggers } from '../costBoardTriggers';
 import { applyLimitExcessTrash, planLimitExcess, pickLimitExcessZone, planRestrictionLoss, limitExcessReason, isLimitSettled, settledLevelsOf, limitRuleBeforeStack } from '../limitExcess';
 import { acceExcessOf, trashExcessAcce } from '../acceExcess';
 import { lrigTypeClashOf, pickLrigTypeClashSide, trashAssistLrigs, type AssistSide } from '../lrigTypeClash';
@@ -752,16 +753,10 @@ export function makeRuleChecks(c: PerformCtx, p: RuleChecksUi) {
       appendBattleLogs(trashedTops.map(n =>
         withLogActor(`${reason}：${battleCardMap.get(n)?.CardName ?? n}をトラッシュに置く（ルール処理）`, ownerKey === 'host_state' ? 'host' : 'guest')));
       const ownerIsHost = ownerKey === 'host_state';
-      let hostAfter = ownerIsHost ? after : bs.host_state;
-      let guestAfter = ownerIsHost ? bs.guest_state : after;
-      const entries: StackEntry[] = [];
-      for (const cn of trashedTops) {
-        // ⚠引数は host/guest 順（`handleRemove` と同じ規約）。ルール処理なのでコスト/効果起因では発火させない。
-        const tt = collectTrashTriggers(cn, ownerId, hostAfter, guestAfter, false, false, false);
-        entries.push(...tt.entries);
-        if (tt.usedHostIds.length > 0) hostAfter = { ...hostAfter, actions_done: [...(hostAfter.actions_done ?? []), ...tt.usedHostIds] };
-        if (tt.usedGuestIds.length > 0) guestAfter = { ...guestAfter, actions_done: [...(guestAfter.actions_done ?? []), ...tt.usedGuestIds] };
-      }
+      const left = withLeaveTriggers(mkTrigCtx(), { before: owner, after, opponent: ownerIsHost ? bs.guest_state : bs.host_state, ownerId, cause: 'rule' });
+      const hostAfter = ownerIsHost ? left.me : left.opponent;
+      const guestAfter = ownerIsHost ? left.opponent : left.me;
+      const entries = left.entries;
       const existing = bs.effect_stack ?? null;
       const stack = entries.length > 0
         ? (existing ? pushToStack(existing, entries) : initStack(bs.active_user_id ?? ownerId, entries))

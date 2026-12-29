@@ -18,6 +18,8 @@ const lowered = (nums: string[]) => nums.map(cardNum => ({ cardNum, delta: -9900
 const ban = (o: Record<string, unknown>) => [{ ...o, label: '検査' }] as never;
 const crash = (o: Record<string, unknown>) => [{ kind: 'mill', count: 5, optional: true, ...o }] as never;
 
+const leaveAuto: Scene['set'] = (h, g, k) => { h.hand = []; h.energy = []; h.actions_done = []; h.field.signi = [null, [k.id('WX08-078')], null]; g.field.signi = [null, signi(k), null]; };
+
 export const SCENES: Record<string, Scene> = {
   'アタックの《無》': { window: 'AttackEnergyCostModal', phase: 'ATTACK_SIGNI', set: (h, g, k) => { open(h, g, k); h.signi_attack_bans_this_turn = ban({ unlessPayColorless: 2 }); } },
   'アタックの《無》（ルリグ）': { window: 'AttackEnergyCostModal', phase: 'ATTACK_LRIG', set: (h, g, k) => { open(h, g, k); h.signi_attack_bans_this_turn = ban({ appliesTo: 'LRIG', unlessPayColorless: 2, cardNums: [h.field.lrig.at(-1)] }); } },
@@ -43,4 +45,8 @@ export const SCENES: Record<string, Scene> = {
   'ガードを捨ててバリア': { window: 'GuardBarrierActModal', phase: 'MAIN', tap: /^my-lrig-slot-center|^【起】ガード|^✓?$/, set: (h, _g, k) => { h.game_guard_barrier_act = true; h.hand.push(...k.find(c => c.Guard === '1', 2)); } },
   'チアゾーンのアタック': { window: 'CheerAttackTargetModal', phase: 'ATTACK_SIGNI', set: (h, g, k) => { duel(h, g, k); h.field.signi = [null, null, null]; h.field.cheer = signi(k, c => pw(c) >= 10000)[0]; } },
   'アンコールのキー': { window: 'EncoreKeyPicker', phase: 'MAIN', tap: /lrig-deck|ルリグデッキ|セレクト|使用|アンコール|^encore-key/, set: (h, _g, k) => { h.hand = []; h.lrig_deck = [k.id('SPK01-13')]; h.field.key_piece = k.id('WDK06-R09'); h.field.key_piece_extra = [k.id('WX20-021')]; } },
+  // 2026-12-29＝場のシグニをエナに置く・リムーブすると「場を離れたとき」が発動する（FAQ WX08-078）
+  'エナに置いて場を離れる': { window: 'EffectInteractionModal:-', phase: 'ENERGY', tap: /^my-signi-zone|エナに送る/, set: leaveAuto },
+  'リムーブで場を離れる': { window: 'EffectInteractionModal:-', phase: 'MAIN', tap: /リムーブ|トラッシュ|ゾーン/, set: leaveAuto },
+  'ターン終了時に場を離れる': { window: 'EffectInteractionModal:-', phase: 'ATTACK_LRIG', tap: /^エンドフェイズへ/, set: (h, g, k, r) => { leaveAuto(h, g, k, r); h.field.lrig_down = true; h.turn_end_field_trash_targets = [h.field.signi[1]![0]]; } },
 };

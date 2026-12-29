@@ -19,6 +19,7 @@ import {aliveKeywordGrants, gainsEnergyToDeckBottom, collectOppEnergyColorRestri
 import {battleLeaveMoveOptions, type BattleLeaveMove, removeFromField, cardOf, evalUseCondition, matchesFilter} from '../../../engine/effectExecutor';
 import { banishDestination, sweepPuppets, sweepFacedownAttached } from '../../../engine/execUtils';
 import {initStack, pushToStack} from '../../../engine/effectStack';
+import {withLeaveTriggers} from '../costBoardTriggers';
 import {collectAnyZoneTrashSelfTriggers as pureCollectAnyZoneTrashSelfTriggers, collectTrashTriggers as pureCollectTrashTriggers, collectBanishTriggers as pureCollectBanishTriggers, collectLeaveFieldTriggers as pureCollectLeaveFieldTriggers, collectCharmToTrashTriggers as pureCollectCharmToTrashTriggers, collectAcceToTrashTriggers as pureCollectAcceToTrashTriggers, collectAttackEndTriggers as pureCollectAttackEndTriggers, collectSelfEventTriggers as pureCollectSelfEventTriggers, collectSigniCrashTotalTriggers as pureCollectSigniCrashTotalTriggers, battleBanisherMatchesTrigger} from '../../../engine/triggerCollect';
 import {detectLeftFieldSigni, detectLeftFieldSigniToTrash, countCharmsToTrash} from '../../../engine/boardDiff';
 import {hasApplicableLancer, hasBanishResist, underSigniPrintedPowers} from '../../../utils/keywords';
@@ -358,6 +359,7 @@ export async function resolvePendingSigniBattleFor(
       /** 🆕2026-12-26（公式FAQ `WXDi-CP02-TK01A`）＝バニッシュはされたが「場を離れる代わりに〜」で場に残ったシグニ（離場は起きない）。 */
       let banishedStayedNum: string | null = null;
       let banishedOpUnderCards: string[] = [];
+      let resonaSubTrashed = false;
       // §5.3 O-47：バトルで負けた／相打ちになったアタッカー自身のバニッシュ（従来は一切消えなかった）。
       let banishedMyCardNum: string | null = null;
       let banishedMyUnderCards: string[] = [];
@@ -802,6 +804,7 @@ export async function resolvePendingSigniBattleFor(
               // 代替シグニをトラッシュ、レゾナを場に残す
               const subRemoved = removeFromField(resonaSubCardNum, { ...opS, field: { ...opS.field, signi_down: newOpDown, signi_frozen: newOpFrozen, signi_charms: newOpCharms, signi_acce: newOpAcce } });
               newOpState = { ...subRemoved, trash: [...subRemoved.trash, resonaSubCardNum] };
+              resonaSubTrashed = true;
               appendBattleLogs([`${opCardName}（レゾナ離脱代替）${battleCardMap.get(resonaSubCardNum)?.CardName ?? resonaSubCardNum}をトラッシュしてレゾナをフィールドに残す`]);
             } else {
           banishedOpCardNum = opTopCardNum;
@@ -1610,9 +1613,21 @@ export async function resolvePendingSigniBattleFor(
       }
 
       // ON_LEAVE_FIELD: バトルでバニッシュされたシグニは場を離れている（バトル起因＝causeOwnerId なし）
+      // 🔴2026-12-29＝離れる直前の盤面とゾーンを渡す（旧＝渡さず、「凍結状態の」「アクセされていた」「クロス状態の」シグニが離れたときの【自】がバトルでは一度も誘発しなかった）。
+      const zoneBeforeBattle = (st: PlayerState, num: string): number | undefined => {
+        const zi = st.field.signi.findIndex(z => z?.at(-1) === num);
+        return zi >= 0 ? zi : st.field.cheer === num ? 3 : undefined;
+      };
       const leaveEntriesSA: StackEntry[] = [];
+      // 「レゾナが場を離れる代わりにこのシグニをトラッシュに置く」で置かれたシグニ（身代わりの効果で場を離れた）。
+      if (resonaSubTrashed) {
+        const sub = withLeaveTriggers(mkTrigCtx(), { before: opS, after: newOpState, opponent: newMyState, ownerId: defenderId, cause: 'effect' });
+        leaveEntriesSA.push(...sub.entries);
+        newOpState = sub.me;
+        newMyState = sub.opponent;
+      }
       if (banishedOpCardNum) {
-        const lfSA = collectLeaveFieldTriggers(banishedOpCardNum, banishedOpUnderCards, defenderId, newHostState, newGuestState, undefined, undefined, undefined, [banishedOpCardNum]);
+        const lfSA = collectLeaveFieldTriggers(banishedOpCardNum, banishedOpUnderCards, defenderId, newHostState, newGuestState, undefined, opS, zoneBeforeBattle(opS, banishedOpCardNum), [banishedOpCardNum]);
         leaveEntriesSA.push(...lfSA.entries);
         // usageLimit（《ターン1回/2回》）消費を actions_done へ永続化（banishRes と同型＝attacker=newMyState / defender=newOpState）
         const lfUsedMine = attackerIsHost ? lfSA.usedHostIds : lfSA.usedGuestIds;
@@ -1622,7 +1637,7 @@ export async function resolvePendingSigniBattleFor(
       }
       // §5.3 O-47：アタッカー自身の ON_LEAVE_FIELD（防御側と同型）。
       if (banishedMyCardNum) {
-        const lfMine = collectLeaveFieldTriggers(banishedMyCardNum, banishedMyUnderCards, attackerId, newHostState, newGuestState, undefined, undefined, undefined, [banishedMyCardNum]);
+        const lfMine = collectLeaveFieldTriggers(banishedMyCardNum, banishedMyUnderCards, attackerId, newHostState, newGuestState, undefined, myS, zoneBeforeBattle(myS, banishedMyCardNum), [banishedMyCardNum]);
         leaveEntriesSA.push(...lfMine.entries);
         const lfmUsedMine = attackerIsHost ? lfMine.usedHostIds : lfMine.usedGuestIds;
         const lfmUsedOpp  = attackerIsHost ? lfMine.usedGuestIds : lfMine.usedHostIds;

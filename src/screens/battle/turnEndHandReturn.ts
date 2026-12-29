@@ -1,4 +1,5 @@
 import type { PlayerState } from '../../types';
+import { removeFromField } from '../../engine/execUtils';
 
 /**
  * 「ターン終了時、それを場から手札に戻す」の解決（§6.4 O-10・続き509・`WXK08-002-E1` の選択肢①）。
@@ -19,22 +20,21 @@ export function resolveTurnEndHandReturn(
   const targets = state.turn_end_return_to_hand ?? [];
   if (targets.length === 0) return { state, returned: [] };
   const returned: string[] = [];
-  const signi = state.field.signi.map(stack => {
-    const top = stack?.at(-1);
-    if (!top || !targets.includes(top)) return stack;
-    returned.push(top);
-    // 下にカードが残っていればスタックはそのまま（最前面だけを戻す）。
-    const rest = stack!.slice(0, -1);
-    return rest.length > 0 ? rest : null;
-  }) as (string[] | null)[];
+  // 🔴2026-12-30＝場を離れる規約（下のカード・【チャーム】【アクセ】はトラッシュ＝`R-41`・チアゾーン）は `removeFromField` 1本に任せる。
+  //   旧＝最前面だけを外し、下のカードが場に残ってシグニになっていた。
+  let left = state;
+  for (const t of targets) {
+    if (!left.field.signi.some(stack => stack?.at(-1) === t) && left.field.cheer !== t) continue;
+    returned.push(t);
+    left = removeFromField(t, left);
+  }
   // ⚠**予約の失効はここで書かない**＝`turn_end_return_to_hand` は turn-scoped レジストリ
   //   （`turnScopedState.ts`）が turn-end に落とす。ここで手書きすると funnel が二重管理になる。
   if (returned.length === 0) return { state, returned: [] };
   return {
     state: {
-      ...state,
-      field: { ...state.field, signi },
-      hand: [...state.hand, ...returned],
+      ...left,
+      hand: [...left.hand, ...returned],
     },
     returned,
   };

@@ -32,6 +32,7 @@ import { pickCpuKeyActivated } from '../src/screens/battle/cpuKeyActivate';
 import { onlyDeniesOppAttackThisTurn } from '../src/screens/battle/cpuActivate';
 import { collectDrawPhaseRefreshTriggers } from '../src/screens/battle/drawPhaseRefresh';
 import { refreshNoticeOf, REFRESH_NOTICE_TEXT } from '../src/screens/battle/refreshNotice';
+import { isMyResponseArtsStep } from '../src/screens/battle/artsStepNotice';
 import { coinSpendCost, usefulCoins } from '../src/screens/battle/cpuCoins';
 import fs from 'fs';
 import { join, sep } from 'path';
@@ -123,7 +124,8 @@ import { isLrigDamagePrevented, resolveLrigDamageShield } from '../src/screens/b
 import { finalizeUsedCardPlacement } from '../src/screens/battle/spellPlacement';
 import { applyNextArtsCostReduction, remainingNextArtsReductions, colorlessPayableColorsOf } from '../src/screens/battle/costs';
 import { collectExceedCostTriggers as collectExceedCostTriggersG, exceedPaidCardsOf as exceedPaidCardsOfG } from '../src/screens/battle/exceedCostTriggers';
-import { withCostBoardTriggers } from '../src/screens/battle/costBoardTriggers';
+import { performRemove } from '../src/screens/battle/controller/performRemove';
+import { withCostBoardTriggers, withLeaveTriggers } from '../src/screens/battle/costBoardTriggers';
 import { addNColorToCost, removeNColorFromCost, costScalingOf, declaredChooseScalingOf, declaredChooseMaxOf, handDiscardSigniAffordable, handDiscardSigniCostSatisfied, canAddHandDiscardSigniIndex, applyCostScalingTerms, applyMeltFactPreUseCost, computeArtsEffectiveCost, computeCostReplacement, matchesOptionalDiscardGroup, optionalDiscardSatisfied, optionalDiscardCostOf, costReplacementOf, parseGrowCost, parseCoinCost, betOptionsOf, energyTrashCostSatisfied, canAddEnergyTrashIndex, energyTrashGroupsSatisfied, canAddEnergyTrashGroupIndex, energyTrashGroupsAffordable } from '../src/screens/battle/costs';
 import { resolveUseTimeCost, applyUseTimeCostReduction, useTimeCostCandidates, useTimeCostSelectionValid, payUseTimeCost } from '../src/screens/battle/useTimeCost';
 import { applyContinuousCostDecreases, applySpecificCardCostReduction, applyNextArtsCostReduction,
@@ -53955,7 +53957,9 @@ test('V-19 一時レゾナ: funnel の戻り値が全ターン終了出口で lr
   }
   // 🆕2026-10-21＝出口は4つ（上限超過で中断／通常／confirmEndDiscard／共通のエンドフェイズ①＝CPU も通る）。
   const sites = (src.match(/lrig_deck: \[\.\.\.(?:myEndState|endState)\.lrig_deck, \.\.\./g) ?? []).length;
-  eq(sites, 4, `ターン終了の出口4つ（上限超過で中断／通常／confirmEndDiscard／turnEndStepOne）すべてで戻し入れる（現在 ${sites} 箇所）`);
+  // 🔁2026-12-30＝「①だけ確定／上限超過で中断」の出口は①の結果（`turnEndStepOne`）をそのまま書く＝自前の戻し入れは3つ。
+  eq(sites, 3, `ターン終了の出口（通常／confirmEndDiscard／turnEndStepOne）すべてで戻し入れる（現在 ${sites} 箇所）`);
+  ok(/after: stepOneEND\.state/.test(src) && /myState: endLeft\.ender/.test(src), '①で中断する出口が①の結果をそのまま書いていない');
 });
 
 
@@ -117675,6 +117679,78 @@ test('v1.098 「代わりに〜」は、いま働くほうだけを点に数え�
   ok(cut({}) > 0 && cut({}) < both, 'ドライブ状態でない＝強いほうを引く');
   ok(cut({ lrig_riding_signi: ['WX22-020#x'] }) > 0, '🔴ドライブ状態でも弱いほうを足している');
 });
+
+test('アーツステップのお知らせ＝相手のターンの自分のアーツステップだけ', () => {
+  const at = (o: object) => isMyResponseArtsStep({ global_phase: 'PLAYING', turn_phase: 'ATTACK_ARTS_OP', active_user_id: 'opp', host_id: 'me', guest_id: 'opp', ...o } as never, 'me');
+  ok(at({}), '相手のターンの自分のアーツステップで出ない');
+  ok(!at({ active_user_id: 'me' }), '自分のターンの相手のアーツステップで出た');
+  for (const turn_phase of ['MAIN', 'ATTACK_ARTS', 'ATTACK_SIGNI']) ok(!at({ turn_phase }), `${turn_phase} で出た`);
+  ok(!at({ global_phase: 'FINISHED' }), '決着後に出た');
+});
+
+// 2026-12-29 報告 63cc0fbd＝場のシグニをエナチャージしても「場を離れたとき」が発動しなかった（公式FAQ WX08-078「エナゾーンに送ったとき・トラッシュへ送ったときも含む」）。
+test('v1.099 報告63cc0fbd: 「場を離れたとき」はエナチャージとリムーブでも誘発する（全カード・公式FAQ WX08-078）', () => withSavedCursor(() => {
+  const m = cardMap as Map<string, CardData>;
+  let fired = 0;
+  for (const [num, effs] of effectsMap) {
+    const own = effs.filter(e => e.effectType === 'AUTO' && e.timing?.includes('ON_LEAVE_FIELD') && (e.triggerScope ?? 'self') === 'self' && !e.condition && !e.activeCondition);
+    if (own.length === 0 || m.get(num)?.Type !== 'シグニ') continue;
+    const st = { ...mkState({ signi: [`${num}#1`, null, null] }) } as PlayerState, op = mkState({});
+    const main = { ...trigCtx(HOST), turnPhase: 'MAIN' as const }, ena = { ...trigCtx(HOST), turnPhase: 'ENERGY' as const };
+    const ch = performEnergyCharge(st, op, { from: 'field', zone: 0 }, m, effectsMap);
+    const idsC = withLeaveTriggers(ena, { before: st, after: ch.state, opponent: op, ownerId: HOST, cause: 'rule' }).entries.map(e => e.effectId);
+    const idsR = performRemove({ me: st, opp: op, meId: HOST, meIsHost: true, zones: [0], cardMap: m, trigCtx: main }).entries.map(e => e.effectId);
+    for (const e of own) {
+      const c = e.triggerCondition ?? {};
+      const never = c.byOpponentEffect || c.byOwnEffect || c.byEffect || c.fromFieldByCostOrEffect || c.duringAttackPhase || c.turnOwner === 'opponent' || c.leftStateFilter || c.leftToZone;
+      eq(idsC.filter(x => x === e.effectId).length, never || c.duringMainPhase ? 0 : 1, `🔴${e.effectId} エナチャージ`);
+      eq(idsR.filter(x => x === e.effectId).length, never || c.outsideMainPhase ? 0 : 1, `🔴${e.effectId} リムーブ`);
+      if (!never) fired++;
+    }
+    ok(!idsC.some(x => effs.find(e => e.effectId === x)?.timing?.includes('ON_BANISH') && !own.some(e => e.effectId === x)), `${num} エナチャージは「バニッシュされたとき」ではない`);
+  }
+  ok(fired >= 15, `誘発した能力が少なすぎる: ${fired}`);
+}));
+asyncTest('v1.099 ターン終了時の予約（トラッシュに置く・手札に戻す）で場を離れても「場を離れたとき」が誘発する（両席）', async () => {
+  for (const key of ['turn_end_field_trash_targets', 'turn_end_return_to_hand']) for (const active of ['A', 'B'] as const) for (const owner of ['A', 'B'] as const) {
+    const mine = { signi: ['WX08-078#77', null, null], state: { [key]: ['WX08-078#77'] } }, his = { signi: [board.plain(2), null, null], trash: [board.plain(1)] };
+    const r = await board.scene(owner === 'A' ? mine : his, owner === 'A' ? his : mine, [{ steps: 6 }], { phase: 'END', active });
+    eq(r.logs.filter(l => l.includes('ミンミン') && l.includes('場を離れたとき')).length, 1, `🔴${key} 手番${active} 持ち主${owner}: ${r.logs.join(' / ')}`);
+  }
+});
+asyncTest('v1.099 リミット超過でトラッシュに置いたシグニも「場を離れたとき」が誘発する', async () => {
+  const r = await board.scene({ signi: ['WX08-078', 'WX08-078', 'WX08-078'], lrig: ['WD01-004'] }, { signi: [board.plain(2), null, null], trash: [board.plain(1)] }, []);
+  const n = r.A.field.signi.filter(z => !z?.length).length;
+  ok(n > 0, `超過が起きていない: ${r.logs.join(' / ')}`);
+  eq(r.logs.filter(l => l.includes('ミンミン') && l.includes('場を離れたとき')).length, n, `🔴 ${r.logs.join(' / ')}`);
+});
+asyncTest('v1.099 凍結状態・アクセされていたシグニがバトルで離れたときの【自】が誘発する（WXDi-P03-040・WXEX1-30・WX20-071）', async () => {
+  for (const by of ['A', 'B'] as const) for (const frozen of [true, false]) for (const num of ['WXDi-P03-040', 'WXEX1-30']) {
+    const atk = { signi: [null, num, null], state: { temp_power_mods: [] } }, def = { signi: [null, board.plain(1), null], field: { signi_frozen: [false, frozen, false] } };
+    const r = await board.scene(by === 'A' ? atk : def, by === 'A' ? def : atk, [{ atk: 1, by }], { phase: 'ATTACK_SIGNI', active: by });
+    eq(r.logs.some(l => l.includes(board.name(num)) && l.includes('場を離れたとき')), frozen, `🔴${num} 攻撃${by} 凍結${frozen}: ${r.logs.join(' / ')}`);
+  }
+  for (const acce of [true, false]) {
+    const r = await board.scene({ signi: [null, 'WX05-021', null] }, { signi: [null, 'WX20-071', null], field: { signi_acce: [null, acce ? [board.plain(1) + '#88'] : null, null] } }, [{ atk: 1 }], { phase: 'ATTACK_SIGNI' });
+    ok(!r.B.field.signi[1]?.some(x => x.startsWith('WX20-071')), 'バトルで倒せていない');
+    eq(r.logs.some(l => l.includes(board.name('WX20-071')) && l.includes('場を離れたとき')), acce, `🔴WX20-071 アクセ${acce}: ${r.logs.join(' / ')}`);
+  }
+});
+
+test('v1.099 ターン終了時に手札・ルリグデッキへ戻るシグニの下のカード・【チャーム】【アクセ】【ソウル】は場に残らない（R-41）', () => withSavedCursor(() => {
+  for (const key of ['turn_end_return_to_hand', 'turn_end_return_to_lrig_deck']) {
+    const base = mkState({ signi: [null, 'WD01-012#1', null] });
+    const st = { ...base, [key]: ['WD01-012#1'], field: { ...base.field, signi: [null, ['WD01-013#2', 'WD01-012#1'], null],
+      signi_charms: [null, 'WD01-014#3', null], signi_acce: [null, ['WD01-015#4'], null], signi_soul: [null, 'WD01-002#5', null] } } as unknown as PlayerState;
+    const r = resolveTurnEndStepOne(st, cardMap as Map<string, CardData>).state;
+    eq(r.field.signi[1], null, `🔴${key} 下のカードが場に残った`);
+    ok(!r.field.signi_charms?.[1] && !r.field.signi_acce?.[1]?.length && !r.field.signi_soul?.[1], `🔴${key} 付いていたカードが空のゾーンに残った`);
+    for (const n of ['WD01-013#2', 'WD01-014#3', 'WD01-015#4']) eq(r.trash.filter(x => x === n).length, 1, `🔴${key} ${n} がトラッシュにない`);
+    eq(r.lrig_trash.filter(x => x === 'WD01-002#5').length, 1, `🔴${key} ソウルがルリグトラッシュにない`);
+    eq((key === 'turn_end_return_to_hand' ? r.hand : r.lrig_deck).filter(x => x === 'WD01-012#1').length, 1, `🔴${key} 戻り先にない`);
+    ok(!((r as unknown as Record<string, string[] | undefined>)[key] ?? []).includes('WD01-012#1'), `${key} 果たした予約が残った`);
+  }
+}));
 
 void (async () => {
 for (const t of asyncTestQueue) {

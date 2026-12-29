@@ -1,7 +1,8 @@
-import { collectTrashTriggers as pureCollectTrashTriggers, type TrigCtx } from '../../../engine/triggerCollect';
+import type { TrigCtx } from '../../../engine/triggerCollect';
 import { cardOf } from '../../../engine/execUtils';
 import type { CardData, PlayerState, StackEntry } from '../../../types';
 import { clearEndOfAttackEffects } from '../attackDuration';
+import { withLeaveTriggers } from '../costBoardTriggers';
 import { clearZoneOnSigniLeave } from '../leaveFieldZone';
 
 /**
@@ -21,7 +22,7 @@ export interface RemoveResult {
   opp: PlayerState;
   /** 相手側が変わったか。 */
   oppChanged: boolean;
-  /** 「場からトラッシュに置かれたとき」の誘発。 */
+  /** 「場からトラッシュに置かれたとき」「場を離れたとき」の誘発。 */
   entries: StackEntry[];
   logs: string[];
 }
@@ -60,20 +61,7 @@ export function performRemove(p: {
     lrig_trash: newLrigTrash,
     actions_done: [...(my.actions_done ?? []), 'REMOVE'],
   });
-  const entries: StackEntry[] = [];
-  // ⚠ 引数は host/guest 順（my/op 順ではない）。ゲスト側で my/op を渡すと watcher の場走査が相手側にすり替わる。
-  let myAfter = newMyState;
-  let opAfter = op;
-  for (const cn of removedSigniNums) {
-    const tt = pureCollectTrashTriggers(p.trigCtx, cn, p.meId,
-      p.meIsHost ? myAfter : opAfter, p.meIsHost ? opAfter : myAfter, false, false, false);
-    entries.push(...tt.entries);
-    // self/any_ally は自分側、any_opp は相手側の watcher。両側の usageLimit をそれぞれ永続化する。
-    const usedMine = p.meIsHost ? tt.usedHostIds : tt.usedGuestIds;
-    const usedOpp = p.meIsHost ? tt.usedGuestIds : tt.usedHostIds;
-    if (usedMine.length > 0) myAfter = { ...myAfter, actions_done: [...(myAfter.actions_done ?? []), ...usedMine] };
-    if (usedOpp.length > 0) opAfter = { ...opAfter, actions_done: [...(opAfter.actions_done ?? []), ...usedOpp] };
-  }
+  const { me: myAfter, opponent: opAfter, entries } = withLeaveTriggers(p.trigCtx, { before: my, after: newMyState, opponent: op, ownerId: p.meId, cause: 'rule' });
   // 🆕🔴**リムーブのログ**（2026-09-22 バグ報告 `5658e3f6`）＝ルール処理なので engine のログ経路を通らない＝ここで書く。
   const logs = removedSigniNums.map(cn => `${cardOf(p.cardMap, cn)?.CardName ?? cn}をリムーブ（場からトラッシュ）`);
   return { me: myAfter, opp: opAfter, oppChanged: opAfter !== op, entries, logs };

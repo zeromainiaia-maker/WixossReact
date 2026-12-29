@@ -93,7 +93,8 @@ import {assistLrigAttackableSlots} from '../assistLrigAttack';
 import {drawPhaseDraw} from '../drawPhase';
 import {collectOnAcceTriggers} from './acceTriggers';
 import {applyPhaseEntryState, resolveMainEntryFacedown} from '../phaseEntry';
-import {resolveTurnEndForOtherPlayer, resolveTurnEndStepOne} from '../turnEndStepOne';
+import {resolveTurnEndForOtherPlayer, resolveTurnEndStepOne, turnEndLeaveTriggers} from '../turnEndStepOne';
+import {withLeaveTriggers} from '../costBoardTriggers';
 import {activateTurnStartScopedState, clearAttackPhaseScopedState, clearEndingPlayerTurnState, clearMainPhaseScopedState, clearTurnEndScopedState} from '../turnScopedState';
 import {DEFAULT_CPU_POLICY, type CpuPolicy} from '../cpuPolicy';
 
@@ -1275,9 +1276,14 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
         //   golden `§5.6 C-3` が**ソースに literal で残っているか**で検査する（合成すると黙って0件になる）。
         ...(chargeSource.from === 'field' ? [`[CPU] エナチャージ（場のシグニ: ${battleCardMap.get(charged)?.CardName ?? charged}）`] : []),
         ...(chargeRes.toTrash ? chargeRes.logs : [])]);
-      const newCpuSt: PlayerState = chargeRes.state;
+      // 🔴2026-12-29（報告 `63cc0fbd`）＝人間と同じく「場を離れたとき」を集める。誘発があれば解決してから次へ進む（再入時は `ENERGY` 済み）。
+      const chargeLeft = withLeaveTriggers(mkTrigCtx(), { before: cpuSt, after: chargeRes.state, opponent: huSt, ownerId: CPU_PLAYER_ID, cause: 'rule' });
+      const newCpuSt: PlayerState = chargeLeft.me;
       cpuAtGrowStart = newCpuSt;
-      await persist.commit(reduceBattle(bs, { type: 'WRITE_STATE', myKey: 'guest_state', myState: newCpuSt }));
+      await persist.commit(reduceBattle(bs, { type: 'WRITE_STATE', myKey: 'guest_state', myState: newCpuSt,
+        opp: chargeLeft.opponent !== huSt ? { key: 'host_state', state: chargeLeft.opponent } : undefined,
+        effectStack: chargeLeft.entries.length > 0 ? (bs.effect_stack ? pushToStack(bs.effect_stack, chargeLeft.entries) : initStack(CPU_PLAYER_ID, chargeLeft.entries)) : undefined }));
+      if (chargeLeft.entries.length > 0) return;
       // 少し待ってGROWへ進む
       await actionPause(d);
       }
@@ -2028,7 +2034,8 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
       }
     }
     const cpuEndState = resolveTurnEndFacedownReturns(cpuSt).state;
-    const huTurnEnd = resolveTurnEndForOtherPlayer(resolveTurnEndFacedownReturns(huSt).state, battleCardMap);
+    const huBeforeEnd = resolveTurnEndFacedownReturns(huSt).state;
+    const huTurnEnd = resolveTurnEndForOtherPlayer(huBeforeEnd, battleCardMap);
     if (huTurnEnd.logs.length > 0) appendBattleLogs(huTurnEnd.logs.map(l => `[自分] ${l}`));
     const huEndState = huTurnEnd.state;
     // ⚠アップ処理は**ここでは書かない**＝誰がアップフェイズを迎えるかは `resolveTurnHandover` の後で決まる（§5.6 `C-9`）。
@@ -2042,6 +2049,15 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
     //   一時レゾナのルリグデッキへの返却・「ターン終了時、手札に戻す」が CPU のターンでは全部起きなかった（予約は後片付けで消えた）。
     const stepOneCpu = resolveTurnEndStepOne(cpuEndState, battleCardMap);
     if (stepOneCpu.logs.length > 0) appendBattleLogs(stepOneCpu.logs.map(l => `[CPU] ${l}`));
+    // 🔴2026-12-29＝予約で場を離れたシグニの「場を離れたとき」「トラッシュに置かれたとき」を先に解決する（再入時は①解決済み＝素通り）。
+    const cpuEndLeft = turnEndLeaveTriggers(mkTrigCtx(), { before: cpuEndState, after: stepOneCpu.state, id: CPU_PLAYER_ID }, { before: huBeforeEnd, after: huTurnEnd.state, id: bs.host_id });
+    if (cpuEndLeft.entries.length > 0) {
+      await persist.commit(reduceBattle(bs, {
+        type: 'WRITE_STATE', myKey: 'guest_state', myState: cpuEndLeft.ender, opp: { key: 'host_state', state: cpuEndLeft.other },
+        effectStack: bs.effect_stack ? pushToStack(bs.effect_stack, cpuEndLeft.entries) : initStack(bs.active_user_id ?? CPU_PLAYER_ID, cpuEndLeft.entries),
+      }));
+      return;
+    }
     let cpuHandEND = stepOneCpu.state.hand;
     const cpuDeckEND = stepOneCpu.state.deck;
     // 🆕§5.6 `C-4`＝**CPU の手札上限**（公式ルール：エンドフェイズ ①ターン終了時の効果 → ②手札が上限を超えていれば捨てる）。

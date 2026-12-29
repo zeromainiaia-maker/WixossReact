@@ -42,6 +42,7 @@ try {
   const ctxH = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const ctxG = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const pageH = await ctxH.newPage(), pageG = await ctxG.newPage();
+  for (const p of [pageH, pageG]) await p.addInitScript(() => setInterval(() => document.querySelector('[data-testid="arts-step-notice-ok"]')?.click(), 150));
   const errs = [];
   for (const [p, who] of [[pageH, 'host'], [pageG, 'guest']]) {
     p.on('pageerror', e => errs.push(`${who}: ` + String(e.message).slice(0, 200)));

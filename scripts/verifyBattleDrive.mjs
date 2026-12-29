@@ -74208,6 +74208,7 @@ try {
       if (window.__keepMainSkip) return;
       const btns = document.querySelectorAll('[data-testid="main-skip-confirm"] button');
       if (btns.length) btns[btns.length - 1].click();
+      document.querySelector('[data-testid="arts-step-notice-ok"]')?.click();   // アーツステップのお知らせも自動で閉じる
     }, 150));
   // SHOTS_ON=false のとき page.screenshot を no-op 化（シナリオ側の呼び出しは無改変でよい）
   if (!SHOTS_ON) { const raw = page.screenshot.bind(page); page.screenshot = (o) => (o?.path?.includes('-final') ? raw(o) : Promise.resolve(Buffer.alloc(0))); }

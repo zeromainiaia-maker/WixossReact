@@ -96,6 +96,8 @@ async function runJob(job: Job & { own?: string }): Promise<UseResult> {
   const until = performance.now() + 5000;
   while (performance.now() < until && !q('[data-testid="my-lrig-slot-center"]') && !w.__errors.length) await sleep(5);
   await settle();
+  const notice = q('[data-testid="arts-step-notice-ok"]');   // 相手のアーツステップのお知らせは閉じてから始める
+  if (notice) { notice.click(); await settle(); }
   const actions = () => [...d().querySelectorAll<HTMLElement>('[data-testid^="card-action-"]')];
   const open = async () => {
     const { zone, id } = b.tap;

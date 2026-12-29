@@ -715,6 +715,7 @@ async function runCpuMatch(browser, url) {
   if (process.env.SYNC_TRACE === '1') await ctx.addInitScript(() => { try { localStorage.setItem('syncTrace', '1'); } catch { /* 無視 */ } });
   const syncLines = [];
   const page = await ctx.newPage();
+  await page.addInitScript(() => setInterval(() => document.querySelector('[data-testid="arts-step-notice-ok"]')?.click(), 150));   // アーツステップのお知らせは自動で閉じる
   const errs = [];
   page.on('console', m => {
     if (process.env.SYNC_TRACE === '1' && m.text().startsWith('[sync]')) syncLines.push(m.text());
@@ -802,6 +803,7 @@ async function runPvpMatch(browser, url) {
   const ctxH = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const ctxG = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const pageH = await ctxH.newPage(), pageG = await ctxG.newPage();
+  for (const p of [pageH, pageG]) await p.addInitScript(() => setInterval(() => document.querySelector('[data-testid="arts-step-notice-ok"]')?.click(), 150));
   const errs = [];
   for (const [p, who] of [[pageH, 'host'], [pageG, 'guest']]) {
     p.on('console', m => { if (m.type() === 'error') errs.push(`${who}: ` + m.text().slice(0, 200)); });

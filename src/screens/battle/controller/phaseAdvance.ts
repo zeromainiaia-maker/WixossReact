@@ -9,7 +9,7 @@ import {cardOf} from '../../../engine/effectExecutor';
 import {initStack, pushToStack} from '../../../engine/effectStack';
 import {collectDrawTriggers as pureCollectDrawTriggers, collectTurnTriggers as pureCollectTurnTriggers} from '../../../engine/triggerCollect';
 import { collectDrawPhaseRefreshTriggers } from '../drawPhaseRefresh';
-import {resolveTurnEndForOtherPlayer, resolveTurnEndStepOne} from '../turnEndStepOne';
+import {resolveTurnEndForOtherPlayer, resolveTurnEndStepOne, turnEndLeaveTriggers} from '../turnEndStepOne';
 import {upPhasePatch, upPhaseRecipient} from '../upPhase';
 import { drawCards} from '../battleUtils';
 import {applyPhaseEntryState, resolveMainEntryFacedown} from '../phaseEntry';
@@ -235,28 +235,24 @@ export async function doPhaseAdvance(upkeepPay: readonly UpkeepPay[] | undefined
       const stopAfterStepOne = !turnEndEffectsAlreadyResolved && !!my.actions_done?.includes('__TURN_END_ON_ENTRY__');
       // ENDフェーズ②：手札上限チェック（①の「ターン終了時に」効果をすべて適用した後の手札で判定）
       const handLimitEND = myEffectiveHandLimit;
-      if (stopAfterStepOne || myHandEND.length > handLimitEND) {
+      // 🆕2026-12-29＝**相手側の予約も同じ①で解決し**、予約で場を離れたシグニの誘発（「場を離れたとき」ほか）を両側とも集める。
+      const opStepOne = resolveTurnEndForOtherPlayer(opEndState, battleCardMap);
+      const endLeft = turnEndLeaveTriggers(mkTrigCtx(),
+        { before: myEndState, after: stepOneEND.state, id: user.id },
+        { before: opEndState, after: opStepOne.state, id: (isHost ? bs.guest_id : bs.host_id) as string });
+      if (stopAfterStepOne || endLeft.entries.length > 0 || myHandEND.length > handLimitEND) {
         // ①の解決結果を先に永続化してから捨て札選択へ。confirmEndDiscard は解決済み状態を参照し、
         // end_turn_effects_resolved マーカーで効果の二重適用を防ぐ
         // （特に game_turn_end_trash_to_hand は「このゲーム」持続でフラグを消せないため、マーカーで抑止）。
+        if (opStepOne.logs.length > 0) appendBattleLogs(opStepOne.logs.map(l => `相手の${l}`));
         await persist.commit(reduceBattle(bs, {
-          type: 'WRITE_STATE', myKey: stateKey,
-          myState: {
-            ...myEndState,
-            hand: myHandEND, deck: myDeckPreLimit,
-            trash: myTrashAfterCoinCheck, field: myFieldAfterCoinCheck,
-            ...(myLrigDeckReturned.length > 0
-              ? { lrig_deck: [...myEndState.lrig_deck, ...myLrigDeckReturned], turn_end_return_to_lrig_deck: undefined, last_summoned_resonas: undefined }
-              : {}),
-            excluded: myExcludedEND, pending_exile_nums: undefined,
-            energy: myEnergyEND,
-            turn_end_draw_count: undefined,            coin_condition_signi_instances: undefined,
-            turn_end_field_trash_targets: undefined,
-            turn_end_energy_trash_targets: undefined,
-            end_turn_effects_resolved: true,
-          },
-          opp: { key: isHost ? 'guest_state' : 'host_state', state: opEndState },
+          type: 'WRITE_STATE', myKey: stateKey, myState: endLeft.ender,
+          opp: { key: isHost ? 'guest_state' : 'host_state', state: endLeft.other },
+          effectStack: endLeft.entries.length > 0
+            ? (bs.effect_stack ? pushToStack(bs.effect_stack, endLeft.entries) : initStack(bs.active_user_id ?? user.id, endLeft.entries))
+            : undefined,
         }));
+        if (endLeft.entries.length > 0) return; // 誘発を解決してから②③へ（①は解決済みの印で素通りする）
         if (stopAfterStepOne) return; // ①だけ解決して END に留まる（②③は「ターン終了」ボタンで）
         openEndDiscard(myHandEND.length - handLimitEND);
         return; // ユーザー選択後に confirmEndDiscard で処理
@@ -265,7 +261,7 @@ export async function doPhaseAdvance(upkeepPay: readonly UpkeepPay[] | undefined
       // 自分（ターン終了プレイヤー）のターン内一時状態をクリア
       // （ターン終了時に効果＝ドロー/コイン/場トラッシュ/トラッシュ→手札/フリップ復元 は上で解決済み）
       newMyState = clearTurnEndScopedState(clearEndingPlayerTurnState(clearEndOfTurnDelayedTriggers({
-        ...myEndState,
+        ...stepOneEND.state, // ①の結果（場を離れたシグニの【ソウル】がルリグトラッシュへ行った分などを落とさない）
         hand: myHandEND,
         deck: myDeckPreLimit,
         trash: myTrashAfterCoinCheck,

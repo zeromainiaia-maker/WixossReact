@@ -159,18 +159,20 @@ export async function confirmEndDiscard(c: PerformCtx, ui: EndDiscardUi): Promis
     }
     // turn_end_return_to_lrig_deck: 一時レゾナをルリグデッキへ戻す（§6.4 funnel・上と同じ関数）
     if (!my.end_turn_effects_resolved) {
-      const ret = resolveTurnEndLrigDeckReturn({ ...my, field: myFieldAfterCoinCheck });
+      const ret = resolveTurnEndLrigDeckReturn({ ...my, field: myFieldAfterCoinCheck, trash: myTrashAfterCoinCheck });
       if (ret.returned.length > 0) {
-        myFieldAfterCoinCheck = { ...myFieldAfterCoinCheck, signi: ret.state.field.signi };
+        myFieldAfterCoinCheck = { ...ret.state.field, beat_zone: [] };
+        myTrashAfterCoinCheck = ret.state.trash;
         myLrigDeckReturned2 = ret.returned;
         appendBattleLogs([`ターン終了時：${ret.returned.map(n => cardOf(battleCardMap, n)?.CardName ?? n).join('・')}をルリグデッキへ戻す`]);
       }
     }
     // turn_end_return_to_hand: 「ターン終了時、それを場から手札に戻す」（§6.4 O-10 続き509・上と同じ関数）
     if (!my.end_turn_effects_resolved) {
-      const rh = resolveTurnEndHandReturn({ ...my, field: myFieldAfterCoinCheck });
+      const rh = resolveTurnEndHandReturn({ ...my, field: myFieldAfterCoinCheck, trash: myTrashAfterCoinCheck });
       if (rh.returned.length > 0) {
-        myFieldAfterCoinCheck = { ...myFieldAfterCoinCheck, signi: rh.state.field.signi };
+        myFieldAfterCoinCheck = { ...rh.state.field, beat_zone: [] };
+        myTrashAfterCoinCheck = rh.state.trash;
         myHandReturnedEND2 = rh.returned;
         appendBattleLogs([`ターン終了時：${rh.returned.map(n => cardOf(battleCardMap, n)?.CardName ?? n).join('・')}を手札に戻す`]);
       }

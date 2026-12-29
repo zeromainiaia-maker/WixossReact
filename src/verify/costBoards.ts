@@ -151,7 +151,8 @@ function satisfy(c: Condition | undefined, m: Maker, b: Built, lrig: CardData, a
       return;
     }
     case 'EICHI_LEVEL_SUM': {
-      const rest = x.value - lvOf(m.card(b.self)); let left = rest;
+      const rest = x.value - (my.field.signi.some(z => z?.at(-1) === b.self) ? lvOf(m.card(b.self)) : 0);   // 場に無い札（トラッシュの【起】）のレベルは合計に入らない
+      let left = rest;
       for (const z of [0, 2]) { const l = Math.min(4, left); if (l <= 0) break; const g = m.pick({ cardType: 'シグニ', level: l, story: '英知' } as TargetFilter, 1); my.field.signi[z] = g.length ? g : m.pick({ cardType: 'シグニ', level: l }, 1); left -= l; }
       return;
     }

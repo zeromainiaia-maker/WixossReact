@@ -49,7 +49,7 @@
 | R-21 | ドローは2枚・**先攻1ターン目は1枚**（EN Draw phase・Play first） | `BattleScreen` `drawCount` | 👀 |
 | R-22 | 1枚目でデッキ0 → リフレッシュ → **2枚目は引かない**（EN Draw phase・Refresh） | `battleUtils.drawCards` | 👀 |
 | R-23 | **先攻1ターン目はアタックフェイズをスキップ**（EN Attack phase） | `attackStepPhase.ts` `resolveNextPhaseAfterMain`（人間の `doPhaseAdvance` と CPU のメインフェイズの出口が共通） | 🔴→✅（2026-09-17＝**CPU だけメインフェイズごと飛ばしていた**＝先攻1ターン目に CPU がシグニを出さなかった。golden `§5.6 C-9 R-23`／実機 `V-266`） |
-| R-24 | エナフェイズ＝手札1枚か場のシグニ1体を1回だけ（EN Ener phase） | `actions_done` の `ENERGY` | 👀 |
+| R-24 | エナフェイズ＝手札1枚か場のシグニ1体を1回だけ（EN Ener phase） | `actions_done` の `ENERGY`。場のシグニを置いたら「場を離れたとき」が誘発（公式FAQ `WX08-078`・`withLeaveTriggers`） | 👀 |
 | R-25 | グロウ＝**1ターン1回・レベルちょうど+1・ルリグタイプ共通**・グロウ条件（EN Grow） | `growLogic.listGrowCandidates` / `canGrowNow` | 👀 |
 | R-26 | エンドフェイズ＝①ターン終了時の効果 ②手札7枚以上なら6枚まで捨てる ③「このターン」終了（EN End phase） | `doPhaseAdvance` END 分岐 | 👀（順序のみ） |
 | R-27 | 「このターンを終了する」（強制終了）でも、**予約済みの追加ターン／相手のスキップは効く**はず | `turnScopedState.applyForcedTurnEnd` → `resolveTurnHandover`（通常のターン終了3経路と同じ判定） | 🔴→✅（**2026-09-17 ユーザー裁定＝「追加ターンを得た状態で強制終了を食らった場合、追加ターンを開始する」**。旧は `resolveTurnHandover` を見ず**常に交代**＝追加ターンが消えて相手のターンになっていた。アップを受けるのも `upPhaseRecipient` と同じ読み。`V-261`） |

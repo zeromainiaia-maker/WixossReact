@@ -137,7 +137,7 @@ import {useGameStartSetup, useSigniSummonFlow} from './battle/hooks/useSetupFlow
 import {useBattleSync} from './battle/hooks/useBattleSync';
 import {useCpuDriver} from './battle/hooks/useCpuDriver';
 import {payOnPlayCost} from './battle/onPlayCostPayment';
-import {withCostBoardTriggers} from './battle/costBoardTriggers';
+import {withCostBoardTriggers, withLeaveTriggers} from './battle/costBoardTriggers';
 import { applyExceedCostUsed, collectExceedCostTriggers, exceedPaidCardsOf } from './battle/exceedCostTriggers';
 import {effectResolving, handCardActions, opTrashCardActions, opLrigTrashCardActions, trashCardActions, energyCardActions, lrigDeckCardActions, signiZoneActions, lrigFieldActions, keyPieceActions, assistActions, type CardActionCtx, type CardActionHandlers, type FieldActionCtx, type FieldActionHandlers} from './battle/cardActions';
 import {makeBoardDiffCollector, type BoardDiffCollector} from './battle/controller/boardDiffTriggers';
@@ -212,6 +212,8 @@ import {canShowPrivateLog} from './battle/privateLogVisibility';
 import {stackResolverId} from './battle/stackResolver';
 import {refreshNoticeOf, type RefreshNoticeKind} from './battle/refreshNotice';
 import {RefreshNoticeModal} from './battle/modals/RefreshNoticeModal';
+import {isMyResponseArtsStep} from './battle/artsStepNotice';
+import {ArtsStepNoticeModal} from './battle/modals/ArtsStepNoticeModal';
 import {migrateMergedCardNums} from '../utils/mergedCardNums';
 import {freeZoneTokenNums, withLiverArtVariants} from './battle/freeZoneTokens';
 import {applyDebugAction, debugInstanceId, type DebugActionId} from './battle/debugActions';
@@ -2553,7 +2555,11 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
       if (!r.charged) return;
       appendBattleLogs(r.logs);
       const stateKey = isHost ? 'host_state' : 'guest_state';
-      await persist.commit(withEnergyAddedTriggers(bs, reduceBattle(bs, { type: 'WRITE_STATE', myKey: stateKey, myState: r.state }), mkTrigCtx));
+      // 🔴2026-12-29（報告 `63cc0fbd`）＝場のシグニを置いたら「場を離れたとき」が誘発する（旧＝何も集めていなかった）。
+      const left = withLeaveTriggers(mkTrigCtx(), { before: my, after: r.state, opponent: op, ownerId: user.id, cause: 'rule' });
+      await persist.commit(withEnergyAddedTriggers(bs, reduceBattle(bs, { type: 'WRITE_STATE', myKey: stateKey, myState: left.me,
+        opp: left.opponent !== op ? { key: isHost ? 'guest_state' : 'host_state', state: left.opponent } : undefined,
+        effectStack: left.entries.length > 0 ? (bs.effect_stack ? pushToStack(bs.effect_stack, left.entries) : initStack(user.id, left.entries)) : undefined }), mkTrigCtx));
     } finally {
       setLoading(false);
     }
@@ -4649,6 +4655,8 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
       {!glowIntro && <EffectInteractionModal key={pendingEffectKey ?? 'none'} ctx={modalCtx} effectSelectedNums={effectSelectedNums} setEffectSelectedNums={setEffectSelectedNums} selectedOptCost={selectedOptCost} setSelectedOptCost={setSelectedOptCost} selectedMultiChoiceIds={selectedMultiChoiceIds} setSelectedMultiChoiceIds={setSelectedMultiChoiceIds} lookReorderOrder={lookReorderOrder} setLookReorderOrder={setLookReorderOrder} lookReorderTrash={lookReorderTrash} setLookReorderTrash={setLookReorderTrash} lookReorderBottom={lookReorderBottom} setLookReorderBottom={setLookReorderBottom} rearrangeSlots={rearrangeSlots} setRearrangeSlots={setRearrangeSlots} handleEffectInteraction={handleEffectInteraction} handleSelectZoneForEffect={handleSelectZoneForEffect} handleSelectSigniZoneForEffect={handleSelectSigniZoneForEffect} handleSelectVirusZoneForEffect={handleSelectVirusZoneForEffect} handleRearrangeSigniConfirm={handleRearrangeSigniConfirm} handleAllocatePowerConfirm={handleAllocatePowerConfirm} />}
 
       {/* ===== 観戦表示＋終了ボタン ===== */}
+      {/* 🆕2026-12-29＝相手のターンの自分のアーツステップに入ったお知らせ（ステップの間だけ置く＝毎回1度出る） */}
+      {isMyResponseArtsStep(bs, user.id) && <ArtsStepNoticeModal resolving={effectResolving(bs)} />}
       <RefreshNoticeModal kind={refreshNotice} onClose={() => setRefreshNotice(null)} />
       <SystemOverlays ctx={modalCtx} setShowEndConfirm={setShowEndConfirm}
         onDebug={debugMode ? () => setShowDebug(true) : undefined} />

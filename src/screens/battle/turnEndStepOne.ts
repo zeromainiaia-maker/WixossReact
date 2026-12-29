@@ -1,3 +1,6 @@
+import type { TrigCtx } from '../../engine/triggerCollect';
+import type { StackEntry } from '../../types';
+import { withLeaveTriggers } from './costBoardTriggers';
 import { quotedNames } from '../../engine/movedNamesLog';
 import type { CardData, PlayerState } from '../../types';
 import { cardOf } from '../../engine/effectExecutor';
@@ -38,6 +41,7 @@ export function resolveTurnEndStepOne(endState: PlayerState, cardMap: Map<string
   let field = { ...endState.field, beat_zone: beat };
   let energy = endState.energy;
   let lrigDeckReturned: string[] = [];
+  let handReturned: string[] = [];
   /** 場を離れたシグニの【ソウル】の行き先（ルリグトラッシュ）。 */
   let lrigTrashExtra: string[] | null = null;
   // DRAW_AT_TURN_END: このターン終了時に引く（このシグニが場を離れていても引く）
@@ -84,19 +88,24 @@ export function resolveTurnEndStepOne(endState: PlayerState, cardMap: Map<string
   }
   // turn_end_return_to_lrig_deck: 一時レゾナをルリグデッキへ戻す
   if (!resolved) {
-    const ret = resolveTurnEndLrigDeckReturn({ ...endState, field });
+    // 🔴2026-12-30＝場を離れた結果を丸ごと受け取る（旧＝`field.signi` だけ写し、下のカード・【チャーム】【アクセ】が空のゾーンに残るか消えていた）。
+    const ret = resolveTurnEndLrigDeckReturn({ ...endState, hand, deck, trash, field, energy, lrig_trash: lrigTrashExtra ?? endState.lrig_trash });
     if (ret.returned.length > 0) {
-      field = { ...field, signi: ret.state.field.signi };
+      ({ hand, trash } = ret.state);
+      field = { ...ret.state.field, beat_zone: beat };
+      lrigTrashExtra = ret.state.lrig_trash;
       lrigDeckReturned = ret.returned;
       logs.push(`ターン終了時：${ret.returned.map(nameOf).join('・')}をルリグデッキへ戻す`);
     }
   }
   // turn_end_return_to_hand: 「ターン終了時、それを場から手札に戻す」（手札上限チェックより前に手札へ）
   if (!resolved) {
-    const rh = resolveTurnEndHandReturn({ ...endState, field });
+    const rh = resolveTurnEndHandReturn({ ...endState, hand, deck, trash, field, energy, lrig_trash: lrigTrashExtra ?? endState.lrig_trash });
     if (rh.returned.length > 0) {
-      field = { ...field, signi: rh.state.field.signi };
-      hand = [...hand, ...rh.returned];
+      ({ hand, trash } = rh.state);
+      field = { ...rh.state.field, beat_zone: beat };
+      lrigTrashExtra = rh.state.lrig_trash;
+      handReturned = rh.returned;
       logs.push(`ターン終了時：${rh.returned.map(nameOf).join('・')}を手札に戻す`);
     }
   }
@@ -126,6 +135,8 @@ export function resolveTurnEndStepOne(endState: PlayerState, cardMap: Map<string
         ? { lrig_deck: [...endState.lrig_deck, ...lrigDeckReturned], turn_end_return_to_lrig_deck: undefined, last_summoned_resonas: undefined }
         : {}),
       pending_exile_nums: undefined,
+      // 果たした予約だけを外す（誘発の解決中に同じカードが場に戻っても、二度は戻さない）。残りの失効は turn-scoped レジストリ。
+      ...(handReturned.length > 0 ? { turn_end_return_to_hand: endState.turn_end_return_to_hand?.filter(n => !handReturned.includes(n)) } : {}),
       turn_end_draw_count: undefined,
       coin_condition_signi_instances: undefined, turn_end_field_trash_targets: undefined, turn_end_energy_trash_targets: undefined,
       end_turn_effects_resolved: true,
@@ -154,4 +165,17 @@ export function resolveTurnEndForOtherPlayer(state: PlayerState, cardMap: Map<st
     },
     logs: r.logs,
   };
+}
+
+/**
+ * 🆕2026-12-29＝**①の予約で場を離れたシグニの誘発**（ターンを終える側・相手側の両方）。人間（`phaseAdvance`）と CPU（`cpuTurn`）が同じ1本を呼ぶ。
+ * 🔴旧＝「ターン終了時、それを場からトラッシュに置く／手札に戻す／ルリグデッキに戻す／除外する」では「場を離れたとき」も「トラッシュに置かれたとき」も誘発しなかった。
+ */
+export function turnEndLeaveTriggers(
+  trigCtx: TrigCtx,
+  ender: { before: PlayerState; after: PlayerState; id: string }, other: { before: PlayerState; after: PlayerState; id: string },
+): { ender: PlayerState; other: PlayerState; entries: StackEntry[] } {
+  const a = withLeaveTriggers(trigCtx, { before: ender.before, after: ender.after, opponent: other.after, ownerId: ender.id, cause: 'effect' });
+  const b = withLeaveTriggers(trigCtx, { before: other.before, after: a.opponent, opponent: a.me, ownerId: other.id, cause: 'effect' });
+  return { ender: b.opponent, other: b.me, entries: [...a.entries, ...b.entries] };
 }
