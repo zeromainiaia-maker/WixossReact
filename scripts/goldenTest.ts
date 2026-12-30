@@ -13,7 +13,7 @@ import { activationGlowPlace, glowSpotOf, latestActivation, markActivation } fro
 import { acceExcessOf, trashExcessAcce } from '../src/screens/battle/acceExcess';
 import { lrigTypeClashOf, trashAssistLrigs } from '../src/screens/battle/lrigTypeClash';
 import { cheerAttackTargets, pickCheerAttackTarget } from '../src/screens/battle/cheerAttack';
-import { RESCUE_ACTIONS, rescueConsentLines, shouldRunRescue, applyRescuePlan, previewRescuePlan, rescueActionOf, rescueChoices, rescueOpText, type RescueOp } from '../src/screens/battle/rescueActions';
+import { RESCUE_ACTIONS, rescueConsentLines, rescueCreatePool, rescueMustWait, shouldRunRescue, applyRescuePlan, previewRescuePlan, rescueActionOf, rescueChoices, rescueOpText, type RescueOp } from '../src/screens/battle/rescueActions';
 import { applyDebugAction, debugCandidates, debugDeclarePool, debugInstanceId, DEBUG_ACTIONS } from '../src/screens/battle/debugActions';
 import { parseDebugFrameParams, debugFrameUrl, DEBUG_GUEST_ID, debugFrameFit, debugFrameSlot, initialDebugLayout, DEBUG_FRAME_MIN_WIDTH, DEBUG_SIDE_TOP_PAD } from '../src/utils/debugBattle';
 import { performEnergyCharge } from '../src/screens/battle/controller/performEnergyCharge';
@@ -108710,7 +108710,7 @@ test('2026-12-30 救済操作：複数の操作をまとめて実行し、相手
   const bad = applyRescuePlan(board(), [{ action: 'my-DRAW', count: 1 }, { action: 'my-HAND_TO_TRASH', picks: ['nope'] }], cm);
   ok(!bad.ok && bad.failedAt === 1, '置き場に無いカードの操作が通った');
   // 全操作＝カードが増えも減りもしない・押せて何も起きない操作が無い
-  for (const a of RESCUE_ACTIONS) {
+  for (const a of RESCUE_ACTIONS.filter(x => x.kind !== 'create')) {
     const ch = rescueChoices(previewRescuePlan(board(), [], cm), a, cm);
     ok(!ch.blocked, `${a.id} が選べない: ${ch.blocked}`);
     const b = board();
@@ -108759,8 +108759,23 @@ test('2026-12-30 救済操作：複数の操作をまとめて実行し、相手
   // 同意の文＝読む人の視点・申請者の手札とデッキは名前を出さない（公開の場所へ動かすときだけ出す）
   eq(rescueConsentLines([{ action: 'my-HAND_TO_LIFE', picks: ['mH1'] }, { action: 'my-HAND_TO_TRASH', picks: ['mH1'] }, { action: 'op-SIGNI_DOWN', picks: ['oS1'] }], cm).join('|'),
     '相手の手札：ライフクロスに加える 1枚|相手の手札：捨てる 《名mH1》|自分の場のシグニ：ダウンする 《名oS1》', '同意の文');
-  ok(/if \(isCpuBattle\) return runRescue\(ops\);/.test(bsSrc) && (bsSrc.match(/runRescue\(/g) ?? []).length === 2, '🔴同意なしに救済操作を実行する経路がある');
-  ok(/const runRescue[\s\S]{0,900}persist\.fetchState\(\)[\s\S]{0,900}applyRescuePlan/.test(bsSrc), '🔴救済操作が古い盤面へ書き込む');
+  ok(bsSrc.includes("status: isCpuBattle ? 'ACCEPTED' : 'PENDING', at: new Date().toISOString(), rescue: ops") && (bsSrc.match(/runRescueStep\(/g) ?? []).length === 1, '🔴同意なしに救済操作を実行する経路がある');
+  // 上から順番に1件ずつ＝前の操作で始まった効果の解決を待つ。始めた時点で止まっていた効果は待たない
+  const quiet = { pending_effect: null, effect_stack: null, pending_spell: null, host_state: side('m'), guest_state: side('o') } as never as Parameters<typeof rescueMustWait>[1];
+  const going = { ...req, status: 'ACCEPTED' as const, started: true }, busy = { ...quiet, effect_stack: {} as never };
+  ok(!rescueMustWait(going, quiet) && rescueMustWait(going, busy), '🔴発動した効果の解決を待たずに次の操作へ進む');
+  ok(!rescueMustWait({ ...going, noWait: true }, busy) && !rescueMustWait({ ...going, started: false }, busy), '🔴止まった効果を待ち続けて救済できない');
+  // カードの生成＝手札はシグニ・スペル、ルリグデッキはそれ以外。作ったカードは後の予約で使える・名前は相手に出さない
+  const gen = [['G1', 'シグニ'], ['G2', 'スペル'], ['G3', 'アーツ'], ['G4', 'トークン'], ['G5', 'アーツ/クラフト'], ['G6', 'ルリグ']].map(([CardNum, Type]) => ({ CardNum, Type, CardName: `名${CardNum}` } as unknown as CardData));
+  const toHand = rescueActionOf('my-CREATE_TO_HAND')!, toLrig = rescueActionOf('my-CREATE_TO_LRIG_DECK')!;
+  eq(rescueCreatePool([...gen, gen[0]], toHand).map(c => c.CardNum).join(), 'G1,G2', '手札に生成できるカード');
+  eq(rescueCreatePool(gen, toLrig).map(c => c.CardNum).join(), 'G3,G5,G6', 'ルリグデッキに生成できるカード');
+  const gm = new Map([...cm, ...gen.map(c => [c.CardNum, c] as const)]);
+  const made = applyRescuePlan(board(), [{ action: toHand.id, created: 'G1#d1' }, { action: 'my-HAND_TO_FIELD', picks: ['G1#d1'], zone: 1 }, { action: toLrig.id, created: 'G3#d2' }], gm);
+  ok(made.ok && made.board.my.field.signi[1]?.[0] === 'G1#d1' && made.board.my.lrig_deck.includes('G3#d2'), '生成したカードが使えない');
+  ok(made.ok && !made.logs[0].includes('《') && !rescueConsentLines([{ action: toHand.id, created: 'G1#d1' }], gm)[0].includes('《'), '🔴生成したカードの名前が相手に見える');
+  ok(!applyRescuePlan(board(), [{ action: toHand.id, created: 'G3#d1' }], gm).ok, 'アーツを手札に生成できた');
+  ok(/const runRescueStep[\s\S]{0,1400}persist\.fetchState\(\)[\s\S]{0,900}applyRescuePlan/.test(bsSrc), '🔴救済操作が古い盤面へ書き込む');
 });
 
 test('2026-12-16 デバッグ対戦：1P・2P の並べ方（縦／横）と手札まで収める縮小・CPU デッキのタブ', () => {

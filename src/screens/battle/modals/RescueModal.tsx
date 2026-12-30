@@ -1,5 +1,5 @@
 // 🆕2026-12-30（ユーザー要望）＝「終了」のダイアログから開く**救済操作**。
-//   操作を選ぶ →（カード・枚数・ゾーンを選ぶ）→ 予約に追加、を繰り返し、最後に「まとめて実行」で一度に盤面へ反映する。
+//   操作を選ぶ →（カード・枚数・ゾーンを選ぶ）→ 予約に追加、を繰り返し、最後に「上から順に実行」で1件ずつ盤面へ反映する（実行は `BattleScreen`）。
 //   盤面の書き換えと、相手の非公開領域を見せない決まりは `battle/rescueActions.ts`（純関数）。
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -7,9 +7,12 @@ import { C } from '../../../components/BoardComponents';
 import { cardOf } from '../../../engine/execUtils';
 import type { CardData } from '../../../types';
 import { PEEK_UI_ATTR } from '../ChoicePeek';
+import { cardNameMatchesQuery } from '../../../utils/cardTexts';
+import { debugInstanceId } from '../debugActions';
 import { backdropCancel } from '../modalBackdrop';
 import { PICK_SIZE, confirmColor, pickCardStyle } from '../pickStyle';
-import { RESCUE_ACTIONS, previewRescuePlan, rescueActionOf, rescueChoices, rescueFreeZones, rescueOpText, type RescueBoard, type RescueOp, type RescueSide } from '../rescueActions';
+import { RESCUE_ACTIONS, previewRescuePlan, rescueActionOf, rescueChoices, rescueCreatePool, rescueFreeZones, rescueOpText, type RescueBoard, type RescueOp, type RescueSide } from '../rescueActions';
+import { CARD_SIZE } from '../cardSizes';
 import { CardThumb } from './CardThumb';
 import { CancelButton, MODAL_BUTTONS, MODAL_CONFIRM, ModalTitle } from './ModalParts';
 import { PickMark } from './PickMark';
@@ -21,6 +24,12 @@ interface Props {
   board: RescueBoard;
   cardMap: Map<string, CardData>;
   busy: boolean;
+  isHost: boolean;
+  /** 生成するカードの検索範囲（全カード）と、検索する前に並べるカード（自分のデッキの番号）。 */
+  allCards: CardData[];
+  deckNums: readonly string[];
+  /** 最初から入れておく予約（途中で止まったときの残り）。 */
+  initialOps: RescueOp[];
   /** 相手の同意が要るか（CPU 対戦は不要）。 */
   needsConsent: boolean;
   /** 予約をまとめて実行する（同意が要るなら申請を送る）。失敗したら理由を返す（盤面は変わっていない）。⚠実行が済むまで予約は消さない＝断られたら直して出し直せる（消すのは呼び手が `key` を変える）。 */
@@ -32,9 +41,10 @@ const flat: React.CSSProperties = {
 };
 const note: React.CSSProperties = { margin: 0, color: C.textDim, fontSize: 12, textAlign: 'center' };
 
-export function RescueModal({ open, onClose, board, cardMap, busy, needsConsent, onExecute }: Props) {
+export function RescueModal({ open, onClose, board, cardMap: baseMap, busy, isHost, allCards, deckNums, initialOps, needsConsent, onExecute }: Props) {
   const [side, setSide] = useState<RescueSide>('my');
-  const [ops, setOps] = useState<RescueOp[]>([]);
+  const [ops, setOps] = useState<RescueOp[]>(initialOps);
+  const [query, setQuery] = useState('');
   const [actionId, setActionId] = useState<string | null>(null);
   const [picks, setPicks] = useState<string[]>([]);
   const [count, setCount] = useState(1);
@@ -44,9 +54,12 @@ export function RescueModal({ open, onClose, board, cardMap, busy, needsConsent,
   if (!open) return null;
 
   const loading = busy || running;
+  // 生成するカードは対戦のカードの表にまだ無い＝足してから見込みを作る。
+  const createdCards = ops.flatMap(o => (o.created ? allCards.find(c => c.CardNum === o.created!.split('#')[0]) ?? [] : []));
+  const cardMap = createdCards.length > 0 ? new Map([...baseMap, ...createdCards.map(c => [c.CardNum, c] as const)]) : baseMap;
   const preview = previewRescuePlan(board, ops, cardMap);
   const act = actionId ? rescueActionOf(actionId) : undefined;
-  const reset = () => { setActionId(null); setPicks([]); setCount(1); setZone(null); };
+  const reset = () => { setActionId(null); setPicks([]); setCount(1); setZone(null); setQuery(''); };
   const close = () => { reset(); setError(null); onClose(); };
   const add = (op: RescueOp) => { setOps(o => [...o, op]); setError(null); reset(); };
   const execute = async () => {
@@ -65,7 +78,7 @@ export function RescueModal({ open, onClose, board, cardMap, busy, needsConsent,
     const failed = preview.failedAt;
     body = (
       <>
-        <p style={note}>効果が正しく動かなかったときに、盤面を直して対戦を続けるための操作です。いくつでも予約して、一度に実行できます。{needsConsent && '相手が同意すると実行されます。動かした先が公開の場所なら、カードの名前は申請したときに相手に見えます。'}【出】やライフバーストは発動しません（「エナゾーンに置かれたとき」など、一部の【自】は発動します）。行った操作は相手のログにも出ます。</p>
+        <p style={note}>効果が正しく動かなかったときに、盤面を直して対戦を続けるための操作です。いくつでも予約でき、上から順番に1つずつ実行します。{needsConsent && '相手が同意すると実行されます。動かした先が公開の場所なら、カードの名前は申請したときに相手に見えます。'}【出】やライフバーストは発動しません（「エナゾーンに置かれたとき」など、一部の【自】は発動します）。行った操作は相手のログにも出ます。</p>
         <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
           {(['my', 'op'] as const).map(s => (
             <button key={s} data-testid={`rescue-side-${s}`} aria-pressed={side === s} onClick={() => setSide(s)}
@@ -111,10 +124,33 @@ export function RescueModal({ open, onClose, board, cardMap, busy, needsConsent,
         <CancelButton testId="rescue-close" onClick={close} loading={running} label="戻る" />
         <button data-testid="rescue-execute" disabled={!ready} onClick={() => { void execute(); }}
           style={{ ...MODAL_CONFIRM, borderRadius: 8, border: 'none', fontWeight: 'bold', color: C.text, backgroundColor: confirmColor(ready), cursor: ready ? 'pointer' : 'default' }}>
-          {running ? (needsConsent ? '送信中...' : '実行中...') : `${needsConsent ? '相手に確認' : 'まとめて実行'}${ops.length > 0 ? `（${ops.length}件）` : ''}`}
+          {running ? (needsConsent ? '送信中...' : '実行中...') : `${needsConsent ? '相手に確認' : '上から順に実行'}${ops.length > 0 ? `（${ops.length}件）` : ''}`}
         </button>
       </>
     );
+  } else if (act.kind === 'create') {
+    title = `自分の${act.group}：${act.label}`;
+    const q = query.trim(), inDeck = new Set(deckNums);
+    const pool = rescueCreatePool(allCards, act);
+    const hits = (q ? pool.filter(c => cardNameMatchesQuery(c.CardName ?? '', q, c.CardNum) || c.CardNum.toLowerCase() === q.toLowerCase()) : pool.filter(c => inDeck.has(c.CardNum))).slice(0, 80);
+    body = (
+      <>
+        <p style={note}>消えてしまったカードを作り直します。作ったカードの名前は相手に見えません。</p>
+        <input data-testid="rescue-create-query" value={query} onChange={e => setQuery(e.target.value)} placeholder="名前・番号で検索（空＝自分のデッキ）"
+          style={{ padding: '8px 10px', borderRadius: 6, border: C.borderUIMid, backgroundColor: '#000', color: C.text, fontSize: 14 }} />
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 4, overflowY: 'auto', minHeight: 90 }}>
+          {hits.map(c => (
+            <div key={c.CardNum} role="button" data-testid="rescue-create-hit" style={{ ...flat, display: 'flex', alignItems: 'center', gap: 8, padding: 4 }}
+              onClick={() => add({ action: act.id, created: debugInstanceId(c.CardNum, isHost, Date.now()) })}>
+              <CardThumb card={c} style={{ ...CARD_SIZE.list, flexShrink: 0, borderRadius: 3 }} loading="lazy" />
+              <span>{c.CardName}<span style={{ color: C.textDim, fontSize: 11, marginLeft: 6 }}>{c.CardNum}・{c.Type}</span></span>
+            </div>
+          ))}
+          {hits.length === 0 && <p style={note}>見つかりません</p>}
+        </div>
+      </>
+    );
+    footer = <CancelButton testId="rescue-back" onClick={reset} label="戻る" />;
   } else {
     title = `${act.side === 'my' ? '自分' : '相手'}の${act.group}：${act.label}`;
     const ch = rescueChoices(preview, act, cardMap);

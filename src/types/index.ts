@@ -3033,6 +3033,10 @@ export interface RewindRequest {
   at: string;
   /** 🆕2026-12-30＝**救済操作の申請**なら予約した操作（申請者の視点）。無ければ「手を戻す」。`ACCEPTED`＝同意済み・申請者の画面が実行する。 */
   rescue?: import('../screens/battle/rescueActions').RescueOp[];
+  /** 救済操作を1件以上実行した（`rescue` は残り）。 */
+  started?: boolean;
+  /** 始めた時点で効果が解決の途中だった＝解決を待たずに進める（止まった効果を待ち続けないため）。 */
+  noWait?: boolean;
   /** 同意のあとに実行できなかった理由（`DECLINED` と一緒に入れる）。 */
   reason?: string;
 }

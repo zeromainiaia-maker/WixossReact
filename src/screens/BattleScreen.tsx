@@ -43,7 +43,7 @@ import {displayLogLines} from './battle/logText';
 import {BattleLogPanel} from './battle/BattleLogPanel';
 import {readBattleSettings} from '../utils/battleSettings';
 import {resolveRewindTarget, rewindLogCount, shouldAskRewindConsent, isMyRewindPending} from './battle/rewind';
-import {RewindConsentDialog, RewindWaitDialog} from './battle/modals/RewindDialogs';
+import {RescueProgress, RewindConsentDialog, RewindWaitDialog} from './battle/modals/RewindDialogs';
 
 interface Props {
   user: User;
@@ -222,7 +222,7 @@ import {migrateMergedCardNums} from '../utils/mergedCardNums';
 import {freeZoneTokenNums, withLiverArtVariants} from './battle/freeZoneTokens';
 import {applyDebugAction, debugInstanceId, type DebugActionId} from './battle/debugActions';
 import {DebugActionsModal} from './battle/modals/DebugActionsModal';
-import {applyRescuePlan, rescueConsentLines, rescueOpText, shouldRunRescue, type RescueOp} from './battle/rescueActions';
+import {applyRescuePlan, rescueConsentLines, rescueBoardBusy, rescueMustWait, rescueOpText, shouldRunRescue, type RescueOp} from './battle/rescueActions';
 import {RescueModal} from './battle/modals/RescueModal';
 
 // ─── メインコンポーネント ────────────────────────────────────────────
@@ -848,6 +848,8 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
     // 解決待ちのスペル/効果は一時的にどのゾーンにも属さない（pending_spell は hand から除かれ pending に保持）。
     // この瞬間に effectsMap から脱落すると handleCutinPass で spellEff=undefined となり効果が no-op 化するため、
     // pending_spell.card_num と pending_effect.sourceCardNum も明示的にロード対象へ含める。
+    // 🆕2026-12-30＝救済操作で生成するカード（まだどのゾーンにも無い）。
+    for (const o of bs?.rewind_request?.rescue ?? []) if (o.created) nums.add(getCardNum(o.created));
     if (bs?.pending_spell?.card_num) nums.add(getCardNum(bs.pending_spell.card_num));
     if (bs?.pending_effect?.sourceCardNum) nums.add(getCardNum(bs.pending_effect.sourceCardNum));
     for (const n of pendingEffectCardNums(bs?.pending_effect)) nums.add(n);
@@ -2231,33 +2233,40 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
   // ══════════ 「救済操作」（2026-12-30 ユーザー要望・中身は `battle/rescueActions.ts`） ══════════
   // 🔑**相手の同意が要る**（ユーザー決定）＝申請は「手を戻す」と同じ共有スロット（`rewind_request`）に載せる＝同時に2つ走らない。
   //   申請（PENDING）→ 相手が同意（ACCEPTED）→ **申請した本人の画面が**実行して申請を消す（ログの視点が申請者のまま書ける）。CPU 対戦は同意なし。
-  const [rescueRound, setRescueRound] = useState(0);   // 実行が済むたびに進める＝予約を空にする
+  //   🔑**上から順番に1件ずつ書き込む**（ユーザー決定）＝残りは申請の `rescue` に持つ＝読み込み直しても続きから進む。
+  /** 救済操作の窓に入れておく予約。`n` を進めると窓を作り直す（済んだら空・途中で止まったら残り）。 */
+  const [rescueSeed, setRescueSeed] = useState<{ n: number; ops: RescueOp[] }>({ n: 0, ops: [] });
+  const seedRescue = (ops: RescueOp[]) => setRescueSeed(s => ({ n: s.n + 1, ops }));
+  const [rescueTick, setRescueTick] = useState(0);
   const rescueRunRef = useRef<string | null>(null);
   const rescueCancelledRef = useRef<string | null>(null);
-  /**
-   * 予約をまとめて1回で書き込む。予約・同意の間に相手が動いていることがある＝**直前に読み直した盤面**へ当て、変えた側だけを書く。
-   * 1つでも通らなければ何も書かない。`at`＝同意済みの申請の時刻（同じ申請がまだ生きているときだけ実行する）。
-   */
-  const runRescue = async (ops: RescueOp[], at?: string): Promise<string | null> => {
+  const rescueStepKey = (r: NonNullable<BattleStateRow['rewind_request']>) => `${r.at}:${r.rescue?.length ?? 0}`;
+  /** 先頭の1件を**直前に読み直した盤面**へ当て、変えた側と残りの予約を同じ書き込みで書く。 */
+  const runRescueStep = async (key: string) => {
     setLoading(true);
     try {
       const { data, error } = await persist.fetchState();
-      if (error || !data) return `盤面を読み込めませんでした: ${error?.message ?? ''}`;
-      const row = normalizeBattleRow(data);
-      if (at && !(row.rewind_request?.at === at && shouldRunRescue(row.rewind_request, user.id))) return null;
+      if (error || !data) { rescueRunRef.current = null; setTimeout(() => setRescueTick(t => t + 1), 1000); return; }
+      const row = normalizeBattleRow(data), req = row.rewind_request;
+      // 中止された・もう進んでいる／読み直したら効果の解決が始まっていた＝その盤面を反映して待つ。
+      if (!req?.rescue?.length || !shouldRunRescue(req, user.id) || rescueStepKey(req) !== key || rescueMustWait(req, row)) { rescueRunRef.current = null; setBs(row); return; }
+      const [op, ...rest] = req.rescue;
       const [myKey, opKey] = user.id === row.host_id ? ['host_state', 'guest_state'] as const : ['guest_state', 'host_state'] as const;
-      const r = applyRescuePlan({ my: row[myKey], op: row[opKey] }, ops, battleCardMap);
-      if (!r.ok) return `盤面が変わったため、${r.failedAt + 1}番目の操作を実行できませんでした（何も変えていません）`;
-      const res = await persist.commit({
+      const r = applyRescuePlan({ my: row[myKey], op: row[opKey] }, [op], battleCardMap);
+      const res = r.ok ? await persist.commit({
         ...reduceBattle(row, { type: 'WRITE_STATES', states: {
           ...(r.board.my !== row[myKey] ? { [myKey]: r.board.my } : {}), ...(r.board.op !== row[opKey] ? { [opKey]: r.board.op } : {}),
         } }),
-        ...(at ? { rewind_request: null } : {}),
-      });
-      if (res.error) return `書き込みに失敗しました: ${res.error.message}`;
-      appendBattleLogs(r.logs.map(l => `[救済操作] ${l}`));
-      setRescueRound(n => n + 1);
-      return null;
+        rewind_request: rest.length > 0 ? { ...req, rescue: rest, started: true, noWait: req.started ? req.noWait : rescueBoardBusy(row) } : null,
+      }) : null;
+      if (r.ok && !res?.error) {
+        appendBattleLogs(r.logs.map(l => `[救済操作] ${l}`));
+        if (rest.length === 0) seedRescue([]);
+        return;
+      }
+      seedRescue(req.rescue);
+      await writeRewindRequest({ ...req, status: 'DECLINED',
+        reason: `${res?.error ? `書き込みに失敗しました（${res.error.message}）` : '今の盤面では次の操作を実行できません'}。${req.started ? 'ここで止めました。残りの操作：' : 'まだ何も変えていません。'}` });
     } finally {
       setLoading(false);
     }
@@ -2265,11 +2274,10 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
   const requestRescue = async (ops: RescueOp[]): Promise<string | null> => {
     if (loading) return '処理中です。少し待ってからもう一度押してください';
     if (cpuRunningRef.current) return 'CPUが操作しています。少し待ってからもう一度押してください';
-    if (isCpuBattle) return runRescue(ops);
     const { data } = await persist.fetchState();
     const cur = data?.rewind_request;
     if (cur && (cur.status === 'PENDING' || cur.status === 'ACCEPTED')) return 'ほかの申請の返事を待っています。それが済んでから送ってください';
-    return writeRewindRequest({ by: user.id, logNo: 0, stateNo: 0, text: '救済操作', status: 'PENDING', at: new Date().toISOString(), rescue: ops });
+    return writeRewindRequest({ by: user.id, logNo: 0, stateNo: 0, text: '救済操作', status: isCpuBattle ? 'ACCEPTED' : 'PENDING', at: new Date().toISOString(), rescue: ops });
   };
   /** 相手の救済操作に同意する（取り消された申請には同意しない）。 */
   const acceptRescue = async () => {
@@ -2280,16 +2288,29 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
     else if (data) setBs(data);
     setRewindBusy(false);
   };
+  /** 救済操作の申請を取り消す・途中で中止する（残りの予約は窓に戻す）。 */
+  const cancelRescue = () => {
+    if (!rewindReq) return;
+    rescueCancelledRef.current = rewindReq.at;
+    if (rewindReq.started && rewindReq.rescue) seedRescue(rewindReq.rescue);
+    void writeRewindRequest(null);
+  };
   useEffect(() => {
-    if (!rewindReq?.rescue || !shouldRunRescue(rewindReq, user.id) || loading || rescueRunRef.current === rewindReq.at) return;
+    if (!bs || loading || !rewindReq?.rescue || !shouldRunRescue(rewindReq, user.id)) return;
     if (!ownCommitsArrived(bs)) return;   // 自分の書き込みが手元に届くまで待つ
-    rescueRunRef.current = rewindReq.at;
+    const key = rescueStepKey(rewindReq);
+    if (rescueRunRef.current === key) return;
     // 取り消しと同意がすれ違った＝実行せずに片付ける。
-    if (rescueCancelledRef.current === rewindReq.at) { void writeRewindRequest(null); return; }
-    void runRescue(rewindReq.rescue, rewindReq.at).then(err => {
-      if (err) void writeRewindRequest({ ...rewindReq, status: 'DECLINED', reason: err });
-    });
-  }, [rewindReq?.status, rewindReq?.at, loading]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (rescueCancelledRef.current === rewindReq.at) { rescueRunRef.current = key; void writeRewindRequest(null); return; }
+    if (rescueMustWait(rewindReq, bs)) return;   // 解決が終われば盤面が変わってまた来る
+    // 🔑盤面が変わるたびに数え直す＝前の操作によるルール処理（パワー0・リフレッシュなど）が落ち着いてから次へ進む。
+    const id = setTimeout(() => {
+      if (cpuRunningRef.current) { setRescueTick(t => t + 1); return; }
+      rescueRunRef.current = key;
+      void runRescueStep(key);
+    }, rewindReq.started ? 900 : 100);
+    return () => clearTimeout(id);
+  }, [bs, rewindReq, loading, rescueTick]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!bs) return (
     <div style={{ height: '100vh', display: 'flex', justifyContent: 'center', alignItems: 'center', backgroundColor: C.bgSetup, color: C.text }}>
@@ -4447,7 +4468,8 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
         busy={rewindBusy} onAccept={rewindReq?.rescue ? acceptRescue : acceptRewind} onDecline={declineRewind} />
       <RewindWaitDialog req={(rewindReq && rewindReq.by === user.id && (isMyRewindPending(rewindReq, user.id) || rewindReq.status === 'DECLINED')) ? rewindReq : null}
         rescueLines={rewindReq?.rescue?.map(o => rescueOpText(o, battleCardMap))}
-        onCancel={() => { rescueCancelledRef.current = rewindReq?.at ?? null; void writeRewindRequest(null); }} />
+        onCancel={cancelRescue} />
+      {rewindReq?.rescue && rewindReq.status === 'ACCEPTED' && <RescueProgress rest={rewindReq.rescue.length} onStop={rewindReq.by === user.id ? cancelRescue : undefined} />}
 
       {/* グロウ選択モーダル */}
       <GrowModal ctx={modalCtx} showGrowModal={showGrowModal} setShowGrowModal={setShowGrowModal} pendingGrowCard={pendingGrowCard} setPendingGrowCard={setPendingGrowCard} selectedGrowCost={selectedGrowCost} setSelectedGrowCost={setSelectedGrowCost} freeGrowFilter={freeGrowFilter} setFreeGrowFilter={setFreeGrowFilter} growCandidates={growCandidates} currentLrigLevel={currentLrigLevel} executeGrow={executeGrow} toggleGrowCostCard={toggleGrowCost} growPayDiscard={growPayDiscard} toggleGrowPayDiscard={toggleGrowPayDiscard} />
@@ -4764,7 +4786,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
         onDebug={debugMode ? () => setShowDebug(true) : undefined} />
       {debugMode && <DebugActionsModal open={showDebug} onClose={() => setShowDebug(false)} my={my} cardMap={battleCardMap}
         allCards={debugPoolCards ?? cards} busy={loading} onApply={(id, pick, declared) => { void handleDebugAction(id, pick, declared); }} />}
-      <RescueModal key={rescueRound} needsConsent={!isCpuBattle} open={showRescue} onClose={() => setShowRescue(false)} board={{ my, op }} cardMap={battleCardMap} busy={loading} onExecute={requestRescue} />
+      <RescueModal key={rescueSeed.n} initialOps={rescueSeed.ops} isHost={isHost} allCards={debugPoolCards ?? cards} deckNums={[...(myDeckData?.main_deck ?? []), ...(myDeckData?.lrig_deck ?? [])]} needsConsent={!isCpuBattle} open={showRescue} onClose={() => setShowRescue(false)} board={{ my, op }} cardMap={battleCardMap} busy={loading} onExecute={requestRescue} />
       {/* 🆕2026-12-01＝選択画面を一時的に閉じて盤面を見る（閉じている間は他の操作を止める） */}
       <ChoicePeek right={debugMode ? 180 : 104} />
       {/* 🆕2026-12-22＝選択画面・支払い画面のカードの拡大表示（開くのは `modals/CardThumb.tsx`） */}

@@ -24,6 +24,8 @@ export function cpuShouldAct(bs: BattleStateRow | null): boolean {
   if (burstDeclareWaiting(bs.guest_state, bs) || burstDeclareWaiting(bs.host_state, bs)) return false;
   // 人間がライフバースト処理中は CPU 停止。
   if (bs.host_state?.field?.check) return false;
+  // 🆕救済操作を順番に実行している間は動かない（操作の間に CPU の手が挟まらないように）。CPU のチェックゾーンの処理だけは進める。
+  if (bs.rewind_request?.rescue && bs.rewind_request.status === 'ACCEPTED' && !bs.guest_state?.field?.check) return false;
   const cpuSt = bs.guest_state;
   const isCpuTurn = bs.active_user_id === CPU_PLAYER_ID;
   // ATTACK_ARTS_OP は CPU がターンプレイヤーのとき人間が担当。
@@ -84,6 +86,7 @@ export function cpuBattleKey(r: BattleStateRow | null): string {
   return JSON.stringify([
     r.global_phase, r.turn_phase, r.turn_count, r.active_user_id,
     r.host_state, r.guest_state, r.effect_stack ?? null, r.pending_effect ?? null, r.pending_spell ?? null,
+    r.rewind_request?.rescue && r.rewind_request.status === 'ACCEPTED' ? 1 : 0,   // 救済操作の間は止まる＝終わったら起動し直す
   ]);
 }
 

@@ -6,6 +6,7 @@
 // ⚠**申請は部屋に1つ**（`battle_states.rewind_request`）＝2つ同時に走らせない。
 import { createPortal } from 'react-dom';
 import { C } from '../../../components/BoardComponents';
+import { PEEK_UI_ATTR } from '../ChoicePeek';
 import type { RewindRequest } from '../../../types';
 
 const overlay: React.CSSProperties = {
@@ -51,7 +52,7 @@ export function RewindConsentDialog(p: {
           {p.req.logNo}手目: {p.req.text || '（ログ本文なし）'}
         </p>}
         <p style={{ color: C.textDimmer, fontSize: 11, margin: '0 0 18px' }}>
-          {p.rescueLines ? '同意すると、この操作がまとめて実行されます' : '同意すると、両者の盤面がその時点に戻ります（ログは残ります）'}
+          {p.rescueLines ? '同意すると、上から順番に1つずつ実行されます' : '同意すると、両者の盤面がその時点に戻ります（ログは残ります）'}
         </p>
         <div style={{ display: 'flex', gap: 10 }}>
           <button data-testid="rewind-decline" onClick={p.onDecline} disabled={p.busy}
@@ -62,6 +63,18 @@ export function RewindConsentDialog(p: {
           </button>
         </div>
       </div>
+    </div>,
+    document.body,
+  );
+}
+
+/** 救済操作を順番に実行している間の帯。途中で発動した効果に答えられるよう、画面は覆わない。 */
+export function RescueProgress(p: { rest: number; /** 申請した本人だけ中止できる */ onStop?: () => void }) {
+  return createPortal(
+    <div data-testid="rescue-progress" {...{ [PEEK_UI_ATTR]: '' }} style={{ position: 'fixed', bottom: 8, left: '50%', transform: 'translateX(-50%)', zIndex: 9990,
+      display: 'flex', alignItems: 'center', gap: 10, padding: '6px 12px', borderRadius: 8, border: C.borderUI, backgroundColor: C.bgModal, color: C.text, fontSize: 12, whiteSpace: 'nowrap' }}>
+      救済操作を実行しています（残り{p.rest}件）
+      {p.onStop && <button data-testid="rescue-stop" onClick={p.onStop} style={btn({ padding: '6px 12px', fontSize: 12 })}>中止</button>}
     </div>,
     document.body,
   );

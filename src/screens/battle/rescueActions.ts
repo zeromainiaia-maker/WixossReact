@@ -1,13 +1,14 @@
 // 🆕2026-12-30（ユーザー要望）＝対戦中の「救済操作」（「終了」のダイアログから開く）。
 //   効果が発生しない・別のことが起きたときに、盤面を手で直して対戦を続けるための操作（純関数＝golden から直接呼べる）。
-//   🔑**複数の操作を予約して1回の書き込みで実行する**（`applyRescuePlan`）＝1つでも実行できなければ何も変えない。
+//   🔑**複数の操作を予約して、上から順番に1件ずつ書き込む**（ユーザー決定）＝間でパワー0のバニッシュ・リフレッシュなどのルール処理や
+//     発動した効果が済むのを待つ（`rescueMustWait`）。まとめて書くと途中の盤面のルール処理が抜ける。できない操作に当たったらそこで止める。
 //   🔴**相手の非公開領域（手札・デッキ・ライフクロス）のカードは選ばせない・名前を出さない**＝枚数だけ指定し、手札は無作為・デッキとライフは上から。
 //     自分も中身を知らないライフクロスは同じ扱い。自分のデッキは「探す」だけ（並び順は見せず、探したらシャッフル）。
 //   🔴**実行する前に結果を見せない**（`previewRescuePlan`）＝引くカードを見てから予約を取り消せると覗き見になる。
 //   ⚠トリガー（【出】・ライフバースト・ほとんどの【自】）は起こさない＝ゲームの外からの書き換え（デバッグ操作と同じ）。
 //     例外＝盤面の見張りで集める【自】（「エナゾーンに置かれたとき」「パワーがN以上になったとき」＝`energyPowerWatch.ts`）は発動する。
 //     パワー0のバニッシュ・リフレッシュなどのルール処理は、書き込んだあとの盤面に画面側がいつもどおり行う。
-import type { CardData, PlayerState, RewindRequest } from '../../types';
+import type { BattleStateRow, CardData, PlayerState, RewindRequest } from '../../types';
 import { applyCoinGain } from '../../engine/coinGain';
 import { cardOf, getCardNum, removeFromField, sweepPuppets } from '../../engine/execUtils';
 import { fieldSigniStacks, withSigniDown } from '../../engine/cheerZoneView';
@@ -26,9 +27,10 @@ type RescueDest = 'hand' | 'trash' | 'energy' | 'life' | 'deckTop' | 'deckBottom
  * - `pick`＝カードを選んで動かす（複数可・場に出すときは1枚とゾーン）
  * - `count`＝枚数だけ指定して動かす（デッキ・ライフは上から／手札は無作為）
  * - `signi`＝場のシグニを選んで状態を変える　- `power`＝選んだシグニのパワーを±（×1000）
+ * - `create`＝カードを新しく作って手札・ルリグデッキに加える（消えてしまったカードの復元用）
  * - `self`＝選ぶものが無い（ルリグのダウンなど）　- `coin`＝コインの増減（枚数）
  */
-export type RescueKind = 'pick' | 'count' | 'signi' | 'power' | 'self' | 'coin';
+export type RescueKind = 'pick' | 'count' | 'signi' | 'power' | 'self' | 'coin' | 'create';
 
 export interface RescueAction {
   id: string;
@@ -75,6 +77,7 @@ export const RESCUE_ACTIONS: readonly RescueAction[] = [
   A('my', '手札', 'HAND_TO_DECK_TOP', 'デッキの一番上に置く', 'pick', 'hand', 'deckTop'),
   A('my', '手札', 'HAND_TO_DECK_BOTTOM', 'デッキの一番下に置く', 'pick', 'hand', 'deckBottom'),
   A('my', '手札', 'HAND_TO_FIELD', 'シグニを場に出す', 'pick', 'hand', 'field'),
+  A('my', '手札', 'CREATE_TO_HAND', 'カードを生成する', 'create', undefined, 'hand'),
   ...signiActions('my'),
   A('my', 'エナゾーン', 'ENERGY_TO_HAND', '手札に加える', 'pick', 'energy', 'hand'),
   A('my', 'エナゾーン', 'ENERGY_TO_TRASH', 'トラッシュに置く', 'pick', 'energy', 'trash'),
@@ -91,6 +94,7 @@ export const RESCUE_ACTIONS: readonly RescueAction[] = [
   ...lrigActions('my'),
   A('my', 'ルリグデッキ・コイン', 'LRIG_TRASH_TO_LRIG_DECK', 'ルリグトラッシュからルリグデッキに戻す', 'pick', 'lrig_trash', 'lrig_deck'),
   A('my', 'ルリグデッキ・コイン', 'LRIG_DECK_TO_LRIG_TRASH', 'ルリグデッキからルリグトラッシュに置く', 'pick', 'lrig_deck', 'lrig_trash'),
+  A('my', 'ルリグデッキ・コイン', 'CREATE_TO_LRIG_DECK', 'ルリグデッキにカードを生成する', 'create', undefined, 'lrig_deck'),
   A('my', 'ルリグデッキ・コイン', 'COIN_GAIN', 'コインを得る', 'coin'),
   A('my', 'ルリグデッキ・コイン', 'COIN_LOSE', 'コインを減らす', 'coin'),
   ...signiActions('op'),
@@ -106,7 +110,7 @@ export const RESCUE_ACTIONS: readonly RescueAction[] = [
 export const rescueActionOf = (id: string): RescueAction | undefined => RESCUE_ACTIONS.find(a => a.id === id);
 
 /** 予約した操作1つ。`count`＝枚数（パワーは×1000）。`zone`＝場に出すゾーン（0〜2）。 */
-export interface RescueOp { action: string; picks?: string[]; count?: number; zone?: number }
+export interface RescueOp { action: string; picks?: string[]; count?: number; zone?: number; /** 生成するカード（個体番号つき＝予約した時点で決める。後の予約で選べる） */ created?: string }
 
 export interface RescueBoard { my: PlayerState; op: PlayerState }
 /** 実行前の見込み。`unknown`＝実行するまで中身を見せないカード（候補に出さない）。 */
@@ -208,6 +212,11 @@ function applyOne(s: PlayerState, act: RescueAction, op: RescueOp, ctx: Ctx): St
       return { state: { ...s, temp_power_mods: [...(s.temp_power_mods ?? []), ...picks.map(cardNum => ({ cardNum, delta }))] },
         log: `${who}の場の${names(picks)}のパワーをターン終了時まで${plus ? '＋' : '－'}${n * 1000}` };
     }
+    case 'create': {
+      const id = op.created;
+      if (!id || !isCreatable(cardOf(ctx.cardMap, id), act) || allIds(s).has(id)) return null;
+      return { state: put(s, act.to!, id)!, log: `${who}の${act.to === 'hand' ? '手札' : 'ルリグデッキ'}にカード1枚を生成した` };
+    }
     case 'coin': {
       if (!Number.isInteger(n) || n < 1) return null;
       if (act.id.endsWith('COIN_GAIN')) {
@@ -225,6 +234,18 @@ function applyOne(s: PlayerState, act: RescueAction, op: RescueOp, ctx: Ctx): St
     }
   }
 }
+
+const HAND_TYPES = new Set(['シグニ', 'スペル', 'スペル/クラフト']);
+const LRIG_DECK_TYPES = new Set(['ルリグ', 'アシストルリグ', 'アーツ', 'アーツ/クラフト', 'キー', 'ピース', 'ピース/クラフト', 'チームピース', 'レゾナ', 'シグニ/レゾナクラフト']);
+/** その置き場に生成できるカードか（トークンや、その置き場に居られないカードは作らない）。 */
+function isCreatable(card: CardData | undefined, act: RescueAction): boolean {
+  return !!card && (act.to === 'hand' ? HAND_TYPES : LRIG_DECK_TYPES).has(card.Type);
+}
+export function rescueCreatePool(cards: readonly CardData[], act: RescueAction): CardData[] {
+  const seen = new Set<string>();
+  return cards.filter(c => isCreatable(c, act) && !seen.has(c.CardNum) && !!seen.add(c.CardNum));
+}
+const allIds = (s: PlayerState) => new Set([...s.deck, ...s.lrig_deck, ...s.hand, ...s.life_cloth, ...s.trash, ...s.lrig_trash, ...s.energy]);
 
 function withFrozen(s: PlayerState, id: string, frozen: boolean): PlayerState | null {
   const zi = fieldSigniStacks(s).findIndex(st => st?.at(-1) === id);
@@ -292,7 +313,7 @@ export function rescueChoices(p: RescuePreview, act: RescueAction, cardMap: Map<
   const none = (blocked: string | null, max = 0): RescueChoices => ({ ids: [], hidden: 0, blocked, max });
   if (act.kind === 'count') { const max = s[act.from as ListZone].length; return none(max > 0 ? null : 'カードがありません', max); }
   if (act.kind === 'coin') { const max = act.id.endsWith('COIN_GAIN') ? coinRoom(s) : s.coins ?? 0; return none(max > 0 ? null : act.id.endsWith('COIN_GAIN') ? 'これ以上コインを得られません' : 'コインがありません', max); }
-  if (act.kind === 'self') return none(null);
+  if (act.kind === 'self' || act.kind === 'create') return none(null);
   // 🔴引く予約の後にデッキを見せると、「デッキに無いカード」から引くカードが分かってしまう。
   if (act.from === 'deck' && p.deckTouched) return none('デッキの上から動かす操作を予約しています。先に実行してください');
   if (act.to === 'field' && rescueFreeZones(s).length === 0) return none('空いているシグニゾーンがありません');
@@ -313,6 +334,7 @@ function coinRoom(s: PlayerState): number { return applyCoinGain(s, 99).gained; 
  */
 export function rescueConsentLines(ops: readonly RescueOp[], cardMap: Map<string, CardData>): string[] {
   return ops.map(op => {
+    if (op.created) return flipLogPerspective(rescueOpText({ ...op, created: undefined }, cardMap));   // 手札・ルリグデッキは非公開
     const act = rescueActionOf(op.action);
     const shown = !op.picks || !act?.from || PUBLIC_FROM.has(act.from) || (!!act.to && PUBLIC_TO.has(act.to));
     return flipLogPerspective(shown ? rescueOpText(op, cardMap) : rescueOpText({ ...op, picks: undefined, count: op.picks!.length }, cardMap));
@@ -324,11 +346,19 @@ export function shouldRunRescue(req: RewindRequest | null | undefined, myUserId:
   return !!req?.rescue && req.status === 'ACCEPTED' && req.by === myUserId;
 }
 
+/** 次の操作へ進む前に待つか＝効果・スペルの解決中か、チェックゾーンにカードがある。 */
+export function rescueMustWait(req: RewindRequest, bs: Pick<BattleStateRow, 'pending_effect' | 'effect_stack' | 'pending_spell' | 'host_state' | 'guest_state'>): boolean {
+  return !!req.started && !req.noWait && rescueBoardBusy(bs);
+}
+export function rescueBoardBusy(bs: Pick<BattleStateRow, 'pending_effect' | 'effect_stack' | 'pending_spell' | 'host_state' | 'guest_state'>): boolean {
+  return !!bs.pending_effect || !!bs.effect_stack || !!bs.pending_spell || !!bs.host_state.field.check || !!bs.guest_state.field.check;
+}
+
 /** 予約の一覧に出す文。選んだカードの名前は出すが、枚数で動かすカードの中身は書かない。 */
 export function rescueOpText(op: RescueOp, cardMap: Map<string, CardData>): string {
   const act = rescueActionOf(op.action);
   if (!act) return op.action;
-  const names = (op.picks ?? []).map(id => `《${cardOf(cardMap, id)?.CardName ?? getCardNum(id)}》`).join('');
+  const names = [...(op.picks ?? []), ...(op.created ? [op.created] : [])].map(id => `《${cardOf(cardMap, id)?.CardName ?? getCardNum(id)}》`).join('');
   const amount = act.kind === 'power' ? `${(op.count ?? 0) * 1000}` : op.count ? ` ${op.count}枚` : '';
   const zone = op.zone !== undefined ? `（${['左', '中央', '右'][op.zone]}）` : '';
   return `${act.side === 'my' ? '自分' : '相手'}の${act.group}：${act.label}${amount}${zone}${names && ` ${names}`}`;
