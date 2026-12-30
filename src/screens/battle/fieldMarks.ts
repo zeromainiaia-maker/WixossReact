@@ -1,7 +1,7 @@
 import type { CardData, PlayerState } from '../../types';
 import type { CardEffect } from '../../types/effects';
 import { calcSigniLevels, collectLrigGrantedEffects, collectContinuousAbilitiesRemovedSigni, collectContinuousLossOutsideSigni, nonAbilityFieldKeywords } from '../../engine/effectEngine';
-import { effectsSurvivingLoss, grantSurvives, keywordGrantAt, lossOfRemoved, lrigLossOf, mergeLoss, type LossStamp } from '../../engine/abilityStamps';
+import { effectsSurvivingLoss, grantSurvives, keywordGrantAt, keywordSurvives, lossOfRemoved, lrigLossOf, mergeLoss, type LossStamp } from '../../engine/abilityStamps';
 import { isAbilityGrant, isAbilityKeywordGrant, lrigStoreEffects } from '../../engine/grantedStore';
 import { fieldSigniStacks } from '../../engine/cheerZoneView';
 import { continuousLossSourceMap } from './controller/battleMaterials';
@@ -63,7 +63,7 @@ export function collectAbilityMarks(
   const out: Record<string, AbilityMark> = {};
   const mark = (num: string, loss: LossStamp | undefined, extraGained = false) => {
     const kept = (store: 'keyword_grants' | 'keyword_grants_until_opp_turn') =>
-      (owner[store]?.[num] ?? []).filter(kw => grantSurvives(loss, keywordGrantAt(owner, store, num, kw)));
+      (owner[store]?.[num] ?? []).filter(kw => keywordSurvives(loss, keywordGrantAt(owner, store, num, kw), kw));
     const own = kept('keyword_grants'), long = kept('keyword_grants_until_opp_turn');
     const keywords = [...new Set([...own, ...long])];
     const notAb = nonAbilityFieldKeywords(owner, other, num, cardMap);   // 「このターン、〜されない」＝能力ではない制限

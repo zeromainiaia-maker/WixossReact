@@ -6,7 +6,7 @@ import { countAcceToTrash, countCharmsToTrash, countCoinsGained, countEnergyLeft
 import { liveEffectsOf, collectPlayerDamagedTriggers as pureCollectPlayerDamagedTriggers } from '../../../engine/triggerCollect';
 import { divertRestrictedEnergyPlacements, settleContinuousLrigLoss } from '../../../engine/effectEngine';
 import { sweepFacedownAttached } from '../../../engine/execUtils';
-import { consumeDamagedNoCrash } from '../turnScopedState';
+import { consumeRefreshSwept, consumeDamagedNoCrash } from '../turnScopedState';
 import { collectMarkedHandDiscardTriggers as pureCollectMarkedHandDiscardTriggers } from '../../../engine/triggerCollect';
 import { type TrigCtx, collectAcceToTrashTriggers as pureCollectAcceToTrashTriggers, collectAllyPlayOrOppDiscardTriggers as pureCollectAllyPlayOrOppDiscardTriggers, collectArmorTriggers as pureCollectArmorTriggers, collectAttachedTriggers as pureCollectAttachedTriggers, collectBanishTriggers as pureCollectBanishTriggers, collectBloomTriggers as pureCollectBloomTriggers, collectCharmToTrashTriggers as pureCollectCharmToTrashTriggers, collectCoinGainedTriggers as pureCollectCoinGainedTriggers, collectDrawTriggers as pureCollectDrawTriggers, collectEnergyAddedSelfTriggers as pureCollectEnergyAddedSelfTriggers, collectEnergyToFieldTriggers as pureCollectEnergyToFieldTriggers, collectEnergyToTrashTriggers as pureCollectEnergyToTrashTriggers, collectFieldTriggers as pureCollectFieldTriggers, collectHandAddedTriggers as pureCollectHandAddedTriggers, collectLeaveFieldTriggers as pureCollectLeaveFieldTriggers, collectLifeClothAddedTriggers as pureCollectLifeClothAddedTriggers, collectLifeClothMovedTriggers as pureCollectLifeClothMovedTriggers, collectMagicBoxFlippedTriggers as pureCollectMagicBoxFlippedTriggers, collectMaterialUsedOnSigniTriggers as pureCollectMaterialUsedOnSigniTriggers, collectMillTriggers as pureCollectMillTriggers, collectMoveToDeckTriggers as pureCollectMoveToDeckTriggers, collectOppDrawTriggers as pureCollectOppDrawTriggers, collectOppEnergyAddedTriggers as pureCollectOppEnergyAddedTriggers, collectOppResourceLossTriggers as pureCollectOppResourceLossTriggers, collectPlacedSelfOnPlayTriggers as pureCollectPlacedSelfOnPlayTriggers, collectRiseTriggers as pureCollectRiseTriggers, collectPowerDecreaseTriggers as pureCollectPowerDecreaseTriggers, detectPowerDecreases, hasPowerDecreaseReactor, collectRefreshTriggers as pureCollectRefreshTriggers, collectSigniCrashTotalTriggers as pureCollectSigniCrashTotalTriggers, collectSigniDownUpTriggers as pureCollectSigniDownUpTriggers, collectTrashAddedTriggers as pureCollectTrashAddedTriggers, collectTrashTriggers as pureCollectTrashTriggers, collectZoneMovedTriggers as pureCollectZoneMovedTriggers, recordSigniDownedThisTurn, collectAnyZoneTrashSelfTriggers as pureCollectAnyZoneTrashSelfTriggers, collectDeckShuffledTriggers as pureCollectDeckShuffledTriggers, collectLrigFlipTriggers as pureCollectLrigFlipTriggers, collectBanishOppByEffectTriggers as pureCollectBanishOppByEffectTriggers, collectSigniBanishOppByEffectTriggers as pureCollectSigniBanishOppByEffectTriggers, collectDeckTrashSelfTriggers as pureCollectDeckTrashSelfTriggers, collectFreezeTriggers as pureCollectFreezeTriggers, collectKeywordGainedTriggers as pureCollectKeywordGainedTriggers, collectLrigUnderMovedTriggers as pureCollectLrigUnderMovedTriggers, collectKeyPlacedSelfOnPlayTriggers as pureCollectKeyPlacedSelfOnPlayTriggers, collectKeyPlacedTriggers as pureCollectKeyPlacedTriggers } from '../../../engine/triggerCollect';
 import { fieldSigniStacks } from '../../../engine/cheerZoneView';
@@ -520,6 +520,10 @@ export function makeBoardDiffCollector(deps: BoardDiffDeps): BoardDiffCollector 
       g = dropUnboundLrigGrants(g);
       // 🆕2026-12-22（§5.3 `O-606`）＝効果の解決で対戦相手の【常】によるセンタールリグの喪失が始まった／終わった＝誘発を集める前に盤面へ写す。
       ({ host: h, guest: g } = settleContinuousLrigLoss(h, g, bs.active_user_id === bs.host_id, effectsMap, battleCardMap));
+      // 🆕2026-12-30（公式FAQ `WX18-080`・`WXEX1-49`）＝この解決の直後にリフレッシュした側は、**リフレッシュする直前のデッキとトラッシュ**で差分を見る
+      //   （旧＝トラッシュが空になったあとを見ていた＝置かれた札が1枚も見えず「トラッシュに置かれたとき」がどれも発動しなかった）。集め終わったら戻す。
+      const viewH = beforeRefreshView(beforeHost, h), viewG = beforeRefreshView(beforeGuest, g);
+      h = viewH.state; g = viewG.state;
       const entries: StackEntry[] = [];
       // 🆕2026-12-26（公式FAQ `WXDi-P13-051`・`WXDi-P09-043`・`WXDi-CP02-056`）＝解決中の効果が動かしたのではないカード
       //   （コストの支払い＝効果による移動ではない／自分のカードの「代わりに〜」＝原因は自分のカード）。1枚ずつ原因を引く。
@@ -948,8 +952,9 @@ export function makeBoardDiffCollector(deps: BoardDiffDeps): BoardDiffCollector 
       // ON_TRASH_CARD_ADDED: 効果によってトラッシュにカードが置かれた場合（§6.4 O-37(c)・WX24-P3-007 の付与【自】）。
       // ⚠**移動元を問わない**＝ON_CARD_MILLED_FROM_DECK（デッキ限定）とは別軸で、同じ解決で両方発火しうる。
       //   「対戦相手の効果1つによって」は causeOwnerId で判定する（コスト支払いはこの中央 diff を通らない）。
-      const trashAddedHost = detectTrashAdded(beforeHost, h).filter(n => !causeOf('host', n).self);
-      const trashAddedGuest = detectTrashAdded(beforeGuest, g).filter(n => !causeOf('guest', n).self);
+      //   リフレッシュで置いたライフクロスは効果によるものではない＝除く。
+      const trashAddedHost = detectTrashAdded(beforeHost, h).filter(n => !causeOf('host', n).self && n !== viewH.refreshLife);
+      const trashAddedGuest = detectTrashAdded(beforeGuest, g).filter(n => !causeOf('guest', n).self && n !== viewG.refreshLife);
       if (trashAddedHost.length > 0 || trashAddedGuest.length > 0) {
         const ta = pureCollectTrashAddedTriggers(mkTrigCtx(), [
           { ownerId: bs.host_id, nums: trashAddedHost },
@@ -1192,8 +1197,27 @@ export function makeBoardDiffCollector(deps: BoardDiffDeps): BoardDiffCollector 
         entries.push(...at.entries); useHost(at.usedHostIds); useGuest(at.usedGuestIds);
       }
 
-      return { entries, hostState: h, guestState: g };
+      return { entries, hostState: viewH.restore(h), guestState: viewG.restore(g) };
     };
 
   return collectBoardDiffTriggers;
+}
+
+/**
+ * 効果の解決の直後にリフレッシュしていたら、リフレッシュする直前のデッキ（0枚）とトラッシュに戻した盤面を返す（誘発の収集だけが使う）。
+ * ライフクロスはリフレッシュ後のまま＝「ライフクロスがトラッシュに置かれたとき」も同じ差分で拾う。
+ * `restore`＝集め終わった盤面を実際のデッキ・トラッシュへ戻す（収集の途中でトラッシュへ動いた札は実際のトラッシュに足す）。
+ */
+function beforeRefreshView(before: PlayerState, after: PlayerState): { state: PlayerState; restore: (s: PlayerState) => PlayerState; refreshLife?: string } {
+  const swept = after.refresh_swept_just;
+  if (swept === undefined || swept === null) return { state: after, restore: s => s };
+  const state = consumeRefreshSwept(after);
+  // 控えが別のリフレッシュのもの（この差分の間にリフレッシュしていない）なら使わない。
+  if (countRefresh(before, after) === 0 || swept.no !== (after.refresh_count_game ?? 0)) return { state, restore: s => s };
+  const trash = [...swept.trash, ...after.trash];
+  const known = new Set(trash);
+  return {
+    state: { ...state, deck: [], trash }, refreshLife: swept.life,
+    restore: s => ({ ...s, deck: after.deck, trash: [...after.trash, ...s.trash.filter(n => !known.has(n))] }),
+  };
 }

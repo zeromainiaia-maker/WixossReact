@@ -2,13 +2,15 @@
 //   node scripts/fetchCardFaq.mjs            まだ取っていない番号だけ取る（途中で止めても続きから）
 //   node scripts/fetchCardFaq.mjs --refresh  全部取り直す
 //   node scripts/fetchCardFaq.mjs --stats    件数だけ出す
+//   --out <ファイル>＝別のファイルへ取る（いまの控えを残したまま取り直し、差を見る）
 // 出力＝scratchpad-faq/faq.jsonl（1行1番号・git 管理外）。公開ページへの GET のみ・3本並行・1本あたり 0.3秒間隔。
 import fs from 'fs';
 import Papa from 'papaparse';
 import { cardCsvPaths, variantsCsvPath, readCsvText } from './cardDataFiles.mjs';
 
-const OUT = 'scratchpad-faq/faq.jsonl';
 const args = process.argv.slice(2);
+const outAt = args.indexOf('--out');
+const OUT = outAt < 0 ? 'scratchpad-faq/faq.jsonl' : args[outAt + 1];
 fs.mkdirSync('scratchpad-faq', { recursive: true });
 if (args.includes('--refresh')) fs.rmSync(OUT, { force: true });
 const have = new Map();

@@ -1,5 +1,5 @@
 import { isSigniCard } from './cardType';
-import { grantSurvives, keywordGrantAt, type LossStamp } from '../engine/abilityStamps';
+import { keywordGrantAt, keywordSurvives, type LossStamp } from '../engine/abilityStamps';
 import { isZoneFrozen } from '../engine/cheerZoneView';
 import type { CardData, PlayerState } from '../types';
 
@@ -80,7 +80,7 @@ export function hasKeyword(
     const wantedL = normalizeKeywordName(keyword);
     const m = (kw: string) => { const n = normalizeKeywordName(kw); return n === wantedL || n.startsWith(wantedL + ':'); };
     const keep = (store: string, kws: string[] | undefined) => (kws ?? []).some(kw => m(kw)
-      && grantSurvives(lossCtx.loss, keywordGrantAt(lossCtx.state, store, cardNum, kw)));
+      && keywordSurvives(lossCtx.loss, keywordGrantAt(lossCtx.state, store, cardNum, kw), kw));
     return keep('keyword_grants', keywordGrants?.[cardNum]) || keep('keyword_grants_until_opp_turn', extraGrants?.[cardNum])
       || (!lossCtx.loss?.ng && (fieldKeywords?.some(m) ?? false));
   }

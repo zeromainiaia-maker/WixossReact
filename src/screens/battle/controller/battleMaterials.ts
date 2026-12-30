@@ -1,6 +1,6 @@
 import { refreshDeckLevels } from '../../../engine/deckLevels';
 import { withUsageKeys } from '../../../engine/usageKey';
-import { effectsSurvivingLoss, grantSurvives, lossOfRemoved, unionRemoved } from '../../../engine/abilityStamps';
+import { effectsSurvivingLoss, grantSurvives, lossOfRemoved, perCardLossOf, unionRemoved } from '../../../engine/abilityStamps';
 import { buildEffectsMap } from '../../../data/effectParser';
 import { collectContinuousAbilitiesRemovedSigni, collectContinuousLossOutsideSigni, calcFieldPowers, collectGrantedFromUnderSigni, collectGrantedFromLayer, collectGrantedFromAcce, collectGrantedFromSoul, collectCopiedLrigContinuousEffects, applyTimedBaseLevelOverrides } from '../../../engine/effectEngine';
 import { getCardNum } from '../../../engine/effectExecutor';
@@ -116,7 +116,7 @@ export function continuousLossSourceMap(
   const transient = new Set([...(a.abilities_removed ?? []), ...(b.abilities_removed ?? [])]);
   if (transient.size === 0) return baseEffectsMap;
   const m = new InstanceMap<CardEffect[]>(baseEffectsMap);
-  for (const st of [a, b]) for (const z of fieldSigniStacks(st)) { const t = z?.at(-1); if (t && transient.has(t)) m.set(t, []); }
+  for (const st of [a, b]) for (const z of fieldSigniStacks(st)) { const t = z?.at(-1); if (t && transient.has(t)) m.set(t, effectsSurvivingLoss(baseEffectsMap.get(t) ?? [], perCardLossOf(st, t))); }
   return m;
 }
 

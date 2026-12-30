@@ -1,4 +1,4 @@
-import { grantSurvives, keywordGrantAt, lossOfRemoved, mergeLoss, perCardLossOf } from '../../engine/abilityStamps';
+import { keywordGrantAt, keywordSurvives, lossOfRemoved, mergeLoss, perCardLossOf } from '../../engine/abilityStamps';
 import type { CardData, PlayerState } from '../../types';
 import type { GrantKeywordAction } from '../../types/effects';
 import { hasApplicableAssassin, hasKeyword, isKeywordAbilityRemoved, isSelfOwnedKeywordGrant } from '../../utils/keywords';
@@ -59,7 +59,7 @@ export function getSigniAttackKeywordState(
       attacker.abilities_removed, attacker.keyword_abilities_removed, { state: attacker, loss })
     || continuous.some(value => value === keyword || value.startsWith(`${keyword}:`));
 
-  const kwSurvive = (store: string) => (kw: string) => grantSurvives(loss, keywordGrantAt(attacker, store, cardNum, kw));
+  const kwSurvive = (store: string) => (kw: string) => keywordSurvives(loss, keywordGrantAt(attacker, store, cardNum, kw), kw);
   const attackKeywords = new Set<string>([
     ...(attacker.keyword_grants?.[cardNum] ?? []).filter(kwSurvive('keyword_grants')),
     ...(attacker.keyword_grants_until_opp_turn?.[cardNum] ?? []).filter(kwSurvive('keyword_grants_until_opp_turn')),

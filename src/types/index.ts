@@ -506,6 +506,12 @@ export interface PlayerState {
   refresh_count_this_turn?: number; // このターン中にこのプレイヤーが行ったリフレッシュ回数（ターン開始時にリセット。ターンプレイヤーが2回目でターン終了）
   /** 🆕2026-12-08＝このゲームでこのプレイヤーが行ったリフレッシュの回数（リセットしない）。画面のお知らせ（`refreshNotice.ts`）が増えたことを見る。 */
   refresh_count_game?: number;
+  /**
+   * 効果1つの解決の直後に行ったリフレッシュの控え（2026-12-30・公式FAQ `WX18-080`）。`trash`＝デッキに戻った札、`life`＝トラッシュに置いたライフクロス。
+   * 書くのは `applyRefreshOnDone`、読むのは直後の盤面差分の誘発の収集（`boardDiffTriggers`）だけ＝読んだら消す。
+   * `no`＝そのときの `refresh_count_game`（別のリフレッシュの控えを読まないための番号）。
+   */
+  refresh_swept_just?: { trash: string[]; life?: string; no: number } | null;
   game_actions_done?: string[]; // ゲーム通じて使用済みのアクション（once_per_game追跡、ターンリセット対象外）
   last_activated_discard_count?: number; // 直前【起】コスト支払いで捨てた合計枚数（手札+エナ）。ACTIVATED_DISCARD_COUNT_GTE条件用
   last_energy_trash_color_count?: number; // 直前コスト(energyTrashColorAll)でエナからトラッシュした指定色カードの枚数。ENERGY_TRASH_COLOR_COUNT_GTE条件用（WX04-002-E2「この方法で赤が3枚以上」）
@@ -774,7 +780,7 @@ export interface PlayerState {
   // 能力消去されたシグニのCardNum一覧（**現在のターンだけ**有効。ターン終了時にクリア）
   abilities_removed?: string[];
   /** 🆕2026-12-06（§5.8 `WX05-019`）＝喪失の時点 `t` と「新たに得られない」`ng`（`engine/abilityStamps.ts`）。 */
-  abilities_removed_info?: Record<string, { t?: number; ng?: boolean }>;
+  abilities_removed_info?: Record<string, { t?: number; ng?: boolean; /** 失った種類（「【常】能力を失う」）。省略＝すべて。 */ kinds?: readonly ('常' | '自' | '起' | '出')[] }>;
   /** 🆕2026-12-06＝能力の喪失・付与の時計（両プレイヤー同じ値・大きい方が正）。 */
   ability_clock?: number;
   /** 🆕2026-12-06＝場のシグニが場に出た時点（【常】のタイムスタンプ）。記録の無いシグニは直近の刻みより後。 */

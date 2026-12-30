@@ -11,7 +11,7 @@
 import { usageIdOf, usedCount } from './usageKey';
 import { hasRiseIcon } from '../utils/riseIcon';
 import { isSigniCard, isSigniType } from '../utils/cardType';
-import { addLoss, centerLrigAbilitiesLost, contLrigLossOf, grantSurvives, lossOfRemoved, perCardLossOf, perCardRemoved, survivingEffects, type RemovedSet } from './abilityStamps';
+import { addLoss, centerLrigAbilitiesLost, contLrigLossOf, effectsSurvivingLoss, lossOfRemoved, perCardLossOf, perCardRemoved, survivingEffects, type RemovedSet } from './abilityStamps';
 import type { PlayerState, CardData, StackEntry, TurnPhase } from '../types';
 import type { CardEffect, Condition, GrantAcceHostAbilityAction, TargetFilter, PowerModifyAction, AddToFieldAction, StubAction, Owner, TriggerOriginZone, TriggerScope } from '../types/effects';
 import { fieldLevelOf, evalUseCondition, matchesFilter, getCardNum, cardOf, HOLOGRAPH_TOKEN_CARD, isTrashImmuneByOpponent } from './execUtils';
@@ -245,7 +245,8 @@ const effsOf = (ctx: TrigCtx, n: string): CardEffect[] => {
     // 🆕2026-12-06（§5.8 `WX05-019`・公式FAQ⑪）＝失った後に得た【自】は残す（`abilityStamps.ts`）。
     const keep = ctx.abilityRemovedExceptIds;
     const loss = lossOfRemoved(removed, n);
-    return effects.filter(e => keep?.has(e.effectId) || (e.grantedAt !== undefined && grantSurvives(loss, e.grantedAt)));
+    const alive = new Set(effectsSurvivingLoss(effects, loss));
+    return effects.filter(e => keep?.has(e.effectId) || alive.has(e));
   }
   // 🆕2026-12-06（§5.8 `WD04-009-E2`）＝自分の【常】で得ている【自】は、新たに能力を得られない間は持たない。
   const effectsG = withoutGainBlocked(effects, n, ctx.gainBlockedSigniNums);

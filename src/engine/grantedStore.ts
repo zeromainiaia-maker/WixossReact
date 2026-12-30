@@ -1,4 +1,4 @@
-import { centerLrigLoss, effectsSurvivingLoss, grantSurvives, keywordGrantAt, NON_ABILITY_STAMP, perCardLossOf } from './abilityStamps';
+import { centerLrigLoss, effectsSurvivingLoss, grantSurvives, keywordGrantAt, keywordSurvives, NON_ABILITY_STAMP, perCardLossOf } from './abilityStamps';
 import type { PlayerState } from '../types';
 import type { CardEffect, TriggerScope, EffectTiming } from '../types/effects';
 
@@ -190,7 +190,7 @@ export function hasGainedAbility(
   if (!holder) return false;
   // 🆕2026-12-06（§5.8 `WX05-019`）＝能力を失っているなら、失った**後に**得たものだけを数える。
   const loss = perCardLossOf(holder, cardNum);
-  const kwOk = (store: 'keyword_grants' | 'keyword_grants_until_opp_turn') => (kw: string) => isAbilityGrant(holder, store, cardNum, kw) && grantSurvives(loss, keywordGrantAt(holder, store, cardNum, kw));
+  const kwOk = (store: 'keyword_grants' | 'keyword_grants_until_opp_turn') => (kw: string) => isAbilityGrant(holder, store, cardNum, kw) && keywordSurvives(loss, keywordGrantAt(holder, store, cardNum, kw), kw);
   if ((holder.keyword_grants?.[cardNum] ?? []).some(kwOk('keyword_grants'))
     || (holder.keyword_grants_until_opp_turn?.[cardNum] ?? []).some(kwOk('keyword_grants_until_opp_turn'))) return true;
   return effectsSurvivingLoss([...(holder.granted_effects?.[cardNum] ?? []), ...(holder.granted_effects_until_opp_turn?.[cardNum] ?? [])], loss).length > 0;

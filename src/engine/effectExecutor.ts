@@ -12867,6 +12867,17 @@ function applyAbilitiesRemoval(
       ? { abilities_removed_next_turn: [...new Set([...(state.abilities_removed_next_turn ?? []), ...cardNums])] }
       : {}),
     ...(spanMap ? { abilities_removed_until_next_own_turn: spanMap } : {}),
+    // 🔴2026-12-30（公式FAQ `WX25-P2-055`）＝「【常】能力を失う」は【常】だけを失う（旧＝【自】【起】【出】まで失わせていた）。
+    //   すでにすべて失っている札は広いまま。種類を絞って失っていた札がすべて失ったら、時点から刻み直す。
+    ...(action.abilityTypes || cardNums.some(n => state.abilities_removed_info?.[n]?.kinds)
+      ? { abilities_removed_info: { ...(state.abilities_removed_info ?? {}),
+          ...Object.fromEntries(cardNums.flatMap(n => {
+            const lost = (state.abilities_removed ?? []).includes(n);
+            const cur = state.abilities_removed_info?.[n];
+            if (lost && !cur?.kinds) return [];
+            return [[n, action.abilityTypes ? { ng: cur?.ng, kinds: [...new Set([...(lost ? cur?.kinds ?? [] : []), ...action.abilityTypes])] } : { ng: cur?.ng }]];
+          })) } }
+      : {}),
     // 🆕2026-12-06（§5.8 `WX05-019`）＝「新たに得られない」の印（時点は `stampAbilityRecords` が刻む・予約は昇格のときに刻む）。
     ...(action.noNewGain
       ? { abilities_removed_info: { ...(state.abilities_removed_info ?? {}),
@@ -12908,7 +12919,7 @@ function removeAbilitiesLog(nums: string[], a: RemoveAbilitiesAction, ctx: ExecC
   const shown = nums.map(n => logCardLabel(ctx, n, '')).filter(Boolean);
   const hidden = nums.length - shown.length;
   const names = [shown.join('・'), hidden > 0 ? '公開されていない領域にあるシグニ' : ''].filter(Boolean).join('・');
-  return `${names}は${a.grantedOnly ? '効果によって得ている能力' : '能力'}を失う`;
+  return `${names}は${a.grantedOnly ? '効果によって得ている能力' : a.abilityTypes ? `${a.abilityTypes.map(k => `【${k}】`).join('')}能力` : '能力'}を失う`;
 }
 
 function execRemoveAbilities(a: RemoveAbilitiesAction, ctx: ExecCtx): ExecResult {
@@ -15631,8 +15642,24 @@ export function applyRefreshOnDone(
 ): ExecResult & { ownerRefreshed?: boolean; otherRefreshed?: boolean } {
   if (!result.done) return result;
   result = sweepOnDone(result);
-  const r = refreshPlayersIfDeckEmpty(result.ownerState, result.otherState, cardMap);
+  // 🔴2026-12-30（公式FAQ `SPK01-02`）＝場を離れたシグニの下のカード・【チャーム】【アクセ】がトラッシュに置かれるのもルール処理＝リフレッシュと同時
+  //   ＝新しいデッキには入らず、リフレッシュの後のトラッシュに残る（旧＝デッキに混ざった）。それしかトラッシュに無ければ、次のルール処理でリフレッシュする。
+  const holdRuleTrashed = (s: PlayerState): { state: PlayerState; held: string[] } => {
+    const nums = new Set(s.rule_trashed_in_effect ?? []);
+    const held = s.trash.filter(n => nums.has(n));
+    return held.length > 0 && held.length < s.trash.length
+      ? { state: { ...s, trash: s.trash.filter(n => !nums.has(n)) }, held } : { state: s, held: [] };
+  };
+  const ownerHold = holdRuleTrashed(result.ownerState), otherHold = holdRuleTrashed(result.otherState);
+  const r = refreshPlayersIfDeckEmpty(ownerHold.state, otherHold.state, cardMap);
   if (!r.aRefreshed && !r.bRefreshed) return result;
+  // 🔴2026-12-30（公式FAQ `WX18-080`「リフレッシュを行った後、能力が発動します」）＝この効果でトラッシュに置いた札はデッキに戻る
+  //   ＝盤面の差からは「置かれた」ことが見えず、「トラッシュに置かれたとき」がどれも発動しなかった。戻した札を控えて収集に渡す。
+  const swept = ({ state: before, held }: { state: PlayerState; held: string[] }, after: PlayerState): PlayerState => ({
+    ...after, trash: [...after.trash, ...held], refresh_swept_just: { trash: before.trash, no: after.refresh_count_game ?? 0, ...(after.trash.length > 0 ? { life: after.trash[0] } : {}) },
+  });
+  r.a = r.aRefreshed ? swept(ownerHold, r.a) : result.ownerState;
+  r.b = r.bRefreshed ? swept(otherHold, r.b) : result.otherState;
   const logs = [...result.logs];
   if (r.aRefreshed) logs.push('リフレッシュ（デッキを再構築）');
   if (r.bRefreshed) logs.push('相手リフレッシュ（デッキを再構築）');

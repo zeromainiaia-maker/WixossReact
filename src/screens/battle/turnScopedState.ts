@@ -303,6 +303,7 @@ const IRREGULAR_TURN_SCOPED_STATE = {
   keyword_abilities_removed: { boundaries: ['turn-end'], reset: undefined, reason: 'keyword-scoped ability loss; same lifetime as abilities_removed' },
   // 「効果によって得ている能力」だけの喪失（§5.3 `O-130`）も同じ期限。
   granted_abilities_removed: { boundaries: ['turn-end'], reset: undefined, reason: 'loss of effect-granted abilities only; same lifetime as abilities_removed' },
+  refresh_swept_just: { boundaries: ['turn-end', 'consume'], reset: undefined, reason: 'one-shot snapshot read by the trigger collection right after a refresh' },
   abilities_gain_blocked: { boundaries: ['turn-end'], reset: undefined, reason: 'cannot newly gain abilities (WX18-042 on effect-immune signi); same lifetime as abilities_removed' },
   // 直前に手札へ戻した【トラップ】が居たゾーン（§5.3 `O-59`）。同じ解決内でしか使わないが、残骸をターンへ跨がせない。
   trap_removed_zones: { boundaries: ['turn-end'], reset: undefined, reason: 'zone memory for re-setting a trap where it was; must not cross turns' },
@@ -1043,4 +1044,9 @@ export function clearAttackPhaseScopedState(state: PlayerState): PlayerState {
 
 export function clearMainPhaseScopedState(state: PlayerState): PlayerState {
   return pruneAbilityStamps(state, clearMainPhaseScopedStateRaw(state));
+}
+
+/** リフレッシュで戻した札の控えを読み終えた（`boardDiffTriggers` の収集だけが呼ぶ）。 */
+export function consumeRefreshSwept(state: PlayerState): PlayerState {
+  return state.refresh_swept_just === undefined ? state : consumeField(state, 'refresh_swept_just');
 }

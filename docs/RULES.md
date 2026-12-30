@@ -11,6 +11,7 @@
 | **EN** | [English Rule Guide -Glossary- ver.1.0.0](https://www.takaratomy.co.jp/products/en.wixoss/rules/rule.pdf)（2021-10-04 更新・2021-11-06 施行） | 🔑**ディーヴァ期（センター＋アシスト2体）の現行ルール**。日本語の用語集と食い違うときはこちらを優先する |
 | **JP-nnn** | [ルール用語集](https://www.takaratomy.co.jp/products/wixoss/library/rule/rule_word.html)（`word_001`〜`word_125`） | ⚠**旧期の記述が残る**（ガードステップの位置・ルリグ1体前提など）。レゾナ／キー／ライズ／ルール処理の細則はこちらにしか無い |
 | **DIVA** | [初心者向けプレイマット ver.DIVA](https://www.takaratomy.co.jp/products/wixoss/pdf/beginner_playsheet01.pdf) | フェイズ順の図 |
+| **FAQ** | 公式カード詳細ページの Q&A（`node scripts/listCardFaq.mjs`）と [よくあるQ&A](https://www.takaratomy.co.jp/products/wixoss/faq/faq.php) | 古い文面・旧ルールへの答えが残っているものがある |
 
 ⚠**総合ルール（comprehensive rules）の公開 PDF は見つからなかった**（2026-09-17 時点）。上の3つで足りない細則は**推測で決めない**＝§3 へ「要判断」で出す（LESSONS「ルール解釈を実装の見た目から決めて golden で固めない」）。
 
@@ -249,6 +250,10 @@
 | R-474 | 「１ターンにN枚までしかクラッシュされない」は【ダブルクラッシュ】【トリプルクラッシュ】の2枚目以降も数える（公式FAQ `WX20-032`） | `resolveSigniBattle.ts`・`performGuardResponse.ts`（`allowedLifeCrashCount`） | ✅ golden（v1.106） |
 | R-475 | 動かせないカード（「効果を受けない」「移動しない」）は、相手の効果の支払いに選べない（公式FAQ `WXK05-001`・`WX22-025`） | `effectExecutor.ts` `payableSigni`・`handStuck`・`enaStuck` | ✅ golden（v1.106） |
 | R-476 | 「対戦相手の手札を見て〜を選び」は、当てはまるカードがあれば必ず選ぶ（公式FAQ `WXEX2-10`） | `effectExecutor.ts` `hiddenPickAF` | ✅ golden（v1.106） |
+| R-477 | 効果で置いた札がその直後のリフレッシュでデッキに戻っても、「トラッシュに置かれたとき」は発動する（リフレッシュの後に）。戻った札そのものはトラッシュに無いので動かせない（公式FAQ `WX18-080`・`WX14-071`） | `applyRefreshOnDone`・`boardDiffTriggers.ts` `beforeRefreshView` | ✅ golden（v1.107） |
+| R-478 | 場を離れたシグニの下のカード・【チャーム】【アクセ】がトラッシュに置かれるのは、リフレッシュと同時＝新しいデッキに入らない（公式FAQ `SPK01-02`） | `applyRefreshOnDone`（`rule_trashed_in_effect`） | ✅ golden（v1.107） |
+| R-479 | 「【常】能力を失う」は【常】だけを失う。アイコン無しで得た【アサシン】などのキーワードは【常】能力ではない＝残る。「【常】：〜。」を得ていたものは失う（公式FAQ `WXEX1-02`・`WX25-P2-055`） | `abilityStamps.ts` `LossStamp.kinds`・`keywordSurvives` | ✅ golden（v1.107） |
+| R-480 | 「それと同じカードになる」で限定条件の合わないカードになったシグニも、ルール処理でトラッシュ（公式FAQ `WX17-001`・`WXK04-005`・`R-48b` の続き） | `limitExcess.ts` `planRestrictionLoss` | ✅ golden（v1.107） |
 
 ## 3. 別枠（カード効果側で見つかったもの）
 

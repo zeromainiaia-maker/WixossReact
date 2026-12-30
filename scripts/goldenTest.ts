@@ -6582,10 +6582,10 @@ test('§6.4 turn-scoped T1: PlayerState のターン限定フィールドと fun
   // 17→20（§6.4 O-10 続き509）＝`lrig_abilities_disabled`〔手書きクリアが**自分側の2経路だけ**で、
   //   `OPP_LRIG_LOSE_ABILITY` が書く**相手側**は一度も落ちず永続しうる穴だった〕／
   //   `turn_end_return_to_hand`〔新設〕／`attack_phase_level_overrides`〔失効地点が1つも無く永続していた〕。
-  eq(irregular.length, 55, '命名規約外のターン限定フィールド数（🆕 54＝2026-12-26 abilities_gain_blocked（「能力を失い、新たに得られない」の後半）を登録。🆕 53＝2026-12-24 life_before_battle_crash（アタック・コストのクラッシュの直前のライフ枚数）を登録。🆕 52＝2026-12-23 turn_energy_all_multi_ena（「このターン、エナゾーンのカードは【マルチエナ】を得る」）を登録。🆕 51＝2026-12-22 replace_opp_power_plus（「このターン、＋される代わりに－」＝消す地点が無く永続していた）を登録。🆕 50＝2026-12-22 `O-606` で lrig_abilities_lost_cont（対戦相手の【常】によるセンタールリグの喪失の写し）を登録。49＝2026-12-21 `O-598` で damaged_no_crash（効果のダメージでクラッシュを防がれた印）を登録。48＝2026-12-21 アタック無効の窓（参考記事・公式FAQ）で negated_attacks_every（「このターン、それがアタックしたとき」＝毎回）を登録。47＝2026-12-05 `O-588` で lrig_limit_mod_main_phase（「次の…メインフェイズの間」）を登録。46＝2026-12-05 レガシーのレゾナ確認で lrig_limit_mod_until_own_main_phase_end（「次の…メインフェイズ終了時まで」＝発動時のセンタールリグに紐づくリミット修正）を登録。45＝2026-12-01 §5.3 `O-555`(l) で lrig_attack_negate_immune_attack を登録。44＝2026-12-01 §5.3 `O-555`(h) で lrig_abilities_disabled_except（「この能力以外の能力を失う」の例外＝lrig_abilities_disabled と同じ寿命）を登録。43＝2026-10-21 §5.3 `O-545` で must_attack_signi_ids（効果で選んだ個体だけの強制＝「このターン」）を登録。42＝2026-10-21 自己対戦のログで lrig_riding_signi（ドライブ状態＝「ターン終了時まで」）を登録。41＝2026-09-20 §5.6 `C-0` で activate_cost_zero_signi を登録＝旧は未登録で「ターン終了時まで」が効かず次のターン以降も残っていた。40＝2026-09-18 バグ報告で temp_power_mods / temp_level_mods / keyword_grants / granted_effects を登録。36＝2026-09-16 O-414 で pending_life_crash_replace / life_crash_replace_choice を登録。34＝同日 O-510。33＝2026-09-14 O-362）');
+  eq(irregular.length, 56, '命名規約外のターン限定フィールド数（🆕 56＝2026-12-30 refresh_swept_just（リフレッシュで戻した札の控え）を登録。🆕 54＝2026-12-26 abilities_gain_blocked（「能力を失い、新たに得られない」の後半）を登録。🆕 53＝2026-12-24 life_before_battle_crash（アタック・コストのクラッシュの直前のライフ枚数）を登録。🆕 52＝2026-12-23 turn_energy_all_multi_ena（「このターン、エナゾーンのカードは【マルチエナ】を得る」）を登録。🆕 51＝2026-12-22 replace_opp_power_plus（「このターン、＋される代わりに－」＝消す地点が無く永続していた）を登録。🆕 50＝2026-12-22 `O-606` で lrig_abilities_lost_cont（対戦相手の【常】によるセンタールリグの喪失の写し）を登録。49＝2026-12-21 `O-598` で damaged_no_crash（効果のダメージでクラッシュを防がれた印）を登録。48＝2026-12-21 アタック無効の窓（参考記事・公式FAQ）で negated_attacks_every（「このターン、それがアタックしたとき」＝毎回）を登録。47＝2026-12-05 `O-588` で lrig_limit_mod_main_phase（「次の…メインフェイズの間」）を登録。46＝2026-12-05 レガシーのレゾナ確認で lrig_limit_mod_until_own_main_phase_end（「次の…メインフェイズ終了時まで」＝発動時のセンタールリグに紐づくリミット修正）を登録。45＝2026-12-01 §5.3 `O-555`(l) で lrig_attack_negate_immune_attack を登録。44＝2026-12-01 §5.3 `O-555`(h) で lrig_abilities_disabled_except（「この能力以外の能力を失う」の例外＝lrig_abilities_disabled と同じ寿命）を登録。43＝2026-10-21 §5.3 `O-545` で must_attack_signi_ids（効果で選んだ個体だけの強制＝「このターン」）を登録。42＝2026-10-21 自己対戦のログで lrig_riding_signi（ドライブ状態＝「ターン終了時まで」）を登録。41＝2026-09-20 §5.6 `C-0` で activate_cost_zero_signi を登録＝旧は未登録で「ターン終了時まで」が効かず次のターン以降も残っていた。40＝2026-09-18 バグ報告で temp_power_mods / temp_level_mods / keyword_grants / granted_effects を登録。36＝2026-09-16 O-414 で pending_life_crash_replace / life_crash_replace_choice を登録。34＝同日 O-510。33＝2026-09-14 O-362）');
   // 20 → 22（§6.4 O-10 続き512 で declared_guard_restrict_level / _levels を登録＝
   //   手書きクリアが turn-end の一部経路にしか無く、宣言側と読み手が別プレイヤーなので残りうる穴だった）
-  eq(registered.length, 141, '🆕 141＝2026-12-26 公式FAQの照合の3件（signi_placed_without_abilities_this_turn・left_field_attrs・abilities_gain_blocked）。🆕 138＝2026-12-24 blocked_actions_this_attack_phase。型由来と命名規約外を合わせたターン限定フィールド数（🆕 137＝2026-12-24 life_before_battle_crash。🆕 136＝2026-12-23 ♥確認の3件。🆕 133＝2026-12-23 `WX06-033` reveal_plus_pair_this_turn。🆕 132＝2026-12-22 replace_opp_power_plus。🆕 131＝2026-12-22 `O-606` lrig_abilities_lost_cont。130＝2026-12-22 keyword_grants_suspended_this_turn。129＝2026-12-21 `O-598` で damaged_no_crash。128＝2026-12-21 アタック無効の窓で negated_attacks_every。127＝2026-12-14 `WDK04-001` で opp_extra_guard_from_hand_this_turn。126＝2026-12-12 `WXK10-012` で lrig_signi_up_blocked_this_turn。125＝2026-12-06 §5.8 `WX22-023` で double_power_minus_any_this_turn。124＝2026-12-06 §5.8 `WX13-029` で2つ。122＝2026-12-05 `O-588` lrig_limit_mod_main_phase。121＝2026-12-05 lrig_limit_mod_until_own_main_phase_end。120＝2026-12-04 §5.3 `O-586` opp_lrig_arts_usable_this_turn。119＝2026-12-04 counterable_spell_this_turn。118＝2026-12-03 §5.3 `O-572` で innocence_cont_negated_this_turn を登録。117＝2026-12-03 §5.3 `O-568` で eichi_enabled_attack_phase_this_turn を登録。116＝その前。115＝2026-12-01 §5.3 `O-555`(l) で lrig_attack_negate_immune_attack を登録。114＝2026-12-01 §5.3 `O-555`(h) で lrig_abilities_disabled_except を登録。113＝2026-11-30 §5.3 `O-549` で grow_ignore_level_this_turn を登録。112＝2026-11-27 §5.3 `O-548` で signi_extra_colors_this_turn を登録。111＝2026-10-21 §5.3 `O-545` で must_attack_signi_ids を登録。110＝2026-10-21 lrig_riding_signi を登録。109＝2026-10-14 §5.3 `O-543` 第3巡で3件登録。106＝2026-10-14 §5.3 `O-543` で lrig_attack_negate_immune_this_turn も登録。105＝同日 double_power_minus_infected_this_turn を登録。104＝2026-09-20 §5.6 `C-0` で activate_cost_zero_signi を登録。103＝2026-09-18 バグ報告。99＝2026-09-16 O-414。97＝同日 O-510。96＝2026-09-14 O-372）');
+  eq(registered.length, 142, '🆕 142＝2026-12-30 refresh_swept_just。🆕 141＝2026-12-26 公式FAQの照合の3件（signi_placed_without_abilities_this_turn・left_field_attrs・abilities_gain_blocked）。🆕 138＝2026-12-24 blocked_actions_this_attack_phase。型由来と命名規約外を合わせたターン限定フィールド数（🆕 137＝2026-12-24 life_before_battle_crash。🆕 136＝2026-12-23 ♥確認の3件。🆕 133＝2026-12-23 `WX06-033` reveal_plus_pair_this_turn。🆕 132＝2026-12-22 replace_opp_power_plus。🆕 131＝2026-12-22 `O-606` lrig_abilities_lost_cont。130＝2026-12-22 keyword_grants_suspended_this_turn。129＝2026-12-21 `O-598` で damaged_no_crash。128＝2026-12-21 アタック無効の窓で negated_attacks_every。127＝2026-12-14 `WDK04-001` で opp_extra_guard_from_hand_this_turn。126＝2026-12-12 `WXK10-012` で lrig_signi_up_blocked_this_turn。125＝2026-12-06 §5.8 `WX22-023` で double_power_minus_any_this_turn。124＝2026-12-06 §5.8 `WX13-029` で2つ。122＝2026-12-05 `O-588` lrig_limit_mod_main_phase。121＝2026-12-05 lrig_limit_mod_until_own_main_phase_end。120＝2026-12-04 §5.3 `O-586` opp_lrig_arts_usable_this_turn。119＝2026-12-04 counterable_spell_this_turn。118＝2026-12-03 §5.3 `O-572` で innocence_cont_negated_this_turn を登録。117＝2026-12-03 §5.3 `O-568` で eichi_enabled_attack_phase_this_turn を登録。116＝その前。115＝2026-12-01 §5.3 `O-555`(l) で lrig_attack_negate_immune_attack を登録。114＝2026-12-01 §5.3 `O-555`(h) で lrig_abilities_disabled_except を登録。113＝2026-11-30 §5.3 `O-549` で grow_ignore_level_this_turn を登録。112＝2026-11-27 §5.3 `O-548` で signi_extra_colors_this_turn を登録。111＝2026-10-21 §5.3 `O-545` で must_attack_signi_ids を登録。110＝2026-10-21 lrig_riding_signi を登録。109＝2026-10-14 §5.3 `O-543` 第3巡で3件登録。106＝2026-10-14 §5.3 `O-543` で lrig_attack_negate_immune_this_turn も登録。105＝同日 double_power_minus_infected_this_turn を登録。104＝2026-09-20 §5.6 `C-0` で activate_cost_zero_signi を登録。103＝2026-09-18 バグ報告。99＝2026-09-16 O-414。97＝同日 O-510。96＝2026-09-14 O-372）');
 });
 
 function tsSourceFiles(dir: string): string[] {
@@ -118379,6 +118379,77 @@ asyncTest('v1.106 公式FAQ WXK05-001：「トラッシュに移動しない」�
   };
   eq(await open(P[1]), 2, '（前提）手札2枚・エナ3枚のどちらでも払える');
   ok(await open('WX19-047') <= 0, '🔴動かせない札で払える');
+});
+
+asyncTest('v1.107 公式FAQ WX18-080：効果で山札を使い切ってリフレッシュしても、その効果でトラッシュに置いた札の【自】は発動する', async () => {
+  const s = sc1106(), P = s.P, D = (n: number) => Array.from({ length: n }, (_, i) => `${P[1]}#d${i}`);
+  const mill = async (n: number) => await s.scene({ lrig: ['WX14-003'], signi: ['WX18-080', null, null], state: { deck: D(n) } }, {}, [{ push: 'WD05-009-E1' }]);
+  const m7 = await mill(7), at = (l: string[], w: RegExp) => s.at(l, w);
+  ok(at(m7.logs, /センベロ の【自】/) > at(m7.logs, /リフレッシュ/) && at(m7.logs, /リフレッシュ/) >= 0, '🔴リフレッシュが重なると「デッキからトラッシュに置かれたとき」が発動しない');
+  eq((await mill(3)).logs.some(l => /センベロ の【自】/.test(l)), false, '3枚では発動しない（リフレッシュで落ちたライフクロスは数えない）');
+  eq(m7.A.deck.length + m7.A.energy.length + m7.A.hand.length + m7.A.trash.length + m7.A.life_cloth.length, 7 + 5, '札が増えも減りもしない');
+  eq(m7.A.refresh_swept_just ?? null, null, '控えは残さない');
+  // 手札から
+  const h = await s.scene({ lrig: ['WX14-003'], signi: ['WX17-067', null, null], hand: ['WX17-067'], state: { deck: D(2) } }, {}, [{ push: 'WX08-022-E1' }]);
+  ok(h.logs.some(l => /ユノハナ§ の【トラッシュ時】/.test(l)), '🔴「手札からトラッシュに置かれたとき」が発動しない');
+  // 場から・【チャーム】
+  const f = await s.scene({ lrig: ['WX14-003'], signi: ['PR-422', null, null], state: { deck: D(3) } },
+    { lrig: ['WXEX2-24'], signi: ['WXDi-P02-049', null, null], trash: ['WX17-067'] }, [
+      { edit: (r: { host_state: PlayerState }) => {
+        const n = r.host_state.field.signi[0]![0];
+        r.host_state.temp_power_mods = [{ cardNum: n, delta: 5000 }];
+        r.host_state.field.signi_charms = [`${P[2]}#ch`, null, null];
+      } }, { push: 'PR-422-E2' }] as never);
+  ok(f.logs.some(l => /リフレッシュ/.test(l)), '前提＝リフレッシュした');
+  eq(f.B.energy.length, 1, '🔴「シグニが場からトラッシュに置かれたとき」が発動しない');
+  eq(f.B.hand.length, 1, '🔴「【チャーム】がトラッシュに置かれたとき」が発動しない');
+  // 置かれた札はデッキに戻った＝「トラッシュから場に出す」はできない
+  const back = await s.scene({ lrig: ['WX14-003'], signi: [null, null, null], state: { deck: ['WX14-071#d0', ...D(3).map(x => x + 'x')] } }, {}, [{ push: 'WD05-009-E1' }]);
+  eq(back.A.field.signi.every(z => !z?.length), true, 'デッキに戻った札は場に出ない（公式FAQ WX14-071）');
+});
+
+asyncTest('v1.107 公式FAQ WXEX1-02・WX25-P2-055：「【常】能力を失う」は【常】だけ（【自】と、アイコン無しで得た【アサシン】は残る）', async () => {
+  const s = sc1106(), P = s.P, L = { lrig: ['WX01-008'] };
+  const me = { ...L, signi: [P[1], null, null] as (string | null)[] };
+  const auto = await s.scene(me, { signi: [null, null, 'WX12-048'] }, [{ push: 'WX25-CP1-038-E3' }, s.atkB, { atk: 2, by: 'B' }] as never);
+  eq(auto.B.hand.length, 1, '🔴【自】まで失わせた');
+  ok(auto.logs.some(l => l.includes('【常】能力を失う')), 'ログも「【常】能力を失う」');
+  const life = async (lrig: string[], word: string, acts: object[]) =>
+    (await s.scene({ lrig, signi: [P[1], null, null] }, { signi: [null, null, P[4]] }, [s.kw('guest_state', 2, word), ...acts, s.atkB, { atk: 2, by: 'B' }] as never));
+  eq((await life(L.lrig, 'アサシン', [{ push: 'WX25-CP1-038-E3' }])).A.life_cloth.length, 4, '🔴アイコン無しで得た【アサシン】を失わせた');
+  const frozen = { edit: (r: { guest_state: PlayerState }) => { r.guest_state.field.signi_frozen = [false, false, true]; } };
+  eq((await life(['WXEX1-02'], 'アサシン', [frozen])).A.life_cloth.length, 4, '🔴WXEX1-02 でも【アサシン】は残る');
+  const cont = await s.scene(me, { signi: [null, null, P[4]] }, [s.kw('guest_state', 2, 'バニッシュされない'), { push: 'WX25-CP1-038-E3' }, { push: 'WD02-006-E1' }] as never);
+  eq(cont.B.energy.length, 1, '「【常】：バニッシュされない。」は失う');
+  const all = await s.scene(me, { signi: [null, null, 'WX12-048'] }, [{ push: 'WX05-001-E2' }, s.atkB, { atk: 2, by: 'B' }] as never);
+  eq(all.B.hand.length, 0, '「能力を失う」は【自】も失う');
+});
+
+asyncTest('v1.107 公式FAQ WX17-001：「同じカードになる」で限定条件の合わないカードになったシグニは、ルール処理でトラッシュに置かれる', async () => {
+  const s = sc1106(), P = s.P;
+  const joker = async (to: string) => await s.scene({ lrig: ['WX17-001'], signi: [P[1], null, null], trash: [to] }, {}, [{ push: 'WX17-001-E3' }]);
+  const bad = await joker('WX05-019');
+  eq(`${bad.A.field.signi[0]?.length ?? 0}/${bad.A.trash.length}`, '0/2', '🔴＜イオナ＞限定のシグニになったのに場に残った');
+  eq((await joker('WX16-049')).A.field.signi[0]?.length ?? 0, 1, '限定の無いシグニなら残る');
+});
+
+asyncTest('v1.107 公式FAQ SPK01-02：場を離れたシグニの下のカード・【チャーム】はリフレッシュと同時にトラッシュへ＝新しいデッキに入らない', async () => {
+  const s = sc1106(), P = s.P;
+  const two = s.pickLabel(/選択肢2/);
+  const pickBanish = (pe: { interaction: { type: string; candidates?: string[]; count?: number } }, res: object) =>
+    pe.interaction.type === 'SELECT_TARGET' ? { ...res, selected: pe.interaction.candidates!.slice(0, pe.interaction.count) } : two(pe as never, res);
+  const d = await s.scene({ lrig: ['WX14-003'] }, { signi: [['WX01-099', 'WX02-001', 'SPK01-02'], null, null] as never, state: { deck: [`${P[1]}#d0`] }, trash: [P[3], P[4]] },
+    [{ push: 'WX14-011-E1' }] as never, { answer: pickBanish } as never);
+  ok(d.logs.some(l => /リフレッシュ/.test(l)), '前提＝リフレッシュした');
+  eq(d.B.hand.filter(n => /^(WX01-099|WX02-001)#/.test(n)).length, 2, '🔴下にあったカードがデッキに混ざり、手札に加えられない');
+  eq(d.B.deck.length, 2, '新しいデッキは元のトラッシュの2枚');
+  const c = await s.scene({ lrig: ['WX14-003'], signi: ['PR-422', null, null], state: { deck: [0, 1, 2].map(i => `${P[1]}#d${i}`) } }, {}, [
+    { edit: (r: { host_state: PlayerState }) => {
+      r.host_state.temp_power_mods = [{ cardNum: r.host_state.field.signi[0]![0], delta: 5000 }];
+      r.host_state.field.signi_charms = [`${P[2]}#ch`, null, null];
+    } }, { push: 'PR-422-E2' }] as never);
+  ok(c.A.trash.includes(`${P[2]}#ch`) && !c.A.deck.includes(`${P[2]}#ch`), '🔴【チャーム】がデッキに混ざった');
+  ok(c.A.deck.some(n => n.startsWith('PR-422')), '効果でトラッシュに置いたシグニはデッキに入る');
 });
 
 void (async () => {

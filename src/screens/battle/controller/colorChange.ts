@@ -255,7 +255,7 @@ export function applyColorChanges(
     const lost = new Set<string>(fieldSigniStacks(st).map(s => s?.at(-1)).filter((n): n is string => !!n && !!perCardLossOf(st, n)));
     const signi = fieldSigniStacks(st).map(s => s?.at(-1)).filter((n): n is string => !!n);
     if (signi.some(n => (fe.get(n) ?? []).some(e => (COLOR_SOURCE_STUBS as readonly string[]).includes(continuousStub(e)?.id ?? '') || ['ALL_CLASS', 'GRANT_SIGNI_CLASS'].includes(continuousStub(e)?.id ?? '')))) {
-      for (const n of collectContinuousAbilitiesRemovedSigni(st, other, turn, fe, m)) lost.add(n);
+      for (const n of collectContinuousAbilitiesRemovedSigni(st, other, turn, fe, m, '常')) lost.add(n);
     }
     const center = st.field.lrig?.at(-1);
     const sources = [

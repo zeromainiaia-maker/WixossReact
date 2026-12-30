@@ -26,13 +26,41 @@ export interface LossStamp {
   t: number;
   /** 「新たに得られない」＝後から得る能力も止める。 */
   ng: boolean;
+  /**
+   * 🆕2026-12-30（公式FAQ `WXEX1-02`・`WX25-P2-055`）＝「【常】能力を失う」「【常】能力と【自】能力を失う」＝失うのはこの種類だけ（省略＝すべて）。
+   *   アイコンの付いていない付与（「【アサシン】を得る」）は【常】能力ではない＝残る（`keywordSurvives`）。
+   */
+  kinds?: readonly AbilityKind[];
+}
+
+export type AbilityKind = '常' | '自' | '起' | '出';
+
+/** その効果の種類（アイコン）。ライフバーストなど、アイコンの無いものは undefined。 */
+export function abilityKindOf(e: Pick<CardEffect, 'effectType' | 'onPlayIcon'>): AbilityKind | undefined {
+  if (e.effectType === 'CONTINUOUS') return '常';
+  if (e.effectType === 'ACTIVATED') return '起';
+  if (e.effectType === 'AUTO') return e.onPlayIcon ? '出' : '自';
+  return undefined;
+}
+
+/** 種類を絞った喪失が、その種類の能力に掛からないか。 */
+const kindSpared = (loss: LossStamp, kind: AbilityKind | undefined): boolean => !!loss.kinds && (!kind || !loss.kinds.includes(kind));
+
+/** 「【常】：〜」の形で得る語（これ以外の【　】のキーワードはアイコン無しで得る）。 */
+const CONT_ICON_GRANTS: readonly string[] = ['アタックできない', 'バニッシュされない', '正面以外追加アタック'];
+
+/** 付与キーワードが喪失の後も残るか（`grantSurvives`＋種類を絞った喪失）。 */
+export function keywordSurvives(loss: LossStamp | undefined, grantT: number | undefined, kw: string): boolean {
+  if (loss && kindSpared(loss, CONT_ICON_GRANTS.includes(kw.split(':')[0]) ? '常' : undefined)) return true;
+  return grantSurvives(loss, grantT);
 }
 
 /** 2つの喪失を合わせる（新しいほうの時点・どちらかが「新たに得られない」なら止める）。 */
 export function mergeLoss(a: LossStamp | undefined, b: LossStamp | undefined): LossStamp | undefined {
   if (!a) return b;
   if (!b) return a;
-  return { t: Math.max(a.t, b.t), ng: a.ng || b.ng };
+  const kinds = a.kinds && b.kinds ? [...new Set([...a.kinds, ...b.kinds])] : undefined;
+  return { t: Math.max(a.t, b.t), ng: a.ng || b.ng, ...(kinds ? { kinds } : {}) };
 }
 
 /**
@@ -64,13 +92,18 @@ export function perCardLossOf(state: Pick<PlayerState, 'abilities_removed' | 'ab
   const key = state.abilities_removed.includes(num) ? num : state.abilities_removed.includes(base) ? base : null;
   if (key === null) return undefined;
   const info = state.abilities_removed_info?.[key];
-  return { t: info?.t ?? Infinity, ng: !!info?.ng };
+  return { t: info?.t ?? Infinity, ng: !!info?.ng, ...(info?.kinds ? { kinds: info.kinds } : {}) };
 }
 
 /** 付与された効果のうち、喪失の後も残るものだけ（印刷の効果＝`grantedAt` の無いもの は失う）。 */
 export function effectsSurvivingLoss(effs: CardEffect[], loss: LossStamp | undefined): CardEffect[] {
   if (!loss) return effs;
-  return effs.filter(e => e.grantedAt !== undefined && grantSurvives(loss, e.grantedAt));
+  return effs.filter(e => kindSpared(loss, abilityKindOf(e)) || (e.grantedAt !== undefined && grantSurvives(loss, e.grantedAt)));
+}
+
+/** 印刷の能力をすべて失っているか（「【常】能力を失う」だけなら、ほかの種類の能力が印刷されていれば失い切っていない）。 */
+export function losesEveryPrinted(loss: LossStamp | undefined, printed: CardEffect[] | undefined): boolean {
+  return !!loss && !(loss.kinds && effectsSurvivingLoss(printed ?? [], loss).length > 0);
 }
 
 /** 付与キーワードの時点（`keyword_grants` / `keyword_grants_until_opp_turn`）。 */
@@ -117,7 +150,7 @@ export function centerLrigAbilitiesLost(state: Pick<PlayerState, 'field' | 'lrig
 export function aliveGrantedKeywords(
   state: Pick<PlayerState, 'keyword_grants' | 'keyword_grants_until_opp_turn' | 'ability_stamps'>, num: string, loss: LossStamp | undefined,
 ): string[] {
-  return KW_STORES.flatMap(store => (state[store]?.[num] ?? []).filter(kw => grantSurvives(loss, keywordGrantAt(state, store, num, kw))));
+  return KW_STORES.flatMap(store => (state[store]?.[num] ?? []).filter(kw => keywordSurvives(loss, keywordGrantAt(state, store, num, kw), kw)));
 }
 
 /** 能力ではない制限として付与キーワードを足す（`NON_ABILITY_STAMP`）。すでに同じ語を能力として得ていれば能力のまま。 */
@@ -199,13 +232,13 @@ function stampSide(before: PlayerState, after: PlayerState, t: number, enterT: n
   st = { ...st, entered_at: entered, ability_clock: t };
   // 1回きりの喪失。
   if (st.abilities_removed?.length) {
-    const info: Record<string, { t?: number; ng?: boolean }> = { ...(st.abilities_removed_info ?? {}) };
+    const info: NonNullable<PlayerState['abilities_removed_info']> = { ...(st.abilities_removed_info ?? {}) };
     for (const num of st.abilities_removed) {
       const wasLost = (before.abilities_removed ?? []).includes(num);
       const cur = info[num];
       if (!wasLost) {
         // 新しい喪失＝この時点を刻む（`ng` は書き手か予約が書いたもの。喪失が切れた札の記録はターン境界で消える＝`pruneAbilityStamps`）。
-        info[num] = { t, ...(cur?.ng ? { ng: true } : {}) };
+        info[num] = { t, ...(cur?.ng ? { ng: true } : {}), ...(cur?.kinds ? { kinds: cur.kinds } : {}) };
       } else if (cur?.t === undefined) {
         info[num] = { ...(cur ?? {}), t };
       }
@@ -352,7 +385,7 @@ export function pruneAbilityStamps(before: PlayerState, after: PlayerState): Pla
     ...(after.abilities_removed_next_main_phase ?? []),
   ]);
   const prevActive = new Set(before.abilities_removed ?? []);
-  const info: Record<string, { t?: number; ng?: boolean }> = {};
+  const info: NonNullable<PlayerState['abilities_removed_info']> = {};
   for (const n of live) {
     const cur = after.abilities_removed_info?.[n];
     const active = (after.abilities_removed ?? []).includes(n);

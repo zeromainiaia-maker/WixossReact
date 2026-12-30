@@ -5,7 +5,7 @@ import { hasAcceIcon } from '../utils/acceIcon';
 import { hasFrameIcon, hasRiseIcon } from '../utils/riseIcon';
 import { noPairSharesColor } from '../utils/pairwiseColors';
 import { cardTypeMatches, isSigniCard, isSigniType, sameCardName } from '../utils/cardType';
-import { addGainBlock, addLoss, aliveGrantedKeywords, centerLrigAbilitiesLost, effectsSurvivingLoss, enteredAt, grantSurvives, lossOfRemoved, lrigLossOf, mergeLoss, type LossStamp, perCardLossOf, perCardRemoved, survivingEffects, type RemovedSet } from './abilityStamps';
+import { addGainBlock, addLoss, aliveGrantedKeywords, centerLrigAbilitiesLost, effectsSurvivingLoss, enteredAt, grantSurvives, keywordSurvives, losesEveryPrinted, lossOfRemoved, lrigLossOf, mergeLoss, type LossStamp, perCardLossOf, perCardRemoved, survivingEffects, type RemovedSet } from './abilityStamps';
 import type { PlayerState, CardData, TurnPhase, FieldGrant } from '../types';
 import { cardClassMatches, signiClassesOf } from './cardClasses';
 import { lrigDeckCardsOf } from './resonaZone';
@@ -1393,7 +1393,7 @@ export function activeFieldGrantKeywordsForSigni(
   else for (const g of grants) if (g.kind === 'abilityLoss') loss = mergeLoss(loss, { t: g.t ?? Infinity, ng: !!g.noNewGain });
   const blockedAt = removedSet ? removedSet.gainBlocked?.get(cardNum) : ownerState.abilities_gain_blocked?.[cardNum];
   return grants.flatMap(grant => grant.kind === 'keyword' && (grant.notAbility
-    || (grantSurvives(loss, grant.t) && !(blockedAt !== undefined && (grant.t ?? 0) > blockedAt))) ? [grant.keyword] : []);
+    || (keywordSurvives(loss, grant.t, grant.keyword) && !(blockedAt !== undefined && (grant.t ?? 0) > blockedAt))) ? [grant.keyword] : []);
 }
 
 /** 場レベルの付与のうち、能力ではない制限だけで付いている語（「能力を得た」に数えない）。 */
@@ -1441,7 +1441,7 @@ export function aliveKeywordGrants(
     const alive = aliveGrantedKeywords(state, num, mergeLoss(lossOfRemoved(removed, num), lrigLossOf(state, num)));
     if (alive.length > 0) grants[num] = alive;
   }
-  return { grants, lost: num => !!lossOfRemoved(removed, num) };
+  return { grants, lost: num => { const l = lossOfRemoved(removed, num); return !!l && (!l.kinds || l.kinds.includes('常')); } };
 }
 
 /** 付与の表（`granted_effects*`）に積む【常】の宣言（STUB）。 */
@@ -5993,7 +5993,7 @@ export function collectContinuousGrantedKeywords(
           const num = ownerState.field.signi[zoneIdx]?.at(-1);
           if (!num) continue;
           // 能力喪失シグニは、失う前から在った【常】のキーワードを得ない（🆕2026-12-06＝【常】の時点＝付与元が場に出た時点か、その【常】を得た時点）。
-          if (!grantSurvives(lossOfRemoved(abilitiesRemoved, num), eff.grantedAt ?? enteredAt(ownerState, srcNum))) continue;
+          if (!keywordSurvives(lossOfRemoved(abilitiesRemoved, num), eff.grantedAt ?? enteredAt(ownerState, srcNum), gk.keyword)) continue;
           // 🔴2026-12-14＝「パワーN以上の」は表記ではなく実効パワーで見る（`WXK10-027-E1`）。
           const cardForFilter = cardMap.get(num);
           if (gk.target.filter && !matchesFilter(
@@ -7834,21 +7834,25 @@ export function collectContinuousAbilitiesRemovedSigni(
   // 🆕2026-12-26（§5.3 `O-622`）＝「効果を受けない」シグニは能力を失わないが、「新たに得られない」は受ける。
   // 🔴2026-12-26（`census:combos` D3）＝「能力を失わない」シグニ（`abilityLossProtectors`）も同じ。守っている側が能力を失うなら守れない＝最後にまとめて決める。
   let protectors: Map<string, string[]> | undefined;
-  const heldLosses: { num: string; t: number; ng: boolean }[] = [];
-  const loseUnlessProtected = (num: string, t: number, ng: boolean): void => {
+  const heldLosses: { num: string; t: number; ng: boolean; kinds?: LossStamp['kinds'] }[] = [];
+  const loseUnlessProtected = (num: string, t: number, ng: boolean, kinds?: LossStamp['kinds']): void => {
     protectors ??= abilityLossProtectors(state, otherState, cardMap, effectsMap, isOwnerTurn);
-    if (protectors.has(num)) heldLosses.push({ num, t, ng });
-    else addLoss(removed, num, { t, ng });
+    if (protectors.has(num)) heldLosses.push({ num, t, ng, kinds });
+    else addLoss(removed, num, { t, ng, ...(kinds ? { kinds } : {}) });
   };
-  const loseUnlessImmune = (num: string, src: string, t: number, ng: boolean): void => {
-    if (!immuneTo(num, src)) loseUnlessProtected(num, t, ng);
+  const loseUnlessImmune = (num: string, src: string, t: number, ng: boolean, kinds?: LossStamp['kinds']): void => {
+    if (!immuneTo(num, src)) loseUnlessProtected(num, t, ng, kinds);
     else if (ng) addGainBlock(removed, num, t);
   };
   for (const [cn, t] of Object.entries(state.abilities_gain_blocked ?? {})) addGainBlock(removed, cn, t);
 
   // 一過性 REMOVE_ABILITIES（ACTIVATED/AUTO で「ターン終了時まで能力を失う」。WX05-001-E2/G085-E2 等）。
   // state.abilities_removed に記録された分も能力喪失として扱う（ターン終了時にクリアされる）。
-  for (const cn of state.abilities_removed ?? []) addLoss(removed, cn, perCardLossOf(state, cn)!);
+  for (const cn of state.abilities_removed ?? []) {
+    const loss = perCardLossOf(state, cn)!;
+    if (abilityType && loss.kinds && !loss.kinds.includes(abilityType)) continue;   // 「【常】能力を失う」＝ほかの種類は失わない
+    addLoss(removed, cn, loss);
+  }
   // 場／ゾーンレベルの能力喪失（§6.4 O-16）。instanceId ではなく**ゾーン**に紐づくので、
   // このゾーンに後から出たシグニも毎回ここで拾われる（＝「新たに得られない」の忠実表現）。
   for (let zi = 0; zi < fieldSigniStacks(state).length; zi++) {
@@ -7878,7 +7882,7 @@ export function collectContinuousAbilitiesRemovedSigni(
       if (abilityType && act.abilityTypes && !act.abilityTypes.includes(abilityType)) continue;
       if (act.target.owner !== 'self') continue;
       if (!checkActiveCondition(eff.activeCondition, state, otherState, isOwnerTurn, cardMap, sourceNum)) continue;
-      if (act.target.count === 1 || act.target.count === 'ALL') addLoss(removed, sourceNum, { t: enteredAt(state, sourceNum), ng: !!act.noNewGain });
+      if (act.target.count === 1 || act.target.count === 'ALL') addLoss(removed, sourceNum, { t: enteredAt(state, sourceNum), ng: !!act.noNewGain, ...(act.abilityTypes ? { kinds: act.abilityTypes } : {}) });
     }
   }
 
@@ -7903,7 +7907,7 @@ export function collectContinuousAbilitiesRemovedSigni(
       //   facing 解決自体が近似。規約統一のついでに挙動を変えると未検証の退化になるためタスク12 へ登録して別途消化する。
       if (act.target.count === 1) {
         const facing = state.field.signi[act.target.filter?.frontOfSelf ? 2 - zi : zi]?.at(-1);
-        if (facing) loseUnlessImmune(facing, sourceNum, enteredAt(otherState, sourceNum), !!act.noNewGain);
+        if (facing) loseUnlessImmune(facing, sourceNum, enteredAt(otherState, sourceNum), !!act.noNewGain, act.abilityTypes);
       } else if (act.target.count === 'ALL') {
         for (let targetZi = 0; targetZi < state.field.signi.length; targetZi++) {
           const s = state.field.signi[targetZi];
@@ -7911,7 +7915,7 @@ export function collectContinuousAbilitiesRemovedSigni(
           if (!top) continue;
           if (act.target.filter && (!matchesFilter(cardMap.get(top), act.target.filter)
             || !matchesStateFilter(state, targetZi, act.target.filter, cardMap))) continue;
-          loseUnlessImmune(top, sourceNum, enteredAt(otherState, sourceNum), !!act.noNewGain);
+          loseUnlessImmune(top, sourceNum, enteredAt(otherState, sourceNum), !!act.noNewGain, act.abilityTypes);
         }
       }
     }
@@ -7940,14 +7944,14 @@ export function collectContinuousAbilitiesRemovedSigni(
         if (!top) continue;
         if (act.target.filter && (!matchesFilter(cardMap.get(top), act.target.filter)
           || !matchesStateFilter(state, targetZi, act.target.filter, cardMap))) continue;
-        loseUnlessImmune(top, otherLrigTop, eff.grantedAt ?? enteredAt(otherState, otherLrigTop), !!act.noNewGain);
+        loseUnlessImmune(top, otherLrigTop, eff.grantedAt ?? enteredAt(otherState, otherLrigTop), !!act.noNewGain, act.abilityTypes);
       }
     }
   }
 
   for (let open = heldLosses, again = true; again && open.length > 0;) {
     const lost = open.filter(h => !protectors!.get(h.num)!.some(p => !removed.has(p)));
-    for (const h of lost) addLoss(removed, h.num, { t: h.t, ng: h.ng });
+    for (const h of lost) addLoss(removed, h.num, { t: h.t, ng: h.ng, ...(h.kinds ? { kinds: h.kinds } : {}) });
     again = lost.length > 0;
     open = open.filter(h => !lost.includes(h));
     if (!again) for (const h of open) if (h.ng) addGainBlock(removed, h.num, h.t);
@@ -9080,15 +9084,13 @@ export function leaveToTrashWindowApplies(
 ): boolean {
   const windows = declarer.leave_to_trash_windows ?? [];
   if (windows.length === 0) return false;
-  const baseVictim = victimNum.includes('#') ? victimNum.slice(0, victimNum.indexOf('#')) : victimNum;
   const card = cardOf(cardMap, victimNum);
   // 🔑**「能力を持たない」の定義は1本に寄せる**＝`matchesFilter({noAbilities:true})`（同ファイル）。
   //   自前で `EffectText` を見ると **CSV が素のシグニを `'-'` で持つ**規約や
   //   「解析済み効果が1件でもあれば能力あり」を落として基準がずれる。
   const printedNoAbilities = !!card && matchesFilter(card, { noAbilities: true });
   // 🆕2026-12-06（§5.8 `WX05-019`）＝失った後に能力を得ていれば「能力を持つ」。
-  const lostAbilities = (victimState.abilities_removed ?? []).includes(victimNum)
-    || (victimState.abilities_removed ?? []).includes(baseVictim);
+  const lostAbilities = losesEveryPrinted(perCardLossOf(victimState, victimNum), card?.effects);
   // 🔴2026-12-22（公式FAQ PR-289）＝印刷の能力が無いシグニでも、効果で能力を得ていれば「能力を持つ」（旧＝喪失した札でしか見ていなかった）。
   const hasNoAbilities = (printedNoAbilities || lostAbilities) && !hasGainedAbility(victimNum, victimState)
     && !(card?.gainedLifeBurstAt !== undefined && grantSurvives(perCardLossOf(victimState, victimNum), card.gainedLifeBurstAt))

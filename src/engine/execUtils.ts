@@ -7,7 +7,7 @@ import { clearSigniMarks } from './signiZoneMove';
 import { hasFrameIcon, hasRiseIcon } from '../utils/riseIcon';
 import { noPairSharesColor } from '../utils/pairwiseColors';
 import { cardTypeMatches, isSigniCard, isSigniType, sameCardName } from '../utils/cardType';
-import { centerLrigAbilitiesLost, grantSurvives, keywordGrantAt, NON_ABILITY_STAMP, perCardLossOf } from './abilityStamps';
+import { centerLrigAbilitiesLost, grantSurvives, keywordGrantAt, keywordSurvives, losesEveryPrinted, NON_ABILITY_STAMP, perCardLossOf } from './abilityStamps';
 import { selfRestrictBlocksPlacement } from './deployLimit';
 import { hasPrintedMultiEna } from './enaMulti';
 import { cardHasAbilityIcon, filterIconGated, gainedStubsOf, gainsEnergyToDeckBottom, isCrossZone, isEffectDamagePreventedByOpp, keySlotCardNums } from './effectEngine';
@@ -2341,7 +2341,7 @@ export function hasNoAbility(
   // 能力を失っている＝印刷の能力は無い（🆕2026-12-06＝失った後に得た能力があれば「能力を持つ」）。
   // 🆕2026-12-26（公式FAQ `WXEX1-11`）＝「すべての領域にある…カードは【ライフバースト】を持つ」で得たものも能力。能力を失った後に出た効果なら残る。
   const burstAt = cardOf(cardMap, cardNum)?.gainedLifeBurstAt;
-  if (holder?.abilities_removed?.includes(cardNum)) {
+  if (holder?.abilities_removed?.includes(cardNum) && losesEveryPrinted(perCardLossOf(holder, cardNum), effects ?? cardOf(cardMap, cardNum)?.effects)) {
     return !hasGainedAbility(cardNum, holder) && !(burstAt !== undefined && grantSurvives(perCardLossOf(holder, cardNum), burstAt));
   }
   if (burstAt !== undefined) return false;
@@ -2727,8 +2727,8 @@ export function fieldCandidates(
     // 🆕2026-12-06（§5.8 `WX05-019`）＝能力を失っているなら、失った後に得たものだけ。
     const lossKw = perCardLossOf(state, cardNum);
     const dynamicKeywords = [
-      ...(state.keyword_grants?.[cardNum] ?? []).filter(kw => grantSurvives(lossKw, keywordGrantAt(state, 'keyword_grants', cardNum, kw))),
-      ...(state.keyword_grants_until_opp_turn?.[cardNum] ?? []).filter(kw => grantSurvives(lossKw, keywordGrantAt(state, 'keyword_grants_until_opp_turn', cardNum, kw))),
+      ...(state.keyword_grants?.[cardNum] ?? []).filter(kw => keywordSurvives(lossKw, keywordGrantAt(state, 'keyword_grants', cardNum, kw), kw)),
+      ...(state.keyword_grants_until_opp_turn?.[cardNum] ?? []).filter(kw => keywordSurvives(lossKw, keywordGrantAt(state, 'keyword_grants_until_opp_turn', cardNum, kw), kw)),
     ];
     let dynamicKeywordMatch = wantedKeywords.length > 0 && wantedKeywords.some(keyword => dynamicKeywords.includes(keyword));
     if (kwCtx && wantedKeywords.length > 0 && !wantedKeywords.includes('マルチエナ')) {

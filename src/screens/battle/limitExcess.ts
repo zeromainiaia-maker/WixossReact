@@ -352,7 +352,10 @@ export function planRestrictionLoss(
     const gainedOk = gainedRestrictionsFromUnder(stack, effectsMap, cardMap).every(r => meetsRestriction(r, lrigClass, ignore));
     const ok = ownOk && gainedOk;
     now.set(top, ok);
-    if (!ok && (prev?.get(top) === true || (ownOk && !gainedOk))) zones.push(zone);
+    // 🔴2026-12-30（公式FAQ `WX17-001`・`WXK04-005`）＝「それと同じカードになる」で限定条件の合わないカードになったシグニも落とす
+    //   （前回値に頼らない＝その効果の解決の中で変わったので必ず「変動」）。
+    const becameOther = owner.card_identity_overrides_this_turn?.[top] !== undefined;
+    if (!ok && (prev?.get(top) === true || (ownOk && !gainedOk) || becameOther)) zones.push(zone);
   };
   owner.field.signi.forEach((stack, zi) => { if (stack?.length) judge(stack, zi); });
   const cheer = cheerCardOf(owner);
