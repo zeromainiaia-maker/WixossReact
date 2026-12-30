@@ -118452,6 +118452,14 @@ asyncTest('v1.107 公式FAQ SPK01-02：場を離れたシグニの下のカー�
   ok(c.A.deck.some(n => n.startsWith('PR-422')), '効果でトラッシュに置いたシグニはデッキに入る');
 });
 
+asyncTest('v1.108 PR-442《ビッカメ娘》：最新テキストどおり＝デッキが9枚以下ならあるだけ全部トラッシュに置き、カードは引かない（O-629 ユーザー決定）', async () => {
+  const s = sc1106(), P = s.P;
+  const atk = async (n: number) => await s.scene({ signi: ['PR-442', null, null], state: { deck: Array.from({ length: n }, (_, i) => `${P[1]}#d${i}`) } }, {}, [s.atkA, { atk: 0 }] as never);
+  const r9 = await atk(9), r10 = await atk(10), r12 = await atk(12);
+  ok(r9.logs.some(l => l.includes('デッキトップ9枚をトラッシュへ')) && r9.logs.some(l => l.includes('リフレッシュ')), '9枚＝全部置いてリフレッシュ');
+  eq(`${r9.A.hand.length}/${r10.A.hand.length}/${r12.A.hand.length}`, '0/0/2', '引く枚数（9枚＝条件を満たさない・10枚＝デッキが無く引けない・12枚＝2枚）');
+});
+
 void (async () => {
 for (const t of asyncTestQueue) {
   const t0 = performance.now(), failsBefore = fails.length;
