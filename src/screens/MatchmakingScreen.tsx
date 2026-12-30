@@ -6,7 +6,7 @@ import type { User } from '@supabase/supabase-js';
 import type { CardData, Deck, Room } from '../types';
 import { isDeckUsable } from '../utils/deckUsable';
 import { dropAssistRolesByFormat } from '../utils/deckAssistFormat';
-import { deckKindOf } from '../utils/deckFolders';
+import { DECK_KIND_JA, deckKindOf, type DeckKind } from '../utils/deckFolders';
 import { deckFromRow, normalizeDeckFormat, type DeckRow } from '../utils/deckRow';
 import { DECK_FORMATS, DECK_FORMAT_JA, effectiveDeckFormat, formatListToText, parseFormatList, type DeckFormat } from '../utils/deckFormat';
 import { buildVariantNumIndex } from '../utils/cardSearch';
@@ -85,8 +85,9 @@ export default function MatchmakingScreen({ user, decks, cards, variantCards = [
   // 🆕2026-12-27（ユーザー要望）＝対戦に使用できないデッキも並べる（暗く出して理由を添え、選べない＝`DeckTile`・判定は `utils/deckUsable.ts`）。
   //   カードデータを読み込むまでは判定できない＝何も並べない。
   const cardsReady = cardMap.size > 0;
-  // 🆕2026-09-17＝**自分が使うのは `player` のデッキだけ**（CPU デッキと混ぜない）。
   const ownDecks = useMemo(() => (cardsReady ? decks.filter(d => deckKindOf(d) === 'player') : []), [decks, cardsReady]);
+  // 🆕2026-12-30（ユーザー要望）＝自分の CPU デッキも自分で使える（タブで分けて並べる・対戦中は人間が操作する＝作戦データは使わない）。
+  const ownCpuDecks = useMemo(() => (cardsReady ? decks.filter(d => deckKindOf(d) === 'cpu') : []), [decks, cardsReady]);
   // 🆕CPU が使うのは `cpu` のデッキだけ。**`user_id` で絞らずに引く**＝いまは行ポリシーで自分の行だけが返り、
   //   リリース時に公開ポリシーを足すと他人（管理者）の CPU デッキも自動で並ぶ。
   const [cpuDecks, setCpuDecks] = useState<Deck[]>([]);
@@ -103,7 +104,13 @@ export default function MatchmakingScreen({ user, decks, cards, variantCards = [
   const formatOf = (d: Deck) => effectiveDeckFormat(d, cardMap, variantNumIndex);
   // 部屋に入るときは、部屋が指定したフォーマットで使えるデッキだけから選ぶ。
   const joinLimit = intent.kind === 'join' ? parseFormatList(intent.room.guest_format) : [];
-  const shownDecks = joinLimit.length > 0 ? ownDecks.filter(d => joinLimit.includes(formatOf(d))) : ownDecks;
+  const fitsRoom = (list: Deck[]) => (joinLimit.length > 0 ? list.filter(d => joinLimit.includes(formatOf(d))) : list);
+  const decksByKind: Record<DeckKind, Deck[]> = { player: fitsRoom(ownDecks), cpu: fitsRoom(ownCpuDecks) };
+  /** 使用デッキの選択で開いているタブ（null＝まだ押していない＝最後に使ったデッキの側）。 */
+  const [pickedKind, setPickedKind] = useState<DeckKind | null>(null);
+  const lastUsed = recentDecksOf(recentIds, [...decksByKind.player, ...decksByKind.cpu]).find(d => isDeckUsable(d, cardMap, variantNumIndex));
+  const deckKind = pickedKind ?? (lastUsed ? deckKindOf(lastUsed) : 'player');
+  const shownDecks = decksByKind[deckKind];
   const pickableDecks = shownDecks.filter(d => isDeckUsable(d, cardMap, variantNumIndex));
   const [pickedDeckId, setSelectedDeckId] = useState<string>('');
   // 🆕2026-12-27（ユーザー要望）＝最初に選ばれているのは、いちばん最後に使ったデッキ（この部屋で使えるもののうち）。
@@ -219,7 +226,7 @@ export default function MatchmakingScreen({ user, decks, cards, variantCards = [
     onBattleStart(roomData.id, selectedDeckId);
   };
 
-  const goSelectDeck = (next: Intent) => { setError(null); setIntent(next); setSelectedDeckId(''); setStep('SELECT_DECK'); };
+  const goSelectDeck = (next: Intent) => { setError(null); setIntent(next); setSelectedDeckId(''); setPickedKind(null); setStep('SELECT_DECK'); };
 
   /** 使用デッキの選択の「次へ」。 */
   const handleDeckChosen = () => {
@@ -328,10 +335,19 @@ export default function MatchmakingScreen({ user, decks, cards, variantCards = [
           {joinLimit.length > 0 && `（使えるデッキ：${formatsJa(joinLimit)}）`}
         </p>
       </div>
-      {/* 🆕2026-12-15＝デバッグ対戦と共有（`deck/PlayerDeckPicker.tsx`）。 */}
-      <PlayerDeckPicker decks={shownDecks} cardMap={cardMap} variantMap={variantMap} variantNumIndex={variantNumIndex}
+      <div style={{ display: 'flex', borderBottom: '1px solid #222' }}>
+        {(['player', 'cpu'] as const).map(k => (
+          <button key={k} data-testid={`own-deck-kind-${k}`} aria-pressed={deckKind === k} onClick={() => setPickedKind(k)} style={{
+            flex: 1, padding: 10, border: 'none', borderBottom: `3px solid ${deckKind === k ? '#007bff' : 'transparent'}`, backgroundColor: 'transparent',
+            color: deckKind === k ? '#7ab8ff' : '#888', fontSize: 14, fontWeight: deckKind === k ? 'bold' : 'normal', cursor: 'pointer',
+          }}>{DECK_KIND_JA[k]}（{decksByKind[k].length}）</button>
+        ))}
+      </div>
+      {/* 🆕2026-12-15＝デバッグ対戦と共有（`deck/PlayerDeckPicker.tsx`）。タブで開いているフォルダは持ち越さない（key）。 */}
+      <PlayerDeckPicker key={deckKind} kind={deckKind} decks={shownDecks} cardMap={cardMap} variantMap={variantMap} variantNumIndex={variantNumIndex}
         folderThumbnails={folderThumbnails} selectedId={selectedDeckId} onSelect={setSelectedDeckId} myUserId={user.id} recentDecks={recentDecks.slice(0, recentCount)}
-        emptyNote={joinLimit.length > 0 && ownDecks.length > 0 ? `このルームで使えるデッキ（${formatsJa(joinLimit)}）がありません。` : undefined} />
+        emptyNote={joinLimit.length > 0 && (deckKind === 'cpu' ? ownCpuDecks : ownDecks).length > 0 ? `このルームで使えるデッキ（${formatsJa(joinLimit)}）がありません。`
+          : deckKind === 'cpu' ? 'CPUデッキがありません。デッキ編成の「CPUデッキ」タブで作成するか、「CPUデッキDL」から追加してください。' : undefined} />
       {error && <p style={{ color: '#ff4444', margin: '0 16px 8px' }}>{error}</p>}
       <div style={{ padding: '12px 16px', borderTop: '1px solid #222', display: 'flex', gap: 10 }}>
         <button style={{ ...ghostBtn, flex: 1, maxWidth: 'none' }} onClick={() => { setError(null); setStep('SELECT_MODE'); }} disabled={loading}>戻る</button>

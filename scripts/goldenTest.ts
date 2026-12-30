@@ -95359,7 +95359,9 @@ test('デッキのフォルダ（センターのルリグタイプ別）・種�
   eq(deckFromRow({ id: 'r', name: 'n', main_deck: [], lrig_deck: [], deck_kind: 'cpu', user_id: 'u' }).userId, 'u', '作成者が読めない');
   // 画面の配線＝自分が使うのは player だけ／CPU は cpu だけ（`user_id` で絞らない＝公開ポリシーを足すと並ぶ）／ランダムは pickRandomDeck。
   const mm = fs.readFileSync(join(root, 'src/screens/MatchmakingScreen.tsx'), 'utf8');
-  ok(/decks\.filter\(d => deckKindOf\(d\) === 'player'\)/.test(mm), '🔴自分の使用デッキに CPU デッキが混ざる');
+  ok(/decks\.filter\(d => deckKindOf\(d\) === 'player'\)/.test(mm), '🔴「自分のデッキ」タブに CPU デッキが混ざる');
+  // 🆕2026-12-30（ユーザー要望）＝自分の CPU デッキも、タブを切り替えて自分で使える（CPU対戦・オープン・プライベート共通）。
+  ok(/ownCpuDecks = .*decks\.filter\(d => deckKindOf\(d\) === 'cpu'\)/.test(mm) && mm.includes('cpu: fitsRoom(ownCpuDecks)') && mm.includes('own-deck-kind-'), '🔴自分の使用デッキに CPU デッキを選べない');
   ok(/from\('decks'\)\.select\('\*'\)\.eq\('deck_kind', 'cpu'\)\.order/.test(mm), '🔴CPU デッキの取得が deck_kind=cpu になっていない（または user_id で絞っている）');
   // 🆕2026-09-20＝抽選は**フォーマットで絞り込んだ後**のフォルダから引く（`cpuRandomFolders`）。
   //   ⚠**絞り込み前の `cpuFolders` に戻すとフォーマット指定が黙って効かなくなる**（`utils/deckFormat.ts`）。
