@@ -185,7 +185,7 @@ export function HandActivatedModal(p: HandActivatedModalProps) {
                       disabled={loading || !isValid}
                       style={{ ...MODAL_CONFIRM, borderRadius: 8, border: 'none',
                         backgroundColor: confirmColor(isValid),
-                        color: C.text, fontSize: 14, fontWeight: 'bold',
+                        color: C.text, fontWeight: 'bold',
                         cursor: (loading || !isValid) ? 'default' : 'pointer' }}>
                       {discardSelf ? '発動する（このカードを捨てる）' : '発動する'}
                     </button>

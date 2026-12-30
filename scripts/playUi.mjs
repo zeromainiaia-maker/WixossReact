@@ -5,6 +5,7 @@
 //         npm run play:ui -- --start mid|fresh        （既定は fresh＝最初から。mid はルリグとエナが育った中盤から＝大型カードを集中的に試す）
 //         npm run play:ui -- --one <seed>            （その組だけを回す。止まったときの画面は scratchpad-verify/play-<seed>.png）
 //         npm run play:ui -- --scenes [名前の一部]    （めったに出ない窓を専用の盤面で開く＝`src/verify/scenes.ts`。窓が閉じるまでの動きとログを出す）
+//         npm run play:ui -- --button-size 28         （ゲーム設定の「対戦の操作ボタンの大きさ」を変えて回す）
 // 🔑データベースはメモリ上の代用品＝本番には触れない（`src/verify/fakeSupabase.ts`）。
 // ⚠押し方は乱数＝強い弱いは関係ない。候補出しであって判定ではない。
 import fs from 'fs';
@@ -25,6 +26,7 @@ if (decks.length < 2) { console.error(`${DIRS} に遊べるデッキがない（
 
 const { url, browser, close } = await openUiHarness(), results = [];
 const context = await browser.newContext({ viewport: { width: 760, height: 667 } });
+if (args.includes('--button-size')) await context.addInitScript(n => localStorage.setItem('battleSettings', JSON.stringify({ actionButtonSize: n })), Number(argOf('--button-size')));
 fs.mkdirSync('scratchpad-verify', { recursive: true });
 try {
   let next = SEED;

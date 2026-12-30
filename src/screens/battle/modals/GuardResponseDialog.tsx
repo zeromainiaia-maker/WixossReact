@@ -10,6 +10,7 @@ import { canCardGuard, guardAlternativeClassCandidates, guardableHandIndices, op
 import type { BattleModalCtx } from './types';
 import { CardThumb } from './CardThumb';
 import { CARD_SIZE } from '../cardSizes';
+import { btnPx } from '../../../utils/battleSettings';
 
 interface GuardResponseDialogProps {
   ctx: BattleModalCtx;
@@ -120,9 +121,9 @@ export function GuardResponseDialog(p: GuardResponseDialogProps) {
                         responderKey: isHost ? 'host_state' : 'guest_state',
                       })}
                       disabled={loading}
-                      style={{ padding: '8px 12px', borderRadius: 8, border: '1px solid #4db6e0',
+                      style={{ padding: `${btnPx(8)} 12px`, borderRadius: 8, border: '1px solid #4db6e0',
                         backgroundColor: 'rgba(77,182,224,0.15)', color: '#4db6e0', cursor: 'pointer',
-                        fontSize: 13, marginBottom: 4 }}>
+                        fontSize: btnPx(13), marginBottom: 4 }}>
                       ルリグバリア発動（残{countBarrierTokens(my.field.free_zone, LRIG_BARRIER_CARD)}→{countBarrierTokens(my.field.free_zone, LRIG_BARRIER_CARD) - 1}）攻撃無効
                     </button>
                   )}
@@ -153,45 +154,45 @@ export function GuardResponseDialog(p: GuardResponseDialogProps) {
                     && (my.liver_tokens ?? 0) >= guardAltCollab.collab && (
                     <button onClick={() => handleGuardWithCollabAlternative(guardAltCollab.colorless, guardAltCollab.collab)} disabled={loading}
                       data-testid="guard-alt-collab"
-                      style={{ padding: '8px 12px', borderRadius: 8, border: '1px solid #d08bd0',
+                      style={{ padding: `${btnPx(8)} 12px`, borderRadius: 8, border: '1px solid #d08bd0',
                         backgroundColor: 'rgba(208,139,208,0.15)', color: '#d08bd0', cursor: 'pointer',
-                        fontSize: 13, marginBottom: 8 }}>
+                        fontSize: btnPx(13), marginBottom: 8 }}>
                       代替ガード：《無》×{guardAltCollab.colorless}を支払いコラボライバー{guardAltCollab.collab}人とコラボ
                     </button>
                   )}
                   {guardAltLoseAbility && (
                     <button onClick={handleGuardWithLoseAbility} disabled={loading}
                       data-testid="guard-alt-lose-ability"
-                      style={{ padding: '8px 12px', borderRadius: 8, border: '1px solid #7cb9e8',
+                      style={{ padding: `${btnPx(8)} 12px`, borderRadius: 8, border: '1px solid #7cb9e8',
                         backgroundColor: 'rgba(124,185,232,0.15)', color: '#7cb9e8', cursor: 'pointer',
-                        fontSize: 13, marginBottom: 8 }}>
+                        fontSize: btnPx(13), marginBottom: 8 }}>
                       代替ガード：この能力を失う（ガードアイコン不要）
                     </button>
                   )}
                   {guardAltTrashSigni.map(n => (
                     <button key={`trash-self-${n}`} onClick={() => handleGuardWithTrashSelfSigni(n)} disabled={loading}
                       data-testid="guard-alt-trash-self-signi" data-card-num={n}
-                      style={{ padding: '8px 12px', borderRadius: 8, border: '1px solid #4caf50',
+                      style={{ padding: `${btnPx(8)} 12px`, borderRadius: 8, border: '1px solid #4caf50',
                         backgroundColor: 'rgba(76,175,80,0.15)', color: '#4caf50', cursor: 'pointer',
-                        fontSize: 13, marginBottom: 8 }}>
+                        fontSize: btnPx(13), marginBottom: 8 }}>
                       代替ガード：{battleCardMap.get(n)?.CardName ?? n}を場からトラッシュに置く
                     </button>
                   ))}
                   {guardAltEnaGuard && guardAltEnaGuardOk && (
                     <button onClick={handleGuardWithEnergyAndGuardCard} disabled={loading}
                       data-testid="guard-alt-energy-guardcard"
-                      style={{ padding: '8px 12px', borderRadius: 8, border: '1px solid #4caf50',
+                      style={{ padding: `${btnPx(8)} 12px`, borderRadius: 8, border: '1px solid #4caf50',
                         backgroundColor: 'rgba(76,175,80,0.15)', color: '#4caf50', cursor: 'pointer',
-                        fontSize: 13, marginBottom: 8 }}>
+                        fontSize: btnPx(13), marginBottom: 8 }}>
                       代替ガード：エナ{guardAltEnaGuard.energyCount}枚と《ガードアイコン》{guardAltEnaGuard.guardCardCount}枚をトラッシュ
                     </button>
                   )}
                   {guardAltEnergyClass && guardAltClassCandidates.energyNums.length > 0 && (
                     <button onClick={handleGuardWithEnergyAlternative} disabled={loading}
                       data-testid="guard-alt-class-energy"
-                      style={{ padding: '8px 12px', borderRadius: 8, border: '1px solid #4caf50',
+                      style={{ padding: `${btnPx(8)} 12px`, borderRadius: 8, border: '1px solid #4caf50',
                         backgroundColor: 'rgba(76,175,80,0.15)', color: '#4caf50', cursor: 'pointer',
-                        fontSize: 13, marginBottom: 8 }}>
+                        fontSize: btnPx(13), marginBottom: 8 }}>
                       代替ガード：エナ＜{guardAltEnergyClass}＞1枚をトラッシュ
                     </button>
                   )}
@@ -199,17 +200,17 @@ export function GuardResponseDialog(p: GuardResponseDialogProps) {
                     && guardAltClassCandidates.handIndices.length > 0 && (
                     <button onClick={handleGuardWithClassHandAlternative} disabled={loading}
                       data-testid="guard-alt-class-hand"
-                      style={{ padding: '8px 12px', borderRadius: 8, border: '1px solid #7cb9e8',
+                      style={{ padding: `${btnPx(8)} 12px`, borderRadius: 8, border: '1px solid #7cb9e8',
                         backgroundColor: 'rgba(124,185,232,0.15)', color: '#7cb9e8', cursor: 'pointer',
-                        fontSize: 13, marginBottom: 8 }}>
+                        fontSize: btnPx(13), marginBottom: 8 }}>
                       代替ガード：手札の＜{guardAltCost.spec.signiClass}＞シグニ1枚を捨てる
                     </button>
                   )}
                   {myGuardAltHand > 0 && my.hand.length >= myGuardAltHand && (
                     <button onClick={handleGuardWithHandAlternative} disabled={loading}
-                      style={{ padding: '8px 12px', borderRadius: 8, border: '1px solid #7cb9e8',
+                      style={{ padding: `${btnPx(8)} 12px`, borderRadius: 8, border: '1px solid #7cb9e8',
                         backgroundColor: 'rgba(124,185,232,0.15)', color: '#7cb9e8', cursor: 'pointer',
-                        fontSize: 13, marginBottom: 8 }}>
+                        fontSize: btnPx(13), marginBottom: 8 }}>
                       代替ガード：手札{myGuardAltHand}枚を捨てる（ガードアイコン不要）
                     </button>
                   )}
@@ -250,9 +251,9 @@ export function GuardResponseDialog(p: GuardResponseDialogProps) {
             })()}
             <button onClick={() => handleGuardResponse(null)}
               disabled={loading}
-              style={{ padding: '11px 0', borderRadius: 8, border: 'none',
+              style={{ padding: `${btnPx(11)} 0`, borderRadius: 8, border: 'none',
                 backgroundColor: loading ? C.disabled : C.danger,
-                color: C.text, fontSize: 14, fontWeight: 'bold',
+                color: C.text, fontSize: btnPx(14), fontWeight: 'bold',
                 cursor: loading ? 'default' : 'pointer' }}>
               ガードしない（ライフクロスクラッシュ）
             </button>

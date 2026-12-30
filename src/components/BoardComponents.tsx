@@ -26,7 +26,7 @@ import type { ZoneEffectMark } from '../screens/battle/zoneEffectMarks';
 import { freeZoneTokenNums } from '../screens/battle/freeZoneTokens';
 import { useLingeringCheck } from './useLingeringCheck';
 import { useIconLabels, useIconSize } from './iconLabels';
-import { DEFAULT_ICON_SIZE, fitIconColumns, fitIconSize, iconRowHeight, scaleIcon, type IconLabelKey } from '../utils/battleSettings';
+import { btnPx, zoomImageHeight, DEFAULT_ICON_SIZE, fitIconColumns, fitIconSize, iconRowHeight, scaleIcon, type IconLabelKey } from '../utils/battleSettings';
 
 /** 盤面のカードの幅に合わせた「誤」の印の大きさ。 */
 const misprintBadgeSize = (w: number, px: number) => scaleIcon(Math.max(10, Math.round(w * 0.22)), px);
@@ -133,10 +133,35 @@ function OfficialPageLink({ cardNum }: { cardNum: string }) {
   return <OfficialPageCorner cardNum={cardNum} testId="card-detail-official-page" />;
 }
 
+/** 拡大表示の下に出す操作ボタン（召喚・アタック・【起】・発動・グロウなど）。大きさはゲーム設定（`btnPx`）。 */
+function CardActionButtons({ actions, onClose }: { actions?: CardAction[]; onClose: () => void }) {
+  if (!actions?.length) return null;
+  return (
+    <div
+      onClick={e => e.stopPropagation()}
+      onTouchEnd={e => e.stopPropagation()}
+      style={{ display: 'flex', gap: 10, marginTop: 18, flexWrap: 'wrap', justifyContent: 'center' }}>
+      {actions.map((act, i) => (
+        <button key={i} data-testid={`card-action-${i}`} data-action-label={act.label}
+          onClick={() => { act.onClick(); onClose(); }}
+          onTouchEnd={e => { e.preventDefault(); e.stopPropagation(); act.onClick(); onClose(); }}
+          style={{
+            padding: `${btnPx(10)} ${btnPx(24)}`, borderRadius: 8, border: 'none',
+            backgroundColor: act.color ?? C.accent, color: C.text,
+            fontSize: btnPx(14), fontWeight: 'bold', cursor: 'pointer',
+          }}>
+          {act.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 // ─── カード拡大モーダル ─────────────────────────────────────────────
 export function CardModal({ card, onClose, actions: actionsIn, zIndex = 3000 }: { card: CardData; onClose: () => void; actions?: CardAction[]; zIndex?: number }) {
   // 🆕2026-12-02＝「盤面を見る」の間は見るだけ（操作ボタンを出さない＝選択の途中に別の操作を始めない）。
   const actions = usePeekViewOnly() ? undefined : actionsIn;
+  const touchStart = useRef<{ x: number; y: number } | null>(null);
   // 🆕2026-12-23＝別のカードになったものは、重なったカードと同じ画面で「元のカード」も見られる。
   if (card.changedFrom) return <CardPagesModal pages={pagesOfCard(card, card.CardNum)} onClose={onClose} actions={actionsIn} zIndex={zIndex} />;
   return createPortal(
@@ -144,18 +169,25 @@ export function CardModal({ card, onClose, actions: actionsIn, zIndex = 3000 }: 
       {...peekViewProps}
       data-testid="card-detail-modal"
       onClick={onClose}
-      onTouchEnd={e => { e.preventDefault(); onClose(); }}
+      onTouchStart={e => { touchStart.current = { x: e.touches[0].clientX, y: e.touches[0].clientY }; }}
+      onTouchEnd={e => {
+        const from = touchStart.current, to = e.changedTouches[0];
+        touchStart.current = null;
+        // 指でスクロールしただけでは閉じない（下のボタンまで送れるように）。
+        if (from && Math.hypot(to.clientX - from.x, to.clientY - from.y) >= 12) return;
+        e.preventDefault(); onClose();
+      }}
       style={{
         position: 'fixed', inset: 0, zIndex,
         backgroundColor: 'rgba(0,0,0,0.95)',
         display: 'flex', flexDirection: 'column',
-        alignItems: 'center', justifyContent: misprintOfCard(card) ? 'flex-start' : 'center', padding: 20, overflowY: 'auto',
+        alignItems: 'center', justifyContent: misprintOfCard(card) ? 'flex-start' : 'safe center', padding: 20, overflowY: 'auto',
       }}
     >
       <div style={{ position: 'relative', lineHeight: 0 }}>
         <img
           src={card.ImgURL} alt={card.CardName}
-          style={{ maxWidth: '90vw', maxHeight: misprintOfCard(card) ? '44vh' : '62vh', objectFit: 'contain', borderRadius: 10, boxShadow: '0 0 40px #007bff44' }}
+          style={{ maxWidth: '90vw', maxHeight: zoomImageHeight(misprintOfCard(card) ? 44 : 62, actions?.length ?? 0), objectFit: 'contain', borderRadius: 10, boxShadow: '0 0 40px #007bff44' }}
           onError={e => { const img = e.target as HTMLImageElement; if (!img.src.endsWith('/ErrerCard.webp')) img.src = '/ErrerCard.webp'; }}
         />
         <MisprintBadge card={card} size={32} />
@@ -170,25 +202,7 @@ export function CardModal({ card, onClose, actions: actionsIn, zIndex = 3000 }: 
       <div style={{ width: 'min(90vw, 360px)', marginTop: 10 }}><TokenStrip tokens={tokensUsedBy(card)} /></div>
       {/* 🆕2026-12-16（ユーザー要望）＝誤表記カードは正しい本文も出す（印刷の表記が誤っているため） */}
       <MisprintEffectPanel card={card} />
-      {actions && actions.length > 0 && (
-        <div
-          onClick={e => e.stopPropagation()}
-          onTouchEnd={e => e.stopPropagation()}
-          style={{ display: 'flex', gap: 10, marginTop: 18, flexWrap: 'wrap', justifyContent: 'center' }}>
-          {actions.map((act, i) => (
-            <button key={i} data-testid={`card-action-${i}`} data-action-label={act.label}
-              onClick={() => { act.onClick(); onClose(); }}
-              onTouchEnd={e => { e.preventDefault(); e.stopPropagation(); act.onClick(); onClose(); }}
-              style={{
-                padding: '10px 24px', borderRadius: 8, border: 'none',
-                backgroundColor: act.color ?? C.accent, color: C.text,
-                fontSize: 14, fontWeight: 'bold', cursor: 'pointer',
-              }}>
-              {act.label}
-            </button>
-          ))}
-        </div>
-      )}
+      <CardActionButtons actions={actions} onClose={onClose} />
       <OfficialPageLink cardNum={shownCardNum(card.CardNum)} />
       <p style={{ color: C.textVeryFaint, fontSize: 11, marginTop: 10 }}>タップして閉じる</p>
     </div>,
@@ -254,7 +268,7 @@ function CardPagesModal({ pages, onClose, actions: actionsIn, zIndex = 3000 }: {
         position: 'fixed', inset: 0, zIndex,
         backgroundColor: 'rgba(0,0,0,0.95)',
         display: 'flex', flexDirection: 'column',
-        alignItems: 'center', justifyContent: misprintOfCard(card) ? 'flex-start' : 'center',
+        alignItems: 'center', justifyContent: misprintOfCard(card) ? 'flex-start' : 'safe center',
         padding: 20, userSelect: 'none', overflowY: 'auto',
       }}
     >
@@ -285,7 +299,7 @@ function CardPagesModal({ pages, onClose, actions: actionsIn, zIndex = 3000 }: {
         <img
           src={card.ImgURL} alt={card.CardName}
           onClick={e => e.stopPropagation()}
-          style={{ maxWidth: '86vw', maxHeight: misprintOfCard(card) ? '44vh' : '66vh', objectFit: 'contain', borderRadius: 10, boxShadow: '0 0 40px #007bff44' }}
+          style={{ maxWidth: '86vw', maxHeight: zoomImageHeight(misprintOfCard(card) ? 44 : 66, actions?.length ?? 0), objectFit: 'contain', borderRadius: 10, boxShadow: '0 0 40px #007bff44' }}
           onError={e => { const img = e.target as HTMLImageElement; if (!img.src.endsWith('/ErrerCard.webp')) img.src = '/ErrerCard.webp'; }}
         />
         </div>
@@ -305,23 +319,7 @@ function CardPagesModal({ pages, onClose, actions: actionsIn, zIndex = 3000 }: {
       {card && <CardFlavor card={card} />}
       {/* 🆕2026-12-16（ユーザー要望）＝誤表記カードは正しい本文も出す */}
       <MisprintEffectPanel card={card} />
-      {actions && actions.length > 0 && (
-        <div
-          onClick={e => e.stopPropagation()}
-          onTouchEnd={e => e.stopPropagation()}
-          style={{ display: 'flex', gap: 10, marginTop: 18, flexWrap: 'wrap', justifyContent: 'center' }}>
-          {actions.map((act, i) => (
-            <button key={i} data-testid={`card-action-${i}`} data-action-label={act.label}
-              onClick={() => { act.onClick(); onClose(); }}
-              onTouchEnd={e => { e.preventDefault(); e.stopPropagation(); act.onClick(); onClose(); }}
-              style={{ padding: '10px 24px', borderRadius: 8, border: 'none',
-                backgroundColor: act.color ?? C.accent, color: C.text,
-                fontSize: 14, fontWeight: 'bold', cursor: 'pointer' }}>
-              {act.label}
-            </button>
-          ))}
-        </div>
-      )}
+      <CardActionButtons actions={actions} onClose={onClose} />
       {card && <OfficialPageLink cardNum={shownCardNum(card.CardNum)} />}
       <p style={{ color: C.textDimmost, fontSize: 10, marginTop: 12 }}>
         {hasStack ? 'スワイプで移動 / タップで閉じる' : 'タップして閉じる'}

@@ -300,7 +300,7 @@ export function TrashActivatedModal(p: TrashActivatedModalProps) {
                       disabled={loading || !isValid}
                       style={{ ...MODAL_CONFIRM, borderRadius: 8, border: 'none',
                         backgroundColor: confirmColor(isValid),
-                        color: C.text, fontSize: 14, fontWeight: 'bold',
+                        color: C.text, fontWeight: 'bold',
                         cursor: (loading || !isValid) ? 'default' : 'pointer' }}>
                       {/* 🆕**文言は本体アクションと入口から決める**（§5.3 `O-114`・実機で発見）＝
                           旧はここが「トラッシュから場に出す」固定だったので、自己回収【起】や

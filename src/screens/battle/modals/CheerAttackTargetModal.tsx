@@ -60,7 +60,7 @@ export function CheerAttackTargetModal(p: CheerAttackTargetModalProps) {
           <CancelButton onClick={p.onCancel} loading={p.loading} />
           <button data-testid="cheer-attack-confirm" disabled={p.loading || !target} onClick={() => { if (target) p.onAttack(target.zone); }}
             style={{ ...MODAL_CONFIRM, borderRadius: 8, border: 'none', backgroundColor: confirmColor(!!target, true),
-              color: C.text, fontSize: 14, fontWeight: 'bold', cursor: target ? 'pointer' : 'default' }}>
+              color: C.text, fontWeight: 'bold', cursor: target ? 'pointer' : 'default' }}>
             アタックする
           </button>
         </div>

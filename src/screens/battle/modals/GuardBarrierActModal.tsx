@@ -72,7 +72,7 @@ export function GuardBarrierActModal(p: GuardBarrierActModalProps) {
                 disabled={loading || selectedBarrierGuardCard === null}
                 style={{ ...MODAL_CONFIRM, borderRadius: 8, border: 'none',
                   backgroundColor: confirmColor(selectedBarrierGuardCard !== null),
-                  color: C.text, fontSize: 14, fontWeight: 'bold',
+                  color: C.text, fontWeight: 'bold',
                   cursor: (loading || selectedBarrierGuardCard === null) ? 'default' : 'pointer' }}>
                 ガードシグニを捨ててバリア付与
               </button>

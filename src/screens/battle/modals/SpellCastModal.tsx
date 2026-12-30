@@ -347,7 +347,7 @@ export function SpellCastModal(p: SpellCastModalProps) {
                       disabled={loading || !isValid || !modesOk || !addOk}
                       style={{ ...MODAL_CONFIRM, borderRadius: 8, border: 'none',
                         backgroundColor: confirmColor(isValid && modesOk && addOk),
-                        color: C.text, fontSize: 14, fontWeight: 'bold',
+                        color: C.text, fontWeight: 'bold',
                         cursor: (loading || !isValid || !modesOk || !addOk) ? 'default' : 'pointer' }}>
                       {betAmount > 0 ? `発動する（ベット${betAmount}枚）` : '発動する'}
                     </button>

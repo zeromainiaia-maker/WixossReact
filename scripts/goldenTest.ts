@@ -111504,6 +111504,16 @@ test('2026-12-24 ゲーム設定＝カードに付くアイコンの大きさ（
   ok(!/markStyle\((?:'[^']*'|C\.\w+), (?:'[^']*'|C\.\w+)\)/.test(bc), '🔴大きさを渡さない印がある');
   ok(!/<ChangedBadge (?![^>]*fontSize)/.test(bc), '🔴「変化」の印が設定の大きさを使っていない');
 });
+test('2026-12-30 ゲーム設定＝対戦の操作ボタンの大きさ（ユーザー要望）', () => {
+  const read = (raw: string | null) => parseBattleSettings(raw).actionButtonSize;
+  eq([read(null), read('{"iconSize":9}'), read('{"actionButtonSize":28}'), read('{"actionButtonSize":9}'), read('{"actionButtonSize":29}'), read('{"actionButtonSize":"20"}'), read('{"actionButtonSize":14.5}')].join(), '14,14,28,14,14,14,14', '既定14・範囲外や壊れた値は既定');
+  // 決定ボタンは全部が設定の大きさを通る（個別の文字の大きさで上書きしない）。
+  const dir = join(root, 'src/screens/battle/modals');
+  const over = fs.readdirSync(dir).filter(f => /\.\.\.MODAL_CONFIRM,(?:(?!<\/button>)[\s\S])*?fontSize/.test(fs.readFileSync(join(dir, f), 'utf8')));
+  eq(over.join(), '', '🔴設定の大きさを上書きする決定ボタンがある');
+  const bc = fs.readFileSync(join(root, 'src/components/BoardComponents.tsx'), 'utf8');
+  eq(bc.split('<CardActionButtons ').length - 1, 2, '🔴拡大表示の操作ボタンが共通の部品を通っていない');
+});
 asyncTest('2026-12-24 デッキの保存：続けて変更しても届く順が入れ替わらず、最後の内容が残る', async () => {
   let stored = '', sending = 0, maxSending = 0; const sent: string[] = [];
   const save = createLatestSaver<{ id: string; v: string }>(async x => {

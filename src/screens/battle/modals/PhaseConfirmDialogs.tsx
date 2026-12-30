@@ -70,7 +70,7 @@ export function PhaseConfirmDialogs(p: PhaseConfirmDialogsProps) {
               <button onClick={() => { setShowEnergySkipConfirm(false); doPhaseAdvance(); }}
                 style={{ ...MODAL_CONFIRM, borderRadius: 8,
                   border: 'none', backgroundColor: confirmColor(true),
-                  color: C.text, fontSize: 14, fontWeight: 'bold', cursor: 'pointer' }}>
+                  color: C.text, fontWeight: 'bold', cursor: 'pointer' }}>
                 このまま進む
               </button>
             </div>
@@ -99,7 +99,7 @@ export function PhaseConfirmDialogs(p: PhaseConfirmDialogsProps) {
               <button onClick={() => { setShowMainSkipConfirm(false); doPhaseAdvance(); }}
                 style={{ ...MODAL_CONFIRM, borderRadius: 8,
                   border: 'none', backgroundColor: confirmColor(true),
-                  color: C.text, fontSize: 14, fontWeight: 'bold', cursor: 'pointer' }}>
+                  color: C.text, fontWeight: 'bold', cursor: 'pointer' }}>
                 このまま進む
               </button>
             </div>
@@ -137,7 +137,7 @@ export function PhaseConfirmDialogs(p: PhaseConfirmDialogsProps) {
               <button onClick={() => { setShowGrowSkipConfirm(false); doPhaseAdvance(); }}
                 style={{ ...MODAL_CONFIRM, borderRadius: 8,
                   border: 'none', backgroundColor: confirmColor(true),
-                  color: C.text, fontSize: 14, fontWeight: 'bold', cursor: 'pointer' }}>
+                  color: C.text, fontWeight: 'bold', cursor: 'pointer' }}>
                 このまま進む
               </button>
             </div>
@@ -172,7 +172,7 @@ export function PhaseConfirmDialogs(p: PhaseConfirmDialogsProps) {
               <button onClick={() => { setShowSigniAttackSkipConfirm(false); doPhaseAdvance(); }}
                 style={{ ...MODAL_CONFIRM, borderRadius: 8,
                   border: 'none', backgroundColor: confirmColor(true),
-                  color: C.text, fontSize: 14, fontWeight: 'bold', cursor: 'pointer' }}>
+                  color: C.text, fontWeight: 'bold', cursor: 'pointer' }}>
                 このまま進む
               </button>
             </div>
@@ -257,7 +257,7 @@ export function PhaseConfirmDialogs(p: PhaseConfirmDialogsProps) {
               <button onClick={() => { setShowLrigAttackSkipConfirm(false); doPhaseAdvance(); }}
                 style={{ ...MODAL_CONFIRM, borderRadius: 8,
                   border: 'none', backgroundColor: confirmColor(true),
-                  color: C.text, fontSize: 14, fontWeight: 'bold', cursor: 'pointer' }}>
+                  color: C.text, fontWeight: 'bold', cursor: 'pointer' }}>
                 このまま進む
               </button>
             </div>

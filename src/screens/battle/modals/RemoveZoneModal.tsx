@@ -50,7 +50,7 @@ export function RemoveZoneModal(p: RemoveZoneModalProps) {
                 disabled={loading || selectedRemoveZones.size === 0}
                 style={{ ...MODAL_CONFIRM, borderRadius: 8, border: 'none',
                   backgroundColor: confirmColor(selectedRemoveZones.size > 0, true),
-                  color: C.text, fontSize: 14, fontWeight: 'bold',
+                  color: C.text, fontWeight: 'bold',
                   cursor: (loading || selectedRemoveZones.size === 0) ? 'default' : 'pointer' }}>
                 {selectedRemoveZones.size > 0 ? `${selectedRemoveZones.size}枚をトラッシュへ` : 'ゾーンを選択してください'}
               </button>

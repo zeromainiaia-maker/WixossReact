@@ -9,9 +9,9 @@ import { DECK_FORMATS, DECK_FORMAT_JA } from '../utils/deckFormat';
 import type { CardData } from '../types';
 import { BattleLogPanel } from './battle/BattleLogPanel';
 import { buildLogCardMatcher } from './battle/logCardLinks';
-import { StackedSigniSlot, StackSlot } from '../components/BoardComponents';
+import { C, StackedSigniSlot, StackSlot } from '../components/BoardComponents';
 import { IconLabelsContext, IconSizeContext } from '../components/iconLabels';
-import { DEFAULT_ICON_SIZE, ICON_LABEL_KEYS, ICON_LABEL_OPTIONS, ICON_SIZE_MAX, ICON_SIZE_MIN, LOG_LINES_MAX, LOG_LINES_MIN, moveFormat, RECENT_DECK_COUNT_MAX, RECENT_DECK_COUNT_MIN, readBattleSettings, writeBattleSettings, type BattleSettings, type IconLabelKey } from '../utils/battleSettings';
+import { ACTION_BUTTON_SIZE_MAX, ACTION_BUTTON_SIZE_MIN, DEFAULT_ACTION_BUTTON_SIZE, DEFAULT_ICON_SIZE, ICON_LABEL_KEYS, ICON_LABEL_OPTIONS, ICON_SIZE_MAX, ICON_SIZE_MIN, LOG_LINES_MAX, LOG_LINES_MIN, moveFormat, RECENT_DECK_COUNT_MAX, RECENT_DECK_COUNT_MIN, readBattleSettings, writeBattleSettings, type BattleSettings, type IconLabelKey } from '../utils/battleSettings';
 
 const note: React.CSSProperties = { margin: 0, fontSize: 11, color: '#888', lineHeight: 1.6 };
 const row: React.CSSProperties = { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, color: '#ddd', fontSize: 14 };
@@ -80,6 +80,17 @@ function IconSample({ settings, cards }: { settings: BattleSettings; cards: Card
         </div>
       </IconSizeContext.Provider>
     </IconLabelsContext.Provider>
+  );
+}
+
+/** 操作ボタンの大きさの見本＝対戦の場と同じ部品。押すと対戦中と同じ拡大表示が開き、ボタンを押しても閉じるだけ。 */
+const BUTTON_SAMPLE_STACK = ['WX12-048'];
+const BUTTON_SAMPLE_ACTIONS = [{ label: 'アタック', color: C.danger, onClick: noop }];
+function ActionButtonSample({ cards }: { cards: CardData[] }) {
+  return (
+    <div data-testid="setting-button-sample" style={{ display: 'flex', justifyContent: 'center', padding: '10px 0', borderRadius: 6, backgroundColor: '#0b0d12' }}>
+      <StackedSigniSlot stack={BUTTON_SAMPLE_STACK} cards={cards} actions={BUTTON_SAMPLE_ACTIONS} isMe />
+    </div>
   );
 }
 
@@ -200,6 +211,24 @@ export function BattleSettingsModal({ user, cards, onClose }: { user: User; card
             </div>
           ))}
           <p style={note}>デッキ編成と対戦のデッキ選択で、フォルダの中のデッキがこの順に並びます。</p>
+        </div>
+
+        {/* 🆕2026-12-30（ユーザー要望）＝対戦の操作ボタンの大きさ。見本を押すと対戦中と同じ拡大表示が開く。 */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <div style={row}>
+            <label htmlFor="setting-button-size">対戦の操作ボタンの大きさ</label>
+            <span style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 'none' }}>
+              <span data-testid="setting-button-size-value" style={{ fontWeight: 'bold', color: '#7ab8ff' }}>{settings.actionButtonSize}px</span>
+              <button data-testid="setting-button-size-reset" disabled={settings.actionButtonSize === DEFAULT_ACTION_BUTTON_SIZE} onClick={() => update({ actionButtonSize: DEFAULT_ACTION_BUTTON_SIZE })}
+                style={{ padding: '4px 10px', borderRadius: 6, border: '1px solid #444', backgroundColor: 'transparent', color: settings.actionButtonSize === DEFAULT_ACTION_BUTTON_SIZE ? '#555' : '#ccc', fontSize: 12 }}>
+                初期値に戻す
+              </button>
+            </span>
+          </div>
+          <input id="setting-button-size" data-testid="setting-button-size" type="range" min={ACTION_BUTTON_SIZE_MIN} max={ACTION_BUTTON_SIZE_MAX} step={1}
+            value={settings.actionButtonSize} onChange={e => update({ actionButtonSize: Number(e.target.value) })} style={{ width: '100%', accentColor: '#007bff' }} />
+          <ActionButtonSample cards={cards} />
+          <p style={note}>見本のカードを押すと、対戦中と同じ拡大表示でボタンの大きさを確かめられます。召喚・アタック・【起】・発動・グロウなど、カードを押したときのボタンと、支払いや確認の画面の決定ボタンがまとめて変わります。</p>
         </div>
 
         {/* 🆕2026-12-24（ユーザー要望）＝カードに付くアイコンの大きさ（全部まとめて）。 */}

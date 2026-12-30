@@ -21,6 +21,9 @@ import { findPaths, locate, numOf, shapeIssues } from './rowInvariants';
 import { migrateMergedCardNums } from '../utils/mergedCardNums';
 import { contrast } from './uiChecks';
 import { SCENES } from './scenes';
+import { applyActionButtonSize, readBattleSettings } from '../utils/battleSettings';
+
+applyActionButtonSize(readBattleSettings());   // 起動時の `main.tsx` と同じ
 
 export interface PlayFinding { kind: string; key: string; detail: string; turn: number; phase: string; trail: string[]; logs: string[] }
 export interface PlayResult { end: string; turns: number; clicks: number; ms: number; findings: PlayFinding[]; used: Record<string, number>; screens: Record<string, number>; cost: Record<string, number>; trail: string[]; scene?: { open: boolean; moves: string[]; logs: string[] } }

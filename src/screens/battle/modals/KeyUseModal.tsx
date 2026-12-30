@@ -111,7 +111,7 @@ export function KeyUseModal(p: KeyUseModalProps) {
                     <button onClick={() => executeKeyPiece(card, selectedKeyCost, addSpec ? addCostPicks : undefined)} disabled={loading || !canAfford}
                       style={{ ...MODAL_CONFIRM, borderRadius: 8, border: 'none',
                         backgroundColor: confirmColor(!loading && canAfford),
-                        color: C.text, fontSize: 14, fontWeight: 'bold', cursor: (loading || !canAfford) ? 'default' : 'pointer' }}>
+                        color: C.text, fontWeight: 'bold', cursor: (loading || !canAfford) ? 'default' : 'pointer' }}>
                       {isPieceCardType(card.Type) ? '使用' : 'セット'}
                     </button>
                   </div>

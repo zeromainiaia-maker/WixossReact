@@ -408,7 +408,7 @@ export function ArtsModal(p: ArtsModalProps) {
                       disabled={loading || !isValid}
                       style={{ ...MODAL_CONFIRM, borderRadius: 8, border: 'none',
                         backgroundColor: confirmColor(isValid),
-                        color: C.text, fontSize: 14, fontWeight: 'bold',
+                        color: C.text, fontWeight: 'bold',
                         cursor: (loading || !isValid) ? 'default' : 'pointer' }}>
                       {isEncore ? 'アーツ使用（アンコール）' : betAmount > 0 ? `アーツ使用（ベット${betAmount}枚）` : isBoosting ? 'アーツ使用（ブースト）' : 'アーツ使用'}
                     </button>

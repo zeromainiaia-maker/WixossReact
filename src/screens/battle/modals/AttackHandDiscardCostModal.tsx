@@ -62,7 +62,7 @@ export function AttackHandDiscardCostModal(p: AttackHandDiscardCostModalProps) {
             data-testid="attack-hand-discard-pay"
             style={{ ...MODAL_CONFIRM, borderRadius: 8, border: 'none',
               backgroundColor: confirmColor(ready, true),
-              color: C.text, fontSize: 14, fontWeight: 'bold',
+              color: C.text, fontWeight: 'bold',
               cursor: (loading || !ready) ? 'default' : 'pointer' }}>
             手札{payment.count}枚を捨ててアタックする
           </button>

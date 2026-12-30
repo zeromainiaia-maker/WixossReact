@@ -83,7 +83,7 @@ export function LifeCrashReplaceModal(p: LifeCrashReplaceModalProps) {
               <button data-testid="lcr-pay-confirm" onClick={() => { const i = picking!; const paid = selected; setPicking(null); setSelected([]); handleLifeCrashReplaceChoice(i, paid); }}
                 disabled={loading || !canConfirm}
                 style={{ ...MODAL_CONFIRM, borderRadius: 8, border: 'none', backgroundColor: confirmColor(canConfirm, true),
-                  color: '#fff', fontSize: 14, fontWeight: 'bold', cursor: loading || !canConfirm ? 'default' : 'pointer' }}>
+                  color: '#fff', fontWeight: 'bold', cursor: loading || !canConfirm ? 'default' : 'pointer' }}>
                 決定
               </button>
             </div>

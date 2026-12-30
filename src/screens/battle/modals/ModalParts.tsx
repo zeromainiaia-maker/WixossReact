@@ -5,6 +5,7 @@ import { C } from '../../../components/BoardComponents';
 import type { CardData } from '../../../types';
 import { CardThumb } from './CardThumb';
 import { CARD_SIZE } from '../cardSizes';
+import { btnPx } from '../../../utils/battleSettings';
 
 export function ModalTitle({ children, color = C.textSub }: { children: ReactNode; color?: string }) {
   return <p style={{ color, fontSize: 15, fontWeight: 'bold', margin: 0, textAlign: 'center' }}>{children}</p>;
@@ -23,9 +24,9 @@ export function ModalCardHead({ card, children }: { card: CardData; children?: R
   );
 }
 
-/** 下のボタンの並び＝左に取り消し・右に決定（`MODAL_CONFIRM`）。 */
+/** 下のボタンの並び＝左に取り消し・右に決定（`MODAL_CONFIRM`＝大きさはゲーム設定で変わる）。 */
 export const MODAL_BUTTONS: CSSProperties = { display: 'flex', gap: 8, flexShrink: 0 };
-export const MODAL_CONFIRM: CSSProperties = { flex: 2, padding: '11px 8px' };
+export const MODAL_CONFIRM: CSSProperties = { flex: 2, padding: `${btnPx(11)} 8px`, fontSize: btnPx(14) };
 
 export function CancelButton({ onClick, loading = false, label = 'キャンセル', testId }: {
   onClick: () => void; loading?: boolean; label?: 'キャンセル' | '戻る' | 'スキップ'; testId?: string;

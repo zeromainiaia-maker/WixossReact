@@ -13,6 +13,8 @@ export interface BattleSettings {
   iconLabels: IconLabels;
   /** 🆕2026-12-24（ユーザー要望）＝盤面のカードに付くアイコンの文字の大きさ（px）。余白・丸印も同じ割合で変わる。 */
   iconSize: number;
+  /** 🆕2026-12-30（ユーザー要望）＝対戦の召喚・アタック・【起】・発動などのボタンの文字の大きさ（px）。余白も同じ割合で変わる。 */
+  actionButtonSize: number;
   /** 🆕2026-12-22（ユーザー要望）＝デッキフォルダの中のフォーマットの並び順（必ず全フォーマットを1回ずつ含む）。 */
   formatOrder: readonly DeckFormat[];
   /** 🆕2026-12-22（ユーザー要望）＝グロウ・場に出す・使用のログにフレーバーテキストを添える（`battle/logFlavor.ts`）。 */
@@ -89,9 +91,12 @@ export function fitIconColumns(iconSize: number, left: readonly string[], right:
 export function fitIconSize(iconSize: number, text: string, width: number): number {
   return Math.max(Math.min(iconSize, DEFAULT_ICON_SIZE), Math.min(iconSize, Math.floor((width - 4) / emOf(text))));
 }
+export const ACTION_BUTTON_SIZE_MIN = 10;
+export const ACTION_BUTTON_SIZE_MAX = 28;
+export const DEFAULT_ACTION_BUTTON_SIZE = 14;
 export const RECENT_DECK_COUNT_MIN = 1;
 export const RECENT_DECK_COUNT_MAX = 10;
-export const DEFAULT_BATTLE_SETTINGS: BattleSettings = { logLines: 2, flipOpponentCards: false, iconLabels: DEFAULT_ICON_LABELS, iconSize: DEFAULT_ICON_SIZE, formatOrder: DECK_FORMATS, logFlavor: false, recentDeckCount: 3 };
+export const DEFAULT_BATTLE_SETTINGS: BattleSettings = { logLines: 2, flipOpponentCards: false, iconLabels: DEFAULT_ICON_LABELS, iconSize: DEFAULT_ICON_SIZE, actionButtonSize: DEFAULT_ACTION_BUTTON_SIZE, formatOrder: DECK_FORMATS, logFlavor: false, recentDeckCount: 3 };
 const STORAGE_KEY = 'battleSettings';
 
 /** 保存値の並び順＝知らない値・重複は捨て、足りないフォーマット（後から増えた分も）は既定の順で後ろに足す。 */
@@ -114,12 +119,14 @@ export function parseBattleSettings(raw: string | null): BattleSettings {
   try { v = raw ? JSON.parse(raw) : null; } catch { /* 既定を使う */ }
   const n = v?.logLines;
   const px = v?.iconSize;
+  const ab = v?.actionButtonSize;
   const rd = v?.recentDeckCount;
   return {
     logLines: typeof n === 'number' && Number.isInteger(n) && n >= LOG_LINES_MIN && n <= LOG_LINES_MAX ? n : DEFAULT_BATTLE_SETTINGS.logLines,
     flipOpponentCards: typeof v?.flipOpponentCards === 'boolean' ? v.flipOpponentCards : DEFAULT_BATTLE_SETTINGS.flipOpponentCards,
     iconLabels: parseIconLabels(v?.iconLabels),
     iconSize: typeof px === 'number' && Number.isInteger(px) && px >= ICON_SIZE_MIN && px <= ICON_SIZE_MAX ? px : DEFAULT_ICON_SIZE,
+    actionButtonSize: typeof ab === 'number' && Number.isInteger(ab) && ab >= ACTION_BUTTON_SIZE_MIN && ab <= ACTION_BUTTON_SIZE_MAX ? ab : DEFAULT_ACTION_BUTTON_SIZE,
     formatOrder: parseFormatOrder(v?.formatOrder),
     logFlavor: typeof v?.logFlavor === 'boolean' ? v.logFlavor : DEFAULT_BATTLE_SETTINGS.logFlavor,
     recentDeckCount: typeof rd === 'number' && Number.isInteger(rd) && rd >= RECENT_DECK_COUNT_MIN && rd <= RECENT_DECK_COUNT_MAX ? rd : DEFAULT_BATTLE_SETTINGS.recentDeckCount,
@@ -130,6 +137,20 @@ export function readBattleSettings(): BattleSettings {
   try { return parseBattleSettings(localStorage.getItem(STORAGE_KEY)); } catch { return DEFAULT_BATTLE_SETTINGS; }
 }
 
+/**
+ * 対戦の操作ボタンの大きさを画面全体へ配る（CSS 変数 `--battle-btn`＝既定に対する倍率）。起動時と設定を変えたときに呼ぶ。
+ * 使う側は `btnPx` で書くだけ＝窓が `document.body` に描かれていても届く。
+ */
+export function applyActionButtonSize({ actionButtonSize }: BattleSettings): void {
+  document.documentElement.style.setProperty('--battle-btn', String(actionButtonSize / DEFAULT_ACTION_BUTTON_SIZE));
+}
+/** 既定で `base` px のものを、操作ボタンの大きさの設定に合わせる。 */
+export const btnPx = (base: number): string => `calc(${base}px * var(--battle-btn, 1))`;
+/** 拡大表示の画像の高さ＝大きくしたボタン `count` 個ぶん縮めて、ボタンを画面の中に残す（既定の大きさ以下では縮めない）。 */
+export const zoomImageHeight = (vh: number, count: number): string =>
+  `max(${Math.min(vh, 30)}vh, min(${vh}vh, calc(${vh}vh - ${37 * count}px * (var(--battle-btn, 1) - 1))))`;
+
 export function writeBattleSettings(next: BattleSettings): void {
+  applyActionButtonSize(next);
   try { localStorage.setItem(STORAGE_KEY, JSON.stringify(next)); } catch { /* 保存できない端末では既定のまま */ }
 }

@@ -24,6 +24,7 @@ import { PICK_SIZE, confirmColor, effectPickKind, pickBorder, pickCardStyle } fr
 import { PickMark } from './PickMark';
 import { MODAL_BUTTONS, MODAL_CONFIRM } from './ModalParts';
 import { CARD_SIZE } from '../cardSizes';
+import { btnPx } from '../../../utils/battleSettings';
 
 const DEFAULT_SEARCH_THEN_ACTION: EffectAction = { type: 'ADD_TO_HAND', owner: 'self' };
 
@@ -465,9 +466,9 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
                           setSelectedOptionalCostChoiceId(opt.id);
                           setSelectedOptCost(new Set());
                         }}
-                        style={{ padding: '12px 8px', borderRadius: 8, border: 'none',
+                        style={{ padding: `${btnPx(12)} 8px`, borderRadius: 8, border: 'none',
                           backgroundColor: opt.available ? C.success : C.disabled,
-                          color: C.text, fontSize: 13, fontWeight: 'bold',
+                          color: C.text, fontSize: btnPx(13), fontWeight: 'bold',
                           cursor: (!opt.available || loading) ? 'default' : 'pointer' }}>
                         {opt.label}
                       </button>
@@ -480,8 +481,8 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
                         setSelectedOptCost(new Set());
                         setSelectedOptionalCostChoiceId(null);
                       }}
-                      style={{ padding: '10px 0', borderRadius: 8, border: C.borderUI,
-                        backgroundColor: 'transparent', color: C.textDim, fontSize: 13,
+                      style={{ padding: `${btnPx(10)} 0`, borderRadius: 8, border: C.borderUI,
+                        backgroundColor: 'transparent', color: C.textDim, fontSize: btnPx(13),
                         cursor: loading ? 'default' : 'pointer' }}>
                       {skipOpt?.label ?? 'スキップ'}
                     </button>
@@ -566,7 +567,7 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
                       }}
                       style={{ ...MODAL_CONFIRM, borderRadius: 8, border: 'none',
                         backgroundColor: (canConfirm && selectedPayOpt.available) ? C.success : C.disabled,
-                        color: C.text, fontSize: 14, fontWeight: 'bold',
+                        color: C.text, fontWeight: 'bold',
                         cursor: (canConfirm && selectedPayOpt.available && !loading) ? 'pointer' : 'default' }}>
                       {selectedPayOpt.label}
                     </button>
@@ -749,9 +750,9 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
                     data-testid={opt.id === 'pay' ? 'optcost-pay' : opt.id === 'skip' ? 'optcost-skip' : undefined}
                     disabled={loading || !opt.available}
                     onClick={() => handleEffectInteraction([opt.id])}
-                    style={{ padding: '12px 0', borderRadius: 8, border: 'none',
+                    style={{ padding: `${btnPx(12)} 0`, borderRadius: 8, border: 'none',
                       backgroundColor: opt.available ? C.success : C.disabled,
-                      color: C.text, fontSize: 13, fontWeight: 'bold',
+                      color: C.text, fontSize: btnPx(13), fontWeight: 'bold',
                       cursor: (!opt.available || loading) ? 'default' : 'pointer' }}>
                     {choiceLabel(opt, inter.options.length)}
                   </button>

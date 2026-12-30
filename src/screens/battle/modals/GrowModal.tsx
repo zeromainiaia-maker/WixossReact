@@ -302,7 +302,7 @@ export function GrowModal(p: GrowModalProps) {
                       disabled={loading || !isValid}
                       style={{ ...MODAL_CONFIRM, borderRadius: 8, border: 'none',
                         backgroundColor: confirmColor(isValid),
-                        color: C.text, fontSize: 14, fontWeight: 'bold',
+                        color: C.text, fontWeight: 'bold',
                         cursor: (loading || !isValid) ? 'default' : 'pointer' }}>
                       グロウ実行
                     </button>

@@ -452,7 +452,7 @@ export function CutinModal(p: CutinModalProps) {
                       disabled={loading || !isValid}
                       style={{ ...MODAL_CONFIRM, borderRadius: 8, border: 'none',
                         backgroundColor: confirmColor(isValid),
-                        color: C.text, fontSize: 14, fontWeight: 'bold',
+                        color: C.text, fontWeight: 'bold',
                         cursor: (loading || !isValid) ? 'default' : 'pointer' }}>
                       カットイン使用
                     </button>

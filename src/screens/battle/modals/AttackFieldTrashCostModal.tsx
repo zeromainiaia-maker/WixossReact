@@ -61,7 +61,7 @@ export function AttackFieldTrashCostModal(p: AttackFieldTrashCostModalProps) {
           <button onClick={p.onPay} disabled={loading || p.selectedZones.size !== p.payment.count}
             style={{ ...MODAL_CONFIRM, borderRadius: 8, border: 'none',
               backgroundColor: confirmColor(p.selectedZones.size === p.payment.count, true),
-              color: C.text, fontSize: 14, fontWeight: 'bold' }}>
+              color: C.text, fontWeight: 'bold' }}>
             {p.payment.count}体をトラッシュに置いてアタックする
           </button>
         </div>

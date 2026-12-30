@@ -36,7 +36,7 @@ export function AttackEnergyCostModal(p: {
           <CancelButton onClick={p.onCancel} loading={loading} testId="attack-energy-cancel" />
           <button onClick={() => p.onPay(picks)} disabled={loading || !ready} data-testid="attack-energy-pay"
             style={{ ...MODAL_CONFIRM, borderRadius: 8, border: 'none', backgroundColor: confirmColor(ready, true),
-              color: C.text, fontSize: 14, fontWeight: 'bold', cursor: (loading || !ready) ? 'default' : 'pointer' }}>
+              color: C.text, fontWeight: 'bold', cursor: (loading || !ready) ? 'default' : 'pointer' }}>
             支払ってアタックする
           </button>
         </div>

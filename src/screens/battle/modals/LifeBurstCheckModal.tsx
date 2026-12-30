@@ -9,6 +9,7 @@ import { burstDeclareWaiting } from '../burstDeclare';
 import { crashedCardThatGoesFirst } from '../crashOrder';
 import { confirmColor } from '../pickStyle';
 import { CARD_SIZE } from '../cardSizes';
+import { btnPx } from '../../../utils/battleSettings';
 
 interface LifeBurstCheckModalProps {
   ctx: BattleModalCtx;
@@ -88,17 +89,17 @@ export function LifeBurstCheckModal(p: LifeBurstCheckModalProps) {
                             </p>
                             <button onClick={() => handleLifeBurstResponse(true, cardNum)}
                               disabled={loading || mustGoFirst}
-                              style={{ width: '100%', padding: '8px 0', borderRadius: 8, border: 'none',
+                              style={{ width: '100%', padding: `${btnPx(8)} 0`, borderRadius: 8, border: 'none',
                                 backgroundColor: confirmColor(!loading && !mustGoFirst),
-                                color: C.text, fontSize: 12, fontWeight: 'bold',
+                                color: C.text, fontSize: btnPx(12), fontWeight: 'bold',
                                 cursor: loading || mustGoFirst ? 'default' : 'pointer' }}>
                               ライフバースト発動
                             </button>
                             {!declared && <button onClick={() => handleLifeBurstResponse(false, cardNum)}
                               disabled={loading}
-                              style={{ width: '100%', padding: '8px 0', borderRadius: 8, border: C.borderUI,
+                              style={{ width: '100%', padding: `${btnPx(8)} 0`, borderRadius: 8, border: C.borderUI,
                                 backgroundColor: 'transparent',
-                                color: C.textDim, fontSize: 12,
+                                color: C.textDim, fontSize: btnPx(12),
                                 cursor: loading ? 'default' : 'pointer' }}>
                               エナに送る
                             </button>}
@@ -113,9 +114,9 @@ export function LifeBurstCheckModal(p: LifeBurstCheckModalProps) {
                             )}
                             <button onClick={() => handleLifeBurstResponse(false, cardNum)}
                               disabled={loading}
-                              style={{ width: '100%', padding: '8px 0', borderRadius: 8, border: 'none',
+                              style={{ width: '100%', padding: `${btnPx(8)} 0`, borderRadius: 8, border: 'none',
                                 backgroundColor: loading ? C.disabled : C.bgButton,
-                                color: C.text, fontSize: 12, fontWeight: 'bold',
+                                color: C.text, fontSize: btnPx(12), fontWeight: 'bold',
                                 cursor: loading ? 'default' : 'pointer' }}>
                               エナに送る
                             </button>

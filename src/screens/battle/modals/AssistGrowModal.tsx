@@ -173,7 +173,7 @@ export function AssistGrowModal(p: AssistGrowModalProps) {
                       <button data-testid="assistgrow-submit" onClick={() => executeAssistGrow(card, side, selectedAssistGrowCost, underSubOk && useUnderSub, underSubPicks[0])} disabled={loading || !canAfford}
                         style={{ ...MODAL_CONFIRM, borderRadius: 8, border: 'none',
                           backgroundColor: confirmColor(!loading && canAfford),
-                          color: C.text, fontSize: 14, fontWeight: 'bold', cursor: (loading || !canAfford) ? 'default' : 'pointer' }}>
+                          color: C.text, fontWeight: 'bold', cursor: (loading || !canAfford) ? 'default' : 'pointer' }}>
                         グロウ
                       </button>
                     </div>
