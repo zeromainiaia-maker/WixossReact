@@ -116,6 +116,7 @@ import {EndConfirmModal} from './battle/modals/EndConfirmModal';
 import { BATTLE_BOARD_AREA_ATTR, DEBUG_FRAME_LAYOUT_MESSAGE } from '../utils/debugBattle';
 import {FinishedPopup} from './battle/modals/FinishedPopup';
 import {SystemOverlays} from './battle/modals/SystemOverlays';
+import { TurnStartBanner } from './battle/TurnStartBanner';
 import {ChoicePeek} from './battle/ChoicePeek';
 import {useGrowModal} from './battle/hooks/useGrowModal';
 import {useArtsModal} from './battle/hooks/useArtsModal';
@@ -4782,6 +4783,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
       {/* 🆕2026-12-29＝相手のターンの自分のアーツステップに入ったお知らせ（ステップの間だけ置く＝毎回1度出る） */}
       {isMyResponseArtsStep(bs, user.id) && <ArtsStepNoticeModal resolving={effectResolving(bs)} />}
       <RefreshNoticeModal kind={refreshNotice} onClose={() => setRefreshNotice(null)} />
+      <TurnStartBanner bs={bs} userId={user.id} />
       <SystemOverlays ctx={modalCtx} setShowEndConfirm={setShowEndConfirm}
         onDebug={debugMode ? () => setShowDebug(true) : undefined} />
       {debugMode && <DebugActionsModal open={showDebug} onClose={() => setShowDebug(false)} my={my} cardMap={battleCardMap}

@@ -9,6 +9,7 @@ import { unmetAutoValue } from '../src/screens/battle/cpuAutoCondition';
  * 使い方: npx tsx scripts/goldenTest.ts   （npm run golden）
  * テストの足し方: test('名前', () => { ... assert ... }) を追加するだけ。
  */
+import { announcesTurnStart, turnMarkOf } from '../src/screens/battle/turnStartNotice';
 import { activationGlowPlace, glowSpotOf, latestActivation, markActivation } from '../src/screens/battle/activationGlow';
 import { acceExcessOf, trashExcessAcce } from '../src/screens/battle/acceExcess';
 import { lrigTypeClashOf, trashAssistLrigs } from '../src/screens/battle/lrigTypeClash';
@@ -118628,6 +118629,16 @@ asyncTest('§5.3 O-630: 場を離れて戻ったシグニに、効果元の側�
   const r = await run(true);
   eq(r.field.signi[0]?.at(-1)?.split('#')[0], 'WX24-P4-050', '前提＝場に戻った');
   eq((r.banish_redirect_by_source_effect_nums ?? []).length, 0, '🔴対戦の進行で戻ったシグニに印が残る');
+});
+
+test('「ターン開始」＝ターンが進んだときだけ流す（開いた直後・手を戻したときは流さない）', () => {
+  const m = (global_phase: 'SETUP' | 'PLAYING', turn_count: number, active_user_id: string | null) => turnMarkOf({ global_phase, turn_count, active_user_id }, 'me');
+  eq(announcesTurnStart(null, m('PLAYING', 3, 'me')), false, '開いた直後');
+  eq(announcesTurnStart(m('SETUP', 1, null), m('PLAYING', 1, 'me')), true, '最初のターン');
+  eq(announcesTurnStart(m('PLAYING', 3, 'me'), m('PLAYING', 4, 'op')), true, '次のターン');
+  eq(announcesTurnStart(m('PLAYING', 4, 'op'), m('PLAYING', 4, 'op')), false, '同じターン');
+  eq(announcesTurnStart(m('PLAYING', 4, 'op'), m('PLAYING', 3, 'me')), false, '手を戻した');
+  eq(m('PLAYING', 4, 'op')?.mine, false, '相手のターン');
 });
 
 void (async () => {
