@@ -136,7 +136,7 @@ import {useRemoveZone, useGuardResponses, useEndDiscard} from './battle/hooks/us
 import {useBattleSession, DECK_DATA_COLUMNS} from './battle/hooks/useBattleSession';
 import {useBattleLog} from './battle/hooks/useBattleLog';
 import {useGameStartSetup, useSigniSummonFlow} from './battle/hooks/useSetupFlow';
-import {useBattleSync} from './battle/hooks/useBattleSync';
+import {normalizeBattleRow, useBattleSync} from './battle/hooks/useBattleSync';
 import {useCpuDriver} from './battle/hooks/useCpuDriver';
 import {payOnPlayCost} from './battle/onPlayCostPayment';
 import {withCostBoardTriggers, withLeaveTriggers} from './battle/costBoardTriggers';
@@ -222,6 +222,8 @@ import {migrateMergedCardNums} from '../utils/mergedCardNums';
 import {freeZoneTokenNums, withLiverArtVariants} from './battle/freeZoneTokens';
 import {applyDebugAction, debugInstanceId, type DebugActionId} from './battle/debugActions';
 import {DebugActionsModal} from './battle/modals/DebugActionsModal';
+import {applyRescuePlan, type RescueOp} from './battle/rescueActions';
+import {RescueModal} from './battle/modals/RescueModal';
 
 // ─── メインコンポーネント ────────────────────────────────────────────
 export default function BattleScreen({ user, roomId, myDeckId, cards, variantCards, onBack, debugMode = false, debugPoolCards }: Props) {
@@ -231,6 +233,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
   /** 決着後の「対戦終了」を自分も押したか＝押したあとに部屋が消えるのは普通の終わり方（知らせない）。 */
   const endAckedRef = useRef(false);
   const [showDebug, setShowDebug] = useState(false);
+  const [showRescue, setShowRescue] = useState(false);
   // 盤面の同期（state・書き込みの記録・Realtime・取りこぼしの見張り）＝`battle/hooks/useBattleSync.ts`
   const settlePatchRef = useRef((patch: Partial<BattleStateRow>) => patch);
   const { bs, setBs, bsRef, persist, pendingCommitsRef, lastCommitUpdatedAtRef, ownCommitsArrived } = useBattleSync({
@@ -4353,6 +4356,30 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
     }
   };
 
+  // 🆕2026-12-30（ユーザー要望）＝救済操作＝予約した操作をまとめて1回で書き込む（`battle/rescueActions.ts`）。
+  //   🔑予約している間に相手が動いていることがある＝**直前に読み直した盤面**へ当て、変えた側だけを書く。1つでも通らなければ何も書かない。
+  const handleRescue = async (ops: RescueOp[]): Promise<string | null> => {
+    if (loading) return '処理中です。少し待ってからもう一度押してください';
+    if (cpuRunningRef.current) return 'CPUが操作しています。少し待ってからもう一度押してください';
+    setLoading(true);
+    try {
+      const { data, error } = await persist.fetchState();
+      if (error || !data) return `盤面を読み込めませんでした: ${error?.message ?? ''}`;
+      const row = normalizeBattleRow(data);
+      const [myKey, opKey] = isHost ? ['host_state', 'guest_state'] as const : ['guest_state', 'host_state'] as const;
+      const r = applyRescuePlan({ my: row[myKey], op: row[opKey] }, ops, battleCardMap);
+      if (!r.ok) return `盤面が変わったため、${r.failedAt + 1}番目の操作を実行できませんでした（何も変えていません）`;
+      const res = await persist.commit(reduceBattle(row, { type: 'WRITE_STATES', states: {
+        ...(r.board.my !== row[myKey] ? { [myKey]: r.board.my } : {}), ...(r.board.op !== row[opKey] ? { [opKey]: r.board.op } : {}),
+      } }));
+      if (res.error) return `書き込みに失敗しました: ${res.error.message}`;
+      appendBattleLogs(r.logs.map(l => `[救済操作] ${l}`));
+      return null;
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const modalCtx: BattleModalCtx = { bs, user, my, op, isMyTurn, loading, battleCards, battleCardMap, effectsMap, myEnaAllMulti, myEnaMultiStripped, myColorlessOverrides, myColorSubs, activeCostMods, myEnergyExtraColors, myEnergyPayPool, myEnergyTrashSubInfo, myWholeEnergySubstitutes, myLrigNameAliases, myArtsThresholdReductions, isActionBlocked, specificCardCostReductions, myArtsPayerCtx };
 
   return (
@@ -4367,6 +4394,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
         // 🆕2026-12-16＝デバッグ対戦は「終了」から 1P・2P の並べ方（縦／横）を切り替える（並べているのは親の画面）。
         layoutToggle={debugMode ? () => { setShowEndConfirm(false); debugLayoutToggle(); } : undefined}
         cpuDeck={cpuReportDeck}
+        onRescue={() => setShowRescue(true)}
         rewind={rewindAvailable ? {
           logCount: rewindLogCount(bs?.game_logs ?? []),
           resolve: (input) => resolveRewindTarget(bs?.game_logs ?? [], input),
@@ -4695,6 +4723,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
         onDebug={debugMode ? () => setShowDebug(true) : undefined} />
       {debugMode && <DebugActionsModal open={showDebug} onClose={() => setShowDebug(false)} my={my} cardMap={battleCardMap}
         allCards={debugPoolCards ?? cards} busy={loading} onApply={(id, pick, declared) => { void handleDebugAction(id, pick, declared); }} />}
+      <RescueModal open={showRescue} onClose={() => setShowRescue(false)} board={{ my, op }} cardMap={battleCardMap} busy={loading} onExecute={handleRescue} />
       {/* 🆕2026-12-01＝選択画面を一時的に閉じて盤面を見る（閉じている間は他の操作を止める） */}
       <ChoicePeek right={debugMode ? 180 : 104} />
       {/* 🆕2026-12-22＝選択画面・支払い画面のカードの拡大表示（開くのは `modals/CardThumb.tsx`） */}

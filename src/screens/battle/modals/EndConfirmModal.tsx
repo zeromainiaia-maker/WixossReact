@@ -30,6 +30,8 @@ interface EndConfirmModalProps {
   cpuDeck?: CpuReportDeck;
   /** 🆕2026-12-16＝デバッグ対戦だけ＝1P・2P の並べ方（縦／横）を切り替える。 */
   layoutToggle?: () => void;
+  /** 🆕2026-12-30＝救済操作（盤面を手で直して対戦を続ける＝`RescueModal`）を開く。 */
+  onRescue?: () => void;
 }
 
 export function EndConfirmModal(p: EndConfirmModalProps) {
@@ -44,6 +46,7 @@ export function EndConfirmModal(p: EndConfirmModalProps) {
       sentNote={`ターン${bs.turn_count} / ${bs.turn_phase} の盤面を保存しました`}
       rewind={p.rewind}
       layoutToggle={p.layoutToggle}
+      onRescue={p.onRescue}
     />
   );
 }
@@ -83,6 +86,8 @@ export function EndReportDialog(p: {
   rewind?: RewindEntry;
   /** 🆕デバッグ対戦の並べ方の切り替え（省略時はボタンを出さない）。 */
   layoutToggle?: () => void;
+  /** 🆕救済操作を開く（対戦画面だけ）。 */
+  onRescue?: () => void;
 }) {
   const { open, loading = false } = p;
   const [view, setView] = useState<View>('confirm');
@@ -166,6 +171,13 @@ export function EndReportDialog(p: {
                 style={{ ...btn({ width: '100%', marginBottom: 18, borderColor: '#8a6d3b', color: '#e3c078' }) }}
               >
                 手を戻す（{continueLabel}は続きます）
+              </button>}
+              {p.onRescue && <button
+                data-testid="rescue-open"
+                onClick={() => { close(); p.onRescue!(); }}
+                style={{ ...btn({ width: '100%', marginBottom: 18, borderColor: '#3f7d4a', color: '#9fdcab' }) }}
+              >
+                救済操作（{continueLabel}は続きます）
               </button>}
               {p.layoutToggle && <button
                 data-testid="debug-layout-toggle"

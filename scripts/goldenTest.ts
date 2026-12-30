@@ -13,6 +13,7 @@ import { activationGlowPlace, glowSpotOf, latestActivation, markActivation } fro
 import { acceExcessOf, trashExcessAcce } from '../src/screens/battle/acceExcess';
 import { lrigTypeClashOf, trashAssistLrigs } from '../src/screens/battle/lrigTypeClash';
 import { cheerAttackTargets, pickCheerAttackTarget } from '../src/screens/battle/cheerAttack';
+import { RESCUE_ACTIONS, applyRescuePlan, previewRescuePlan, rescueActionOf, rescueChoices, rescueOpText, type RescueOp } from '../src/screens/battle/rescueActions';
 import { applyDebugAction, debugCandidates, debugDeclarePool, debugInstanceId, DEBUG_ACTIONS } from '../src/screens/battle/debugActions';
 import { parseDebugFrameParams, debugFrameUrl, DEBUG_GUEST_ID, debugFrameFit, debugFrameSlot, initialDebugLayout, DEBUG_FRAME_MIN_WIDTH, DEBUG_SIDE_TOP_PAD } from '../src/utils/debugBattle';
 import { performEnergyCharge } from '../src/screens/battle/controller/performEnergyCharge';
@@ -108681,6 +108682,76 @@ test('2026-12-15 デバッグ対戦：デバッグ用の盤面操作（debugActi
   eq(JSON.stringify(back), JSON.stringify({ roomId: 'r1', deckId: 'd1', side: 'guest' }), 'フレームの URL を読み戻せない');
   ok(parseDebugFrameParams('?room=r1') === null, 'フレームでない URL をフレームと読んだ');
   ok(DEBUG_GUEST_ID !== '00000000-0000-0000-0000-000000000001', '🔴デバッグの 2P が CPU と同じ ID（CPU が動き出す）');
+});
+
+test('2026-12-30 救済操作：複数の操作をまとめて実行し、相手の非公開領域を見せない（rescueActions.ts）', () => {
+  const side = (p: string, over: Partial<PlayerState> = {}): PlayerState => ({
+    deck: [`${p}D1`, `${p}D3`, `${p}D2`], lrig_deck: [`${p}L2`], hand: [`${p}H1`, `${p}H2`], life_cloth: [`${p}F1`, `${p}F2`],
+    trash: [`${p}T1`], lrig_trash: [`${p}LT`], energy: [`${p}E1`], coins: 4, bonds: [],
+    field: { lrig: [`${p}L0`], signi: [[`${p}U`, `${p}S1`], null, [`${p}S3`]], signi_down: [true, false, false], signi_frozen: [false, false, true],
+      signi_charms: [`${p}C`, null, null], assist_lrig_l: [], assist_lrig_r: [], check: null, key_piece: null, free_zone: [] },
+    ...over,
+  } as unknown as PlayerState);
+  const board = () => ({ my: side('m'), op: side('o') });
+  const cm = new Map<string, CardData>();
+  for (const s of [side('m'), side('o')]) for (const id of [...s.deck, ...s.lrig_deck, ...s.hand, ...s.life_cloth, ...s.trash, ...s.lrig_trash, ...s.energy, ...s.field.lrig, ...s.field.signi.flatMap(z => z ?? []), s.field.signi_charms![0]!])
+    cm.set(id, { CardNum: id, CardName: `名${id}`, Type: /L/.test(id) ? 'ルリグ' : id === 'mH2' ? 'スペル' : 'シグニ' } as unknown as CardData);
+  const run = (ops: RescueOp[], b = board()) => { const r = applyRescuePlan(b, ops, cm); if (!r.ok) throw new Error(`${r.failedAt} 番目が実行できない: ${JSON.stringify(ops)}`); return r; };
+  const all = (b: { my: PlayerState; op: PlayerState }) => [b.my, b.op].flatMap(s => [...s.deck, ...s.lrig_deck, ...s.hand, ...s.life_cloth, ...s.trash, ...s.lrig_trash, ...s.energy, ...s.field.lrig, ...s.field.signi.flatMap(z => z ?? []), ...(s.field.signi_charms ?? []).filter(Boolean)]).sort().join();
+
+  // まとめて実行＝1回で両者の盤面が変わり、操作ごとに1行のログ
+  const r = run([{ action: 'my-DRAW', count: 2 }, { action: 'op-SIGNI_TO_ENERGY', picks: ['oS1', 'oS3'] }, { action: 'op-HAND_TO_TRASH', count: 1 }, { action: 'op-LIFE_TO_ENERGY', count: 1 }]);
+  eq(r.board.my.hand.join(), 'mH1,mH2,mD1,mD3', '2枚引けていない');
+  ok(r.board.op.field.signi.every(z => !z) && r.board.op.trash.includes('oU') && r.board.op.trash.includes('oC'), '2体バニッシュ・下のカードと【チャーム】の後始末');
+  eq(r.board.op.energy.join(), 'oE1,oS1,oS3,oF2', 'ライフクロスは上（末尾）からクラッシュする');
+  eq(r.board.op.hand.length, 1, '相手が1枚捨てていない');
+  eq(r.logs.length, 4, '操作ごとのログ');
+  // 1つでも通らなければ全体が無かったことになる
+  const bad = applyRescuePlan(board(), [{ action: 'my-DRAW', count: 1 }, { action: 'my-HAND_TO_TRASH', picks: ['nope'] }], cm);
+  ok(!bad.ok && bad.failedAt === 1, '置き場に無いカードの操作が通った');
+  // 全操作＝カードが増えも減りもしない・押せて何も起きない操作が無い
+  for (const a of RESCUE_ACTIONS) {
+    const ch = rescueChoices(previewRescuePlan(board(), [], cm), a, cm);
+    ok(!ch.blocked, `${a.id} が選べない: ${ch.blocked}`);
+    const b = board();
+    const x = run([{ action: a.id, picks: a.id.endsWith('SIGNI_DOWN') ? ch.ids.slice(-1) : ch.ids.slice(0, 1), count: 1, zone: 1 }], b);
+    eq(all(x.board), all(b), `${a.id} でカードが増減した`);
+    if (!/UNFREEZE|_UP$|SHUFFLE/.test(a.id)) ok(JSON.stringify(x.board) !== JSON.stringify(b), `${a.id} で何も起きない`);
+  }
+  eq(new Set(RESCUE_ACTIONS.map(a => a.id)).size, RESCUE_ACTIONS.length, '操作の番号が重複している');
+  eq(run([{ action: 'op-SIGNI_UNFREEZE', picks: ['oS3'] }]).board.op.field.signi_frozen!.join(), 'false,false,false', '凍結が解けない');
+  eq(run([{ action: 'op-SIGNI_FREEZE', picks: ['oS1'] }]).board.op.field.signi_frozen!.join(), 'true,false,true', '凍結しない');
+  eq(run([{ action: 'my-SIGNI_UP', picks: ['mS1'] }]).board.my.field.signi_down!.join(), 'false,false,false', 'アップしない');
+  eq(run([{ action: 'op-POWER_DOWN', picks: ['oS1', 'oS3'], count: 12 }]).board.op.temp_power_mods!.map(m => `${m.cardNum}${m.delta}`).join(), 'oS1-12000,oS3-12000', 'パワーが下がらない');
+  // 場に出す＝シグニだけ・空いているゾーンだけ
+  const toField = rescueActionOf('my-HAND_TO_FIELD')!;
+  eq(rescueChoices(previewRescuePlan(board(), [], cm), toField, cm).ids.join(), 'mH1', 'スペルを場に出せる');
+  ok(!applyRescuePlan(board(), [{ action: 'my-HAND_TO_FIELD', picks: ['mH1'], zone: 0 }], cm).ok, '埋まっているゾーンに出せた');
+  ok(!applyRescuePlan(board(), [{ action: 'my-HAND_TO_FIELD', picks: ['mH1'], zone: 1 }, { action: 'my-TRASH_TO_FIELD', picks: ['mT1'], zone: 1 }], cm).ok, '同じゾーンに2体出せた');
+
+  // 🔴相手の非公開領域＝候補として返さない（枚数だけ）
+  const secret = [...side('o').hand, ...side('o').deck, ...side('o').life_cloth, ...side('o').lrig_deck];
+  for (const a of RESCUE_ACTIONS.filter(x => x.side === 'op')) ok(!rescueChoices(previewRescuePlan(board(), [], cm), a, cm).ids.some(id => secret.includes(id)), `${a.id} が相手の非公開のカードを見せる`);
+  // 🔴実行前に結果が分からない＝引くカード・クラッシュされるカードは候補に出さず、引く予約の後はデッキも見せない
+  const p = previewRescuePlan(board(), [{ action: 'my-DRAW', count: 1 }, { action: 'op-LIFE_TO_ENERGY', count: 1 }, { action: 'my-LIFE_TO_HAND', count: 1 }], cm);
+  const hand = rescueChoices(p, rescueActionOf('my-HAND_TO_TRASH')!, cm);
+  eq(`${hand.ids.join()}/${hand.hidden}`, 'mH1,mH2/2', '引く前のカードが手札の候補に見えている');
+  eq(rescueChoices(p, rescueActionOf('op-ENERGY_TO_TRASH')!, cm).ids.join(), 'oE1', 'クラッシュする前のライフクロスが見えている');
+  ok(!!rescueChoices(p, rescueActionOf('my-SEARCH_TO_HAND')!, cm).blocked, '引く予約の後にデッキを見られる＝引くカードが分かる');
+  eq(rescueChoices(previewRescuePlan(board(), [], cm), rescueActionOf('my-SEARCH_TO_HAND')!, cm).ids.join(), 'mD1,mD2,mD3', 'デッキの並び順が見えている');
+  // 🔴ログ（相手の画面にも出る）に非公開のカード名を書かない
+  for (const [op, shown] of [[{ action: 'my-DRAW', count: 1 }, false], [{ action: 'my-HAND_TO_LIFE', picks: ['mH1'] }, false], [{ action: 'my-SEARCH_TO_HAND', picks: ['mD1'] }, false],
+    [{ action: 'my-LIFE_TO_HAND', count: 1 }, false], [{ action: 'my-HAND_TO_DECK_TOP', picks: ['mH1'] }, false], [{ action: 'my-TRASH_TO_HAND', picks: ['mT1'] }, true], [{ action: 'op-HAND_TO_TRASH', count: 1 }, true]] as [RescueOp, boolean][])
+    eq(run([op]).logs[0].includes('《'), shown, `ログのカード名: ${run([op]).logs[0]}`);
+  ok(!/《/.test(rescueOpText({ action: 'op-HAND_TO_TRASH', count: 1 }, cm)), '予約の文に相手の手札の名前が出る');
+  // 傀儡（相手から来たシグニ）は持ち主のトラッシュへ
+  const pb = board(); pb.my.field = { ...pb.my.field, puppet_signi: ['mS3'] };
+  ok(run([{ action: 'my-SIGNI_TO_HAND', picks: ['mS3'] }], pb).board.op.trash.includes('mS3'), '傀儡が持ち主のトラッシュへ行かない');
+
+  // 画面の配線＝「終了」のダイアログから開き、読み直した盤面へ1回で書く
+  const bsSrc = fs.readFileSync('src/screens/BattleScreen.tsx', 'utf8');
+  ok(bsSrc.includes('onRescue={() => setShowRescue(true)}') && bsSrc.includes('<RescueModal'), '🔴対戦画面に救済操作の入口が無い');
+  ok(/handleRescue[\s\S]{0,900}persist\.fetchState\(\)[\s\S]{0,900}applyRescuePlan/.test(bsSrc), '🔴救済操作が古い盤面へ書き込む');
 });
 
 test('2026-12-16 デバッグ対戦：1P・2P の並べ方（縦／横）と手札まで収める縮小・CPU デッキのタブ', () => {
