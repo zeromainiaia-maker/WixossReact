@@ -3027,10 +3027,14 @@ export interface RewindRequest {
   stateNo: number;
   /** その手のログ本文（相手が「何に同意するのか」を読めるように申請へ載せる）。 */
   text: string;
-  /** `PENDING`＝返事待ち／`DECLINED`＝断られた／`DONE`＝戻し終えた。 */
-  status: 'PENDING' | 'DECLINED' | 'DONE';
+  /** `PENDING`＝返事待ち／`ACCEPTED`＝同意済みで実行待ち（救済操作だけ）／`DECLINED`＝断られた／`DONE`＝戻し終えた。 */
+  status: 'PENDING' | 'ACCEPTED' | 'DECLINED' | 'DONE';
   /** 申請/返事の時刻（ISO）。 */
   at: string;
+  /** 🆕2026-12-30＝**救済操作の申請**なら予約した操作（申請者の視点）。無ければ「手を戻す」。`ACCEPTED`＝同意済み・申請者の画面が実行する。 */
+  rescue?: import('../screens/battle/rescueActions').RescueOp[];
+  /** 同意のあとに実行できなかった理由（`DECLINED` と一緒に入れる）。 */
+  reason?: string;
 }
 
 // ルリグデッキに入るカードタイプ

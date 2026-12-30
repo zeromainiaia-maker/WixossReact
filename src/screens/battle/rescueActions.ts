@@ -7,12 +7,13 @@
 //   ⚠トリガー（【出】・ライフバースト・ほとんどの【自】）は起こさない＝ゲームの外からの書き換え（デバッグ操作と同じ）。
 //     例外＝盤面の見張りで集める【自】（「エナゾーンに置かれたとき」「パワーがN以上になったとき」＝`energyPowerWatch.ts`）は発動する。
 //     パワー0のバニッシュ・リフレッシュなどのルール処理は、書き込んだあとの盤面に画面側がいつもどおり行う。
-import type { CardData, PlayerState } from '../../types';
+import type { CardData, PlayerState, RewindRequest } from '../../types';
 import { applyCoinGain } from '../../engine/coinGain';
 import { cardOf, getCardNum, removeFromField, sweepPuppets } from '../../engine/execUtils';
 import { fieldSigniStacks, withSigniDown } from '../../engine/cheerZoneView';
 import { clearLeftFieldMarks } from '../../engine/leftFieldMarks';
 import { shuffle } from '../../engine/rng';
+import { flipLogPerspective } from './logPerspective';
 import { isSigniZoneErased } from './signiZoneBlock';
 
 export type RescueSide = 'my' | 'op';
@@ -305,6 +306,23 @@ export function rescueChoices(p: RescuePreview, act: RescueAction, cardMap: Map<
 }
 
 function coinRoom(s: PlayerState): number { return applyCoinGain(s, 99).gained; }
+
+/**
+ * 🆕同意を求められた相手の画面に出す文（相手の視点）。
+ * 🔴申請者の手札・デッキのカード名は、公開の置き場へ動かすときだけ出す（実行後のログと同じ決まり）。
+ */
+export function rescueConsentLines(ops: readonly RescueOp[], cardMap: Map<string, CardData>): string[] {
+  return ops.map(op => {
+    const act = rescueActionOf(op.action);
+    const shown = !op.picks || !act?.from || PUBLIC_FROM.has(act.from) || (!!act.to && PUBLIC_TO.has(act.to));
+    return flipLogPerspective(shown ? rescueOpText(op, cardMap) : rescueOpText({ ...op, picks: undefined, count: op.picks!.length }, cardMap));
+  });
+}
+
+/** 同意済みの救済操作を**この画面が**実行する番か（実行するのは申請した本人の画面だけ）。 */
+export function shouldRunRescue(req: RewindRequest | null | undefined, myUserId: string): boolean {
+  return !!req?.rescue && req.status === 'ACCEPTED' && req.by === myUserId;
+}
 
 /** 予約の一覧に出す文。選んだカードの名前は出すが、枚数で動かすカードの中身は書かない。 */
 export function rescueOpText(op: RescueOp, cardMap: Map<string, CardData>): string {

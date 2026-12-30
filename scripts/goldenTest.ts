@@ -13,7 +13,7 @@ import { activationGlowPlace, glowSpotOf, latestActivation, markActivation } fro
 import { acceExcessOf, trashExcessAcce } from '../src/screens/battle/acceExcess';
 import { lrigTypeClashOf, trashAssistLrigs } from '../src/screens/battle/lrigTypeClash';
 import { cheerAttackTargets, pickCheerAttackTarget } from '../src/screens/battle/cheerAttack';
-import { RESCUE_ACTIONS, applyRescuePlan, previewRescuePlan, rescueActionOf, rescueChoices, rescueOpText, type RescueOp } from '../src/screens/battle/rescueActions';
+import { RESCUE_ACTIONS, rescueConsentLines, shouldRunRescue, applyRescuePlan, previewRescuePlan, rescueActionOf, rescueChoices, rescueOpText, type RescueOp } from '../src/screens/battle/rescueActions';
 import { applyDebugAction, debugCandidates, debugDeclarePool, debugInstanceId, DEBUG_ACTIONS } from '../src/screens/battle/debugActions';
 import { parseDebugFrameParams, debugFrameUrl, DEBUG_GUEST_ID, debugFrameFit, debugFrameSlot, initialDebugLayout, DEBUG_FRAME_MIN_WIDTH, DEBUG_SIDE_TOP_PAD } from '../src/utils/debugBattle';
 import { performEnergyCharge } from '../src/screens/battle/controller/performEnergyCharge';
@@ -108751,7 +108751,16 @@ test('2026-12-30 救済操作：複数の操作をまとめて実行し、相手
   // 画面の配線＝「終了」のダイアログから開き、読み直した盤面へ1回で書く
   const bsSrc = fs.readFileSync('src/screens/BattleScreen.tsx', 'utf8');
   ok(bsSrc.includes('onRescue={() => setShowRescue(true)}') && bsSrc.includes('<RescueModal'), '🔴対戦画面に救済操作の入口が無い');
-  ok(/handleRescue[\s\S]{0,900}persist\.fetchState\(\)[\s\S]{0,900}applyRescuePlan/.test(bsSrc), '🔴救済操作が古い盤面へ書き込む');
+  // 🔑相手の同意が要る（2026-12-30 ユーザー決定）＝同意の前には実行しない・実行するのは申請した本人の画面だけ
+  const req = { by: 'u1', logNo: 0, stateNo: 0, text: '', at: 'x', rescue: [{ action: 'my-DRAW', count: 1 }] };
+  ok(!shouldRunRescue({ ...req, status: 'PENDING' }, 'u1') && !shouldRunRescue({ ...req, status: 'DECLINED' }, 'u1'), '🔴同意の前・断られた後に実行する');
+  ok(shouldRunRescue({ ...req, status: 'ACCEPTED' }, 'u1') && !shouldRunRescue({ ...req, status: 'ACCEPTED' }, 'u2'), '🔴実行する画面が申請した本人だけでない');
+  ok(!shouldRunRescue({ ...req, rescue: undefined, status: 'ACCEPTED' }, 'u1'), '「手を戻す」の申請で救済操作が走る');
+  // 同意の文＝読む人の視点・申請者の手札とデッキは名前を出さない（公開の場所へ動かすときだけ出す）
+  eq(rescueConsentLines([{ action: 'my-HAND_TO_LIFE', picks: ['mH1'] }, { action: 'my-HAND_TO_TRASH', picks: ['mH1'] }, { action: 'op-SIGNI_DOWN', picks: ['oS1'] }], cm).join('|'),
+    '相手の手札：ライフクロスに加える 1枚|相手の手札：捨てる 《名mH1》|自分の場のシグニ：ダウンする 《名oS1》', '同意の文');
+  ok(/if \(isCpuBattle\) return runRescue\(ops\);/.test(bsSrc) && (bsSrc.match(/runRescue\(/g) ?? []).length === 2, '🔴同意なしに救済操作を実行する経路がある');
+  ok(/const runRescue[\s\S]{0,900}persist\.fetchState\(\)[\s\S]{0,900}applyRescuePlan/.test(bsSrc), '🔴救済操作が古い盤面へ書き込む');
 });
 
 test('2026-12-16 デバッグ対戦：1P・2P の並べ方（縦／横）と手札まで収める縮小・CPU デッキのタブ', () => {

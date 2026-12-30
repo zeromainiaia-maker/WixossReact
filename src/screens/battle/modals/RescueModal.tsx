@@ -21,7 +21,9 @@ interface Props {
   board: RescueBoard;
   cardMap: Map<string, CardData>;
   busy: boolean;
-  /** 予約をまとめて実行する。失敗したら理由を返す（盤面は変わっていない）。 */
+  /** 相手の同意が要るか（CPU 対戦は不要）。 */
+  needsConsent: boolean;
+  /** 予約をまとめて実行する（同意が要るなら申請を送る）。失敗したら理由を返す（盤面は変わっていない）。⚠実行が済むまで予約は消さない＝断られたら直して出し直せる（消すのは呼び手が `key` を変える）。 */
   onExecute: (ops: RescueOp[]) => Promise<string | null>;
 }
 
@@ -30,7 +32,7 @@ const flat: React.CSSProperties = {
 };
 const note: React.CSSProperties = { margin: 0, color: C.textDim, fontSize: 12, textAlign: 'center' };
 
-export function RescueModal({ open, onClose, board, cardMap, busy, onExecute }: Props) {
+export function RescueModal({ open, onClose, board, cardMap, busy, needsConsent, onExecute }: Props) {
   const [side, setSide] = useState<RescueSide>('my');
   const [ops, setOps] = useState<RescueOp[]>([]);
   const [actionId, setActionId] = useState<string | null>(null);
@@ -52,7 +54,7 @@ export function RescueModal({ open, onClose, board, cardMap, busy, onExecute }: 
     const err = await onExecute(ops);
     setRunning(false);
     if (err) { setError(err); return; }
-    setOps([]); close();
+    close();
   };
 
   let title = '救済操作';
@@ -63,7 +65,7 @@ export function RescueModal({ open, onClose, board, cardMap, busy, onExecute }: 
     const failed = preview.failedAt;
     body = (
       <>
-        <p style={note}>効果が正しく動かなかったときに、盤面を直して対戦を続けるための操作です。いくつでも予約して、一度に実行できます。【出】やライフバーストは発動しません（「エナゾーンに置かれたとき」など、一部の【自】は発動します）。行った操作は相手のログにも出ます。</p>
+        <p style={note}>効果が正しく動かなかったときに、盤面を直して対戦を続けるための操作です。いくつでも予約して、一度に実行できます。{needsConsent && '相手が同意すると実行されます。動かした先が公開の場所なら、カードの名前は申請したときに相手に見えます。'}【出】やライフバーストは発動しません（「エナゾーンに置かれたとき」など、一部の【自】は発動します）。行った操作は相手のログにも出ます。</p>
         <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
           {(['my', 'op'] as const).map(s => (
             <button key={s} data-testid={`rescue-side-${s}`} aria-pressed={side === s} onClick={() => setSide(s)}
@@ -109,7 +111,7 @@ export function RescueModal({ open, onClose, board, cardMap, busy, onExecute }: 
         <CancelButton testId="rescue-close" onClick={close} loading={running} label="戻る" />
         <button data-testid="rescue-execute" disabled={!ready} onClick={() => { void execute(); }}
           style={{ ...MODAL_CONFIRM, borderRadius: 8, border: 'none', fontWeight: 'bold', color: C.text, backgroundColor: confirmColor(ready), cursor: ready ? 'pointer' : 'default' }}>
-          {running ? '実行中...' : ops.length > 0 ? `まとめて実行（${ops.length}件）` : 'まとめて実行'}
+          {running ? (needsConsent ? '送信中...' : '実行中...') : `${needsConsent ? '相手に確認' : 'まとめて実行'}${ops.length > 0 ? `（${ops.length}件）` : ''}`}
         </button>
       </>
     );
