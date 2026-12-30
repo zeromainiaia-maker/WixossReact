@@ -9,7 +9,7 @@ import { DECK_FORMATS, DECK_FORMAT_JA } from '../utils/deckFormat';
 import type { CardData } from '../types';
 import { BattleLogPanel } from './battle/BattleLogPanel';
 import { buildLogCardMatcher } from './battle/logCardLinks';
-import { C, StackedSigniSlot, StackSlot } from '../components/BoardComponents';
+import { C, CardSlot, StackedSigniSlot, StackSlot } from '../components/BoardComponents';
 import { IconLabelsContext, IconSizeContext } from '../components/iconLabels';
 import { ACTION_BUTTON_SIZE_MAX, ACTION_BUTTON_SIZE_MIN, DEFAULT_ACTION_BUTTON_SIZE, DEFAULT_ICON_SIZE, ICON_LABEL_KEYS, ICON_LABEL_OPTIONS, ICON_SIZE_MAX, ICON_SIZE_MIN, LOG_LINES_MAX, LOG_LINES_MIN, moveFormat, RECENT_DECK_COUNT_MAX, RECENT_DECK_COUNT_MIN, readBattleSettings, writeBattleSettings, type BattleSettings, type IconLabelKey } from '../utils/battleSettings';
 
@@ -83,13 +83,18 @@ function IconSample({ settings, cards }: { settings: BattleSettings; cards: Card
   );
 }
 
-/** 操作ボタンの大きさの見本＝対戦の場と同じ部品。押すと対戦中と同じ拡大表示が開き、ボタンを押しても閉じるだけ。 */
-const BUTTON_SAMPLE_STACK = ['WX12-048'];
-const BUTTON_SAMPLE_ACTIONS = [{ label: 'アタック', color: C.danger, onClick: noop }];
+/** 操作ボタンの大きさの見本＝対戦の場・手札と同じ部品。押すと対戦中と同じ拡大表示が開き、ボタンを押しても閉じるだけ。 */
+// 文言と色は、対戦中にそのカードで出るボタンと同じ（`cardActions.ts`）。
+const FIELD_BUTTON_SAMPLES = [
+  { stack: ['WX12-048'], actions: [{ label: 'アタック', color: C.danger, onClick: noop }] },
+  { stack: ['WX01-072'], actions: [{ label: '【起】手札1枚トラッシュ・ダウン', color: C.coin, onClick: noop }] },
+];
+const HAND_BUTTON_SAMPLE = { cardNum: 'WX02-064', actions: [{ label: '召喚', color: C.success, onClick: noop }] };
 function ActionButtonSample({ cards }: { cards: CardData[] }) {
   return (
-    <div data-testid="setting-button-sample" style={{ display: 'flex', justifyContent: 'center', padding: '10px 0', borderRadius: 6, backgroundColor: '#0b0d12' }}>
-      <StackedSigniSlot stack={BUTTON_SAMPLE_STACK} cards={cards} actions={BUTTON_SAMPLE_ACTIONS} isMe />
+    <div data-testid="setting-button-sample" style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 10, padding: '10px 0', borderRadius: 6, backgroundColor: '#0b0d12' }}>
+      {FIELD_BUTTON_SAMPLES.map(s => <StackedSigniSlot key={s.stack[0]} stack={s.stack} cards={cards} actions={s.actions} isMe />)}
+      <CardSlot cardNum={HAND_BUTTON_SAMPLE.cardNum} cards={cards} actions={HAND_BUTTON_SAMPLE.actions} />
     </div>
   );
 }
