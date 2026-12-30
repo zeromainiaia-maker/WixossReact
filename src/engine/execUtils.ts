@@ -39,6 +39,7 @@ import { computeEffectiveLrigLimit } from '../screens/battle/lrigLimit';
 import { matchesTrashArtsFromLrigDeckCost } from '../screens/battle/artsTrashCost';
 import { fieldTrashGroupsAffordable } from '../screens/battle/fieldLimit';
 import { underAnySigniCostCandidates } from '../screens/battle/underAnySigniCost';
+import { clearLeftFieldMarks } from './leftFieldMarks';
 import { acceCardsAt, charmsOnField, cloneAcceSlots, leavingCharmHits, facedownCardCount, hasAcceAt, signiZoneCards } from '../utils/acce';
 import { countEnergyPlacedThisTurn } from './energyPlacement';
 import { signiPlaceableByLevel } from './placeLevelGate';
@@ -4968,7 +4969,7 @@ export function removeFromField(cardNum: string, state: PlayerState, opts?: { ke
   };
   const wasOnField = zoneIdx >= 0 || state.field.cheer === cardNum;
   // ⚠能力喪失は残す（場以外の置き場にも掛かる効果がある＝`clearOnFieldAcquiredState` の `keepAbilityLoss`）。
-  return wasOnField && !opts?.keepAcquired ? clearOnFieldAcquiredState(out, cardNum, { keepAbilityLoss: true }) : out;
+  return wasOnField && !opts?.keepAcquired ? clearLeftFieldMarks(clearOnFieldAcquiredState(out, cardNum, { keepAbilityLoss: true }), cardNum) : out;
 }
 
 /**

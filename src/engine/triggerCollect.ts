@@ -906,10 +906,6 @@ export function collectPlacedSelfOnPlayTriggers(
   const entries: StackEntry[] = [];
   const usedHostIds: string[] = [];
   const usedGuestIds: string[] = [];
-  if (opts.suppressOnPlay) {
-    return { entries, usedHostIds, usedGuestIds };
-  }
-
   const ownerIsHost = ownerId === ctx.hostId;
   const usedIds = ownerIsHost ? usedHostIds : usedGuestIds;
   const limitOk = mkLimitOk(controllerState.actions_done, usedIds);
@@ -924,7 +920,9 @@ export function collectPlacedSelfOnPlayTriggers(
     ? { ...ctx, abilityRemovedNums: undefined } : ctx;
   // 🔴2026-12-06（§5.8 `WX14-023-E1`・公式FAQ①）＝「【出】能力は発動しない」は**【出】（`onPlayIcon`）だけ**を止める。
   //   「このシグニが場に出たとき」の【自】は発動する。旧＝抑止が掛かると自分の ON_PLAY を全部捨てていた。
-  const onPlayIconBlocked = isSigniOwnOnPlaySuppressed(
+  // 🔴2026-12-30（公式FAQ `WXDi-D09-P16`）＝場に出す効果に付いた「そのシグニの【出】能力は発動しない」（`suppressOnPlay`）も同じ＝
+  //   【ハーモニー】12枚と「場に出たとき」の【自】（`WX05-028`・`WX11-045`）は発動する。旧＝こちらだけ全部捨てていた。
+  const onPlayIconBlocked = !!opts.suppressOnPlay || isSigniOwnOnPlaySuppressed(
     placedInstanceId, keptState, otherState, isOwnerTurn, ctx.effectsMap, ctx.cardMap,
   ) || collectContinuousAbilitiesRemovedSigni(
     keptState, otherState, isOwnerTurn, ctx.effectsMap, ctx.cardMap, '出',

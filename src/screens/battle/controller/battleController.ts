@@ -21,6 +21,7 @@ import { annotateLingeringNotes, type LingeringSource } from '../lingeringEffect
 import { settleColorChangeSeq } from './colorChange';
 import { resetUsageOfArrivals } from '../../../engine/usageKey';
 import { wakeMainPhaseGrants } from '../attackDuration';
+import { settleLeftFieldMarks } from '../../../engine/leftFieldMarks';
 import { settleTrapUnder } from '../../../engine/trapUnder';
 import { clearLeavingCharms } from '../../../utils/acce';
 import { releaseUsingCard } from '../../../engine/usingCards';
@@ -353,7 +354,7 @@ export function settleEffectDefeat(bs: BattleStateRow, patch: Partial<BattleStat
 export function reduceBattle(bs: BattleStateRow, action: BattleAction): Partial<BattleStateRow> {
   // 🆕2026-10-23＝**発動中の効果欄**の記録＝全部の書き込みが通るここで前後の状態を比べる（`lingeringEffects.ts`）。
   // 🆕2026-12-23＝色の変化が適用された順番の記録（`colorChange.ts`）も、全部の書き込みが通るここで振る。
-  return annotateLingeringNotes(bs, settlePhaseWindowGrants(bs, settleArrivalUsage(bs, settleSourceTurnStart(bs, settleColorChangeSeq(bs, settleUsingCards(bs, settleQueuedEffectSpell(bs, settleParkedStack(bs, settleSpellUseTriggers(bs, settleEffectDefeat(bs, settleLeftPuppets(bs, settleDeadStack(bs, settleLeavingCharms(bs, reduceBattleRaw(bs, action))))), action)))))))),
+  return annotateLingeringNotes(bs, settlePhaseWindowGrants(bs, settleArrivalUsage(bs, settleSourceTurnStart(bs, settleColorChangeSeq(bs, settleUsingCards(bs, settleQueuedEffectSpell(bs, settleParkedStack(bs, settleSpellUseTriggers(bs, settleEffectDefeat(bs, settleLeftPuppets(bs, settleDeadStack(bs, settleLeavingCharms(bs, settleLeftMarks(bs, reduceBattleRaw(bs, action)))))), action)))))))),
     (action as { lingeringSource?: LingeringSource }).lingeringSource);
 }
 
@@ -470,6 +471,18 @@ function settleQueuedEffectSpell(bs: BattleStateRow, patch: Partial<BattleStateR
     };
   }
   return patch;
+}
+
+/** 場を離れたシグニの覚醒・得た能力などを落とす（`engine/leftFieldMarks.ts`）。 */
+function settleLeftMarks(bs: BattleStateRow, patch: Partial<BattleStateRow>): Partial<BattleStateRow> {
+  let out = patch;
+  for (const k of ['host_state', 'guest_state'] as const) {
+    const st = patch[k];
+    if (!st) continue;
+    const next = settleLeftFieldMarks(bs[k], st);
+    if (next !== st) out = { ...out, [k]: next };
+  }
+  return out;
 }
 
 function reduceBattleRaw(bs: BattleStateRow, action: BattleAction): Partial<BattleStateRow> {

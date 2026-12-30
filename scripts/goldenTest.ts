@@ -270,6 +270,7 @@ import { holdUsingCard, releaseUsingCard } from '../src/engine/usingCards';
 import { canFlipGrowTo } from '../src/screens/battle/growLogic';
 import { isExiledAfterUse } from '../src/engine/resonaZone';
 import { createBoardScene } from './boardScene';
+import { settleLeftFieldMarks } from '../src/engine/leftFieldMarks';
 import { attackWaitsForTriggers } from '../src/screens/battle/controller/justFlags';
 import { banishProtectionCases, missingFromTable } from './banishProtectionCases';
 import { effectImmunityCases, immunityMissing } from './effectImmunityCases';
@@ -118458,6 +118459,68 @@ asyncTest('v1.108 PR-442《ビッカメ娘》：最新テキストどおり＝�
   const r9 = await atk(9), r10 = await atk(10), r12 = await atk(12);
   ok(r9.logs.some(l => l.includes('デッキトップ9枚をトラッシュへ')) && r9.logs.some(l => l.includes('リフレッシュ')), '9枚＝全部置いてリフレッシュ');
   eq(`${r9.A.hand.length}/${r10.A.hand.length}/${r12.A.hand.length}`, '0/0/2', '引く枚数（9枚＝条件を満たさない・10枚＝デッキが無く引けない・12枚＝2枚）');
+});
+
+// ═══ 2026-12-30 用語集（WIXi の単語集・公式用語集）との照合 ═══
+asyncTest('用語集【ハーモニー】: 「そのシグニの【出】能力は発動しない」で場に出しても発動する（公式FAQ WXDi-D09-P16）・「場に出たとき」の【自】も同じ', async () => {
+  const sc = createBoardScene([...cardMap.values()], n => effectsMap.get(n));
+  const run = (num: string, energy: string[] = []) => sc.scene({ trash: [num], energy }, { signi: [sc.plain(1), null, null] }, [{ push: 'WX24-P1-010-E1' }]);
+  const h = await run('WXDi-P02-046');
+  eq(h.A.field.signi[0]?.at(-1)?.split('#')[0], 'WXDi-P02-046', '前提＝場に出た');
+  eq(h.A.field.signi_down?.[0], true, '🔴ルリグ2体をダウンできないのにアップ状態のまま（【ハーモニー】が発動していない）');
+  const own = await run('WX05-028', ['WX05-028', 'WX05-028']);
+  ok(own.logs.some(l => l.includes('アフロディテ の【出】')), '🔴「手札以外から場に出たとき」の【自】が発動しない: ' + own.logs.join(' ／ '));
+  // 反転＝【出】は止まったまま
+  const icon = await run('WX08-046');
+  eq(icon.A.field.signi[0]?.at(-1)?.split('#')[0], 'WX08-046', '前提＝場に出た');
+  ok(!icon.B.field.signi_charms?.some(Boolean), '🔴【出】まで発動した');
+});
+asyncTest('用語集【覚醒状態】: 場を離れたシグニは覚醒状態ではない・得た能力なども残らない（公式FAQ WXDi-D09-P18）', async () => {
+  const sc = createBoardScene([...cardMap.values()], n => effectsMap.get(n));
+  const marksOf = (id: string): Partial<PlayerState> => ({
+    awakened_signi: [id], awakened_until_turn_end: [id], field_power_mods: [{ cardNum: id, delta: 1 }], temp_level_mods: [{ cardNum: id, delta: 1 }],
+    negated_attacks: [id], negated_attacks_every: [id], negated_attacks_escape: { [id]: 1 }, must_attack_signi_ids: [id], turn_end_field_trash_targets: [id],
+    multi_acce_unlimited_while_on_field: { [id]: 1 },
+    granted_effects: { [id]: [{ effectId: 'T-G', effectType: 'AUTO', timing: ['ON_BANISH'], triggerScope: 'self', action: { type: 'DRAW', owner: 'self', count: 1 }, duration: 'INSTANT', mandatory: true, parseStatus: 'MANUAL' } as unknown as CardEffect] },
+  });
+  const left = (s: PlayerState, id: string) => Object.keys(marksOf(id)).filter(k => JSON.stringify((s as unknown as Record<string, unknown>)[k] ?? '').includes(id));
+  // ① バトルでバニッシュ（removeFromField を通らない経路）。得た「バニッシュされたとき」は発動してから消える。
+  let id = '';
+  const r = await sc.scene({ signi: [sc.plain(1), null, null] }, { signi: [null, null, 'WX02-021'] }, [
+    { edit: row => { id = row.host_state.field.signi[0][0]; Object.assign(row.host_state, marksOf(id)); row.active_user_id = row.guest_id; row.turn_phase = 'ATTACK_SIGNI'; } },
+    { atk: 2, by: 'B' }]);
+  eq(r.A.field.signi[0], null, '前提＝バトルでバニッシュされた');
+  eq(r.A.hand.length, 1, '🔴得た「バニッシュされたとき」が発動しない');
+  eq(left(r.A, id).join(','), '', '🔴バトルで場を離れたのに残っている');
+  // ② 効果で場を離れた（同じ効果の中で戻る形にも効く）／裏向きになった
+  const DONA = 'WXDi-D09-P18#9';
+  const base = { ...mkState({ signi: [DONA, null, null] }), ...marksOf(DONA) } as PlayerState;
+  eq((removeFromField(DONA, base).awakened_signi ?? []).length, 0, '🔴場を離れても覚醒したまま');
+  eq((removeFromField(DONA, base).field_power_mods ?? []).length, 0, '🔴「場にあるかぎり」が場を離れても残る');
+  eq((moveFieldSigniFacedown(base, DONA).state.awakened_signi ?? []).length, 0, '🔴裏向きになっても覚醒したまま');
+  // ③ 反転＝場に居るシグニ・ほかのシグニの分は触らない
+  const two = { ...mkState({ signi: ['WD01-013#1', 'WD01-013#2', null] }), awakened_signi: ['WD01-013#1', 'WD01-013#2'] } as PlayerState;
+  eq(removeFromField('WD01-013#1', two).awakened_signi?.join(','), 'WD01-013#2', '🔴同名の別の1体の覚醒まで落とした');
+  ok(settleLeftFieldMarks(base, base) === base, '場に居れば何もしない');
+});
+asyncTest('§5.3 O-630: 場を離れて戻ったシグニに、効果元の側の印（バニッシュ先の変更・コイン条件・全色）が残らない', async () => {
+  const S = 'WX24-P4-050#7';
+  const on = { ...mkState({ signi: [S, null, null] }), banish_redirect_by_source_nums: [S], banish_to_trash_by_self: [S], coin_condition_signi_instances: [S],
+    story_overrides: { [S]: 'ALL_COLOR' }, banish_redirect_by_source_effect_nums: [S], banish_redirect_once_source_nums: [S] } as PlayerState;
+  const off = settleLeftFieldMarks(on, removeFromField(S, on));
+  for (const k of ['banish_redirect_by_source_nums', 'banish_to_trash_by_self', 'coin_condition_signi_instances', 'story_overrides'] as const)
+    ok(!JSON.stringify(off[k] ?? '').includes(S), '🔴場を離れても残る: ' + k);
+  eq(off.banish_redirect_by_source_effect_nums?.join(','), S, '🔴離れたあとに解決する「このシグニの効果」が置換されなくなる');
+  const back = settleLeftFieldMarks(off, { ...off, field: { ...off.field, signi: [[S], null, null] } });
+  eq((back.banish_redirect_by_source_effect_nums ?? []).length + (back.banish_redirect_once_source_nums ?? []).length, 0, '🔴戻ってきた新しいシグニにも効く');
+  // 対戦の進行で：【起】を使う → 場を離れてトラッシュへ → 効果で場に戻る
+  const sc = createBoardScene([...cardMap.values()], n => effectsMap.get(n));
+  const run = async (leave: boolean) => (await sc.scene({ signi: ['WX24-P4-050', null, null] }, {}, [{ push: 'WX24-P4-050-E2' },
+    ...(leave ? [{ edit: (row: { host_state: PlayerState }) => { const s = row.host_state, id = s.field.signi[0]![0]; row.host_state = { ...removeFromField(id, s), trash: [id] }; } }, { push: 'WX24-P1-010-E1' }] : [])])).A;
+  eq((await run(false)).banish_redirect_by_source_effect_nums?.length, 1, '前提＝【起】で印が付く');
+  const r = await run(true);
+  eq(r.field.signi[0]?.at(-1)?.split('#')[0], 'WX24-P4-050', '前提＝場に戻った');
+  eq((r.banish_redirect_by_source_effect_nums ?? []).length, 0, '🔴対戦の進行で戻ったシグニに印が残る');
 });
 
 void (async () => {

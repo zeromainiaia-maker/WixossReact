@@ -62,6 +62,7 @@ import { withMovedCardNames } from './movedNamesLog';
 import { diffEnergyPlacements, recordEnergyPlacements } from './energyPlacement';
 import { acAll } from './effectConditions';
 import { enaMultiGrantBlocked } from './enaMulti';
+import { clearLeftFieldMarks } from './leftFieldMarks';
 import { isCraftNum, resonaLeaveDestination } from './resonaZone';
 import { canPlaceInSigniZone, isSigniZoneErased, openSigniZones, payZonePlacement } from '../screens/battle/signiZoneBlock';
 
@@ -15195,7 +15196,7 @@ function executeActionInner(actionIn: EffectAction, ctx: ExecCtx): ExecResult {
         // ① 離場（付属札・下のカード・ソウル・裏向き付けの行き先はこの funnel が持つ）。
         newFSC = removeFromField(topFSC, newFSC);
         // ② 場に居たあいだに得た per-card の状態を落とす。
-        newFSC = clearOnFieldAcquiredState(newFSC, topFSC);
+        newFSC = clearLeftFieldMarks(clearOnFieldAcquiredState(newFSC, topFSC), topFSC, true);
         // 🔴2026-12-26（公式FAQ `WXEX2-22`・`WX22-010`）＝チェックゾーンから動かせない／場に出せないなら、そこに残る（ターン終了時にトラッシュ）。
         const stuckFSC = oppZoneMoveBlocked('check', fscOwner, ctx, 'field') ? '対戦相手の効果では移動しないため'
           : deployLimitBlockedFor(fscOwner, topFSC, setOwnerState(fscOwner, newFSC, ctx), 0, zi) ? '場に出せないため' : null;

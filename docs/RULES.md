@@ -255,6 +255,8 @@
 | R-479 | 「【常】能力を失う」は【常】だけを失う。アイコン無しで得た【アサシン】などのキーワードは【常】能力ではない＝残る。「【常】：〜。」を得ていたものは失う（公式FAQ `WXEX1-02`・`WX25-P2-055`） | `abilityStamps.ts` `LossStamp.kinds`・`keywordSurvives` | ✅ golden（v1.107） |
 | R-480 | 「それと同じカードになる」で限定条件の合わないカードになったシグニも、ルール処理でトラッシュ（公式FAQ `WX17-001`・`WXK04-005`・`R-48b` の続き） | `limitExcess.ts` `planRestrictionLoss` | ✅ golden（v1.107） |
 | R-481 | 「デッキの上からN枚トラッシュに置く」は、デッキがN枚より少なければあるだけ全部置く。「この方法でN枚置いた場合」は満たさない。公式FAQ `PR-442` の「1枚も置けない」は更新前のテキストへの答え＝最新テキストに合わせる（2026-12-30 ユーザー決定・`O-629`） | `effectExecutor.ts`（`TRASH` のデッキ） | ✅ golden（v1.108） |
+| R-482 | 一度場を離れたシグニ（裏向きになったシグニも）は**新しいシグニ**＝覚醒状態・得た能力・アタック無効などは残らない（公式FAQ `WXDi-D09-P18`・`WXDi-P05-041`） | `engine/leftFieldMarks.ts`（`removeFromField`・`reduceBattle`） | 🔴→✅（**2026-12-30**・golden） |
+| R-483 | 「そのシグニの【出】能力は発動しない」で止まるのは【出】だけ＝【ハーモニー】と「場に出たとき」の【自】は発動する（公式FAQ `WXDi-D09-P16`・`WX14-023`） | `triggerCollect.ts` `collectPlacedSelfOnPlayTriggers` | 🔴→✅（**2026-12-30**・golden） |
 
 ## 3. 別枠（カード効果側で見つかったもの）
 
