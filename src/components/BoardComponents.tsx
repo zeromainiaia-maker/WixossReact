@@ -133,14 +133,14 @@ function OfficialPageLink({ cardNum }: { cardNum: string }) {
   return <OfficialPageCorner cardNum={cardNum} testId="card-detail-official-page" />;
 }
 
-/** 拡大表示の下に出す操作ボタン（召喚・アタック・【起】・発動・グロウなど）。大きさはゲーム設定（`btnPx`）。 */
+/** 拡大表示の画像のすぐ下（カード名より上）に出す操作ボタン（召喚・アタック・【起】・発動・グロウなど）。大きさはゲーム設定（`btnPx`）。 */
 function CardActionButtons({ actions, onClose }: { actions?: CardAction[]; onClose: () => void }) {
   if (!actions?.length) return null;
   return (
     <div
       onClick={e => e.stopPropagation()}
       onTouchEnd={e => e.stopPropagation()}
-      style={{ display: 'flex', gap: 10, marginTop: 18, flexWrap: 'wrap', justifyContent: 'center' }}>
+      style={{ display: 'flex', gap: 10, marginTop: 14, flexWrap: 'wrap', justifyContent: 'center' }}>
       {actions.map((act, i) => (
         <button key={i} data-testid={`card-action-${i}`} data-action-label={act.label}
           onClick={() => { act.onClick(); onClose(); }}
@@ -192,6 +192,7 @@ export function CardModal({ card, onClose, actions: actionsIn, zIndex = 3000 }: 
         />
         <MisprintBadge card={card} size={32} />
       </div>
+      <CardActionButtons actions={actions} onClose={onClose} />
       <div style={{ marginTop: 12 }}><CardFurigana card={card} /></div>
       <p style={{ color: C.textSub, fontSize: 14, fontWeight: 'bold', margin: '2px 0 0', textAlign: 'center' }}>{card.CardName}</p>
       <p style={{ color: C.textFaint, fontSize: 11, margin: '4px 0 0', textAlign: 'center' }}>
@@ -202,7 +203,6 @@ export function CardModal({ card, onClose, actions: actionsIn, zIndex = 3000 }: 
       <div style={{ width: 'min(90vw, 360px)', marginTop: 10 }}><TokenStrip tokens={tokensUsedBy(card)} /></div>
       {/* 🆕2026-12-16（ユーザー要望）＝誤表記カードは正しい本文も出す（印刷の表記が誤っているため） */}
       <MisprintEffectPanel card={card} />
-      <CardActionButtons actions={actions} onClose={onClose} />
       <OfficialPageLink cardNum={shownCardNum(card.CardNum)} />
       <p style={{ color: C.textVeryFaint, fontSize: 11, marginTop: 10 }}>タップして閉じる</p>
     </div>,
@@ -309,6 +309,7 @@ function CardPagesModal({ pages, onClose, actions: actionsIn, zIndex = 3000 }: {
           <span style={{ color: C.textUiFaint, fontSize: 12 }}>{id}</span>
         </div>
       )}
+      <CardActionButtons actions={actions} onClose={onClose} />
       <div style={{ marginTop: 10 }}>{card && <CardFurigana card={card} />}</div>
       <p style={{ color: C.textSub, fontSize: 14, fontWeight: 'bold', margin: '2px 0 0', textAlign: 'center' }}>
         {card?.CardName ?? id}
@@ -319,7 +320,6 @@ function CardPagesModal({ pages, onClose, actions: actionsIn, zIndex = 3000 }: {
       {card && <CardFlavor card={card} />}
       {/* 🆕2026-12-16（ユーザー要望）＝誤表記カードは正しい本文も出す */}
       <MisprintEffectPanel card={card} />
-      <CardActionButtons actions={actions} onClose={onClose} />
       {card && <OfficialPageLink cardNum={shownCardNum(card.CardNum)} />}
       <p style={{ color: C.textDimmost, fontSize: 10, marginTop: 12 }}>
         {hasStack ? 'スワイプで移動 / タップで閉じる' : 'タップして閉じる'}
