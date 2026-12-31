@@ -9,6 +9,8 @@ import { dropAssistRolesByFormat } from '../utils/deckAssistFormat';
 import { DECK_KIND_JA, deckKindOf, type DeckKind } from '../utils/deckFolders';
 import { deckFromRow, normalizeDeckFormat, type DeckRow } from '../utils/deckRow';
 import { DECK_FORMATS, DECK_FORMAT_JA, effectiveDeckFormat, formatListToText, parseFormatList, type DeckFormat } from '../utils/deckFormat';
+import { deckFitsPackLimit, normalizePackLimit } from '../utils/packLimit';
+import { PackLimitSelect } from './deck/PackLimitModal';
 import { buildVariantNumIndex } from '../utils/cardSearch';
 import { CpuDeckPickerBody, CpuDeckPickerTabs, useCpuDeckPicker } from './deck/CpuDeckPicker';
 import { PlayerDeckPicker } from './deck/PlayerDeckPicker';
@@ -70,8 +72,10 @@ const modeTitle: React.CSSProperties = { margin: 0, color: '#fff', fontSize: 16 
 
 /** 部屋に書いてあるフォーマットの表示名。 */
 const formatsJa = (formats: DeckFormat[]) => formats.map(f => DECK_FORMAT_JA[f]).join('・');
-const guestFormatLabel = (v: string | null) => formatsJa(parseFormatList(v)) || '制限なし';
+const packLimitSuffix = (v: string | null | undefined) => { const l = normalizePackLimit(v); return l ? `／デッキ制限:${l}` : ''; };
+const guestDeckLabel = (r: Pick<Room, 'guest_format' | 'guest_pack_limit'>) => (formatsJa(parseFormatList(r.guest_format)) || '制限なし') + packLimitSuffix(r.guest_pack_limit);
 const formatLabel = (v: string | null) => { const f = normalizeDeckFormat(v); return f ? DECK_FORMAT_JA[f] : '不明'; };
+const hostDeckLabel = (r: Pick<Room, 'host_deck_format' | 'host_pack_limit'>) => formatLabel(r.host_deck_format) + packLimitSuffix(r.host_pack_limit);
 
 export default function MatchmakingScreen({ user, decks, cards, variantCards = [], folderThumbnails, onBattleStart: startBattle, onBack }: Props) {
   // 🆕2026-12-27（ユーザー要望）＝対戦が始まったら、自分が使ったデッキを「最近使用したデッキ」に記録する（CPU・相手のデッキは記録しない）。
@@ -104,7 +108,9 @@ export default function MatchmakingScreen({ user, decks, cards, variantCards = [
   const formatOf = (d: Deck) => effectiveDeckFormat(d, cardMap, variantNumIndex);
   // 部屋に入るときは、部屋が指定したフォーマットで使えるデッキだけから選ぶ。
   const joinLimit = intent.kind === 'join' ? parseFormatList(intent.room.guest_format) : [];
-  const fitsRoom = (list: Deck[]) => (joinLimit.length > 0 ? list.filter(d => joinLimit.includes(formatOf(d))) : list);
+  const joinPackLimit = intent.kind === 'join' ? normalizePackLimit(intent.room.guest_pack_limit) : undefined;
+  const joinLimited = joinLimit.length > 0 || !!joinPackLimit;
+  const fitsRoom = (list: Deck[]) => list.filter(d => (joinLimit.length === 0 || joinLimit.includes(formatOf(d))) && deckFitsPackLimit(d, joinPackLimit, cardMap));
   const decksByKind: Record<DeckKind, Deck[]> = { player: fitsRoom(ownDecks), cpu: fitsRoom(ownCpuDecks) };
   /** 使用デッキの選択で開いているタブ（null＝まだ押していない＝最後に使ったデッキの側）。 */
   const [pickedKind, setPickedKind] = useState<DeckKind | null>(null);
@@ -119,6 +125,8 @@ export default function MatchmakingScreen({ user, decks, cards, variantCards = [
   const selectedDeckId = selectedDeck?.id ?? '';
   /** 部屋を作るときの、相手が使えるフォーマット（複数可・初期値＝自分の使用デッキと同じ）。 */
   const [guestFormats, setGuestFormats] = useState<DeckFormat[]>([]);
+  /** 同じく、相手が使えるデッキのパック制限（undefined＝制限なし・初期値＝自分の使用デッキと同じ）。 */
+  const [guestPackLimit, setGuestPackLimit] = useState<string | undefined>(undefined);
   /** 対戦待ちの部屋（null＝まだ読み込んでいない）。 */
   const [openRooms, setOpenRooms] = useState<Room[] | null>(null);
   const [room, setRoom] = useState<Room | null>(null);
@@ -233,7 +241,7 @@ export default function MatchmakingScreen({ user, decks, cards, variantCards = [
     if (!selectedDeck) return;
     if (intent.kind === 'cpu') { cpuPicker.startWithFormat(formatOf(selectedDeck)); setStep('CPU_DECK_SELECT'); }
     else if (intent.kind === 'join') void handleJoinRoom(intent.room);
-    else { setGuestFormats([formatOf(selectedDeck)]); setStep('ROOM_FORMAT'); }
+    else { setGuestFormats([formatOf(selectedDeck)]); setGuestPackLimit(selectedDeck.packLimit); setStep('ROOM_FORMAT'); }
   };
 
   const handleCreateRoom = async (open: boolean) => {
@@ -242,7 +250,8 @@ export default function MatchmakingScreen({ user, decks, cards, variantCards = [
     // 前に作ったまま残ったオープンマッチの部屋を片付ける（待っている間に画面を閉じると行が残る）。
     if (open) await supabase.from('rooms').delete().eq('host_id', user.id).eq('is_open', true).eq('status', 'WAITING');
     const base = { host_id: user.id, host_deck_id: selectedDeckId, host_art_overrides: selectedDeck.artOverrides ?? {},
-      host_deck_format: formatOf(selectedDeck), guest_format: formatListToText(guestFormats) };
+      host_deck_format: formatOf(selectedDeck), guest_format: formatListToText(guestFormats),
+      host_pack_limit: selectedDeck.packLimit ?? null, guest_pack_limit: guestPackLimit ?? null };
     const { data, error: e } = await supabase
       .from('rooms').insert(open
         ? { ...base, is_open: true }
@@ -332,7 +341,7 @@ export default function MatchmakingScreen({ user, decks, cards, variantCards = [
         <p data-testid="deck-select-for" style={{ color: '#888', margin: '6px 0 0', fontSize: 13 }}>
           {intent.kind !== 'join' ? INTENT_JA[intent.kind]
             : intent.room.is_open ? `オープンマッチ：${intent.room.host_name ?? 'プレイヤー'} のルームに参加` : 'プライベートマッチ：ルームに参加'}
-          {joinLimit.length > 0 && `（使えるデッキ：${formatsJa(joinLimit)}）`}
+          {intent.kind === 'join' && joinLimited && `（使えるデッキ：${guestDeckLabel(intent.room)}）`}
         </p>
       </div>
       <div style={{ display: 'flex', borderBottom: '1px solid #222' }}>
@@ -346,7 +355,7 @@ export default function MatchmakingScreen({ user, decks, cards, variantCards = [
       {/* 🆕2026-12-15＝デバッグ対戦と共有（`deck/PlayerDeckPicker.tsx`）。タブで開いているフォルダは持ち越さない（key）。 */}
       <PlayerDeckPicker key={deckKind} kind={deckKind} decks={shownDecks} cardMap={cardMap} variantMap={variantMap} variantNumIndex={variantNumIndex}
         folderThumbnails={folderThumbnails} selectedId={selectedDeckId} onSelect={setSelectedDeckId} myUserId={user.id} recentDecks={recentDecks.slice(0, recentCount)}
-        emptyNote={joinLimit.length > 0 && (deckKind === 'cpu' ? ownCpuDecks : ownDecks).length > 0 ? `このルームで使えるデッキ（${formatsJa(joinLimit)}）がありません。`
+        emptyNote={intent.kind === 'join' && joinLimited && (deckKind === 'cpu' ? ownCpuDecks : ownDecks).length > 0 ? `このルームで使えるデッキ（${guestDeckLabel(intent.room)}）がありません。`
           : deckKind === 'cpu' ? 'CPUデッキがありません。デッキ編成の「CPUデッキ」タブで作成するか、「CPUデッキDL」から追加してください。' : undefined} />
       {error && <p style={{ color: '#ff4444', margin: '0 16px 8px' }}>{error}</p>}
       <div style={{ padding: '12px 16px', borderTop: '1px solid #222', display: 'flex', gap: 10 }}>
@@ -387,8 +396,8 @@ export default function MatchmakingScreen({ user, decks, cards, variantCards = [
               color: '#fff', textAlign: 'left', cursor: 'pointer', boxSizing: 'border-box',
             }}>
               <span style={{ display: 'block', fontSize: 15, fontWeight: 'bold', overflowWrap: 'anywhere' }}>{r.host_name ?? 'プレイヤー'}</span>
-              <span style={{ display: 'block', fontSize: 12, color: '#fdba74', marginTop: 4 }}>使用デッキ：{formatLabel(r.host_deck_format)}</span>
-              <span style={{ display: 'block', fontSize: 12, color: '#aaa', marginTop: 2 }}>あなたが使えるデッキ：{guestFormatLabel(r.guest_format)}</span>
+              <span style={{ display: 'block', fontSize: 12, color: '#fdba74', marginTop: 4 }}>使用デッキ：{hostDeckLabel(r)}</span>
+              <span style={{ display: 'block', fontSize: 12, color: '#aaa', marginTop: 2 }}>あなたが使えるデッキ：{guestDeckLabel(r)}</span>
             </button>
           ))}
       </section>
@@ -422,8 +431,8 @@ export default function MatchmakingScreen({ user, decks, cards, variantCards = [
 
   if (step === 'ROOM_FORMAT') return (
     <div style={wrap}>
-      <h2 style={{ color: '#fff', margin: 0 }}>相手が使えるデッキフォーマット</h2>
-      <p style={{ color: '#888', margin: 0, fontSize: 13, maxWidth: '100%', overflowWrap: 'anywhere' }}>自分の使用デッキ：{selectedDeck?.name}（{selectedDeck && DECK_FORMAT_JA[formatOf(selectedDeck)]}）</p>
+      <h2 style={{ color: '#fff', margin: 0 }}>相手が使えるデッキ</h2>
+      <p style={{ color: '#888', margin: 0, fontSize: 13, maxWidth: '100%', overflowWrap: 'anywhere' }}>自分の使用デッキ：{selectedDeck?.name}（{selectedDeck && DECK_FORMAT_JA[formatOf(selectedDeck)] + packLimitSuffix(selectedDeck.packLimit)}）</p>
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, width: '100%', maxWidth: 320 }}>
         {DECK_FORMATS.map(f => {
           const on = guestFormats.includes(f);
@@ -442,6 +451,11 @@ export default function MatchmakingScreen({ user, decks, cards, variantCards = [
       <p data-testid="open-format-fits" style={{ color: '#aaa', margin: 0, fontSize: 12, maxWidth: 320, textAlign: 'center' }}>
         {guestFormats.length === 0 ? '1つ以上選んでください' : '複数選べます。選んだフォーマットのデッキだけが参加できます。'}
       </p>
+      <div style={{ width: '100%', maxWidth: 320 }}>
+        <p style={{ color: '#ccc', margin: '0 0 6px', fontSize: 13 }}>デッキ制限（使えるパックの範囲）</p>
+        <PackLimitSelect value={guestPackLimit} onChange={setGuestPackLimit} />
+        <p style={{ color: '#aaa', margin: '6px 0 0', fontSize: 12 }}>{guestPackLimit ? `${guestPackLimit}のカードだけで組んだデッキが参加できます。` : 'パックの範囲は問いません。'}</p>
+      </div>
       {error && <p style={{ color: '#ff4444', margin: 0 }}>{error}</p>}
       <button data-testid="open-create-go" style={{ ...primaryBtn, backgroundColor: '#c2570c' , opacity: guestFormats.length > 0 ? 1 : 0.4 }} onClick={() => handleCreateRoom(intent.kind === 'open-create')} disabled={loading || guestFormats.length === 0}>
         {loading ? '準備中...' : 'ルームを作成する'}
@@ -494,7 +508,7 @@ export default function MatchmakingScreen({ user, decks, cards, variantCards = [
       {room?.is_open ? (
         <p style={{ color: '#888', margin: 0, textAlign: 'center', lineHeight: 1.7 }}>
           オープンマッチの一覧に表示しています<br />
-          自分の使用デッキ：{formatLabel(room.host_deck_format)}<br />相手が使えるデッキ：{guestFormatLabel(room.guest_format)}
+          自分の使用デッキ：{hostDeckLabel(room)}<br />相手が使えるデッキ：{guestDeckLabel(room)}
         </p>
       ) : (
         <>
@@ -507,7 +521,7 @@ export default function MatchmakingScreen({ user, decks, cards, variantCards = [
             {room?.passcode}
           </div>
           <p style={{ color: '#888', margin: 0, textAlign: 'center', lineHeight: 1.7 }}>
-            自分の使用デッキ：{formatLabel(room?.host_deck_format ?? null)}<br />相手が使えるデッキ：{guestFormatLabel(room?.guest_format ?? null)}
+            自分の使用デッキ：{room && hostDeckLabel(room)}<br />相手が使えるデッキ：{room && guestDeckLabel(room)}
           </p>
         </>
       )}

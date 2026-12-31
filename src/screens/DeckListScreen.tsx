@@ -22,6 +22,7 @@ import { buildVariantNumIndex } from '../utils/cardSearch';
 import { CardThumbnailPicker } from './deck/CardThumbnailPicker';
 import { DeckFolderGrid, DeckFolderHeader, DeckFormatGroups, useLastOpenedFolder } from './deck/DeckFolderGrid';
 import { DeckThumbnail } from './deck/DeckThumbnail';
+import { PackLimitLabel } from './deck/PackLimitLabel';
 import { deckUnusableReasons } from '../utils/deckUsable';
 import { NewDeckModal } from './deck/NewDeckModal';
 
@@ -38,7 +39,7 @@ interface Props {
   /** 編集画面から戻ってきたデッキ＝開いたとき、上に固定した見出しのすぐ下へ来るようにスクロールする。 */
   focusDeckId?: string;
   onChangeView: (kind: DeckKind, openFolder: string | null) => void;
-  onCreateDeck?: (name: string, kind: DeckKind, format: DeckFormat, centerLrig: string) => void;
+  onCreateDeck?: (name: string, kind: DeckKind, format: DeckFormat, centerLrig: string, packLimit?: string) => void;
   onEditDeck?: (id: string) => void;
   onReorderDecks?: (reordered: Deck[]) => void;
   /** 🆕フォルダのサムネイル（キー＝`folderThumbKey(kind, name)` → カード番号）と、その保存。 */
@@ -92,6 +93,7 @@ function SortableDeckCard({ deck, cardMap, variantNumIndex, isCpuKind, isSortMod
       {/* カードデータを読み込むまでは判定しない（全部が使用不可に見えるため）。 */}
       <DeckThumbnail deck={deck} cardMap={cardMap} marginBottom={12} unusableReasons={cardMap.size > 0 ? deckUnusableReasons(deck, cardMap, variantNumIndex) : []} />
       <p style={{ fontSize: '14px', fontWeight: 'bold', margin: 0, overflowWrap: 'anywhere' }}>{deck.name}</p>
+      <PackLimitLabel packLimit={deck.packLimit} />
     </div>
   );
 }
@@ -249,7 +251,7 @@ export default function DeckListScreen({ decks, cards, variantCards, kind, openF
 
       {showModal && (
         <NewDeckModal isCpuKind={isCpuKind} accent={accent} cards={cards} variantNumIndex={variantNumIndex} initialLrigType={openFolder}
-          onCreate={(name, format, centerLrig) => { onCreateDeck?.(name, kind, format, centerLrig); setShowModal(false); }}
+          onCreate={(name, format, centerLrig, packLimit) => { onCreateDeck?.(name, kind, format, centerLrig, packLimit); setShowModal(false); }}
           onClose={() => setShowModal(false)} />
       )}
     </div>

@@ -2,6 +2,8 @@ import { useMemo, useState } from 'react';
 import type { CardData } from '../../types';
 import { DECK_FORMATS, DECK_FORMAT_JA, type DeckFormat } from '../../utils/deckFormat';
 import { deckAddBlockReason } from '../../utils/deckBuildLimits';
+import { cardWithinPackLimit } from '../../utils/packLimit';
+import { PackLimitSelect } from './PackLimitModal';
 import { isStartingLrig } from '../../utils/deckLrigSetup';
 import { compareDeckFolders, deckFolderOf } from '../../utils/deckFolders';
 import { shownCardNum } from '../../utils/cardArtVariants';
@@ -14,7 +16,7 @@ interface Props {
   variantNumIndex: Map<string, string[]>;
   /** 開いているフォルダ（ルリグタイプ）＝センタールリグの選択の初期値。 */
   initialLrigType: string | null;
-  onCreate: (name: string, format: DeckFormat, centerLrig: string) => void;
+  onCreate: (name: string, format: DeckFormat, centerLrig: string, packLimit?: string) => void;
   onClose: () => void;
 }
 
@@ -25,20 +27,21 @@ interface Props {
 export function NewDeckModal({ isCpuKind, accent, cards, variantNumIndex, initialLrigType, onCreate, onClose }: Props) {
   const [name, setName] = useState('');
   const [format, setFormat] = useState<DeckFormat | null>(null);
+  const [packLimit, setPackLimit] = useState<string | undefined>(undefined);
   const [lrigType, setLrigType] = useState(initialLrigType ?? '');
   const [pickedNum, setPickedNum] = useState<string | null>(null);
 
   const cardMap = useMemo(() => new Map(cards.map(c => [c.CardNum, c] as const)), [cards]);
   const typeOf = (c: CardData) => deckFolderOf({ centerLrig: c.CardNum }, cardMap);
-  const candidates = useMemo(() => (format === null ? [] : cards.filter(c => isStartingLrig(c)
-    && deckAddBlockReason(c, { format, mainDeck: [], lrigDeck: [] }, cardMap, variantNumIndex) === null)), [cards, cardMap, format, variantNumIndex]);
+  const candidates = useMemo(() => (format === null ? [] : cards.filter(c => isStartingLrig(c) && cardWithinPackLimit(c, packLimit)
+    && deckAddBlockReason(c, { format, mainDeck: [], lrigDeck: [] }, cardMap, variantNumIndex) === null)), [cards, cardMap, format, packLimit, variantNumIndex]);
   const types = [...new Set(candidates.map(typeOf))].sort(compareDeckFolders);
   // フォーマットを変えて無くなったルリグタイプは未選択として扱う（戻せば選び直さなくてよい）。
   const type = types.includes(lrigType) ? lrigType : '';
   const lrigs = candidates.filter(c => typeOf(c) === type);
   const center = lrigs.find(c => c.CardNum === pickedNum) ?? lrigs[0];
   const ready = name.trim() !== '' && format !== null && !!center;
-  const create = () => { if (ready && format) onCreate(name.trim(), format, center.CardNum); };
+  const create = () => { if (ready && format) onCreate(name.trim(), format, center.CardNum, packLimit); };
 
   return (
     <div onClick={onClose} style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(0,0,0,0.75)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 100 }}>
@@ -62,6 +65,9 @@ export function NewDeckModal({ isCpuKind, accent, cards, variantNumIndex, initia
               }}>{DECK_FORMAT_JA[f]}</button>
           ))}
         </div>
+
+        <p style={labelStyle}>デッキ制限（使えるパックの範囲）</p>
+        <PackLimitSelect value={packLimit} onChange={setPackLimit} />
 
         <p style={labelStyle}>センタールリグ</p>
         <select data-testid="new-deck-lrig-type" value={type} disabled={format === null} onChange={e => setLrigType(e.target.value)}

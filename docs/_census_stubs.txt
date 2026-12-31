@@ -127,7 +127,7 @@ live JSON の STUB id 種類 : 602（総ノード 4083 件）
         消費(id正規表現): src\screens\battle\fieldLimit.ts:76
      1件   1枚  LRIG_DECK_ARTS_LIMIT
         カード: WXK03-003A
-        消費: src\utils\deckBuildLimits.ts:77 / src\utils\deckBuildLimits.ts:146
+        消費: src\utils\deckBuildLimits.ts:78 / src\utils\deckBuildLimits.ts:147
      1件   1枚  MAYU_ENCOUNTER_FLIP_AND_GROW
         カード: WXDi-P13-003A
         消費(カード番号): src\screens\battle\mayuEncounter.ts:6 / src\verify\costBoards.ts:232

@@ -92,7 +92,7 @@ const valid = (d) => (d.main_deck?.length ?? 0) === 40 && (d.lrig_deck?.length ?
   if (list.length === 0) { console.log('取り込むものがありません。'); return; }
 
   const { h, uid } = await login(dest);
-  const existRes = await fetch(`${BASE}/rest/v1/decks?user_id=eq.${uid}&select=id,name,deck_kind,main_deck,lrig_deck,center_lrig,assist_lrig_l,assist_lrig_r,cpu_plan`, { headers: h });
+  const existRes = await fetch(`${BASE}/rest/v1/decks?user_id=eq.${uid}&select=id,name,deck_kind,main_deck,lrig_deck,center_lrig,assist_lrig_l,assist_lrig_r,pack_limit,cpu_plan`, { headers: h });
   const existing = existRes.ok ? await existRes.json() : [];
   const key = (name, kind) => `${name}\u0000${kind}`;
   const exMap = new Map(existing.map(d => [key(d.name, d.deck_kind), d]));
@@ -105,7 +105,7 @@ const valid = (d) => (d.main_deck?.length ?? 0) === 40 && (d.lrig_deck?.length ?
       center_lrig: d.center_lrig, assist_lrig_l: d.assist_lrig_l ?? null, assist_lrig_r: d.assist_lrig_r ?? null,
       thumbnail_card_num: d.thumbnail_card_num ?? null, art_overrides: d.art_overrides ?? {},   // ⚠DB は空不可（null だと 400）
       thumbnail_sub_l: d.thumbnail_sub_l ?? null, thumbnail_sub_r: d.thumbnail_sub_r ?? null,
-      cpu_plan: d.cpu_plan ?? null, deck_format: d.deck_format ?? null,
+      cpu_plan: d.cpu_plan ?? null, deck_format: d.deck_format ?? null, pack_limit: d.pack_limit ?? null,
     };
     for (const kind of KINDS) {
       const cur = exMap.get(key(d.name, kind));
@@ -114,6 +114,7 @@ const valid = (d) => (d.main_deck?.length ?? 0) === 40 && (d.lrig_deck?.length ?
         && JSON.stringify(cur.lrig_deck) === JSON.stringify(body.lrig_deck)
         && cur.center_lrig === body.center_lrig
         && cur.assist_lrig_l === body.assist_lrig_l && cur.assist_lrig_r === body.assist_lrig_r
+        && (cur.pack_limit ?? null) === body.pack_limit
         && JSON.stringify(cur.cpu_plan ?? null) === JSON.stringify(body.cpu_plan);
       // 🔴本人のアカウントでは既存の行を書き換えない
       if (TO_OWNER && cur && !isSame) { console.log(`  [既存・触らない] ${d.name}  (${kind})`); same++; continue; }

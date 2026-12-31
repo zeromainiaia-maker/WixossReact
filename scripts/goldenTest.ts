@@ -38,7 +38,7 @@ import { isMyResponseArtsStep } from '../src/screens/battle/artsStepNotice';
 import { coinSpendCost, usefulCoins } from '../src/screens/battle/cpuCoins';
 import fs from 'fs';
 import { join, sep } from 'path';
-import { execFileSync } from 'child_process';
+import { execFileSync, spawnSync } from 'child_process';
 import Papa from 'papaparse';
 import { parseListOrder, sortByListOrder } from '../src/data/listOrder';
 import type { CardData, PlayerState, SigniAttackBan, StackEntry, TurnPhase, PendingInteractionDef, LifeCrashPreventionSpec } from '../src/types';
@@ -366,6 +366,7 @@ import { dropAssistRolesByFormat, dropAssistRolesOfRow } from '../src/utils/deck
 import { markMainPhaseAct, needsMainPhaseSkipConfirm, MAIN_PHASE_ACT_MARK } from '../src/screens/battle/mainPhaseAct';
 import { FORMAT_HIGHLIGHT, FORMAT_PACKS, formatExceptionGroups, keyReprintCardNums } from '../src/utils/deckFormatGuide';
 import { poolsOfCardNum, type DeckFormat as GuideFormat } from '../src/utils/deckFormat';
+import { PACK_LIMITS, cardWithinPackLimit, deckFitsPackLimit, normalizePackLimit, outOfPackLimitCardNums } from '../src/utils/packLimit';
 import { formatListToText, parseFormatList, formatChecksLrigColor, formatUsesAssistLrig, cardAllowedInFormat, cardPoolsOf, detectDeckFormat, effectiveDeckFormat, isDivaCardNum, isKeyCardNum, outOfFormatCardNums, DECK_FORMATS, DECK_FORMAT_JA } from '../src/utils/deckFormat';
 import { lrigColorBar } from '../src/screens/deck/cardListStyles';
 import { jankenResultMs, jankenWinner, CPU_PLAYER_ID as JK_CPU } from '../src/screens/battle/battleUtils';
@@ -99458,7 +99459,7 @@ test('デッキフォーマット: 画面の配線（追加可否・保存・CPU
   const app = fs.readFileSync(join(root, 'src/App.tsx'), 'utf-8');
   ok(app.includes('deck_format: updated.format ?? null'), '🔴フォーマットが DB へ保存されていない');
   // 🆕2026-12-20（ユーザー要望 d63134b1）＝新しいデッキは作るときに選んだフォーマットとセンタールリグを持つ（旧＝「自動」・空のルリグデッキ）。
-  ok(app.includes('lrig_deck: [centerLrig]') && app.includes('deck_format: format, center_lrig: centerLrig'), '🔴新しいデッキが選んだフォーマット・センタールリグを持たない');
+  ok(app.includes('lrig_deck: [centerLrig]') && app.includes('deck_format: format, pack_limit: packLimit ?? null, center_lrig: centerLrig'), '🔴新しいデッキが選んだフォーマット・センタールリグを持たない');
   eq(effectiveDeckFormat({ mainDeck: [], lrigDeck: [] }, cardMap, new Map()), 'allstar', '空のデッキの自動推定はオールスター（何でも入る）');
 
   const mm = fs.readFileSync(join(root, 'src/screens/MatchmakingScreen.tsx'), 'utf-8');
@@ -118639,6 +118640,35 @@ test('「ターン開始」＝ターンが進んだときだけ流す（開い�
   eq(announcesTurnStart(m('PLAYING', 4, 'op'), m('PLAYING', 4, 'op')), false, '同じターン');
   eq(announcesTurnStart(m('PLAYING', 4, 'op'), m('PLAYING', 3, 'me')), false, '手を戻した');
   eq(m('PLAYING', 4, 'op')?.mine, false, '相手のターン');
+});
+
+test('パック制限（デッキ制限）: 区切りの読み取り・使えるカード・対戦可否・保存と表示の配線', () => {
+  // 正本（docs/pack_limit_order.txt）と JSON が一致し、全カードが載っている
+  const chk = spawnSync(process.execPath, ['scripts/genPackLimits.mjs', '--check'], { encoding: 'utf-8' });
+  eq(chk.status, 0, `🔴パック制限のデータが古い／カードの漏れ: ${chk.stderr}`);
+  const within = (num: string, limit?: string) => cardWithinPackLimit({ CardNum: num }, limit);
+  ok(within('WX05-001', 'WX05まで') && !within('WX06-001', 'WX05まで') && within('WX06-001', 'WX06まで'), '🔴区切りの前後が違う');
+  ok(within('WX26-P2-001', undefined), '🔴制限なしのデッキで止めた');
+  ok(!within('存在しない番号', 'WX05まで'), '表に無い番号は制限内にしない');
+  // 代表絵柄の番号で書いた行も本体の番号で引ける（WX09-Re08 の代表＝PR-017＝WX01 の区切りの中）
+  ok(within('WX09-Re08', 'WX01まで'), '🔴代表絵柄の行を本体の番号へ戻していない');
+  eq(normalizePackLimit('WX05まで'), 'WX05まで', '保存した値が読めない'); eq(normalizePackLimit('無い区切り'), undefined, '知らない値で制限を掛けた');
+  eq(new Set(PACK_LIMITS).size, PACK_LIMITS.length, '区切りの名前が重複');
+  const deck = { format: 'allstar' as const, packLimit: 'WX05まで', mainDeck: ['WX05-020', 'WX06-020', 'WX06-020'], lrigDeck: [] };
+  eq(outOfPackLimitCardNums(deck, cardMap).join(), 'WX06-020,WX06-020', '制限外の数え方');
+  ok(deckUnusableReasons(deck, cardMap, new Map()).some(r => r.includes('デッキ制限（WX05まで）') && r.includes('2枚')), '🔴制限外の入ったデッキが対戦に使える');
+  // オンライン対戦の部屋＝中身で判定（制限を設定していないデッキも範囲内なら使える）
+  eq(deckFitsPackLimit({ mainDeck: ['WX05-020'], lrigDeck: [] }, 'WX05まで', cardMap), true, '範囲内のデッキが部屋に入れない');
+  eq(deckFitsPackLimit(deck, 'WX05まで', cardMap), false, '🔴範囲外のデッキで部屋に入れる'); eq(deckFitsPackLimit(deck, undefined, cardMap), true, '制限なしの部屋');
+  const mm = fs.readFileSync('src/screens/MatchmakingScreen.tsx', 'utf-8');
+  ok(mm.includes('host_pack_limit: selectedDeck.packLimit ?? null, guest_pack_limit: guestPackLimit ?? null') && mm.includes('deckFitsPackLimit(d, joinPackLimit, cardMap)'), '🔴部屋にパック制限を書いていない／参加するデッキを絞っていない');
+  eq(deckAddBlockReason(cardMap.get('WX06-020')!, { ...deck, mainDeck: [] }, cardMap, new Map()), 'PACK_LIMIT', '🔴制限外のカードを入れられる');
+  eq(deckAddBlockReason(cardMap.get('WX05-020')!, { ...deck, mainDeck: [] }, cardMap, new Map()), null, '制限内のカードが入らない');
+  eq(deckFromRow({ id: 'r', name: 'n', main_deck: [], lrig_deck: [], pack_limit: 'WX05まで' }).packLimit, 'WX05まで', '🔴DB の制限を読んでいない');
+  const src = (f: string) => fs.readFileSync(f, 'utf-8');
+  eq(src('src/App.tsx').match(/pack_limit: /g)?.length, 3, '🔴保存・作成・コピーのどれかで制限が落ちる');
+  ok(src('src/utils/sharedCpuDecks.ts').includes('pack_limit: '), '🔴アップロードで制限が落ちる');
+  for (const f of ['DeckListScreen.tsx', 'SharedCpuDeckScreen.tsx', 'DeckEditorScreen.tsx', 'deck/CpuDeckPicker.tsx']) ok(src(`src/screens/${f}`).includes('<PackLimitLabel'), `${f} にデッキ制限の表示が無い`);
 });
 
 void (async () => {

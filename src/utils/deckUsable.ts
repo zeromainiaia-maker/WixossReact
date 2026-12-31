@@ -1,9 +1,10 @@
 import type { CardData, Deck } from '../types';
 import { MAIN_MAX } from './deckBuildLimits';
 import { DECK_FORMAT_JA, effectiveDeckFormat, outOfFormatCardNums } from './deckFormat';
+import { outOfPackLimitCardNums } from './packLimit';
 import { DECK_LRIG_SETUP_PROBLEM_JA, deckLrigSetupProblem } from './deckLrigSetup';
 
-type UsableDeck = Pick<Deck, 'format' | 'mainDeck' | 'lrigDeck' | 'centerLrig' | 'assistLrigL' | 'assistLrigR'>;
+type UsableDeck = Pick<Deck, 'format' | 'packLimit' | 'mainDeck' | 'lrigDeck' | 'centerLrig' | 'assistLrigL' | 'assistLrigR'>;
 
 /**
  * 対戦に使用できない理由（空なら使用できる）。デッキ一覧・対戦のデッキ選択の「使用不可」の表示と、選べるかの判定はこの1本。
@@ -18,6 +19,8 @@ export function deckUnusableReasons(deck: UsableDeck, cardMap: Map<string, CardD
   if (lrig) reasons.push(DECK_LRIG_SETUP_PROBLEM_JA[lrig]);
   const out = outOfFormatCardNums(deck, cardMap, variantNumIndex).length;
   if (out > 0) reasons.push(`${DECK_FORMAT_JA[effectiveDeckFormat(deck, cardMap, variantNumIndex)]}で使えないカードが${out}枚`);
+  const outLimit = outOfPackLimitCardNums(deck, cardMap).length;
+  if (outLimit > 0) reasons.push(`デッキ制限（${deck.packLimit}）で使えないカードが${outLimit}枚`);
   return reasons;
 }
 

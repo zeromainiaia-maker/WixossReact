@@ -49,6 +49,7 @@ const saveDeck = createLatestSaver<Deck>(async updated => {
     assist_lrig_r: updated.assistLrigR ?? null,
     // 🆕デッキフォーマット。⚠**null は「自動（中身から推定）」**＝読み側が毎回判定する（`utils/deckFormat.ts`）。
     deck_format: updated.format ?? null,
+    pack_limit: updated.packLimit ?? null,
     // §5.7 `S-2`＝CPU デッキの作戦データ（自分のデッキでは持たない）。
     cpu_plan: updated.kind === 'cpu' ? (updated.cpuPlan ?? null) : null,
   }).eq('id', updated.id);
@@ -240,12 +241,12 @@ export default function App() {
 
   // 🆕2026-12-20（ユーザー要望 `d63134b1`）＝作るときに**フォーマットとセンタールリグ**も決める（どちらも最初から設定済みで編成画面へ）。
   //   旧＝フォーマットは「自動」（null）・ルリグデッキは空で作っていた。
-  const handleCreateDeck = async (name: string, kind: DeckKind, format: DeckFormat, centerLrig: string) => {
+  const handleCreateDeck = async (name: string, kind: DeckKind, format: DeckFormat, centerLrig: string, packLimit?: string) => {
     if (!user) return;
     const nextOrder = decks.length;
     const { data, error } = await supabase
       .from('decks')
-      .insert([{ user_id: user.id, name, main_deck: [], lrig_deck: [centerLrig], sort_order: nextOrder, deck_kind: kind, deck_format: format, center_lrig: centerLrig }])
+      .insert([{ user_id: user.id, name, main_deck: [], lrig_deck: [centerLrig], sort_order: nextOrder, deck_kind: kind, deck_format: format, pack_limit: packLimit ?? null, center_lrig: centerLrig }])
       .select().single();
     if (error || !data) { alert('デッキ作成エラー: ' + (error?.message ?? '不明')); return; }
     setDecks(prev => [...prev, deckFromRow(data)]);
@@ -280,7 +281,7 @@ export default function App() {
         thumbnail_card_num: src.thumbnailCardNum ?? null, art_overrides: src.artOverrides ?? {},
         thumbnail_sub_l: src.thumbnailSubL ?? null, thumbnail_sub_r: src.thumbnailSubR ?? null,
         center_lrig: src.centerLrig ?? null, assist_lrig_l: src.assistLrigL ?? null, assist_lrig_r: src.assistLrigR ?? null,
-        deck_format: src.format ?? null, cpu_plan: cpuPlan ?? null,
+        deck_format: src.format ?? null, pack_limit: src.packLimit ?? null, cpu_plan: cpuPlan ?? null,
       }])
       .select().single();
     if (error || !data) { alert('デッキの追加に失敗しました: ' + (error?.message ?? '不明')); return false; }

@@ -12,6 +12,7 @@ import {
 import type { CardLayout } from '../../hooks/useCardLayout';
 import { COST_FILTER_VALUES, cardCostTotal, costFilterLabel, matchesCostFilter } from '../../utils/cardCostTotal';
 import { compareDeckFolders } from '../../utils/deckFolders';
+import { PACK_LIMITS, cardWithinPackLimit } from '../../utils/packLimit';
 import { PinSelect } from './PinSelect';
 import { chevronStyle, effectLabelStyle, effectTextStyle, getCardBg, getGridImgUrl, getThumbUrl, isLandscapeCard, inputStyle, selectStyle } from './cardListStyles';
 
@@ -122,7 +123,7 @@ interface Props {
   defaultFilters?: CardFilterDefaults;
 }
 
-export interface CardFilterDefaults { format: '' | DeckFormat; lrigType: string; restriction: readonly ('yes' | 'no')[] }
+export interface CardFilterDefaults { format: '' | DeckFormat; lrigType: string; restriction: readonly ('yes' | 'no')[]; /** デッキのパック制限（`WX05まで`）＝絞り込みの初期値。 */ packLimit?: string }
 const FORMAT_FILTERS: readonly DeckFormat[] = ['diva', 'divakey', 'key', 'keylegacy', 'legacy'];
 const sameLabel = (v: string) => ({ value: v, label: v });
 const NO_FILTER_DEFAULTS: CardFilterDefaults = { format: '', lrigType: '', restriction: [] };
@@ -152,6 +153,12 @@ export function CardSearchPanel({
   const [filterClass, setFilterClass] = useState('');
   // 🆕2026-10-23（ユーザー要望）＝フォーマット（レガシー／ディーバ／キー）で絞る。判定はデッキの適合チェックと同じ `cardAllowedInFormat`（再録も見る）。
   const [filterFormat, setFilterFormat] = useState<'' | DeckFormat>(defaultFilters.format);
+  // 🆕2026-12-31（ユーザー要望）＝パック制限（「WX05まで」など）で絞る・ピン止めつき。
+  //   `packLimitPick` が null の間は初期値（ピン止め → デッキの制限）に従う＝編成中にデッキの制限を変えてもそのまま追従する。
+  const [packLimitPick, setPackLimitPick] = useState<string | null>(null);
+  const [packLimitPin, setPackLimitPin] = useState<string | null>(null);
+  const packLimitReset = packLimitPin ?? defaultFilters.packLimit ?? '';
+  const filterPackLimit = packLimitPick ?? packLimitReset;
   // 🆕2026-12-24（ユーザー要望）＝ピン止めした値（null＝なし）。「絞込リセット」はピン止めした値へ戻す。
   const [pins, setPins] = useState<{ lrigType: string | null; class: string | null; format: '' | DeckFormat | null }>({ lrigType: null, class: null, format: null });
   const resetTo = { lrigType: pins.lrigType ?? defaultFilters.lrigType, class: pins.class ?? '', format: pins.format ?? defaultFilters.format };
@@ -203,14 +210,15 @@ export function CardSearchPanel({
     if (!matchesRestrictionAndLrigType(c, filterRestriction, filterLrigType, knownClasses)) return false;
     if (!matchesClassFilterForTypes(c, filterClass, knownClasses, filterTypes)) return false;
     if (filterFormat && !cardAllowedInFormat(c, filterFormat, variantNumIndex)) return false;
+    if (!cardWithinPackLimit(c, filterPackLimit)) return false;
     if (!matchesFavoriteFilter(favorites, c.CardNum, filterFavs)) return false;
     return true;
-  }), [listCards, search, effectSearch, variantNumIndex, filterTypes, filterColors, filterLevels, filterCosts, filterBurst, filterRestriction, filterLrigType, filterClass, filterFormat, knownClasses, favorites, filterFavs]);
+  }), [listCards, search, effectSearch, variantNumIndex, filterTypes, filterColors, filterLevels, filterCosts, filterBurst, filterRestriction, filterLrigType, filterClass, filterFormat, filterPackLimit, knownClasses, favorites, filterFavs]);
 
   // 🆕2026-10-01（ユーザー要望）＝検索結果を 200 件ずつページ送り（旧＝先頭200件だけ表示）。
   //   🔑**条件を変えたら1ページ目へ戻す**＝ページ番号は「どの条件の組で付けたか」のキーと一緒に持ち、キーが変われば 0 とみなす。
   const SEARCH_PAGE_SIZE = 200;
-  const filterKey = [search, effectSearch, [...filterTypes].sort().join(','), [...filterColors].sort().join(','), [...filterLevels].sort().join(','), [...filterCosts].sort().join(','), [...filterBurst].sort().join(','), [...filterRestriction].sort().join(','), filterLrigType, filterClass, filterFormat, [...filterFavs].sort().join(',')].join('\u0001');
+  const filterKey = [search, effectSearch, [...filterTypes].sort().join(','), [...filterColors].sort().join(','), [...filterLevels].sort().join(','), [...filterCosts].sort().join(','), [...filterBurst].sort().join(','), [...filterRestriction].sort().join(','), filterLrigType, filterClass, filterFormat, filterPackLimit, [...filterFavs].sort().join(',')].join('\u0001');
   const [pageState, setPageState] = useState<{ key: string; page: number }>({ key: '', page: 0 });
   const pageInfo = searchPage(filteredCards.length, pageState.key === filterKey ? pageState.page : 0, SEARCH_PAGE_SIZE);
   const searchListRef = useRef<HTMLDivElement>(null);
@@ -221,13 +229,14 @@ export function CardSearchPanel({
   // 🆕絞込リセット＝検索語・タイプ・色・レベル・クラス・フォーマット・★♡・ページを初期値へ（デッキ編成では `defaultFilters` へ・ピン止めした値は残す）。
   const resetSearchFilters = () => {
     setSearch(''); setEffectSearch(''); setFilterTypes(new Set()); setFilterColors(new Set()); setFilterLevels(new Set()); setFilterCosts(new Set()); setFilterLrigType(resetTo.lrigType); setFilterClass(resetTo.class); setFilterFormat(resetTo.format);
+    setPackLimitPick(null);
     setFilterFavs(new Set()); setFilterBurst(new Set()); setFilterRestriction(new Set(defaultFilters.restriction));
     setPageState({ key: '', page: 0 });
     if (searchListRef.current) searchListRef.current.scrollTop = 0;
   };
   const filtersActive = !!(search || effectSearch || filterTypes.size || filterColors.size || filterLevels.size || filterCosts.size || filterBurst.size || filterClass !== resetTo.class || filterFavs.size
     || filterRestriction.size !== defaultFilters.restriction.length || defaultFilters.restriction.some(v => !filterRestriction.has(v))
-    || filterLrigType !== resetTo.lrigType || filterFormat !== resetTo.format);
+    || filterLrigType !== resetTo.lrigType || filterFormat !== resetTo.format || filterPackLimit !== packLimitReset);
   const toggleIn = (value: string) => (prev: ReadonlySet<string>) => {
     const next = new Set(prev);
     if (next.has(value)) next.delete(value); else next.add(value);
@@ -340,6 +349,8 @@ export function CardSearchPanel({
         ]} value={filterClass} pinned={pins.class} onChange={setFilterClass} onPin={v => setPins(p => ({ ...p, class: v }))} />
         <PinSelect testId="search-format" name="フォーマット" groups={[{ options: FORMAT_FILTERS.map(f => ({ value: f, label: DECK_FORMAT_JA[f] })) }]}
           value={filterFormat} pinned={pins.format} onChange={v => setFilterFormat(v as '' | DeckFormat)} onPin={v => setPins(p => ({ ...p, format: v as '' | DeckFormat | null }))} />
+        <PinSelect testId="search-pack-limit" name="パック制限" groups={[{ options: PACK_LIMITS.map(sameLabel) }]}
+          value={filterPackLimit} pinned={packLimitPin} onChange={setPackLimitPick} onPin={v => { setPackLimitPick(filterPackLimit); setPackLimitPin(v); }} />
         {FAVORITE_MARKS.map(m => (
           <button key={m} data-testid={`search-fav-${m}`} aria-pressed={filterFavs.has(m)} onClick={() => toggleFavFilter(m)}
             title={m === 'star' ? '★を付けたカードだけ' : '♡を付けたカードだけ'} style={favFilterBtnStyle(m, filterFavs.has(m))}>

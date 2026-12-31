@@ -175,6 +175,8 @@ export interface Deck {
    *   （`effectiveDeckFormat`）。新しく作るデッキは作成時に選んだフォーマットを持つ（2026-12-20）。
    */
   format?: import('../utils/deckFormat').DeckFormat;
+  /** パック制限（`WX05まで` の形・未設定＝制限なし）。判定は `utils/packLimit.ts`。 */
+  packLimit?: string;
   /** 作成者（CPU デッキが他人の公開デッキかを見分ける）。 */
   userId?: string;
   /** 🆕§5.7 `S-2`＝CPU デッキの作戦データ（キーカード・優先して出す札・コンボ）。`cpu` のデッキだけで使う。 */
@@ -199,6 +201,9 @@ export interface Room {
   host_deck_format: string | null;
   /** 相手（ゲスト）が使えるデッキフォーマット（`diva,key` の形で複数＝`parseFormatList`）。 */
   guest_format: string | null;
+  /** 作った人の使用デッキのパック制限／相手が使えるデッキのパック制限（null＝制限なし・`docs/sql/2026-12-31_deck_pack_limit.sql`）。 */
+  host_pack_limit?: string | null;
+  guest_pack_limit?: string | null;
 }
 
 // BANISH_SUBSTITUTE (F-3) のオプション（engine の BanishSubstituteOption と同形・state永続用）

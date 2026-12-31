@@ -7,6 +7,7 @@ import { folderThumbnailOf, groupDecksByFolder } from '../utils/deckFolders';
 import { effectiveDeckFormat } from '../utils/deckFormat';
 import { screenBottomPad } from '../utils/screenPadding';
 import { fetchSharedCpuDecks, withdrawSharedCpuDeck, type SharedCpuDeck } from '../utils/sharedCpuDecks';
+import { PackLimitLabel } from './deck/PackLimitLabel';
 import { DeckFolderGrid, DeckFolderHeader, DeckFormatGroups, useLastOpenedFolder } from './deck/DeckFolderGrid';
 import { DeckThumbnail } from './deck/DeckThumbnail';
 import DeckEditorScreen from './DeckEditorScreen';
@@ -117,6 +118,7 @@ export default function SharedCpuDeckScreen({ cards, variantCards, tkCards, fold
               }}>
                 <DeckThumbnail deck={deck} cardMap={cardMap} marginBottom={12} />
                 <p style={{ fontSize: 14, fontWeight: 'bold', margin: 0, overflowWrap: 'anywhere' }}>{deck.name}</p>
+                <PackLimitLabel packLimit={deck.packLimit} />
                 <p data-testid="shared-deck-author" style={{ fontSize: 11, color: '#999', margin: '4px 0 0', overflowWrap: 'anywhere' }}>製作者：{authorOf.get(deck.id)}</p>
               </button>
             ))}

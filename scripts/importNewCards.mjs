@@ -142,6 +142,8 @@ console.log('\n✅ 書き込んだ。index.json を更新する:');
 execFileSync(process.execPath, [join(root, 'scripts', 'cardDataIndex.mjs')], { stdio: 'inherit' });
 // カード一覧の並び順（listOrder.txt）へ新しいカードを追記（手で並べた順は保つ・2026-12-03）
 execFileSync(process.execPath, [join(root, 'scripts', 'genListOrder.mjs')], { stdio: 'inherit' });
+// パック制限の並び（docs/pack_limit_order.txt）の末尾へ新しいカードを追記＝位置と区切りは手で直す（2026-12-31）
+execFileSync(process.execPath, [join(root, 'scripts', 'genPackLimits.mjs')], { stdio: 'inherit' });
 // 画像が横長のカードの一覧（画像の並びで2枠分にする・2026-12-19）を測り直す＝画像のアップロード（手順①）の後に回すこと
 execFileSync(process.execPath, [join(root, 'scripts', 'genLandscapeCards.mjs')], { stdio: 'inherit' });
 console.log('\n次: npm run build:effects → held を採用（node scripts/heldReview.mjs --adopt）→ 新カードの逆翻訳（npx tsx scripts/decompileEffects.ts --pack <パック番号>）→ 実装 → npm run gates');

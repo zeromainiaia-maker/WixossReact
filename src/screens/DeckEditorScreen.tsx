@@ -29,6 +29,9 @@ import { CardThumbnailPicker } from './deck/CardThumbnailPicker';
 import { deckThumbnailChoices } from './deck/DeckThumbnail';
 import { deckSummary, mainDeckSections, sortLrigEntries } from './deck/deckDisplayOrder';
 import { DeckThumbnail, THUMB_SUB_NONE, autoAssistThumbs } from './deck/DeckThumbnail';
+import { PackLimitLabel } from './deck/PackLimitLabel';
+import { PackLimitModal } from './deck/PackLimitModal';
+import { outOfPackLimitCardNums } from '../utils/packLimit';
 import { DeckFormatModal } from './deck/DeckFormatModal';
 import { CpuDeckPlanModal } from './deck/CpuDeckPlanModal';
 import { buildDoubleFacedIndex, withTokenBackFaces } from '../utils/doubleFaced';
@@ -83,6 +86,7 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
   const [downloading, setDownloading] = useState(false);
   const [withdrawing, setWithdrawing] = useState(false);
   const [showFormatModal, setShowFormatModal] = useState(false);
+  const [showPackLimitModal, setShowPackLimitModal] = useState(false);
   const [variantPickerFor, setVariantPickerFor] = useState<{ cardNum: string; from: 'main' | 'lrig' | 'token' } | null>(null);
 
   const cardMap = useMemo(() => {
@@ -123,6 +127,7 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
   const lrigRoles: readonly LrigRole[] = usesAssist ? ['center', 'assist_l', 'assist_r'] : ['center'];
   const roleDeck = useMemo(() => dropAssistRolesByFormat(current, cardMap, variantNumIndex), [current, cardMap, variantNumIndex]);
   const outOfFormat = useMemo(() => outOfFormatCardNums(current, cardMap, variantNumIndex), [current, cardMap, variantNumIndex]);
+  const outOfPackLimit = useMemo(() => outOfPackLimitCardNums(current, cardMap), [current, cardMap]);
   // 🆕ディーバ＝色の異なるルリグの同時使用制限（`lrigColorClash`）。入れる操作は止めるが、
   //   既に入っているデッキ（フォーマットを後からディーバにした等）はフォーマット外と同じく警告だけ出す。
   // 🆕繭の部屋（禁止・制限・同時使用不可）＝入れる操作は止め、既に入っている分は警告だけ出す。
@@ -137,8 +142,9 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
       format: deckFormat === 'allstar' ? '' : deckFormat,
       lrigType: splitCardTypes(center?.CardClass)[0] ?? '',
       restriction: ['no'],
+      packLimit: current.packLimit,
     };
-  }, [deckFormat, current.centerLrig, cardMap]);
+  }, [deckFormat, current.centerLrig, current.packLimit, cardMap]);
 
   const countInMainByName = (cardName: string) =>
     current.mainDeck.filter(n => cardMap.get(n)?.CardName === cardName).length;
@@ -406,6 +412,7 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
         {preview ? (
           <div style={{ minWidth: 0 }}>
             <h2 style={{ fontSize: '16px', margin: 0, color: '#333', overflowWrap: 'anywhere' }}>{current.name}</h2>
+            <PackLimitLabel packLimit={current.packLimit} color="#8a5a00" />
             <p data-testid="preview-author" style={{ fontSize: '11px', margin: '2px 0 0', color: '#777', overflowWrap: 'anywhere' }}>製作者：{preview.authorName}</p>
           </div>
         ) : editingName ? (
@@ -420,7 +427,10 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
             autoFocus
           />
         ) : (
+          <div style={{ minWidth: 0 }}>
           <h2 onClick={() => setEditingName(true)} style={{ fontSize: '16px', cursor: 'pointer', borderBottom: '1px dashed #999', margin: 0, color: '#333', minWidth: 0, overflowWrap: 'anywhere' }}>{current.name.trim() === '' ? '未設定' : current.name}</h2>
+          <PackLimitLabel packLimit={current.packLimit} color="#8a5a00" />
+          </div>
         )}
         {preview ? (<>
           {preview.onWithdraw && (
@@ -469,6 +479,11 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
           {outOfFormat.length > 0 && (
             <div data-testid="deck-format-warning" style={{ flexShrink: 0, padding: '6px 10px', backgroundColor: '#5a2020', color: '#ffcccc', fontSize: '11px' }}>
               ⚠ {DECK_FORMAT_JA[deckFormat]}フォーマット外のカードが {outOfFormat.length}枚 入っています（対戦には出せます。設定はデッキ設定 →「🎴 フォーマット」）
+            </div>
+          )}
+          {outOfPackLimit.length > 0 && (
+            <div data-testid="deck-pack-limit-warning" style={{ flexShrink: 0, padding: '6px 10px', backgroundColor: '#5a2020', color: '#ffcccc', fontSize: '11px' }}>
+              ⚠ デッキ制限（{current.packLimit}）で使えないカードが {outOfPackLimit.length}枚 入っています（外すまで対戦に使えません。設定はデッキ設定 →「📦 デッキ制限」）
             </div>
           )}
           {mayuViolations.length > 0 && (
@@ -524,6 +539,11 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
               {blockReason === 'FORMAT' && (
                 <p data-testid={`search-format-ng-${card.CardNum}`} style={{ fontSize: '10px', color: '#cc3333', margin: 0, fontWeight: 'bold' }}>
                   ✕ {DECK_FORMAT_JA[deckFormat]}フォーマット外
+                </p>
+              )}
+              {blockReason === 'PACK_LIMIT' && (
+                <p data-testid={`search-pack-limit-ng-${card.CardNum}`} style={{ fontSize: '10px', color: '#cc3333', margin: 0, fontWeight: 'bold' }}>
+                  ✕ デッキ制限外（{current.packLimit}）
                 </p>
               )}
               {(blockReason === 'MAYU_BANNED' || blockReason === 'MAYU_LIMITED' || blockReason === 'MAYU_EXCLUSIVE') && (() => {
@@ -587,6 +607,7 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
           const canAdd = blockReason === null;
           const short = blockReason === null ? null
             : blockReason === 'FORMAT' ? 'フォーマット外'
+            : blockReason === 'PACK_LIMIT' ? 'デッキ制限外'
             : blockReason.startsWith('MAYU_') ? '繭の部屋'
             : blockReason === 'LRIG_COLOR_CLASH' ? '色の制限'
             : blockReason === 'TEAM_PIECE_MAX' ? 'チームピースは1枚まで'
@@ -628,6 +649,11 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
               onClick={() => { setShowDeckSettingsMenu(false); setShowFormatModal(true); }}
               style={{ padding: '12px', borderRadius: '8px', border: 'none', backgroundColor: '#3a3a5a', color: '#fff', fontSize: '14px', cursor: 'pointer', textAlign: 'left' }}
             >🎴 フォーマット：{DECK_FORMAT_JA[deckFormat]}{current.format === undefined ? '（自動）' : ''}</button>
+            <button
+              data-testid="deck-pack-limit-open"
+              onClick={() => { setShowDeckSettingsMenu(false); setShowPackLimitModal(true); }}
+              style={{ padding: '12px', borderRadius: '8px', border: 'none', backgroundColor: '#3a3a5a', color: '#fff', fontSize: '14px', cursor: 'pointer', textAlign: 'left' }}
+            >📦 デッキ制限：{current.packLimit ?? 'なし'}</button>
             {current.kind === 'cpu' && (
               <button
                 data-testid="cpu-plan-open"
@@ -669,6 +695,15 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
         />
       )}
 
+      {showPackLimitModal && (
+        <PackLimitModal
+          deck={current}
+          cardMap={cardMap}
+          onChange={packLimit => { const updated = { ...current, packLimit }; setCurrent(updated); onUpdate(updated); }}
+          onClose={() => setShowPackLimitModal(false)}
+        />
+      )}
+
       {/* §5.7 `S-2`＝CPU デッキの作戦（キーカード・優先して出す札・コンボ） */}
       {showCpuPlanModal && (
         <CpuDeckPlanModal
@@ -687,6 +722,7 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
           problem={isCpuPlayable(roleDeck, cardMap, variantNumIndex) ? null
             : lrigSetupProblem ? `${DECK_LRIG_SETUP_PROBLEM_JA[lrigSetupProblem]}（対戦に出せないデッキはアップロードできません）`
               : current.mainDeck.length !== MAIN_MAX ? `メインデッキが${current.mainDeck.length}枚です（${MAIN_MAX}枚にするとアップロードできます）`
+                : outOfFormat.length === 0 ? `デッキ制限（${current.packLimit}）で使えないカードが${outOfPackLimit.length}枚入っています（外すとアップロードできます）`
                 : `${DECK_FORMAT_JA[deckFormat]}で使えないカードが${outOfFormat.length}枚入っています（外すとアップロードできます）`}
           onClose={() => setShowUploadModal(false)}
         />

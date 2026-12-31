@@ -4,6 +4,7 @@ import { ALL_LRIG_FOLDER, ALL_LRIG_FOLDER_JA, decksInFolders, folderThumbnailOf,
 import { DECK_FORMATS, DECK_FORMAT_JA, effectiveDeckFormat, type DeckFormat } from '../../utils/deckFormat';
 import { DeckFolderGrid, DeckFolderHeader, DeckFormatGroups, useLastOpenedFolder } from './DeckFolderGrid';
 import { DeckThumbnail } from './DeckThumbnail';
+import { PackLimitLabel } from './PackLimitLabel';
 import { deckUnusableReasons, isDeckUsable } from '../../utils/deckUsable';
 
 /**
@@ -98,6 +99,7 @@ export function DeckTile({ deck, isSelected, color, onClick, cardMap, variantNum
       {/* 🆕2026-11-29＝アシスト左右があるデッキは3枚（`DeckThumbnail`）。デッキ枚数の行は消した（ユーザー要望・「公開」の印だけ残す）。 */}
       <DeckThumbnail deck={deck} cardMap={cardMap} marginBottom={8} unusableReasons={unusableReasons} />
       <p style={{ fontSize: 12, fontWeight: 'bold', margin: 0, color: !usable ? '#777' : isSelected ? color : '#ccc', overflowWrap: 'anywhere' }}>{deck.name}</p>
+      <PackLimitLabel packLimit={deck.packLimit} size={10} />
       {shared && <p style={{ fontSize: 10, color: '#555', margin: '2px 0 0' }}>公開</p>}
     </div>
   );

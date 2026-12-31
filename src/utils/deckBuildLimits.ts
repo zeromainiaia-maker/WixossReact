@@ -2,6 +2,7 @@ import type { CardData } from '../types';
 import { isLrigCard } from '../types';
 import type { StubAction } from '../types/effects';
 import { cardAllowedInFormat, effectiveDeckFormat, formatChecksLrigColor, type DeckFormat } from './deckFormat';
+import { cardWithinPackLimit } from './packLimit';
 import { mayuRoomBlock } from './mayuRoom';
 
 /** 構築ルールの枚数上限（表示にも使うので `DeckEditorScreen` から import する）。 */
@@ -153,6 +154,7 @@ export type DeckAddBlockReason =
   | 'MAIN_MAX'            // メインデッキ40枚
   | 'LB_MAX'              // ライフバースト20枚
   | 'FORMAT'              // 🆕デッキフォーマット外のカードプール（`utils/deckFormat.ts`）
+  | 'PACK_LIMIT'          // パック制限より後に登場したカード（`utils/packLimit.ts`）
   | 'MAYU_BANNED'         // 🆕繭の部屋＝禁止カード（`utils/mayuRoom.ts`）
   | 'MAYU_LIMITED'        // 🆕繭の部屋＝制限カードの上限
   | 'MAYU_EXCLUSIVE';     // 🆕繭の部屋＝同時に使えない札が入っている
@@ -171,7 +173,7 @@ export type DeckAddBlockReason =
  */
 export function deckAddBlockReason(
   card: CardData,
-  deck: { mainDeck: string[]; lrigDeck: string[]; centerLrig?: string | null; format?: DeckFormat },
+  deck: { mainDeck: string[]; lrigDeck: string[]; centerLrig?: string | null; format?: DeckFormat; packLimit?: string },
   cardMap: Map<string, CardData>,
   /**
    * 🆕`CardName` → 避難先（variant）番号（`utils/cardSearch.ts` の `buildVariantNumIndex`）。
@@ -188,6 +190,7 @@ export function deckAddBlockReason(
   // 🆕**フォーマットが最初**＝ほかの上限より根本的な「そのプールに無い札」なので、理由もこれを返す。
   const format = effectiveDeckFormat(deck, cardMap, variantNumIndex);
   if (!cardAllowedInFormat(card, format, variantNumIndex)) return 'FORMAT';
+  if (!cardWithinPackLimit(card, deck.packLimit)) return 'PACK_LIMIT';
   // 🆕繭の部屋（禁止・制限・同時使用不可）＝フォーマットを問わず全デッキ。理由の詳細は画面が `mayuRoomBlock` を直接引く。
   const mayu = mayuRoomBlock(card, [...deck.mainDeck, ...deck.lrigDeck], cardMap);
   if (mayu) return mayu.kind === 'BANNED' ? 'MAYU_BANNED' : mayu.kind === 'LIMITED' ? 'MAYU_LIMITED' : 'MAYU_EXCLUSIVE';

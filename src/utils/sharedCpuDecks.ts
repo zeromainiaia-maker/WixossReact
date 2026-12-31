@@ -45,6 +45,7 @@ export async function uploadSharedCpuDeck(deck: Deck): Promise<void> {
     thumbnail_sub_r: deck.thumbnailSubR ?? null,
     art_overrides: deck.artOverrides ?? {},
     deck_format: deck.format ?? null,
+    pack_limit: deck.packLimit ?? null,
     cpu_plan: deck.cpuPlan ?? null,
   }, { onConflict: 'user_id,source_deck_id' });
   if (error) throw new Error(error.message);

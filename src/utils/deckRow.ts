@@ -1,6 +1,7 @@
 import type { Deck } from '../types';
 import { normalizeCpuDeckPlan } from '../screens/battle/cpuDeckPlan';
 import { DECK_FORMATS, type DeckFormat } from './deckFormat';
+import { normalizePackLimit } from './packLimit';
 import { migrateMergedCardNums } from './mergedCardNums';
 import { dropSameNameTokenArts } from './cardArtVariants';
 
@@ -22,6 +23,8 @@ export interface DeckRow {
   deck_kind?: string | null;
   /** 🆕デッキフォーマット。⚠**null は「未設定」**＝読み側で中身から推定する（`effectiveDeckFormat`）。 */
   deck_format?: string | null;
+  /** パック制限（null＝制限なし・`utils/packLimit.ts`）。 */
+  pack_limit?: string | null;
   cpu_plan?: unknown;
 }
 
@@ -44,6 +47,7 @@ const deckFromMigratedRow = (d: DeckRow): Deck => ({
   assistLrigR: d.assist_lrig_r ?? null,
   kind: d.deck_kind === 'cpu' ? 'cpu' : 'player',
   format: normalizeDeckFormat(d.deck_format),
+  packLimit: normalizePackLimit(d.pack_limit),
   cpuPlan: normalizeCpuDeckPlan(d.cpu_plan),
 });
 
