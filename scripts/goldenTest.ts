@@ -118642,7 +118642,7 @@ test('「ターン開始」＝ターンが進んだときだけ流す（開い�
   eq(m('PLAYING', 4, 'op')?.mine, false, '相手のターン');
 });
 
-test('パック制限（デッキ制限）: 区切りの読み取り・使えるカード・対戦可否・保存と表示の配線', () => {
+test('パック制限: 区切りの読み取り・使えるカード・対戦可否・保存と表示の配線', () => {
   // 正本（docs/pack_limit_order.txt）と JSON が一致し、全カードが載っている
   const chk = spawnSync(process.execPath, ['scripts/genPackLimits.mjs', '--check'], { encoding: 'utf-8' });
   eq(chk.status, 0, `🔴パック制限のデータが古い／カードの漏れ: ${chk.stderr}`);
@@ -118656,7 +118656,7 @@ test('パック制限（デッキ制限）: 区切りの読み取り・使える
   eq(new Set(PACK_LIMITS).size, PACK_LIMITS.length, '区切りの名前が重複');
   const deck = { format: 'allstar' as const, packLimit: 'WX05まで', mainDeck: ['WX05-020', 'WX06-020', 'WX06-020'], lrigDeck: [] };
   eq(outOfPackLimitCardNums(deck, cardMap).join(), 'WX06-020,WX06-020', '制限外の数え方');
-  ok(deckUnusableReasons(deck, cardMap, new Map()).some(r => r.includes('デッキ制限（WX05まで）') && r.includes('2枚')), '🔴制限外の入ったデッキが対戦に使える');
+  ok(deckUnusableReasons(deck, cardMap, new Map()).some(r => r.includes('パック制限（WX05まで）') && r.includes('2枚')), '🔴制限外の入ったデッキが対戦に使える');
   // オンライン対戦の部屋＝中身で判定（制限を設定していないデッキも範囲内なら使える）
   eq(deckFitsPackLimit({ mainDeck: ['WX05-020'], lrigDeck: [] }, 'WX05まで', cardMap), true, '範囲内のデッキが部屋に入れない');
   eq(deckFitsPackLimit(deck, 'WX05まで', cardMap), false, '🔴範囲外のデッキで部屋に入れる'); eq(deckFitsPackLimit(deck, undefined, cardMap), true, '制限なしの部屋');
@@ -118668,7 +118668,7 @@ test('パック制限（デッキ制限）: 区切りの読み取り・使える
   const src = (f: string) => fs.readFileSync(f, 'utf-8');
   eq(src('src/App.tsx').match(/pack_limit: /g)?.length, 3, '🔴保存・作成・コピーのどれかで制限が落ちる');
   ok(src('src/utils/sharedCpuDecks.ts').includes('pack_limit: '), '🔴アップロードで制限が落ちる');
-  for (const f of ['DeckListScreen.tsx', 'SharedCpuDeckScreen.tsx', 'DeckEditorScreen.tsx', 'deck/CpuDeckPicker.tsx']) ok(src(`src/screens/${f}`).includes('<PackLimitLabel'), `${f} にデッキ制限の表示が無い`);
+  for (const f of ['DeckListScreen.tsx', 'SharedCpuDeckScreen.tsx', 'DeckEditorScreen.tsx', 'deck/CpuDeckPicker.tsx']) ok(src(`src/screens/${f}`).includes('<PackLimitLabel'), `${f} にパック制限の表示が無い`);
 });
 
 void (async () => {

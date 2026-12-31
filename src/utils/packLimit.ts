@@ -1,7 +1,7 @@
 import type { CardData, Deck } from '../types';
 import packLimits from '../data/packLimits.json';
 
-// 🆕2026-12-31（ユーザー要望）＝**パック制限（画面では「デッキ制限」）**＝デッキに使えるカードを、登場順で「WX05まで」のように区切る。
+// 🆕2026-12-31（ユーザー要望）＝**パック制限**＝デッキに使えるカードを、登場順で「WX05まで」のように区切る。
 // - デッキごとに持つ（`Deck.packLimit`・DB は `decks.pack_limit`）。未設定＝制限なし。フォーマットとは別＝両方を満たすカードだけ使える。
 // - 🔑区切りとカードの順番の正本は `docs/pack_limit_order.txt`（ユーザーが手で書く）→ `node scripts/genPackLimits.mjs` で JSON にする。
 //   行の位置＝そのカードが最初に登場した時期なので、**再録・絵柄違いは見ない**（本体の番号だけで判定する）。

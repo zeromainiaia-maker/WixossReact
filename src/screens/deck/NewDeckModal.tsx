@@ -66,7 +66,7 @@ export function NewDeckModal({ isCpuKind, accent, cards, variantNumIndex, initia
           ))}
         </div>
 
-        <p style={labelStyle}>デッキ制限（使えるパックの範囲）</p>
+        <p style={labelStyle}>パック制限（使えるパックの範囲）</p>
         <PackLimitSelect value={packLimit} onChange={setPackLimit} />
 
         <p style={labelStyle}>センタールリグ</p>

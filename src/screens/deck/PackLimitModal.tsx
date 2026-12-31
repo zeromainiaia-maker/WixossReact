@@ -12,7 +12,7 @@ export function PackLimitSelect({ value, onChange, style }: { value: string | un
   );
 }
 
-/** デッキ制限（パック制限）の設定（`utils/packLimit.ts`）。 */
+/** パック制限の設定（`utils/packLimit.ts`）。 */
 export function PackLimitModal({ deck, cardMap, onChange, onClose }: {
   deck: Deck; cardMap: Map<string, CardData>; onChange: (packLimit: string | undefined) => void; onClose: () => void;
 }) {
@@ -21,7 +21,7 @@ export function PackLimitModal({ deck, cardMap, onChange, onClose }: {
   return (
     <div onClick={onClose} style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(0,0,0,0.85)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 320 }}>
       <div data-testid="pack-limit-modal" onClick={e => e.stopPropagation()} style={{ backgroundColor: '#1a1a2e', borderRadius: 12, padding: 20, width: 'min(90vw, 420px)', maxHeight: '80vh', overflowY: 'auto', boxSizing: 'border-box', display: 'flex', flexDirection: 'column', gap: 10, border: '1px solid #444' }}>
-        <h3 style={{ color: '#fff', fontSize: 15, margin: 0 }}>デッキ制限</h3>
+        <h3 style={{ color: '#fff', fontSize: 15, margin: 0 }}>パック制限</h3>
         <p style={{ color: '#aaa', fontSize: 11, margin: 0, lineHeight: 1.6 }}>
           選んだパックまでに登場したカードだけを使えるようにします。フォーマットの制限とは別に掛かります。
         </p>

@@ -20,7 +20,7 @@ export function deckUnusableReasons(deck: UsableDeck, cardMap: Map<string, CardD
   const out = outOfFormatCardNums(deck, cardMap, variantNumIndex).length;
   if (out > 0) reasons.push(`${DECK_FORMAT_JA[effectiveDeckFormat(deck, cardMap, variantNumIndex)]}で使えないカードが${out}枚`);
   const outLimit = outOfPackLimitCardNums(deck, cardMap).length;
-  if (outLimit > 0) reasons.push(`デッキ制限（${deck.packLimit}）で使えないカードが${outLimit}枚`);
+  if (outLimit > 0) reasons.push(`パック制限（${deck.packLimit}）で使えないカードが${outLimit}枚`);
   return reasons;
 }
 

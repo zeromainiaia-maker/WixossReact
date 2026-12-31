@@ -483,7 +483,7 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
           )}
           {outOfPackLimit.length > 0 && (
             <div data-testid="deck-pack-limit-warning" style={{ flexShrink: 0, padding: '6px 10px', backgroundColor: '#5a2020', color: '#ffcccc', fontSize: '11px' }}>
-              ⚠ デッキ制限（{current.packLimit}）で使えないカードが {outOfPackLimit.length}枚 入っています（外すまで対戦に使えません。設定はデッキ設定 →「📦 デッキ制限」）
+              ⚠ パック制限（{current.packLimit}）で使えないカードが {outOfPackLimit.length}枚 入っています（外すまで対戦に使えません。設定はデッキ設定 →「📦 パック制限」）
             </div>
           )}
           {mayuViolations.length > 0 && (
@@ -543,7 +543,7 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
               )}
               {blockReason === 'PACK_LIMIT' && (
                 <p data-testid={`search-pack-limit-ng-${card.CardNum}`} style={{ fontSize: '10px', color: '#cc3333', margin: 0, fontWeight: 'bold' }}>
-                  ✕ デッキ制限外（{current.packLimit}）
+                  ✕ パック制限外（{current.packLimit}）
                 </p>
               )}
               {(blockReason === 'MAYU_BANNED' || blockReason === 'MAYU_LIMITED' || blockReason === 'MAYU_EXCLUSIVE') && (() => {
@@ -607,7 +607,7 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
           const canAdd = blockReason === null;
           const short = blockReason === null ? null
             : blockReason === 'FORMAT' ? 'フォーマット外'
-            : blockReason === 'PACK_LIMIT' ? 'デッキ制限外'
+            : blockReason === 'PACK_LIMIT' ? 'パック制限外'
             : blockReason.startsWith('MAYU_') ? '繭の部屋'
             : blockReason === 'LRIG_COLOR_CLASH' ? '色の制限'
             : blockReason === 'TEAM_PIECE_MAX' ? 'チームピースは1枚まで'
@@ -653,7 +653,7 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
               data-testid="deck-pack-limit-open"
               onClick={() => { setShowDeckSettingsMenu(false); setShowPackLimitModal(true); }}
               style={{ padding: '12px', borderRadius: '8px', border: 'none', backgroundColor: '#3a3a5a', color: '#fff', fontSize: '14px', cursor: 'pointer', textAlign: 'left' }}
-            >📦 デッキ制限：{current.packLimit ?? 'なし'}</button>
+            >📦 パック制限：{current.packLimit ?? 'なし'}</button>
             {current.kind === 'cpu' && (
               <button
                 data-testid="cpu-plan-open"
@@ -722,7 +722,7 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
           problem={isCpuPlayable(roleDeck, cardMap, variantNumIndex) ? null
             : lrigSetupProblem ? `${DECK_LRIG_SETUP_PROBLEM_JA[lrigSetupProblem]}（対戦に出せないデッキはアップロードできません）`
               : current.mainDeck.length !== MAIN_MAX ? `メインデッキが${current.mainDeck.length}枚です（${MAIN_MAX}枚にするとアップロードできます）`
-                : outOfFormat.length === 0 ? `デッキ制限（${current.packLimit}）で使えないカードが${outOfPackLimit.length}枚入っています（外すとアップロードできます）`
+                : outOfFormat.length === 0 ? `パック制限（${current.packLimit}）で使えないカードが${outOfPackLimit.length}枚入っています（外すとアップロードできます）`
                 : `${DECK_FORMAT_JA[deckFormat]}で使えないカードが${outOfFormat.length}枚入っています（外すとアップロードできます）`}
           onClose={() => setShowUploadModal(false)}
         />
