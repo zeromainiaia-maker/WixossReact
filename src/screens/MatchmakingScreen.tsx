@@ -453,7 +453,14 @@ export default function MatchmakingScreen({ user, decks, cards, variantCards = [
       </p>
       <div style={{ width: '100%', maxWidth: 320 }}>
         <p style={{ color: '#ccc', margin: '0 0 6px', fontSize: 13 }}>パック上限（使えるパックの範囲）</p>
-        <PackLimitSelect value={guestPackLimit} onChange={setGuestPackLimit} />
+        <div style={{ display: 'flex', gap: 8 }}>
+          <PackLimitSelect value={guestPackLimit} onChange={setGuestPackLimit} style={{ flex: 1, minWidth: 0 }} />
+          {/* すべて＝パックの範囲を問わない（上限なし） */}
+          <button data-testid="open-pack-limit-all" aria-pressed={!guestPackLimit} disabled={loading} onClick={() => setGuestPackLimit(undefined)} style={{
+            flexShrink: 0, padding: '10px 14px', borderRadius: 8, fontSize: 14, cursor: 'pointer', color: '#fff',
+            border: `1px solid ${guestPackLimit ? '#444' : '#c2570c'}`, backgroundColor: guestPackLimit ? '#26263a' : '#c2570c', fontWeight: guestPackLimit ? 'normal' : 'bold',
+          }}>{guestPackLimit ? '' : '✓ '}すべて</button>
+        </div>
         <p style={{ color: '#aaa', margin: '6px 0 0', fontSize: 12 }}>{guestPackLimit ? `${guestPackLimit}のカードだけで組んだデッキが参加できます。` : 'パックの範囲は問いません。'}</p>
       </div>
       {error && <p style={{ color: '#ff4444', margin: 0 }}>{error}</p>}
