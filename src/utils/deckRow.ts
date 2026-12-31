@@ -23,7 +23,7 @@ export interface DeckRow {
   deck_kind?: string | null;
   /** 🆕デッキフォーマット。⚠**null は「未設定」**＝読み側で中身から推定する（`effectiveDeckFormat`）。 */
   deck_format?: string | null;
-  /** パック制限（null＝制限なし・`utils/packLimit.ts`）。 */
+  /** パック上限（null＝制限なし・`utils/packLimit.ts`）。 */
   pack_limit?: string | null;
   cpu_plan?: unknown;
 }

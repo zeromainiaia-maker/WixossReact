@@ -1,6 +1,6 @@
 import { MisprintBadge, MisprintText } from '../../components/Misprint';
 import { shownCardNum } from '../../utils/cardArtVariants';
-import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { CardData } from '../../types';
 import { cardMatchesSearch, cardMatchesEffectSearch, matchedVariantNums, searchPage } from '../../utils/cardSearch';
 import { DECK_FORMAT_JA, cardAllowedInFormat, type DeckFormat } from '../../utils/deckFormat';
@@ -123,10 +123,23 @@ interface Props {
   defaultFilters?: CardFilterDefaults;
 }
 
-export interface CardFilterDefaults { format: '' | DeckFormat; lrigType: string; restriction: readonly ('yes' | 'no')[]; /** デッキのパック制限（`WX05まで`）＝絞り込みの初期値。 */ packLimit?: string }
+export interface CardFilterDefaults { format: '' | DeckFormat; lrigType: string; restriction: readonly ('yes' | 'no')[]; /** デッキのパック上限（`WX05まで`）＝絞り込みの初期値。 */ packLimit?: string }
 const FORMAT_FILTERS: readonly DeckFormat[] = ['diva', 'divakey', 'key', 'keylegacy', 'legacy'];
 const sameLabel = (v: string) => ({ value: v, label: v });
 const NO_FILTER_DEFAULTS: CardFilterDefaults = { format: '', lrigType: '', restriction: [] };
+
+// 高さは固定＝空のときと日本語を入れたときで欄の高さが変わらない。
+const searchInputStyle: React.CSSProperties = { ...inputStyle, flex: 1, minWidth: '150px', height: '38px', boxSizing: 'border-box' };
+
+/** 入力が止まってから（0.25秒）変わる文字列。空にしたときはすぐ変わる。 */
+function useSettledText(text: string): string {
+  const [settled, setSettled] = useState(text);
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(text), 250);
+    return () => clearTimeout(timer);
+  }, [text]);
+  return text === '' ? '' : settled;
+}
 
 export function CardSearchPanel({
   listCards, optionCards, variantNumIndex, favorites, onToggleFavorite, onCardClick, renderRowNotes, renderRowActions, visible = true,
@@ -134,6 +147,9 @@ export function CardSearchPanel({
 }: Props) {
   const [search, setSearch] = useState('');
   const [effectSearch, setEffectSearch] = useState('');
+  // 一覧の絞り込みは入力が止まってから行う＝1文字ごとに一覧が入れ替わって画面ががたつくのを防ぐ。
+  const searchText = useSettledText(search);
+  const effectText = useSettledText(effectSearch);
   // 🆕2026-10-01（ユーザー要望）＝絞り込み条件のエリアを折り畳める（画面が狭いときにカード一覧を広く使う）。
   const [filtersCollapsed, setFiltersCollapsed] = useState(false);
   // 🆕2026-12-02（ユーザー要望）＝タイプも複数選べるボタン（OR＝どれかのタイプ）。
@@ -153,7 +169,7 @@ export function CardSearchPanel({
   const [filterClass, setFilterClass] = useState('');
   // 🆕2026-10-23（ユーザー要望）＝フォーマット（レガシー／ディーバ／キー）で絞る。判定はデッキの適合チェックと同じ `cardAllowedInFormat`（再録も見る）。
   const [filterFormat, setFilterFormat] = useState<'' | DeckFormat>(defaultFilters.format);
-  // 🆕2026-12-31（ユーザー要望）＝パック制限（「WX05まで」など）で絞る・ピン止めつき。
+  // 🆕2026-12-31（ユーザー要望）＝パック上限（「WX05まで」など）で絞る・ピン止めつき。
   //   `packLimitPick` が null の間は初期値（ピン止め → デッキの制限）に従う＝編成中にデッキの制限を変えてもそのまま追従する。
   const [packLimitPick, setPackLimitPick] = useState<string | null>(null);
   const [packLimitPin, setPackLimitPin] = useState<string | null>(null);
@@ -198,8 +214,8 @@ export function CardSearchPanel({
   const classOptions = useMemo(() => signiClassOptions(optionCards, knownClasses), [optionCards, knownClasses]);
 
   const filteredCards = useMemo(() => listCards.filter(c => {
-    if (!cardMatchesSearch(c, search, variantNumIndex)) return false;
-    if (!cardMatchesEffectSearch(c, effectSearch)) return false;
+    if (!cardMatchesSearch(c, searchText, variantNumIndex)) return false;
+    if (!cardMatchesEffectSearch(c, effectText)) return false;
     if (filterTypes.size && !splitCardTypes(c.Type).some(t => filterTypes.has(t))) return false;
     if (filterColors.size && ![...(c.Color ?? '')].some(ch => filterColors.has(ch))) return false;
     if (filterLevels.size && !filterLevels.has(c.Level)) return false;
@@ -213,15 +229,17 @@ export function CardSearchPanel({
     if (!cardWithinPackLimit(c, filterPackLimit)) return false;
     if (!matchesFavoriteFilter(favorites, c.CardNum, filterFavs)) return false;
     return true;
-  }), [listCards, search, effectSearch, variantNumIndex, filterTypes, filterColors, filterLevels, filterCosts, filterBurst, filterRestriction, filterLrigType, filterClass, filterFormat, filterPackLimit, knownClasses, favorites, filterFavs]);
+  }), [listCards, searchText, effectText, variantNumIndex, filterTypes, filterColors, filterLevels, filterCosts, filterBurst, filterRestriction, filterLrigType, filterClass, filterFormat, filterPackLimit, knownClasses, favorites, filterFavs]);
 
   // 🆕2026-10-01（ユーザー要望）＝検索結果を 200 件ずつページ送り（旧＝先頭200件だけ表示）。
   //   🔑**条件を変えたら1ページ目へ戻す**＝ページ番号は「どの条件の組で付けたか」のキーと一緒に持ち、キーが変われば 0 とみなす。
   const SEARCH_PAGE_SIZE = 200;
-  const filterKey = [search, effectSearch, [...filterTypes].sort().join(','), [...filterColors].sort().join(','), [...filterLevels].sort().join(','), [...filterCosts].sort().join(','), [...filterBurst].sort().join(','), [...filterRestriction].sort().join(','), filterLrigType, filterClass, filterFormat, filterPackLimit, [...filterFavs].sort().join(',')].join('\u0001');
+  const filterKey = [searchText, effectText, [...filterTypes].sort().join(','), [...filterColors].sort().join(','), [...filterLevels].sort().join(','), [...filterCosts].sort().join(','), [...filterBurst].sort().join(','), [...filterRestriction].sort().join(','), filterLrigType, filterClass, filterFormat, filterPackLimit, [...filterFavs].sort().join(',')].join('\u0001');
   const [pageState, setPageState] = useState<{ key: string; page: number }>({ key: '', page: 0 });
   const pageInfo = searchPage(filteredCards.length, pageState.key === filterKey ? pageState.page : 0, SEARCH_PAGE_SIZE);
   const searchListRef = useRef<HTMLDivElement>(null);
+  // 条件が変わったら一覧の先頭から見せる（件数が減ったときに途中の位置へ飛ばない）。
+  useLayoutEffect(() => { if (searchListRef.current) searchListRef.current.scrollTop = 0; }, [filterKey]);
   const goSearchPage = (next: number) => {
     setPageState({ key: filterKey, page: next });
     if (searchListRef.current) searchListRef.current.scrollTop = 0;
@@ -254,6 +272,84 @@ export function CardSearchPanel({
     return next;
   });
 
+  // 並んだカードは、結果が変わったときだけ描き直す（入力中の1文字ごとに200枚を描き直さない）。
+  const { start: pageStart, end: pageEnd } = pageInfo;
+  const results = useMemo(() => (
+      <>
+        {layout === 'grid' && (
+          // 🆕2026-11-30（ユーザー要望）＝カード画像だけを並べる表示。押すと拡大（行と同じ onCardClick）。★／♡は出さない（2026-12-04）。
+          <div data-testid="search-grid" style={{ display: 'grid', gridTemplateColumns: `repeat(auto-fill, minmax(${gridSize}px, 1fr))`, gap: '10px 8px' }}>
+            {filteredCards.slice(pageStart, pageEnd).map(card => (
+              <div key={card.CardNum} data-testid={`search-tile-${card.CardNum}`} style={{ gridColumn: isLandscapeCard(card) ? 'span 2' : undefined, display: 'flex', flexDirection: 'column', alignItems: 'center', minWidth: 0 }}>
+                <div style={{ position: 'relative', width: '100%' }}>
+                  <img
+                    src={getGridImgUrl(card.ImgURL, gridSize, isLandscapeCard(card))}
+                    alt={card.CardName}
+                    title={`${card.CardName}（${shownCardNum(card.CardNum)}）`}
+                    loading="lazy"
+                    onClick={() => onCardClick(card)}
+                    style={{ width: '100%', aspectRatio: isLandscapeCard(card) ? '7 / 5' : '5 / 7', objectFit: 'cover', objectPosition: 'left center', borderRadius: '6px', cursor: 'pointer', backgroundColor: '#22202c', display: 'block' }}
+                    onError={e => { const img = e.target as HTMLImageElement; if (!img.src.endsWith('/ErrerCard.webp')) img.src = '/ErrerCard.webp'; }}
+                  />
+                  <MisprintBadge card={card} size={16} />
+                </div>
+                {/* 🆕2026-12-03（ユーザー要望）＝画像の並びでもカード番号が分かるように、画像の下に小さく */}
+                <div data-testid="search-tile-num" style={{ fontSize: shownCardNum(card.CardNum).length > 10 ? '9px' : '10px', color: '#888', marginTop: '2px', lineHeight: 1.2, maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{shownCardNum(card.CardNum)}</div>
+                {/* 🆕2026-12-04（ユーザー要望）＝画像の並びには★／♡を出さない（付け外しは拡大表示・行の並びで） */}
+                {renderTileExtra?.(card)}
+              </div>
+            ))}
+          </div>
+        )}
+        {layout === 'list' && filteredCards.slice(pageStart, pageEnd).map(card => {
+          const bg = getCardBg(card.Color);
+          const hasLB = card.LifeBurst === '1';
+          // 検索語が「避難先の番号」に当たって出てきた行は、その番号を出さないと理由が分からない。
+          const hitVariantNums = matchedVariantNums(card, searchText, variantNumIndex);
+          return (
+            <div
+              key={card.CardNum}
+              data-testid={`search-row-${card.CardNum}`}
+              onClick={() => onCardClick(card)}
+              style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', padding: '8px 10px', borderBottom: '1px solid rgba(0,0,0,0.07)', cursor: 'pointer', backgroundColor: bg, borderRadius: '6px', marginBottom: '3px' }}
+            >
+              <div style={{ position: 'relative', flexShrink: 0, lineHeight: 0 }}>
+                <img
+                  src={getThumbUrl(card.ImgURL)}
+                  alt={card.CardName}
+                  style={{ width: '44px', height: '62px', objectFit: 'cover', borderRadius: '4px', flexShrink: 0 }}
+                  onError={e => { const img = e.target as HTMLImageElement; if (!img.src.endsWith('/ErrerCard.webp')) img.src = '/ErrerCard.webp'; }}
+                />
+                <MisprintBadge card={card} size={13} />
+              </div>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '4px', marginBottom: '2px' }}>
+                  <p style={{ fontSize: '13px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: '#111', fontWeight: '500', margin: 0 }}>{card.CardName}</p>
+                  {hasLB && <span style={{ fontSize: '9px', backgroundColor: '#e05c00', color: '#fff', borderRadius: '3px', padding: '1px 4px', flexShrink: 0, fontWeight: 'bold' }}>LB</span>}
+                  <FavoriteToggles cardNum={card.CardNum} favorites={favorites} onToggle={onToggleFavorite} />
+                </div>
+                <p style={{ fontSize: '10px', color: '#555', margin: 0 }}>{shownCardNum(card.CardNum)} / {card.Type}{card.Level ? ` / Lv.${card.Level}` : ''}{cardCostTotal(card) !== null ? ` / コスト${cardCostTotal(card)}` : ''} / {card.Color}</p>
+                {renderRowNotes?.(card)}
+                {hitVariantNums.length > 0 && (
+                  <p style={{ fontSize: '10px', color: '#5533aa', margin: 0 }}>
+                    別番号：{hitVariantNums.slice(0, 4).join(' / ')}{hitVariantNums.length > 4 ? ` ほか${hitVariantNums.length - 4}件` : ''}
+                  </p>
+                )}
+                {card.CardClass && <p style={{ fontSize: '10px', color: '#666', margin: '0 0 2px' }}>{card.CardClass}</p>}
+                {card.EffectText && card.EffectText !== '-' && (
+                  <p style={effectTextStyle}><span style={effectLabelStyle}>通常</span><MisprintText text={card.EffectText} card={card} field="EffectText" /></p>
+                )}
+                {hasLB && card.BurstText && card.BurstText !== '-' && (
+                  <p style={{ ...effectTextStyle, borderLeft: '2px solid #e05c00' }}><span style={{ ...effectLabelStyle, backgroundColor: '#e05c00' }}>LB</span><MisprintText text={card.BurstText} card={card} field="BurstText" /></p>
+                )}
+              </div>
+              {renderRowActions?.(card)}
+            </div>
+          );
+        })}
+      </>
+  ), [filteredCards, pageStart, pageEnd, layout, gridSize, searchText, variantNumIndex, favorites, onToggleFavorite, onCardClick, renderRowNotes, renderRowActions, renderTileExtra]);
+
   return (
     <div style={{ flex: 1, display: visible ? 'flex' : 'none', flexDirection: 'column', overflow: 'hidden' }}>
       {filtersCollapsed ? (
@@ -267,8 +363,8 @@ export function CardSearchPanel({
         </div>
       ) : (
       <div style={{ position: 'relative', padding: '10px 12px 32px', borderBottom: '1px solid #c8bce8', display: 'flex', gap: '8px', flexWrap: 'wrap', flexShrink: 0, backgroundColor: '#ede8f5' }}>
-        <input data-testid="search-name" placeholder="カード名・よみがな・番号で検索" value={search} onChange={e => setSearch(e.target.value)} style={{ ...inputStyle, flex: 1, minWidth: '150px' }} />
-        <input data-testid="search-effect" placeholder="カード効果で検索（空白で複数語）" value={effectSearch} onChange={e => setEffectSearch(e.target.value)} style={{ ...inputStyle, flex: 1, minWidth: '150px' }} />
+        <input data-testid="search-name" placeholder="カード名・よみがな・番号で検索" value={search} onChange={e => setSearch(e.target.value)} style={searchInputStyle} />
+        <input data-testid="search-effect" placeholder="カード効果で検索（空白で複数語）" value={effectSearch} onChange={e => setEffectSearch(e.target.value)} style={searchInputStyle} />
         <div role="group" aria-label="タイプで絞る（複数選択＝どれかのタイプ）" style={{ display: 'flex', gap: '4px', alignItems: 'center', flexWrap: 'wrap' }}>
           {types.map(t => {
             const on = filterTypes.has(t);
@@ -349,7 +445,7 @@ export function CardSearchPanel({
         ]} value={filterClass} pinned={pins.class} onChange={setFilterClass} onPin={v => setPins(p => ({ ...p, class: v }))} />
         <PinSelect testId="search-format" name="フォーマット" groups={[{ options: FORMAT_FILTERS.map(f => ({ value: f, label: DECK_FORMAT_JA[f] })) }]}
           value={filterFormat} pinned={pins.format} onChange={v => setFilterFormat(v as '' | DeckFormat)} onPin={v => setPins(p => ({ ...p, format: v as '' | DeckFormat | null }))} />
-        <PinSelect testId="search-pack-limit" name="パック制限" groups={[{ options: PACK_LIMITS.map(sameLabel) }]}
+        <PinSelect testId="search-pack-limit" name="パック上限" groups={[{ options: PACK_LIMITS.map(sameLabel) }]}
           value={filterPackLimit} pinned={packLimitPin} onChange={setPackLimitPick} onPin={v => { setPackLimitPick(filterPackLimit); setPackLimitPin(v); }} />
         {FAVORITE_MARKS.map(m => (
           <button key={m} data-testid={`search-fav-${m}`} aria-pressed={filterFavs.has(m)} onClick={() => toggleFavFilter(m)}
@@ -369,78 +465,8 @@ export function CardSearchPanel({
           style={{ ...chevronStyle, position: 'absolute', right: '10px', bottom: '1px' }}>∧</button>
       </div>
       )}
-      <div ref={searchListRef} style={{ flex: 1, overflowY: 'auto', padding: '8px 12px' }}>
-        {layout === 'grid' && (
-          // 🆕2026-11-30（ユーザー要望）＝カード画像だけを並べる表示。押すと拡大（行と同じ onCardClick）。★／♡は出さない（2026-12-04）。
-          <div data-testid="search-grid" style={{ display: 'grid', gridTemplateColumns: `repeat(auto-fill, minmax(${gridSize}px, 1fr))`, gap: '10px 8px' }}>
-            {filteredCards.slice(pageInfo.start, pageInfo.end).map(card => (
-              <div key={card.CardNum} data-testid={`search-tile-${card.CardNum}`} style={{ gridColumn: isLandscapeCard(card) ? 'span 2' : undefined, display: 'flex', flexDirection: 'column', alignItems: 'center', minWidth: 0 }}>
-                <div style={{ position: 'relative', width: '100%' }}>
-                  <img
-                    src={getGridImgUrl(card.ImgURL, gridSize, isLandscapeCard(card))}
-                    alt={card.CardName}
-                    title={`${card.CardName}（${shownCardNum(card.CardNum)}）`}
-                    loading="lazy"
-                    onClick={() => onCardClick(card)}
-                    style={{ width: '100%', aspectRatio: isLandscapeCard(card) ? '7 / 5' : '5 / 7', objectFit: 'cover', objectPosition: 'left center', borderRadius: '6px', cursor: 'pointer', backgroundColor: '#22202c', display: 'block' }}
-                    onError={e => { const img = e.target as HTMLImageElement; if (!img.src.endsWith('/ErrerCard.webp')) img.src = '/ErrerCard.webp'; }}
-                  />
-                  <MisprintBadge card={card} size={16} />
-                </div>
-                {/* 🆕2026-12-03（ユーザー要望）＝画像の並びでもカード番号が分かるように、画像の下に小さく */}
-                <div data-testid="search-tile-num" style={{ fontSize: shownCardNum(card.CardNum).length > 10 ? '9px' : '10px', color: '#888', marginTop: '2px', lineHeight: 1.2, maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{shownCardNum(card.CardNum)}</div>
-                {/* 🆕2026-12-04（ユーザー要望）＝画像の並びには★／♡を出さない（付け外しは拡大表示・行の並びで） */}
-                {renderTileExtra?.(card)}
-              </div>
-            ))}
-          </div>
-        )}
-        {layout === 'list' && filteredCards.slice(pageInfo.start, pageInfo.end).map(card => {
-          const bg = getCardBg(card.Color);
-          const hasLB = card.LifeBurst === '1';
-          // 検索語が「避難先の番号」に当たって出てきた行は、その番号を出さないと理由が分からない。
-          const hitVariantNums = matchedVariantNums(card, search, variantNumIndex);
-          return (
-            <div
-              key={card.CardNum}
-              data-testid={`search-row-${card.CardNum}`}
-              onClick={() => onCardClick(card)}
-              style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', padding: '8px 10px', borderBottom: '1px solid rgba(0,0,0,0.07)', cursor: 'pointer', backgroundColor: bg, borderRadius: '6px', marginBottom: '3px' }}
-            >
-              <div style={{ position: 'relative', flexShrink: 0, lineHeight: 0 }}>
-                <img
-                  src={getThumbUrl(card.ImgURL)}
-                  alt={card.CardName}
-                  style={{ width: '44px', height: '62px', objectFit: 'cover', borderRadius: '4px', flexShrink: 0 }}
-                  onError={e => { const img = e.target as HTMLImageElement; if (!img.src.endsWith('/ErrerCard.webp')) img.src = '/ErrerCard.webp'; }}
-                />
-                <MisprintBadge card={card} size={13} />
-              </div>
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '4px', marginBottom: '2px' }}>
-                  <p style={{ fontSize: '13px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: '#111', fontWeight: '500', margin: 0 }}>{card.CardName}</p>
-                  {hasLB && <span style={{ fontSize: '9px', backgroundColor: '#e05c00', color: '#fff', borderRadius: '3px', padding: '1px 4px', flexShrink: 0, fontWeight: 'bold' }}>LB</span>}
-                  <FavoriteToggles cardNum={card.CardNum} favorites={favorites} onToggle={onToggleFavorite} />
-                </div>
-                <p style={{ fontSize: '10px', color: '#555', margin: 0 }}>{shownCardNum(card.CardNum)} / {card.Type}{card.Level ? ` / Lv.${card.Level}` : ''}{cardCostTotal(card) !== null ? ` / コスト${cardCostTotal(card)}` : ''} / {card.Color}</p>
-                {renderRowNotes?.(card)}
-                {hitVariantNums.length > 0 && (
-                  <p style={{ fontSize: '10px', color: '#5533aa', margin: 0 }}>
-                    別番号：{hitVariantNums.slice(0, 4).join(' / ')}{hitVariantNums.length > 4 ? ` ほか${hitVariantNums.length - 4}件` : ''}
-                  </p>
-                )}
-                {card.CardClass && <p style={{ fontSize: '10px', color: '#666', margin: '0 0 2px' }}>{card.CardClass}</p>}
-                {card.EffectText && card.EffectText !== '-' && (
-                  <p style={effectTextStyle}><span style={effectLabelStyle}>通常</span><MisprintText text={card.EffectText} card={card} field="EffectText" /></p>
-                )}
-                {hasLB && card.BurstText && card.BurstText !== '-' && (
-                  <p style={{ ...effectTextStyle, borderLeft: '2px solid #e05c00' }}><span style={{ ...effectLabelStyle, backgroundColor: '#e05c00' }}>LB</span><MisprintText text={card.BurstText} card={card} field="BurstText" /></p>
-                )}
-              </div>
-              {renderRowActions?.(card)}
-            </div>
-          );
-        })}
+      <div ref={searchListRef} style={{ flex: 1, minHeight: 0, overflowY: 'auto', overscrollBehavior: 'contain', scrollbarGutter: 'stable', padding: '8px 12px' }}>
+        {results}
         {filteredCards.length === 0 ? (
           <p style={{ textAlign: 'center', color: '#888', fontSize: '12px', padding: '12px' }}>条件に合うカードがありません</p>
         ) : (

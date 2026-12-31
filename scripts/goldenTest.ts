@@ -104094,7 +104094,7 @@ test('2026-10-01 デッキ編成の検索＝カード効果で絞り込む（部
   eq(searchPage(450, 9, 200).page, 2, 'ページ番号は範囲内へ丸める');
   eq(JSON.stringify(searchPage(0, 0, 200)), JSON.stringify({ start: 0, end: 0, page: 0, pageCount: 1 }), '0件');
   const src = fs.readFileSync(join(root, 'src/screens/deck/CardSearchPanel.tsx'), 'utf-8');   // 🆕2026-11-30＝検索・絞り込みは共有部品（デッキ編成と「カード一覧」）
-  ok(src.includes('cardMatchesEffectSearch(c, effectSearch)') && src.includes('data-testid="search-effect"'), '🔴効果検索の欄が絞り込みに入っていない');
+  ok(src.includes('cardMatchesEffectSearch(c, effectText)') && src.includes('data-testid="search-effect"'), '🔴効果検索の欄が絞り込みに入っていない');
   ok(src.includes('data-testid="search-next-page"') && src.includes('data-testid="search-prev-page"') && !src.includes('filteredCards.slice(0, 200)'),
     '🔴検索結果が先頭200件で打ち切られている（ページ送りが無い）');
   ok(/const resetSearchFilters = \(\) => \{\s*setSearch\(''\); setEffectSearch\(''\); setFilterTypes\(new Set\(\)\); setFilterColors\(new Set\(\)\); setFilterLevels\(new Set\(\)\); setFilterCosts\(new Set\(\)\); setFilterLrigType\(resetTo\.lrigType\); setFilterClass\(resetTo\.class\);/.test(src)
@@ -118642,10 +118642,10 @@ test('「ターン開始」＝ターンが進んだときだけ流す（開い�
   eq(m('PLAYING', 4, 'op')?.mine, false, '相手のターン');
 });
 
-test('パック制限: 区切りの読み取り・使えるカード・対戦可否・保存と表示の配線', () => {
+test('パック上限: 区切りの読み取り・使えるカード・対戦可否・保存と表示の配線', () => {
   // 正本（docs/pack_limit_order.txt）と JSON が一致し、全カードが載っている
   const chk = spawnSync(process.execPath, ['scripts/genPackLimits.mjs', '--check'], { encoding: 'utf-8' });
-  eq(chk.status, 0, `🔴パック制限のデータが古い／カードの漏れ: ${chk.stderr}`);
+  eq(chk.status, 0, `🔴パック上限のデータが古い／カードの漏れ: ${chk.stderr}`);
   const within = (num: string, limit?: string) => cardWithinPackLimit({ CardNum: num }, limit);
   ok(within('WX05-001', 'WX05まで') && !within('WX06-001', 'WX05まで') && within('WX06-001', 'WX06まで'), '🔴区切りの前後が違う');
   ok(within('WX26-P2-001', undefined), '🔴制限なしのデッキで止めた');
@@ -118656,19 +118656,20 @@ test('パック制限: 区切りの読み取り・使えるカード・対戦可
   eq(new Set(PACK_LIMITS).size, PACK_LIMITS.length, '区切りの名前が重複');
   const deck = { format: 'allstar' as const, packLimit: 'WX05まで', mainDeck: ['WX05-020', 'WX06-020', 'WX06-020'], lrigDeck: [] };
   eq(outOfPackLimitCardNums(deck, cardMap).join(), 'WX06-020,WX06-020', '制限外の数え方');
-  ok(deckUnusableReasons(deck, cardMap, new Map()).some(r => r.includes('パック制限（WX05まで）') && r.includes('2枚')), '🔴制限外の入ったデッキが対戦に使える');
+  ok(deckUnusableReasons(deck, cardMap, new Map()).some(r => r.includes('パック上限（WX05まで）') && r.includes('2枚')), '🔴制限外の入ったデッキが対戦に使える');
   // オンライン対戦の部屋＝中身で判定（制限を設定していないデッキも範囲内なら使える）
   eq(deckFitsPackLimit({ mainDeck: ['WX05-020'], lrigDeck: [] }, 'WX05まで', cardMap), true, '範囲内のデッキが部屋に入れない');
   eq(deckFitsPackLimit(deck, 'WX05まで', cardMap), false, '🔴範囲外のデッキで部屋に入れる'); eq(deckFitsPackLimit(deck, undefined, cardMap), true, '制限なしの部屋');
   const mm = fs.readFileSync('src/screens/MatchmakingScreen.tsx', 'utf-8');
-  ok(mm.includes('host_pack_limit: selectedDeck.packLimit ?? null, guest_pack_limit: guestPackLimit ?? null') && mm.includes('deckFitsPackLimit(d, joinPackLimit, cardMap)'), '🔴部屋にパック制限を書いていない／参加するデッキを絞っていない');
+  ok(mm.includes('host_pack_limit: selectedDeck.packLimit ?? null, guest_pack_limit: guestPackLimit ?? null') && mm.includes('deckFitsPackLimit(d, joinPackLimit, cardMap)'), '🔴部屋にパック上限を書いていない／参加するデッキを絞っていない');
   eq(deckAddBlockReason(cardMap.get('WX06-020')!, { ...deck, mainDeck: [] }, cardMap, new Map()), 'PACK_LIMIT', '🔴制限外のカードを入れられる');
   eq(deckAddBlockReason(cardMap.get('WX05-020')!, { ...deck, mainDeck: [] }, cardMap, new Map()), null, '制限内のカードが入らない');
   eq(deckFromRow({ id: 'r', name: 'n', main_deck: [], lrig_deck: [], pack_limit: 'WX05まで' }).packLimit, 'WX05まで', '🔴DB の制限を読んでいない');
   const src = (f: string) => fs.readFileSync(f, 'utf-8');
   eq(src('src/App.tsx').match(/pack_limit: /g)?.length, 3, '🔴保存・作成・コピーのどれかで制限が落ちる');
   ok(src('src/utils/sharedCpuDecks.ts').includes('pack_limit: '), '🔴アップロードで制限が落ちる');
-  for (const f of ['DeckListScreen.tsx', 'SharedCpuDeckScreen.tsx', 'DeckEditorScreen.tsx', 'deck/CpuDeckPicker.tsx']) ok(src(`src/screens/${f}`).includes('<PackLimitLabel'), `${f} にパック制限の表示が無い`);
+  ok(src('src/screens/deck/PackLimitLabel.tsx').includes("上限:{packLimit.replace(/まで$/, '')}"), 'デッキ名の下は「上限:WX05」の形');
+  for (const f of ['DeckListScreen.tsx', 'SharedCpuDeckScreen.tsx', 'DeckEditorScreen.tsx', 'deck/CpuDeckPicker.tsx']) ok(src(`src/screens/${f}`).includes('<PackLimitLabel'), `${f} にパック上限の表示が無い`);
 });
 
 void (async () => {

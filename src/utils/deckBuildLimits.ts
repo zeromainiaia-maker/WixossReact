@@ -154,7 +154,7 @@ export type DeckAddBlockReason =
   | 'MAIN_MAX'            // メインデッキ40枚
   | 'LB_MAX'              // ライフバースト20枚
   | 'FORMAT'              // 🆕デッキフォーマット外のカードプール（`utils/deckFormat.ts`）
-  | 'PACK_LIMIT'          // パック制限より後に登場したカード（`utils/packLimit.ts`）
+  | 'PACK_LIMIT'          // パック上限より後に登場したカード（`utils/packLimit.ts`）
   | 'MAYU_BANNED'         // 🆕繭の部屋＝禁止カード（`utils/mayuRoom.ts`）
   | 'MAYU_LIMITED'        // 🆕繭の部屋＝制限カードの上限
   | 'MAYU_EXCLUSIVE';     // 🆕繭の部屋＝同時に使えない札が入っている

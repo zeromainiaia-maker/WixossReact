@@ -72,7 +72,7 @@ const modeTitle: React.CSSProperties = { margin: 0, color: '#fff', fontSize: 16 
 
 /** 部屋に書いてあるフォーマットの表示名。 */
 const formatsJa = (formats: DeckFormat[]) => formats.map(f => DECK_FORMAT_JA[f]).join('・');
-const packLimitSuffix = (v: string | null | undefined) => { const l = normalizePackLimit(v); return l ? `／パック制限:${l}` : ''; };
+const packLimitSuffix = (v: string | null | undefined) => { const l = normalizePackLimit(v); return l ? `／パック上限:${l}` : ''; };
 const guestDeckLabel = (r: Pick<Room, 'guest_format' | 'guest_pack_limit'>) => (formatsJa(parseFormatList(r.guest_format)) || '制限なし') + packLimitSuffix(r.guest_pack_limit);
 const formatLabel = (v: string | null) => { const f = normalizeDeckFormat(v); return f ? DECK_FORMAT_JA[f] : '不明'; };
 const hostDeckLabel = (r: Pick<Room, 'host_deck_format' | 'host_pack_limit'>) => formatLabel(r.host_deck_format) + packLimitSuffix(r.host_pack_limit);
@@ -125,7 +125,7 @@ export default function MatchmakingScreen({ user, decks, cards, variantCards = [
   const selectedDeckId = selectedDeck?.id ?? '';
   /** 部屋を作るときの、相手が使えるフォーマット（複数可・初期値＝自分の使用デッキと同じ）。 */
   const [guestFormats, setGuestFormats] = useState<DeckFormat[]>([]);
-  /** 同じく、相手が使えるデッキのパック制限（undefined＝制限なし・初期値＝自分の使用デッキと同じ）。 */
+  /** 同じく、相手が使えるデッキのパック上限（undefined＝制限なし・初期値＝自分の使用デッキと同じ）。 */
   const [guestPackLimit, setGuestPackLimit] = useState<string | undefined>(undefined);
   /** 対戦待ちの部屋（null＝まだ読み込んでいない）。 */
   const [openRooms, setOpenRooms] = useState<Room[] | null>(null);
@@ -335,7 +335,7 @@ export default function MatchmakingScreen({ user, decks, cards, variantCards = [
   }, [step, room?.is_open, room?.guest_id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (step === 'SELECT_DECK') return (
-    <div style={{ height: '100vh', display: 'flex', flexDirection: 'column', backgroundColor: '#0a0a0f', color: '#ccc', ...screenBottomPad }}>
+    <div style={{ height: '100dvh', display: 'flex', flexDirection: 'column', backgroundColor: '#0a0a0f', color: '#ccc', ...screenBottomPad }}>
       <div style={{ padding: '20px 20px 12px', borderBottom: '1px solid #222' }}>
         <h2 style={{ color: '#fff', margin: 0 }}>使用デッキを選択</h2>
         <p data-testid="deck-select-for" style={{ color: '#888', margin: '6px 0 0', fontSize: 13 }}>
@@ -452,7 +452,7 @@ export default function MatchmakingScreen({ user, decks, cards, variantCards = [
         {guestFormats.length === 0 ? '1つ以上選んでください' : '複数選べます。選んだフォーマットのデッキだけが参加できます。'}
       </p>
       <div style={{ width: '100%', maxWidth: 320 }}>
-        <p style={{ color: '#ccc', margin: '0 0 6px', fontSize: 13 }}>パック制限（使えるパックの範囲）</p>
+        <p style={{ color: '#ccc', margin: '0 0 6px', fontSize: 13 }}>パック上限（使えるパックの範囲）</p>
         <PackLimitSelect value={guestPackLimit} onChange={setGuestPackLimit} />
         <p style={{ color: '#aaa', margin: '6px 0 0', fontSize: 12 }}>{guestPackLimit ? `${guestPackLimit}のカードだけで組んだデッキが参加できます。` : 'パックの範囲は問いません。'}</p>
       </div>
@@ -466,7 +466,7 @@ export default function MatchmakingScreen({ user, decks, cards, variantCards = [
 
   if (step === 'CPU_DECK_SELECT') {
     return (
-      <div style={{ height: '100vh', display: 'flex', flexDirection: 'column', backgroundColor: '#0a0a0f', color: '#ccc', ...screenBottomPad }}>
+      <div style={{ height: '100dvh', display: 'flex', flexDirection: 'column', backgroundColor: '#0a0a0f', color: '#ccc', ...screenBottomPad }}>
         <div style={{ padding: '20px 20px 0', borderBottom: '1px solid #222' }}>
           <h2 style={{ color: '#fff', margin: '0 0 8px' }}>CPUの使用デッキを選択</h2>
           <CpuDeckPickerTabs picker={cpuPicker} />

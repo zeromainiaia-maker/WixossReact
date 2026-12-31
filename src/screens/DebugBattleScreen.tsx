@@ -188,7 +188,7 @@ export default function DebugBattleScreen({ user, decks, cards, variantCards, fo
   const selectedDeckName = [...ownDecks, ...shownCpuDecks].find(d => d.id === selected)?.name ?? null;
 
   return (
-    <div style={{ height: '100vh', display: 'flex', flexDirection: 'column', backgroundColor: '#0a0a0f', color: '#ccc', ...screenBottomPad }}>
+    <div style={{ height: '100dvh', display: 'flex', flexDirection: 'column', backgroundColor: '#0a0a0f', color: '#ccc', ...screenBottomPad }}>
       <div style={{ padding: '20px 20px 12px', borderBottom: '1px solid #222' }}>
         <h2 style={{ color: '#fff', margin: 0 }}>デバッグ対戦：<span style={{ color }}>{step === 'P1' ? '1P' : '2P'}</span>の使用デッキを選択</h2>
       </div>

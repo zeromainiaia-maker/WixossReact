@@ -88,8 +88,8 @@ export default function SharedCpuDeckScreen({ cards, variantCards, tkCards, fold
 
   const loading = !error && (shared === null || cards.length === 0);
   return (
-    <div style={{ minHeight: '100vh', backgroundColor: '#0a0a0f', color: '#fff', padding: '24px', ...screenBottomPad, paddingBottom: 'calc(48px + env(safe-area-inset-bottom, 0px))' }}>
-      <div style={{ position: 'sticky', top: 0, zIndex: 20, display: 'flow-root', backgroundColor: '#0a0a0f', margin: '-24px -24px 16px', padding: '24px 24px 0' }}>
+    <div style={{ height: '100dvh', display: 'flex', flexDirection: 'column', overflow: 'hidden', backgroundColor: '#0a0a0f', color: '#fff' }}>
+      <div style={{ flexShrink: 0, padding: '24px 24px 12px' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 16, marginBottom: 16 }}>
           <button data-testid="shared-back" onClick={onBack} style={{ padding: '8px 14px', borderRadius: 6, border: '1px solid #333', backgroundColor: 'transparent', color: '#888', fontSize: 13, cursor: 'pointer' }}>← 戻る</button>
           <h2 style={{ fontSize: 20, color: ACCENT }}>CPUデッキDL</h2>
@@ -97,6 +97,8 @@ export default function SharedCpuDeckScreen({ cards, variantCards, tkCards, fold
         {current && <DeckFolderHeader name={current.name} count={current.decks.length} accent={ACCENT} onBack={() => setOpenFolder(null)} />}
       </div>
 
+      {/* 見出しは動かさず、ここだけスクロールする（`DeckListScreen` と同じ） */}
+      <div key={current?.name ?? ''} style={{ flex: 1, minHeight: 0, overflowY: 'auto', overscrollBehavior: 'contain', scrollbarGutter: 'stable', padding: '4px 24px 0', ...screenBottomPad, paddingBottom: 'calc(48px + env(safe-area-inset-bottom, 0px))' }}>
       {error ? (
         <p style={{ color: '#ff8a8a', textAlign: 'center', marginTop: 80 }}>CPUデッキを読み込めませんでした：{error}</p>
       ) : loading ? (
@@ -125,6 +127,7 @@ export default function SharedCpuDeckScreen({ cards, variantCards, tkCards, fold
           </div>
         )} />
       )}
+      </div>
     </div>
   );
 }

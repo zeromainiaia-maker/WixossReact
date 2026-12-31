@@ -276,7 +276,7 @@ export default function SpectateScreen({ decks, cards, variantCards = [], folder
   if (step === 'A' || step === 'B') {
     const picker = step === 'A' ? pickerA : pickerB;
     return (
-      <div style={{ height: '100vh', display: 'flex', flexDirection: 'column', backgroundColor: '#0a0a0f', color: '#ccc', ...screenBottomPad }}>
+      <div style={{ height: '100dvh', display: 'flex', flexDirection: 'column', backgroundColor: '#0a0a0f', color: '#ccc', ...screenBottomPad }}>
         {endDialog}
         <div style={{ padding: '20px 20px 0', borderBottom: '1px solid #222' }}>
           <h2 style={{ color: '#fff', margin: '0 0 8px', paddingRight: 90 }}>
@@ -298,7 +298,7 @@ export default function SpectateScreen({ decks, cards, variantCards = [], folder
   }
 
   return (
-    <div style={{ height: '100vh', display: 'flex', flexDirection: 'column', backgroundColor: '#0a0a0f', color: '#ccc', ...screenBottomPad }}>
+    <div style={{ height: '100dvh', display: 'flex', flexDirection: 'column', backgroundColor: '#0a0a0f', color: '#ccc', ...screenBottomPad }}>
       {endDialog}
       <div style={{ padding: '20px 20px 12px', borderBottom: '1px solid #222' }}>
         <h2 style={{ color: '#fff', margin: 0, paddingRight: 90 }}>CPU観戦</h2>

@@ -1,5 +1,5 @@
 import { screenBottomPad } from '../utils/screenPadding';
-import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useLayoutEffect, useMemo, useState } from 'react';
 import {
   DndContext,
   closestCenter,
@@ -120,12 +120,11 @@ export default function DeckListScreen({ decks, cards, variantCards, kind, openF
   const current = folders.find(f => f.name === openFolder) ?? null;
   const lastOpened = useLastOpenedFolder(openFolder);
 
-  const headerRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     if (!focusDeckId) return;
     const el = [...document.querySelectorAll<HTMLElement>('[data-deck-id]')].find(e => e.dataset.deckId === focusDeckId);
     if (!el) return;
-    el.style.scrollMarginTop = `${(headerRef.current?.offsetHeight ?? 0) + 8}px`;
+    el.style.scrollMarginTop = '8px';
     el.scrollIntoView({ block: 'start' });
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -167,10 +166,10 @@ export default function DeckListScreen({ decks, cards, variantCards, kind, openF
   });
 
   return (
-    <div style={{ minHeight: '100vh', backgroundColor: '#0a0a0f', color: '#fff', padding: '24px', ...screenBottomPad, paddingBottom: 'calc(48px + env(safe-area-inset-bottom, 0px))' }}>
+    <div style={{ height: '100dvh', display: 'flex', flexDirection: 'column', overflow: 'hidden', backgroundColor: '#0a0a0f', color: '#fff' }}>
       {/* 🆕2026-12-06（ユーザー要望＝バグ報告 `a1fbb59e`「デッキ一覧の時、ヘッダーは動かないように」）＝
-          見出し・種類のタブ・フォルダの見出しはスクロールしても上に残す（sticky。外枠の余白ぶんを負の余白で打ち消して上端に付ける）。 */}
-      <div ref={headerRef} data-testid="deck-list-header" style={{ position: 'sticky', top: 0, zIndex: 20, display: 'flow-root', backgroundColor: '#0a0a0f', margin: '-24px -24px 16px', padding: '24px 24px 0' }}>
+          見出し・種類のタブ・フォルダの見出しは動かさない。スクロールするのは下の枠だけ（2026-12-31＝ページ全体のスクロール＋sticky では iPhone で見出しごと動いた）。 */}
+      <div data-testid="deck-list-header" style={{ flexShrink: 0, padding: '24px 24px 12px' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: '16px', marginBottom: '16px' }}>
         <button onClick={onBack} style={backButtonStyle}>← 戻る</button>
         <h2 style={{ fontSize: '20px', color: accent }}>デッキ一覧</h2>
@@ -203,6 +202,8 @@ export default function DeckListScreen({ decks, cards, variantCards, kind, openF
       )}
       </div>
 
+      {/* key＝フォルダを開く・戻るたびに先頭から見せる */}
+      <div key={`${kind}/${openFolder ?? ''}`} data-testid="deck-list-body" style={{ flex: 1, minHeight: 0, overflowY: 'auto', overscrollBehavior: 'contain', scrollbarGutter: 'stable', padding: '4px 24px 0', ...screenBottomPad, paddingBottom: 'calc(48px + env(safe-area-inset-bottom, 0px))' }}>
       {folders.length === 0 ? (
         <p style={{ color: '#555', textAlign: 'center', marginTop: '80px' }}>
           {isCpuKind ? 'CPUデッキがありません。「＋ CPUデッキを作成」から作ってください。' : 'デッキがありません。新規作成してください。'}
@@ -248,6 +249,7 @@ export default function DeckListScreen({ decks, cards, variantCards, kind, openF
           </DndContext>
         </>
       )}
+      </div>
 
       {showModal && (
         <NewDeckModal isCpuKind={isCpuKind} accent={accent} cards={cards} variantNumIndex={variantNumIndex} initialLrigType={openFolder}
