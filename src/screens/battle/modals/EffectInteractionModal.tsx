@@ -12,7 +12,7 @@ import { DeclareNamePicker } from './DeclareNamePicker';
 import { DeclareNumberInput } from './DeclareNumberInput';
 import { displaySourceOf } from '../abilitySourceOf';
 import { choiceTextOf } from '../effectSourceInfo';
-import { locatePick, scopeIsOpponents, searchPrompt, selectTargetPrompt } from '../pickPrompt';
+import { fitsPrintedFilter, locatePick, scopeIsOpponents, searchPrompt, selectTargetPrompt, type FitsFilter } from '../pickPrompt';
 import { zoneChoiceView, zoneHeading, zoneName, zoneOrder } from '../zoneChoiceLayout';
 import type { BattleModalCtx } from './types';
 import { EffectSourceHeader } from './EffectSourceHeader';
@@ -172,8 +172,9 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
 
           // 選択UIの説明文を生成（何のためにどこから選ぶか）
           const label = (() => {
-            if (inter.type === 'SEARCH') return searchPrompt({ ...inter, thenAction: interactionThenAction(inter) }, { my, op, maxPick });
-            return selectTargetPrompt(inter, { my, op, viewerIsSource: sourceIsMe, maxPick });
+            const fits: FitsFilter = (id, f) => fitsPrintedFilter(cardOf(battleCardMap, id), f);
+            if (inter.type === 'SEARCH') return searchPrompt({ ...inter, thenAction: interactionThenAction(inter) }, { my, op, maxPick, fits });
+            return selectTargetPrompt(inter, { my, op, viewerIsSource: sourceIsMe, maxPick, fits });
           })();
 
           /** 候補が置かれている場所（この画面を見ている人から見て）。相手が答える選択でも正しい側を引く。 */

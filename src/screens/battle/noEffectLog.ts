@@ -13,7 +13,9 @@ const same = (a: unknown, b: unknown): boolean => a === b || JSON.stringify(a) =
 export function noEffectLogOf(effect: CardEffect, result: ExecResult, before: { owner: unknown; other: unknown }): string | null {
   if (!result.done || result.logs.length > 0) return null;
   if (!same(result.ownerState, before.owner) || !same(result.otherState, before.other)) return null;
-  const target = (effect.action as { target?: { type?: string } } | undefined)?.target;
+  const { target, source } = (effect.action ?? {}) as { target?: { type?: string }; source?: { type?: string; filter?: { cardType?: unknown } } };
+  // 🆕2027-01-01（報告 ed032dbd）＝トラッシュから回収する効果は、何が無かったのかまで書く。
+  if (source?.type === 'TRASH_CARD') return `トラッシュに対象にできる${source.filter?.cardType === 'シグニ' ? 'シグニ' : 'カード'}が無いため、何も起きなかった`;
   return target?.type ? '対象がいないため、何も起きなかった' : '何も起きなかった（対象がいないか、条件を満たしていない）';
 }
 

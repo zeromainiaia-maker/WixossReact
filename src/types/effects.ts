@@ -3949,6 +3949,7 @@ export interface LookPickChainAction {
   /** 🆕2026-12-28＝「見る…その中から〜を**公開し**手札に加え」＝手札に加える段で選んだ札だけ公開する。 */
   revealPicked?: boolean;
   _revealed?: string[]; // 内部用: 段間 continuation で公開済みカードを引き継ぐ（JSONには書かない）
+  _stageTotal?: number; // 内部用: 最初の stages の数（選択画面の「何回目」・JSONには書かない）
   _picked?: string[];   // 内部用: 完了済み stages の全選択（最終 lastProcessedCards／後続条件用）
   _topReserved?: string[]; // 内部用: then:'deck_top' で確定済みの「一番上へ戻す」カード（JSONには書かない）
   _pendingTop?: boolean;   // 内部用: 直前ステージが then:'deck_top'（再入時に lastProcessedCards を予約へ移す）

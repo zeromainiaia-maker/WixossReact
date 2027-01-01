@@ -8051,7 +8051,7 @@ function execSearch(a: SearchAction, ctx: ExecCtx): ExecResult {
   //   🔴旧＝画面を出さずに次へ進み、ログにも「該当するカードが無かった」と書いた＝相手に「デッキに無い」ことが伝わった
   //   （候補があっても選ばないことはできるので、本来は区別が付かない）。無かったことは探した本人の画面だけに出す。
   const askEmptyDeckSearch = (): ExecResult => needsInteraction(ctx, {
-    type: 'SEARCH', visibleCards: [], maxPick, optional: true,
+    type: 'SEARCH', visibleCards: [], maxPick, optional: true, pickFilter: a.filter,
     revealPicked: a.revealPicked, thenAction: a.then, afterAction: a.afterSearch,
     ...(a.opponentResponds ? { opponentResponds: true } : {}),
     ...(a.opponentResponds && a.from.owner === 'opponent' ? { deckOwner: 'opponent' as const } : {}),
@@ -8087,6 +8087,7 @@ function execSearch(a: SearchAction, ctx: ExecCtx): ExecResult {
     type: 'SEARCH',
     visibleCards,
     maxPick,
+    ...(a.filter ? { pickFilter: a.filter } : {}),
     // 🆕2026-12-26（公式FAQ `WX08-072`・`WX09-010`）＝**条件の無い「カード１枚を探して」は、必ず探す**
     //   （デッキの中身は非公開＝条件つきは見つからなかったことにできるが、条件が無ければその余地が無い）。「N枚まで」は断れる。
     optional: a.upToTarget !== false && !(fromDeck && a.maxCount === 1 && !a.selectionConstraint
@@ -11632,6 +11633,7 @@ function execRevealAndPick(a: RevealAndPickAction, ctx: ExecCtx): ExecResult {
     type: 'SEARCH',
     visibleCards: pickable,
     maxPick,
+    ...(a.filter ? { pickFilter: a.filter } : {}),
     ...(a.pickUpTo || askEmptyLook || mayDecline ? { optional: true } : {}),
     ...(a.lookOnly ? { lookedCards: visible } : {}),
     // 選んだ複数枚どうしの相互差異（「それぞれレベルの異なるシグニを４枚まで」）。§6.2 段2 第42バッチ。
@@ -11723,6 +11725,7 @@ function execLookPickChain(a: import('../types/effects').LookPickChainAction, ct
   // 直前ステージが deck_top だった再入（_pendingTop）でだけ lastProcessedCards を予約へ移す。
   const topReserved: string[] = [...(a._topReserved ?? []), ...(a._pendingTop ? prevPicks : [])];
   let stages = a.stages;
+  const stageTotal = a._stageTotal ?? stages.length;
   while (stages.length > 0) {
     const stage = stages[0];
     const state = ownerState(owner, cur);
@@ -11767,7 +11770,7 @@ function execLookPickChain(a: import('../types/effects').LookPickChainAction, ct
       //   （旧＝「デッキ上N枚を見る」のに画面が出ず、見た本人にも中身が分からなかった）。
       if (!isCont && stages.length === 1 && stage.pickUpTo) {
         return needsInteraction(cur, {
-          type: 'SEARCH', visibleCards: [], maxPick: 1, optional: true, lookedCards,
+          type: 'SEARCH', visibleCards: [], maxPick: 1, optional: true, lookedCards, pickFilter: stage.filter,
           thenAction: lookPickThenAction(stage.then, owner, stage.gateZoneOnly, stage.acceHostFilter, stage.acceHostTargetsStored),
           continuation: { ...a, stages: [], _revealed: revealed } as EffectAction,
           ...(owner === 'opponent' ? { deckOwner: 'opponent' as const } : {}),
@@ -11788,7 +11791,7 @@ function execLookPickChain(a: import('../types/effects').LookPickChainAction, ct
       stageMax = Math.min(stageMax, openSigniZones(state, ctx.cardMap).length);
       if (stageMax === 0) { stages = stages.slice(1); prevPicks = []; continue; }
     }
-    const cont = { type: 'LOOK_PICK_CHAIN', owner, revealCount: a.revealCount, stages: stages.slice(1), remainder: a.remainder, _revealed: revealed,
+    const cont = { type: 'LOOK_PICK_CHAIN', owner, revealCount: a.revealCount, stages: stages.slice(1), remainder: a.remainder, _revealed: revealed, _stageTotal: stageTotal,
       ...(completedPicks.length > 0 ? { _picked: completedPicks } : {}),
       ...(topReserved.length > 0 ? { _topReserved: topReserved } : {}),
       ...(a.opponentResponds ? { opponentResponds: true } : {}),
@@ -11802,6 +11805,8 @@ function execLookPickChain(a: import('../types/effects').LookPickChainAction, ct
       visibleCards: cands,
       lookedCards,
       maxPick: stageMax,
+      ...(stage.filter ? { pickFilter: stage.filter } : {}),
+      ...(stageTotal > 1 ? { pickStep: { index: stageTotal - stages.length + 1, total: stageTotal } } : {}),
       ...(stage.pickUpTo ? { optional: true } : {}),
       // 🔴2026-12-28＝「見る…〜を**公開し**手札に加え」の公開がこの型に無く、相手には「カード１枚を手札に加える」としか出なかった（48効果）。
       ...(a.publicReveal || (a.revealPicked && stage.then === 'hand') ? { revealPicked: true } : {}),

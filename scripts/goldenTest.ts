@@ -493,7 +493,7 @@ import { facedownPeek } from '../src/screens/battle/facedownPeek';
 import { privateLine, isPrivateLogLine, stripPrivateMark, splitLogsByVisibility, isInPublicZone, publicCardLabel } from '../src/engine/hiddenInfo';
 import { canShowPrivateLog } from '../src/screens/battle/privateLogVisibility';
 import { choiceLabelFromText, choiceLabelOfEffect } from '../src/screens/battle/choiceLabels';
-import { selectTargetPrompt, searchPrompt } from '../src/screens/battle/pickPrompt';
+import { selectTargetPrompt, searchPrompt, fitsPrintedFilter } from '../src/screens/battle/pickPrompt';
 import { filterNoun, FILTER_TEXT_KEYS, constraintNote } from '../src/screens/battle/filterText';
 import { oppVirusChoiceNeeded, payRemoveOppVirus, payCharmTrash, payAcceTrash, ownCharmCandidates, ownAcceCandidates, ownCostChoiceNeeded } from '../src/screens/battle/costs';
 import { payTrapToHandCost } from '../src/screens/battle/trapToHandCost';
@@ -94576,7 +94576,7 @@ test('§5.6 C-0: バグ報告のペイロード（再現に要るものが欠け
     global_phase: 'PLAYING', setup_phase: null, turn_phase: 'MAIN',
     active_user_id: HOST, turn_count: 5,
     host_state: { ...mkState({ life: 3 }) }, guest_state: { ...mkState({ life: 6 }) },
-    game_logs: Array.from({ length: 120 }, (_, i) => ({ action: `log${i}` })),
+    game_logs: Array.from({ length: REPORT_LOG_TAIL + 20 }, (_, i) => ({ action: `log${i}` })),
     updated_at: '', host_lrig_selected: null, guest_lrig_selected: null,
     host_janken: null, guest_janken: null, host_mulligan_done: true, guest_mulligan_done: true,
     first_player_id: HOST, pending_spell: null, pending_effect: null, effect_stack: null,
@@ -94595,7 +94595,7 @@ test('§5.6 C-0: バグ報告のペイロード（再現に要るものが欠け
   }
   // ② ログは末尾 N 件だけ（行の肥大を防ぐ）。⚠**0件にしない**＝経路が追えなくなる。
   eq(r1.snapshot.row.game_logs.length, REPORT_LOG_TAIL, 'ログの間引き件数が違う');
-  eq((r1.snapshot.row.game_logs.at(-1) as { action: string }).action, 'log119', '🔴先頭を残している＝直前の経路が落ちる');
+  eq((r1.snapshot.row.game_logs.at(-1) as { action: string }).action, `log${REPORT_LOG_TAIL + 19}`, '🔴先頭を残している＝直前の経路が落ちる');
   // ③ 空コメントは null（「書いていない」と「空を書いた」を混ぜない）
   eq(buildBugReport({ bs: mkRow(), myUserId: HOST, tag: 'other', comment: '   ', appVersion: 'v' }).comment, null,
     '空コメントが null になっていない');
@@ -118670,6 +118670,44 @@ test('パック上限: 区切りの読み取り・使えるカード・対戦可
   ok(src('src/utils/sharedCpuDecks.ts').includes('pack_limit: '), '🔴アップロードで制限が落ちる');
   ok(src('src/screens/deck/PackLimitLabel.tsx').includes("上限:{packLimit.replace(/まで$/, '')}"), 'デッキ名の下は「上限:WX05」の形');
   for (const f of ['DeckListScreen.tsx', 'SharedCpuDeckScreen.tsx', 'DeckEditorScreen.tsx', 'deck/CpuDeckPicker.tsx']) ok(src(`src/screens/${f}`).includes('<PackLimitLabel'), `${f} にパック上限の表示が無い`);
+});
+
+// ═══ 2027-01-01 報告 b11cb6df・ed032dbd ═══
+test('選択画面の見出し: WXDi-D01-011 は「何回目・どのレベル・どの能力」まで書く', () => withSavedCursor(() => {
+  const [l1, l2, l3] = ['1', '2', '3'].map(l => findCard(c => c.Type === 'シグニ' && c.Level === l && !c.EffectText?.includes('【出】')));
+  const ctx = mkCtx({ ownerState: { ...mkState({ signi: [null, null, null] }), deck: [l1, l2, l3, ...Array(8).fill(findCard(c => c.Type === 'スペル'))] } as PlayerState });
+  const eff = effectsMap.get('WXDi-D01-011')![0];
+  let r = executeEffect(eff, ctx);
+  const seen: string[] = [];
+  for (let i = 0; i < 12 && !r.done; i++) {
+    const p = r.pending, c = { ...ctx, ownerState: r.ownerState, otherState: r.otherState, lastProcessedCards: r.lastProcessedCards } as ExecCtx;
+    if (p.type === 'SEARCH') { seen.push(searchPrompt(p, { my: r.ownerState, op: r.otherState, maxPick: p.maxPick })); r = resumeSearch([p.visibleCards[0]], p, c); }
+    else if (p.type === 'SELECT_TARGET') { seen.push(selectTargetPrompt(p, { my: r.ownerState, op: r.otherState, viewerIsSource: true, maxPick: 1 })); r = resumeSelectTarget([p.candidates[0]], p, c); }
+    else if (p.type === 'SELECT_SIGNI_ZONE') r = resumeSelectSigniZone(r.ownerState.field.signi.findIndex(z => !z?.length), p, c);
+    else throw new Error(`想定外の対話 ${p.type}`);
+  }
+  eq(seen.slice(0, 3).join('/'), [1, 2, 3].map(l => `見た${9 - l}枚から場に出すレベル${l}のシグニを1枚まで選択してください（3回選ぶうちの${l}回目）`).join('/'), '🔴3回とも同じ文だった');
+  eq(seen.slice(3).join('/'), [['アサシン', 1], ['ダブルクラッシュ', 2], ['ランサー', 3]].map(([k, l]) => `自分のシグニゾーンから【${k}】を与えるレベル${l}のシグニを選択してください`).join('/'), '🔴3回とも「能力を与えるシグニ」だった');
+}));
+
+test('選択画面の見出し: 候補に合わない条件は書かない／内部の呼び名は出さない', () => withSavedCursor(() => {
+  const l1 = findCard(c => c.Type === 'シグニ' && c.Level === '1'), l3 = findCard(c => c.Type === 'シグニ' && c.Level === '3');
+  const my = mkState({}), op = mkState({ signi: [l1, l3, null] });
+  const fits = (id: string, f: TargetFilter) => fitsPrintedFilter(cardMap.get(id), f);
+  const say = (candidates: string[], thenAction: unknown) => selectTargetPrompt(selT({ candidates, thenAction: thenAction as EffectAction }), { my, op, viewerIsSource: true, maxPick: 1, fits });
+  const lv1 = { type: 'BANISH', target: { type: 'SIGNI', owner: 'opponent', count: 1, filter: { level: 1 } } };
+  ok(say([l1], lv1).includes('バニッシュするレベル1のシグニを'), '条件を書く');
+  ok(say([l1, l3], lv1).includes('バニッシュするシグニを'), 'レベルが変わっているなどで合わない候補がいれば書かない');
+  ok(say([l1], { type: 'GRANT_KEYWORD', keyword: '正面以外追加アタック' }).includes('能力を与える'), '内部の呼び名は出さない');
+  ok(say([l1], { type: 'GRANT_KEYWORD', keyword: 'アタックできない' }).includes('アタックできなくする'), '能力ではないもの');
+}));
+
+asyncTest('サーバント　#のライフバースト: CPU もトラッシュのシグニを手札に加える／無ければ理由をログに出す', async () => {
+  const S = 'WXDi-D01-020', sc = createBoardScene([...cardMap.values()], n => effectsMap.get(n));
+  const run = (trash: string[]) => sc.scene({ signi: [sc.plain(3), null, null] }, { trash, life: [sc.plain(1), S] }, [{ phase: 'ATTACK_SIGNI' }, { atk: 0 }]);
+  const hit = await run(['WXDi-D06-014']), none = await run(['WXDi-D06-021']);
+  eq(hit.B.hand.map(x => x.split('#')[0]).join(), 'WXDi-D06-014', 'トラッシュのシグニが手札へ');
+  ok(none.logs.some(l => l.includes('トラッシュに対象にできるシグニが無いため')), `無いときの理由: ${none.logs.at(-1)}`);
 });
 
 void (async () => {

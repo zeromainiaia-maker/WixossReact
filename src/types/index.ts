@@ -2632,6 +2632,10 @@ export type PendingInteractionDef =
       visibleCards: string[];     // デッキ公開カードのCardNum一覧
       maxPick: number;
       optional?: boolean;         // true: 0枚選択可。false: maxPick 枚必須
+      /** 🆕2027-01-01（報告 b11cb6df）＝選ぶ札の条件（画面の見出しに「レベル1のシグニ」と書くためだけ。候補は絞り込み済み）。 */
+      pickFilter?: import('./effects').TargetFilter;
+      /** 同じ札の束から続けて選ぶときの「何回目／全部で何回」（見出しだけ）。 */
+      pickStep?: { index: number; total: number };
       revealPicked?: boolean;     // 選択したカードを公開ログへ記録
       thenAction: EffectAction;   // ピックしたカードに対するアクション
       afterAction?: EffectAction; // 完了後のアクション（通常はSHUFFLE_DECK）

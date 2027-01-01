@@ -29,7 +29,7 @@ export const SCREEN_REPORT_TAGS = [...BUG_TAGS, { id: 'request', label: '要望'
 export type ScreenReportTagId = typeof SCREEN_REPORT_TAGS[number]['id'];
 
 /** 報告に載せるログの件数。⚠**多すぎると行が肥大**し、少なすぎると経路が追えない。 */
-export const REPORT_LOG_TAIL = 50;
+export const REPORT_LOG_TAIL = 500;   // 2027-01-01＝50 → 500（報告は「59、〜」と行番号で場面を指すのに、その行が入っていなかった）
 
 export interface BugReportRow {
   room_id: string;

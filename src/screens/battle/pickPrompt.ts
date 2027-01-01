@@ -5,9 +5,11 @@
  *   ①相手が答える選択では「相手の〜」が自分のカードを指す ②ルリグや下のカード・デッキの札が混ざっても「シグニゾーンから」と出る。
  * ⚠React 非依存の純関数＝golden から直接検査する。
  */
-import type { PendingInteractionDef, PlayerState, TargetScope } from '../../types';
-import type { EffectAction } from '../../types/effects';
-import { constraintNote } from './filterText';
+import type { CardData, PendingInteractionDef, PlayerState, TargetScope } from '../../types';
+import type { EffectAction, TargetFilter } from '../../types/effects';
+import { keywordDisplayLabel } from '../../utils/keywords';
+import { constraintNote, filterNoun } from './filterText';
+import { matchesFilter } from '../../engine/execUtils';
 
 export type PickZone = 'signi' | 'cheer' | 'underSigni' | 'lrig' | 'underLrig' | 'key' | 'trap' | 'seed' | 'check' | 'attached'
   | 'hand' | 'energy' | 'trash' | 'deck' | 'life' | 'lrigDeck' | 'lrigTrash';
@@ -93,12 +95,49 @@ const VERBS: Record<string, string> = {
 
 const TARGET_ONLY = '対象にする';
 
+/** 【】で書かないもの（能力ではなく「〜できない」「〜されない」状態）。 */
+const STATE_VERBS: Record<string, string> = { アタックできない: 'アタックできなくする', バニッシュされない: 'バニッシュされないようにする' };
+/** 原文に【X】と書くキーワード（これ以外は内部の呼び名を含むので「能力を与える」のまま）。 */
+const NAMED_KEYWORD = /^(ランサー|Sランサー|アサシン|ダブルクラッシュ|トリプルクラッシュ|マルチエナ|シャドウ|シュート|チアガール)(:|$)/;
+
+/** 与える能力の名前まで書く（2027-01-01 報告 b11cb6df＝3つ続けて「能力を与えるシグニ」と出て、どれの話か分からなかった）。 */
+function grantVerb(keyword: unknown): string {
+  if (typeof keyword !== 'string') return VERBS.GRANT_KEYWORD;
+  if (STATE_VERBS[keyword]) return STATE_VERBS[keyword];
+  return NAMED_KEYWORD.test(keyword) ? `【${keywordDisplayLabel(keyword)}】を与える` : VERBS.GRANT_KEYWORD;
+}
+
+/** 候補が条件に合うかを調べる関数（画面が渡す）。合わない候補が混ざる条件は、選ぶ札の条件ではないので文に出さない。 */
+export type FitsFilter = (id: string, filter: TargetFilter) => boolean;
+
+/** カードに書かれている情報だけで条件に合うか（パワー・状態は盤面で変わるので見ない＝候補は engine が絞り込み済み）。 */
+export function fitsPrintedFilter(card: CardData | undefined, f: TargetFilter): boolean {
+  const { cardType, level, color, story, cardClass, cardName, cardNames } = f;
+  return matchesFilter(card, { cardType, level, color, story, cardClass, cardName, cardNames } as TargetFilter);
+}
+
+/** 処理の対象の条件（「レベル1のシグニ」）。対象を取る処理でなければ undefined。 */
+function targetFilterOf(action: EffectAction | undefined): TargetFilter | undefined {
+  const a = action as { type?: string; target?: { filter?: TargetFilter }; source?: { filter?: TargetFilter }; steps?: EffectAction[] } | undefined;
+  if (a?.type === 'SEQUENCE') return a.steps?.map(targetFilterOf).find(f => f !== undefined);
+  return a?.target?.filter ?? a?.source?.filter;
+}
+
+/** 選ぶものの名詞（「レベル1のシグニ」「赤の＜天使＞のシグニ」）。条件が無い・候補と合わないときは `noun` のまま。 */
+function pickNoun(noun: string, filter: TargetFilter | undefined, candidates: readonly string[], fits?: FitsFilter): string {
+  if (!filter || !['シグニ', 'ルリグ', 'カード'].includes(noun)) return noun;
+  const text = filterNoun(noun === 'カード' ? filter : { ...filter, cardType: undefined }, noun);
+  if (text === noun) return noun;
+  return fits && !candidates.every(c => fits(c, filter)) ? noun : text;
+}
+
 /** 選んだカードをどうするか。決められないものは「対象にする」（選んだあとで別の処理が使う）。 */
 export function pickVerb(action: EffectAction | undefined, zones: readonly PickZone[] = []): string {
   if (!action) return VERBS.ADD_TO_HAND;
   const a = action as { type: string; id?: string; value?: unknown; steps?: EffectAction[]; delta?: unknown; pickVerb?: string; trapOp?: string;
     splitTotal?: unknown; destination?: string; position?: string; shuffle?: boolean };
   if (a.pickVerb) return a.pickVerb;
+  if (a.type === 'GRANT_KEYWORD') return grantVerb((action as { keyword?: unknown }).keyword);
   const onField = zones.length > 0 && zones.every(z => z === 'signi' || z === 'cheer' || z === 'attached');
   switch (a.type) {
     case 'POWER_MODIFY':
@@ -139,7 +178,7 @@ function scopeText(scope: TargetScope, viewerIsSource: boolean): string {
 
 /** `SELECT_TARGET` の見出し。 */
 export function selectTargetPrompt(inter: Extract<PendingInteractionDef, { type: 'SELECT_TARGET' }>, p: {
-  my: PlayerState; op: PlayerState; viewerIsSource: boolean; maxPick: number;
+  my: PlayerState; op: PlayerState; viewerIsSource: boolean; maxPick: number; fits?: FitsFilter;
 }): string {
   const preferOpp = scopeIsOpponents(inter.targetScope, p.viewerIsSource);
   const locs = inter.candidates.map(c => locatePick(c, p.my, p.op, preferOpp)).filter((l): l is PickLocation => l !== null);
@@ -147,8 +186,9 @@ export function selectTargetPrompt(inter: Extract<PendingInteractionDef, { type:
   const from = total ? `${preferOpp ? '相手の' : '自分の'}手札とエナから合計` : locs.length ? whereText(locs) : scopeText(inter.targetScope, p.viewerIsSource);
   const zones = [...new Set(locs.map(l => l.zone))];
   const allIn = (...zs: PickZone[]) => zones.length > 0 && zones.every(z => zs.includes(z));
-  const noun = allIn('signi', 'cheer') ? 'シグニ' : allIn('lrig') ? 'ルリグ' : allIn('signi', 'cheer', 'lrig') ? 'シグニかルリグ' : 'カード';
-  const unit = noun === 'カード' ? '枚' : '体';
+  const kind = allIn('signi', 'cheer') ? 'シグニ' : allIn('lrig') ? 'ルリグ' : allIn('signi', 'cheer', 'lrig') ? 'シグニかルリグ' : 'カード';
+  const unit = kind === 'カード' ? '枚' : '体';
+  const noun = pickNoun(kind, targetFilterOf(inter.thenAction), inter.candidates, p.fits);
   const verb = pickVerb(inter.thenAction, zones);
   if (p.maxPick <= 0) return verb === TARGET_ONLY ? `${from.replace(/から$/, 'に')}条件に合う${noun}がありません` : `${from}${verb}${noun}がありません`;
   if (inter.totalPowerMax !== undefined) return `${from}${verb}${noun}を好きな数選択してください（条件：パワーの合計が${inter.totalPowerMax}以下）`;
@@ -168,19 +208,21 @@ const NOT_MOVING_PICK: ReadonlySet<string> = new Set(['DRAW', 'BANISH', 'REMOVE_
  * 🔴旧＝動かし方が表に無いと「デッキから1枚まで選択してください」とだけ出て何のために選ぶか分からず（約350効果）、
  *   候補が無いときは「0枚まで選択してください」と出ていた。
  */
-export function searchPrompt(inter: Extract<PendingInteractionDef, { type: 'SEARCH' }>, p: { my: PlayerState; op: PlayerState; maxPick: number }): string {
+export function searchPrompt(inter: Extract<PendingInteractionDef, { type: 'SEARCH' }>, p: { my: PlayerState; op: PlayerState; maxPick: number; fits?: FitsFilter }): string {
   const cards = inter.visibleCards;
   const seen = inter.revealRemainder?.cards ?? inter.lookedCards;
   const locs = cards.map(c => locatePick(c, p.my, p.op, false)).filter((l): l is PickLocation => l !== null);
+  const noun = pickNoun('カード', inter.pickFilter, cards, p.fits);
+  const step = inter.pickStep ? `（${inter.pickStep.total}回選ぶうちの${inter.pickStep.index}回目）` : '';
   const from = seen?.length ? `${inter.revealLookOnly || inter.lookedCards ? '見た' : '公開した'}${seen.length}枚から`
     : locs.length === cards.length && locs.length > 0 ? whereText(locs) : 'デッキから';
   const act = inter.thenAction;
   const verb = inter.opponentChoosesPileToTrash ? '表向きの束にする' : inter.handOrField ? '手札に加えるか場に出す' : inter.handOrEnergy ? '手札に加えるかエナに置く'
     : NOT_MOVING_PICK.has(act?.type ?? '') ? '条件に合う' : act?.type === 'CHOOSE' ? 'デッキの上に置く' : pickVerb(act, ['deck']);
   const c = inter.selectionConstraint, need = c?.minCountUnlessNone;
-  if (p.maxPick <= 0) return verb === TARGET_ONLY ? `${from.replace(/から$/, 'に')}条件に合うカードがありません` : `${from}${verb}カードがありません`;
-  if (need !== undefined && need > p.maxPick) return `${from}${verb}カードが足りません（${need}枚必要）`;
+  if (p.maxPick <= 0) return verb === TARGET_ONLY ? `${from.replace(/から$/, 'に')}条件に合うカードがありません` : `${from}${verb}${noun}がありません${step}`;
+  if (need !== undefined && need > p.maxPick) return `${from}${verb}${noun}が足りません（${need}枚必要）`;
   const fixed = need !== undefined && need >= p.maxPick;
   const upTo = inter.optional && !fixed ? 'まで' : '';
-  return `${from}${verb}カードを${p.maxPick}枚${upTo}選択してください${constraintNote(fixed ? { ...c, minCountUnlessNone: undefined } : c)}`;
+  return `${from}${verb}${noun}を${p.maxPick}枚${upTo}選択してください${constraintNote(fixed ? { ...c, minCountUnlessNone: undefined } : c)}${step}`;
 }
