@@ -10,7 +10,7 @@ WIXOSS の対戦アプリ（React）。フォルダの説明は `README.md`、�
 - 着手を決めたら、実装の前に `docs/LESSONS.md`（教訓）の該当節。
 - コマンドを使う前・計器の数字を読む前に `docs/guides/COMMANDS.md` の同じコマンドの項（罠と読み方）。
 - カードの追加・CSV・並び順・パック上限を触る前に `docs/guides/CARD_DATA.md`。
-- 実機シナリオを書く・直すときだけ `docs/guides/DRIVE_TRAPS.md`。Codex へ任せるときは `docs/guides/CODEX_GUIDE.md`。
+- 実機シナリオを書く・直すときだけ `docs/guides/DRIVE_TRAPS.md`。
 - 定型作業はスキルの手順に従う：`/census-batch`（文型バッチ）・`/audit-card <番号>`（1枚の監査）・`/baton`（セッション終了時の簿記）。
 
 ## 作業のルール（全文は PLAN §2・§3）

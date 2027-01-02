@@ -45,6 +45,7 @@
   - `generated/STUBS.md` — 全STUBの一覧と実装状況（`node scripts/effects/genStubsMd.mjs` で再生成。手編集しない）
   - `cards/TokenCallers.md` — トークン↔呼び出し元の対応表
   - `guides/effects-json-guide.md` — effects JSONの表現語彙・ガイド
+  - ⚠**Codex は使っていない（2027-01-03 ユーザー）＝下の2つは記録として残してあるだけ**
   - 🆕**`guides/CODEX_GUIDE.md` — Codex CLI へ実装を委譲するときに Claude が指示書を書く前に必ず読む運用ガイド**（2026-08-24 に 172KB→50KB へ整理）。§1 役割分担／§2 起動方法（症状別の落とし穴表）／§3 投入前の実測／§4 指示書テンプレ／**§5 実績のあるガードレール59本**（6群に分類・`§5-nn` は BUGFIXES.md 等から多数参照されるので**採番を変えない**）／§6 報告フォーマット／§7 検証チェックリスト／§8 Codex の傾向
   - 🆕**`history/CODEX_LOG.md` — CODEX_GUIDE.md から追い出した歴史記録の倉庫**（2026-08-24新設）。§A 過去バッチ実績64件／§B 起動法の変遷（失効した手順を含む）／§C ガードレール事故台帳の全文（`#` は §5-nn と対応）。**参照は「ガイド→ここ」の一方向**＝新しい知見はガイドへ書き、古くなった記録をここへ移す
   - 🆕**`guides/COMMANDS.md` — 各コマンドの詳しい説明**／**`guides/CARD_DATA.md` — カードデータの決まり**／`history/CLAUDE_NOTES.md` — 旧 `CLAUDE.md` の運用メモ（記録）
