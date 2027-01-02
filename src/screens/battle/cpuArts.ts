@@ -9,7 +9,7 @@ import { matchesFilter } from '../../engine/execUtils';
 import { type ArtsPayerCtx, type ArtsUseCheck, listUsableArts } from './artsUseGate';
 import { selectEnergyIndicesForCost, type CpuEnergyReserve } from './cpuActivate';
 import { energyPoolCardNums } from './energyPaySource';
-import { crashCtxOf, evaluateBoard, scoreCardUseGain, type LookaheadCtx } from './cpuLookahead';
+import { crashCtxOf, defenseScoringCtx, evaluateBoard, scoreCardUseGain, simulateEffect, type LookaheadCtx } from './cpuLookahead';
 import { crashesAreLethal, crashLanesOf, lrigCrashCount, zoneCanStillAttack } from './crashLanes';
 import { cpuUseTimePays, withCpuUseTimePay } from './cpuUseTimeCost';
 import { cardUseEffects } from './cardUseEffects';
@@ -604,13 +604,35 @@ function pickCpuArtsBy(
   return candidates[0];
 }
 
+/**
+ * 🆕2027-01-02＝この札を使っても盤面が何も変わらない（グロウ用のエナを残すため「支払ってもよい」を断る・対象がいないなど）か。
+ * 🔴アタックを無効にする札は「点が動かない」だけでは捨てない（下の CP-04）ので、**何も起きない**ときだけをここで見分ける。
+ * ⚠「このターン、対戦相手はアップしない」の印だけが立つのも何も起きないと数える＝アタックは1つも止まらない（《停空飛翔》①）。
+ */
+function artsDoesNothing(p: CpuArtsPickInput, cand: CpuArtsCandidate): boolean {
+  const look = p.defenseLookahead;
+  if (!look || (look.policy ?? DEFAULT_CPU_POLICY).payReserveSim <= 0) return false;
+  const id = lrigInstOf(p, cand.card.CardNum);
+  const paid = payExtraOf(p, cand)?.(p.actor) ?? p.actor;
+  let cpu: PlayerState = { ...withCpuBet(paid, cand.betCoins), energy: paid.energy.filter((_, i) => !cand.costIndices.has(i)), lrig_deck: paid.lrig_deck.filter(x => x !== id) };
+  let opp = p.opponent;
+  // 先読みは伏せた札（山・ライフ・相手の手札）を混ぜ直す＝枚数と中身の合計だけを比べる。
+  const boardKey = () => JSON.stringify([cpu, opp].map(st => ({ ...st, deck: st.deck.length, life_cloth: st.life_cloth.length, hand: st.hand.length, hidden: [...st.deck, ...st.life_cloth, ...st.hand].sort() })),
+    (k, v) => (k === 'lrig_signi_up_blocked_this_turn' ? undefined : v));
+  const before = boardKey();
+  for (const e of cardUseEffects(look.effectsOf(id))) {
+    const after = simulateEffect(e, id, cpu, opp, defenseScoringCtx(look));
+    if (!after) return false;   // 読めない札は従来どおり
+    cpu = after.cpu; opp = after.opp;
+  }
+  return boardKey() === before;
+}
+
 /** 応答窓でこの札を使ったときの点数の増分（解けなければ `null`）。採点の材料は下の `pickDefenseArtsByLookahead` の説明。 */
 export function defenseArtsGain(p: CpuArtsPickInput, cand: CpuArtsCandidate): number | null {
   const look = p.defenseLookahead;
   if (!look) return null;
-  const policy = look.policy ?? DEFAULT_CPU_POLICY;
-  const W = policy.boardWeights;
-  return gainOfForm(p, cand, { ...look, isCpuTurn: false, expireTurnPowerMods: true, policy: { ...policy, boardWeights: { ...W, turnDamage: W.life } } });
+  return gainOfForm(p, cand, defenseScoringCtx(look));
 }
 
 /**
@@ -636,7 +658,7 @@ function pickDefenseArtsByLookahead(p: CpuArtsPickInput): { choice: CpuArtsChoic
     if (gain === null) continue;
     // 🆕2026-12-24（CP-04）＝アタックを無効にする札は、解決しても盤面の点が動かない（無効はアタックのときに起きる）＝
     //   先読みの0点で捨てず、従来の選び方（分類）に任せる。
-    if (gain <= 0) { if (!worthwhile.has(card.CardNum) && !(policy.defenseLethal > 0 && kinds.includes('negate'))) rejected.add(card.CardNum); continue; }
+    if (gain <= 0) { if (!worthwhile.has(card.CardNum) && !(policy.defenseLethal > 0 && kinds.includes('negate') && !artsDoesNothing(p, cand))) rejected.add(card.CardNum); continue; }
     worthwhile.add(card.CardNum);
     rejected.delete(card.CardNum);
     const kind: CpuArtsPickKind = planArtsMarkedFor(p.plan, card.CardNum, 'defense') ? 'plan' : (kinds[0] ?? 'plan');

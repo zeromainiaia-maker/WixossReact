@@ -2087,6 +2087,8 @@ export function collectBanishTriggers(
         if (g.filter && !matchesFilter(hostCard, g.filter)) continue;
         for (const ab of g.abilities) {
           if (ab.effectType !== 'AUTO' || !ab.timing?.includes('ON_BANISH')) continue;
+          // 🆕2027-01-02＝効果の表にまだ付与ぶんが残っている（離場の前に作った表）なら、下の「1.」が拾う。🔴旧＝両方で拾って2回発動していた。
+          if ((effsOf(ctx, banishedCardNum) ?? []).some(e => e.effectId === ab.effectId)) continue;
           if (!mainPhaseGateOk(ab, ctx, banishedPlayerId)) continue;
           if (ab.activeCondition && !checkActiveCondition(ab.activeCondition, ownerAfter, otherAfter, isBanishedOwnerTurn, ctx.cardMap, banishedCardNum, undefined, undefined, ctx.turnPhase as TurnPhase)) continue;
           const frontNum = otherAfter.field.signi[2 - zi]?.at(-1); // 正面（前ゾーン 2-zi）の相手シグニ

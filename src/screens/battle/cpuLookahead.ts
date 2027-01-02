@@ -73,6 +73,8 @@ export interface LookaheadCtx {
   seenRefs?: string;
   /** 🆕2026-12-29＝グロウ用に残すエナ（任意のコスト・支払いのある肢で払うエナの選び方を本番と揃える）。 */
   energyReserve?: CpuInteractionCtx['energyReserve'];
+  /** 🆕2027-01-02＝その盤面でグロウ用に残すエナ（`energyReserve` が無いときに引く・`payReserveSim`）。 */
+  reserveFor?: (actor: PlayerState) => CpuInteractionCtx['energyReserve'];
   /** 🆕2026-12-28＝伏せた山の並びの何通り目か（「引いて残りは捨てる」手の比較用・省略＝0）。 */
   drawSample?: number;
   /** カード番号 → カード（instance ID でも引ける `InstanceMap` を渡す）。 */
@@ -431,7 +433,22 @@ function afterPendingAttack(cpu0: PlayerState, opp0: PlayerState, ctx: Lookahead
  * ⚠**除去圏（「パワー○以下」593効果）の閾値跨ぎは第2段**（未実装＝`S-10` の登録票③）。
  * ⚠**旧挙動は `CPU_POLICIES['legacy-power']` で再現できる**（A/B の A 側）。
  */
+/** 効果による敗北（勝利）の点。ほかのどの得損よりも大きい。 */
+const DEFEAT_SCORE = 1e9;
+
+/**
+ * 🆕2027-01-02＝**相手のアーツステップで使う採点の材料**。相手の番なので「このあと殴られて通るダメージ」をライフ1枚と同じ重みで数え、
+ *   ターン終了時に消える修正は消して見る。🔑アーツを使うかどうか（`cpuArts.defenseArtsGain`）と、使ったあとの選択・支払い
+ *   （`cpuInteractionRespond`）が**同じ1本**を使う＝🔴旧＝後者だけ普段の採点で、使うと決めたアーツの支払いを断って無駄にしていた。
+ */
+export function defenseScoringCtx(look: LookaheadCtx): LookaheadCtx {
+  const policy = look.policy ?? DEFAULT_CPU_POLICY;
+  return { ...look, isCpuTurn: false, expireTurnPowerMods: true, policy: { ...policy, boardWeights: { ...policy.boardWeights, turnDamage: policy.boardWeights.life } } };
+}
+
 export function evaluateBoard(cpu0: PlayerState, opp0: PlayerState, ctx0: LookaheadCtx): number {
+  // 🆕2027-01-02＝効果で敗北した盤面は、ほかの得があっても負け。🔴旧＝印を見ず、ライフ0で《幻竜　ダハーカ》を出して自分で負けていた。
+  if ((cpu0.defeated || opp0.defeated) && (ctx0.policy ?? DEFAULT_CPU_POLICY).defeatAware > 0) return cpu0.defeated ? -DEFEAT_SCORE : DEFEAT_SCORE;
   if (ctx0.goal) return ctx0.goal(cpu0, opp0) + evaluateBoard(cpu0, opp0, { ...ctx0, goal: undefined });
   // 🆕2026-12-29＝解決の途中で変わったレベル・カードを当てて採点する（`levelAware`）。
   const ctx = lookaheadView(ctx0, cpu0, opp0);
@@ -1065,7 +1082,9 @@ function answer(pending: PendingInteractionDef, ctx: ExecCtx, lctx: LookaheadCtx
   const opponentChooses = 'opponentResponds' in pending && pending.opponentResponds === true;
   const me = opponentChooses ? ctx.otherState : ctx.ownerState;
   const them = opponentChooses ? ctx.ownerState : ctx.otherState;
-  const ictx: CpuInteractionCtx = { cpuState: me, oppState: them, cardMap: lctx.cardMap, effectsOf: lctx.effectsOf, isCpuTurn: opponentChooses ? lctx.isCpuTurn === false : lctx.isCpuTurn, followUpCost, policy: lctx.policy };
+  const ictx: CpuInteractionCtx = { cpuState: me, oppState: them, cardMap: lctx.cardMap, effectsOf: lctx.effectsOf, isCpuTurn: opponentChooses ? lctx.isCpuTurn === false : lctx.isCpuTurn, followUpCost, policy: lctx.policy,
+    // 支払いが絡む対話だけ（予約の計算は盤面ごとに重い）。
+    energyReserve: !opponentChooses && (followUpCost || (pending.type === 'CHOOSE' && pending.options.some(o => o.costColors?.length))) ? simReserveOf(lctx, me) : undefined };
   switch (pending.type) {
     case 'SELECT_TARGET': {
       const heuristic = pickCpuTargets(pending, ictx);
@@ -1095,7 +1114,7 @@ function answer(pending: PendingInteractionDef, ctx: ExecCtx, lctx: LookaheadCtx
       if (bestMulti) return resumeChoose(bestMulti, pending, ctx);
       // 🆕2026-12-29＝「する」側が2つ以上あるときは、どれをするかを先に比べる（支払いのある肢も・`choiceAll`）。
       const accept = choiceAllOn(lctx) && !opponentChooses && !pending.multiSelect ? bestAcceptByLookahead(pending, ctx, lctx, followUpCost, choiceDepth) : null;
-      const picked = (accept && cpuPayForOption(pending.options.find(o => o.id === accept)!, { ...ictx, energyReserve: lctx.energyReserve })) || pickCpuChoice(pending, ictx);
+      const picked = (accept && cpuPayForOption(pending.options.find(o => o.id === accept)!, ictx)) || pickCpuChoice(pending, ictx);
       const id = picked[0] ?? '';
       const opt = pending.options.find(o => o.id === id);
       if (pending.leaveSubstituteAsk || pending.costlessOpponentChoice) return resumeChoose(id, pending, ctx);
@@ -1262,13 +1281,20 @@ const CHOICE_DEPTH = 2;
 
 const choiceAllOn = (lctx: LookaheadCtx) => (lctx.policy ?? DEFAULT_CPU_POLICY).choiceAll > 0;
 
+/**
+ * 🆕2027-01-02＝先読みの中で任意の支払いをするときに残すエナ（本番の応答 `cpuInteractionRespond` と同じ予約）。
+ * 🔴旧＝アーツを使うかの先読みだけ予約を知らず「払える」と読んで《停空飛翔》《イレイザー・スマッシュ》を使い、本番では予約のため断っていた。
+ */
+const simReserveOf = (lctx: LookaheadCtx, me: PlayerState): CpuInteractionCtx['energyReserve'] =>
+  lctx.energyReserve ?? ((lctx.policy ?? DEFAULT_CPU_POLICY).payReserveSim > 0 ? lctx.reserveFor?.(me) : undefined);
+
 /** 肢を1つ選んで解決する（支払いのある肢は本番と同じ選び方で払う・相手が選ぶ形は相手が払う）。払えなければ `null`。 */
 function resolveChoice(id: string, pending: Extract<PendingInteractionDef, { type: 'CHOOSE' }>, ctx: ExecCtx, lctx: LookaheadCtx): ExecResult | null {
   const opt = pending.options.find(o => o.id === id);
   if (!opt) return null;
   if (pending.leaveSubstituteAsk || pending.costlessOpponentChoice) return resumeChoose(id, pending, ctx);
   const paid = cpuPayForOption(opt, pending.opponentResponds
-    ? { cpuState: ctx.otherState, cardMap: lctx.cardMap } : { cpuState: ctx.ownerState, cardMap: lctx.cardMap, energyReserve: lctx.energyReserve });
+    ? { cpuState: ctx.otherState, cardMap: lctx.cardMap } : { cpuState: ctx.ownerState, cardMap: lctx.cardMap, energyReserve: opt.costColors?.length ? simReserveOf(lctx, ctx.ownerState) : undefined });
   if (!paid) return null;
   if (pending.opponentResponds) return resumeOpponentPayOptional(id, paid.slice(1), pending, ctx);
   return opt.costColors?.length || opt.coinCost ? resumeOptionalCost(id, paid.slice(1), pending, ctx) : resumeChoose(id, pending, ctx);

@@ -17,7 +17,7 @@ import {
   pickCpuSearch, pickCpuTargets, pickCpuVirusZone, picksTargetAtRandom, type CpuInteractionCtx,
 } from './cpuInteraction';
 import { declarationScalingCost } from './cpuDeclarationCost';
-import { isHandPick, pickCpuAcceptByLookahead, pickCpuChoiceByLookahead, pickCpuMultiChoiceByLookahead, pickCpuRearrangeByLookahead, pickCpuResponderChoiceByLookahead, pickCpuOptionalCostByLookahead, pickCpuTargetsByLookahead, pickCpuFieldSearchByLookahead, pickCpuSearchNoneByGoal, type LookaheadCtx } from './cpuLookahead';
+import { defenseScoringCtx, isHandPick, pickCpuAcceptByLookahead, pickCpuChoiceByLookahead, pickCpuMultiChoiceByLookahead, pickCpuRearrangeByLookahead, pickCpuResponderChoiceByLookahead, pickCpuOptionalCostByLookahead, pickCpuTargetsByLookahead, pickCpuFieldSearchByLookahead, pickCpuSearchNoneByGoal, type LookaheadCtx } from './cpuLookahead';
 import { pickPowerDownTarget } from './cpuPowerDownPlan';
 import { cpuAttackWinGoal, cpuWinGoal } from './cpuLethal';
 import type { ExecCtx } from '../../engine/effectExecutor';
@@ -202,7 +202,7 @@ export function decideCpuInteractionResponse(
     if (!goalDone) { goalDone = true; goalMemo = d.turnPhase === 'ATTACK_SIGNI' ? cpuAttackWinGoal(moveCtx(), pe.sourceCardNum) : cpuWinGoal(moveCtx()); }   // 先に印＝`moveCtx` が `lookLctx` を呼び直しても回らない
     return goalMemo;
   };
-  const lookLctx = (): LookaheadCtx => ({
+  const baseLctx = (): LookaheadCtx => ({
     cardMap: d.cardMap, effectsOf: id => d.effectsMap.get(id) ?? [], effectsMap: d.effectsMap,
     powersOf: (c, o) => calcFieldPowers(c, o, cpuTurn, d.effectsMap, d.cardMap, d.turnPhase ?? 'MAIN'),
     turnPhase: d.turnPhase ?? 'MAIN', isCpuTurn: cpuTurn, policy: d.policy,
@@ -212,6 +212,9 @@ export function decideCpuInteractionResponse(
     goal: cpuTurn && (d.turnPhase === 'ATTACK_ARTS' || d.turnPhase === 'ATTACK_SIGNI') && pe.sourcePlayerId === d.cpuPlayerId ? winGoal() : undefined,
     seenRefs: JSON.stringify([inter, resumeSourceCtx(pe).lastProcessedCards ?? [], pe.storedTargetCards ?? []]),
   });
+  // 🆕2027-01-02＝相手のアーツステップで使った CPU の効果は、使うと決めたときと同じ採点で答える（`defenseChoiceSame`）。
+  const defending = !cpuTurn && d.turnPhase === 'ATTACK_ARTS_OP' && pe.sourcePlayerId === d.cpuPlayerId && (d.policy ?? DEFAULT_CPU_POLICY).defenseChoiceSame > 0;
+  const lookLctx = (): LookaheadCtx => (defending ? defenseScoringCtx(baseLctx()) : baseLctx());
   // 🆕2026-12-19＝自分のメインフェイズの続きを読むための材料（召喚・【起】などの列挙は本番と同じ `cpuMoves`）。
   // 🆕2026-12-28（報告 7e2d30fa）＝グロウフェイズも（このあとメインフェイズがある）。🔴旧＝《コードピルルク・E》の【出】で3枚引けるのに、
   //   「手札が上限を超える」とだけ見て断っていた（場が空で、引いた札をこのあと出せる）。

@@ -4945,7 +4945,7 @@ export function execStubPart2(
       `次の自分ターン、レベル${fromLevelGIL}のセンタールリグは同一のルリグタイプのルリグへレベルを無視してグロウできる`));
   }
   if (stub.id === 'GROW_COST_SUBSTITUTE_TRASH_SIGNI') {
-    return done(addLog(ctx, '[グロウコスト代替: GROW_COST_SUBSTITUTE_TRASH_SIGNI]'));
+    return done(ctx);   // 宣言だけ（支払いの画面が処理する）＝ログは書かない
   }
   // コスト軽減系（engine: コスト計算システム未実装）
   // CONDITIONAL_COST_REDUCTION_BY_FIELD: 場の条件による使用コスト軽減の**宣言**。
@@ -4959,7 +4959,7 @@ export function execStubPart2(
   // ⚠実コストの軽減は `EffectCost.costReplacement`（`accumulate` つき）が持ち、UI 層はその payload
   //   だけを読む（§5.3 `O-86` でそう決めた）。live 3効果とも `costReplacement` は刻まれている。
   if (stub.id === 'CONDITIONAL_COST_REDUCTION_BY_FIELD') {
-    return done(addLog(ctx, '使用コストの軽減条件（実コストは使用時に costReplacement payload で適用済み）'));
+    return done(ctx);   // 宣言だけ＝ログは書かない
   }
   // CONDITIONAL_CARD_COST_BY_OPP_LRIG: 対戦相手のセンタールリグ色による基本コスト置換の**宣言**。
   // 🆕**§5.3 `O-60` 第48バッチ（2026-09-03）＝カード全文 regex を撤去した。**
@@ -4968,11 +4968,11 @@ export function execStubPart2(
   // ⚠実コストの置換は `src/data/keywordCosts.ts` の `parseCostReplacementTerms`（原文を読む唯一の場所）が
   //   `EffectCost.costReplacement` に刻み、UI 層はその payload だけを読む（§5.3 `O-86` でそう決めた）。
   if (stub.id === 'CONDITIONAL_CARD_COST_BY_OPP_LRIG') {
-    return done(addLog(ctx, '基本コストの置換条件（実コストは使用時に costReplacement payload で適用済み）'));
+    return done(ctx);   // 宣言だけ＝ログは書かない
   }
   if (stub.id === 'SPELL_COST_REDUCTION_BY_TRASH_COUNT' || stub.id === 'SPECIFIC_CARD_COST_REDUCE'
       || stub.id === 'ARTS_COST_REDUCTION_BY_COST_THRESHOLD') {
-    return done(addLog(ctx, `[コスト軽減: ${stub.id}]`));
+    return done(ctx);   // 宣言だけ＝ログは書かない
   }
   // REDUCE_PLAY_ABILITY_COST: 次の【出】能力コストを軽減。
   // 🆕**軽減する色と枚数は payload（`reduceNextOnPlayCost`）**（§5.3 `O-60` 第54バッチ・2026-09-03）。
@@ -4998,7 +4998,7 @@ export function execStubPart2(
       'このターン、対戦相手は手札から《ガードアイコン》を持つカードを追加で1枚捨てないかぎり【ガード】ができない'));
   }
   if (stub.id === 'GUARD_ALTERNATIVE_COST' || stub.id === 'OPTIONAL_TRADE_GUARD_SIGNI') {
-    return done(addLog(ctx, `[ガードコスト: ${stub.id}]`));
+    return done(ctx);   // 宣言だけ＝ログは書かない
   }
   // 選んだキーワード/保護能力付与（シグニ対象・SELECT_TARGET→CHOOSEインタラクション）
   // ※ SIGNI_GRANT_CHOSEN_ABILITY（WXK09-050＝表記パワー比較＋DOWN/BOUNCE 保護）は execStubPart1 の

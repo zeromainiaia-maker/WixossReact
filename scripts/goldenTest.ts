@@ -178,7 +178,7 @@ import { DISONA_CLASS_FILTER, cardLrigTypes, cardRestrictionLrigTypes, cardSigni
 import { ALL_SIGNI_CLASSES, cardClassMatches, signiClassNamesOf, signiClassesOf } from '../src/engine/cardClasses';
 import { findKeySlot, removeKeyToLrigTrash } from '../src/screens/battle/keyZone';
 import { clearZoneOnSigniLeave } from '../src/screens/battle/leaveFieldZone';
-import { applyLimitExcessTrash, limitExcessNeedsChoice, limitExcessReason, pickLimitExcessZone, planLimitExcess, settledLevelsOf, planRestrictionLoss } from '../src/screens/battle/limitExcess';
+import { applyLimitExcessTrash, limitExcessNeedsChoice, limitExcessReason, isLimitSettled, pickLimitExcessZone, planLimitExcess, settledLevelsOf, planRestrictionLoss } from '../src/screens/battle/limitExcess';
 import { deployLimitBlockReason, deployLimitLogMessage } from '../src/engine/deployLimit';
 import { centerLrigLevelOf, signiPlaceableByLevel } from '../src/engine/placeLevelGate';
 import { collectRiseBanishSubstitutes, isDamageUnreplaceable } from '../src/engine/effectEngine';
@@ -101793,7 +101793,7 @@ test('§5.7 S-29 宣言の帰結のコスト：払える対象だけを候補に
   const respondSrc = fs.readFileSync(join(root, 'src/screens/battle/cpuInteractionRespond.ts'), 'utf-8');
   ok(/followUpCost: declarationScalingCost\(/.test(respondSrc), '🔴本番の対象選択に帰結のコストを渡していない');
   const lookSrc = fs.readFileSync(join(root, 'src/screens/battle/cpuLookahead.ts'), 'utf-8');
-  ok(/declarationScalingCost\(effect\)/.test(lookSrc) && /followUpCost, policy: lctx\.policy \}/.test(lookSrc),
+  ok(/declarationScalingCost\(effect\)/.test(lookSrc) && /followUpCost, policy: lctx\.policy[ ,]/.test(lookSrc),
     '🔴探索の先読みに帰結のコストを渡していない（探索だけ別の対象を選ぶ）');
 
   // ── ⑤ 母集団の記録（増減は ratchet にしない＝新カードで増えるのが正常）──
@@ -118837,6 +118837,99 @@ asyncTest('2027-01-02 O-631 CPU：出現条件が《アタックフェイズア�
     { lrig: [AIYAI], lrigDeck: [SPRIDE], energy: YUGU, signi: [null, null, null] }, { signi: [null, null, null] },
     [{ steps: 1 }], { phase: 'MAIN' });
   ok(!spride(main.A), '🔴メインフェイズにスプライドを出した');
+});
+
+asyncTest('2027-01-02 CPU：自分で負ける手を選ばない・手札から戻せるライフは全部戻す・守りのアーツを使ってから支払いを断らない', async () => {
+  const sc = createBoardScene([...cardMap.values()], n => effectsMap.get(n));
+  const L4 = sc.plain(4), L3 = sc.plain(3), L1 = sc.plain(1);
+  // ① ライフ0で「あなたにダメージを与える」シグニを出さない（ライフがあるときは対象外＝ここでは見ない）。
+  const dahaka = await sc.scene({ lrig: ['WD15-001'], life: [], hand: ['WX14-056'], signi: [null, null, null] }, { signi: [L3, null, null] }, [{ steps: 3 }], { phase: 'MAIN' });
+  ok(!dahaka.A.defeated && !dahaka.logs.some(l => l.includes('の敗北')), `🔴ライフ0でダハーカを出して自分で負けた（${dahaka.logs.slice(-3).join(' / ')}）`);
+  // ② 同じくキーの【起】（相手のシグニをバニッシュし、自分にダメージ）。ライフ0なら使わない・ライフがあれば使ってよい。
+  const keyOf = (life: string[]) => sc.scene({ lrig: ['WD02-001'], life, signi: [L3, null, null], field: { key_piece: 'WXK11-014#900' } }, { signi: [null, null, L4], life: [L1, L1, L1] }, [{ steps: 4 }], { phase: 'ATTACK_ARTS' });
+  const key0 = await keyOf([]);
+  ok(!key0.logs.some(l => l.includes('あなたの敗北')), '🔴ライフ0でキーの【起】を使って自分で負けた');
+  // ③ 《炎魔の巨人　スルト》の【出】＝ライフをすべて手札に加えたら、同じ枚数を手札からライフに戻す。
+  const surt = await sc.scene({ life: [L1, L1, L1], hand: [L3, L3], energy: [L1, L1], signi: ['WXK08-028', null, null] }, {}, [{ push: 'WXK08-028-E2' }],
+    { answer: (pe, res) => res });
+  eq(surt.A.life_cloth.length, 3, '🔴スルトの【出】でライフを戻していない');
+  // ④ 守りのアーツの「《色》を支払ってもよい」を、次のグロウに残すエナのため払えないなら、アーツ自体を使わない。エナに余裕があれば使って払う。
+  const DEFENSE: [string, string, string, string, string][] = [
+    ['停空飛翔', 'WXK10-012', 'WDK08-Y03', 'WXK05-017', 'WD04-009'],
+    ['イレイザー・スマッシュ', 'WXK10-007', 'WDK11-004', 'WDK11-003', 'WD01-009'],
+  ];
+  for (const [name, arts, lrig, next, ena] of DEFENSE) {
+    const run = (n: number, policy?: CpuPolicy) => sc.scene({ signi: [L3, L3, L1], life: [L1, L1, L1] },
+      { state: { coins: 0 }, lrig: [lrig], lrigDeck: [arts, next], energy: Array(n).fill(ena), signi: [L1, null, L1] }, [{ steps: 4 }], { phase: 'ATTACK_ARTS_OP', ...(policy ? { policy } : {}) });
+    const usedIn = (logs: string[]) => logs.some(l => l.includes(`アーツを使用: ${name}`));
+    const tight = await run(1);
+    ok(!usedIn(tight.logs), `🔴${name}：払えないのに使った（${tight.logs.slice(0, 6).join(' / ')}）`);
+    const rich = await run(4);
+    ok(usedIn(rich.logs) && !rich.logs.some(l => l.includes('断る')), `🔴${name}：エナに余裕があるのに使わない・支払いを断った`);
+    const old = await run(1, CPU_POLICIES['legacy-v1128']);
+    ok(usedIn(old.logs) && old.logs.some(l => l.includes('断る')), `反転確認＝${name}：直す前の判断で無駄撃ちが起きない盤面になっている`);
+  }
+});
+
+asyncTest('2027-01-02 リミットが0より小さくなっても、シグニがいない場を「リミット超過」と数えない（効果の解決が止まらない）', async () => {
+  const sc = createBoardScene([...cardMap.values()], n => effectsMap.get(n));
+  const L1 = sc.plain(1);
+  const LV0 = [...cardMap.values()].find(c => c.Type === 'ルリグ' && c.Level === '0' && c.Limit === '0')!.CardNum;
+  const run = (signi: (string | null)[]) => sc.scene({ lrig: [LV0], signi, field: { key_piece: 'WXK11-013' }, hand: [], deck: [L1, L1, L1] }, { lrig: [LV0], signi: [null, null, null] }, [{ push: 'WD01-009-E1' }, { steps: 2 }]);
+  const empty = await run([null, null, null]);
+  for (const [me, op] of [[empty.A, empty.B], [empty.B, empty.A]] as const) {
+    const plan = planLimitExcess({ owner: me, opponent: op, cardMap, effectsMap, isOwnerTurn: true });
+    eq(plan.limit, -1, '前提＝レベル0のルリグのリミットが－1になる');
+    eq(plan.excess, 0, '🔴シグニがいないのに1超過と数えた');
+    eq(isLimitSettled(plan), true, '🔴落とす札が無いのに片付け待ちになった');
+  }
+  // シグニがいれば今までどおり超過。
+  const one = { ...empty.A, field: { ...empty.A.field, signi: [[L1], null, null] } } as PlayerState;
+  eq(planLimitExcess({ owner: one, opponent: empty.B, cardMap, effectsMap, isOwnerTurn: true }).excess, 1, 'レベル1のシグニは超過のまま');
+});
+
+asyncTest('2027-01-02 【アクセ】で得た「バニッシュされたとき」は1回だけ発動する（バトル・相手の効果の両方）', async () => {
+  const sc = createBoardScene([...cardMap.values()], n => effectsMap.get(n));
+  const L1 = sc.plain(1), L4 = sc.plain(4);
+  // 自分の＜調理＞（ミカジャが付いている）が相手のターンにバニッシュされたら、正面にいたシグニをバニッシュする。
+  const HOST = 'WX20-071', ACCE = 'WX18-076';
+  const count = (logs: string[]) => logs.filter(l => /の付与【自】（バニッシュ時）|の【バニッシュ時】効果/.test(l)).length;
+  const field = { signi_acce: [ACCE, null, null] };
+  // ① 相手の効果（《プリズムの火柱》＝パワー10000以下をバニッシュ）
+  const byEffect = await sc.scene({ signi: [L1, null, L4] }, { signi: [HOST, null, null], field }, [{ push: 'WX01-074-E1' }, { steps: 3 }]);
+  ok(byEffect.B.field.signi[0] === null || !byEffect.B.field.signi[0]?.length, `前提＝効果でバニッシュされる（${byEffect.logs.slice(0, 8).join(' / ')}）`);
+  eq(count(byEffect.logs), 1, `🔴効果でのバニッシュ＝${byEffect.logs.join(' / ')}`);
+  ok(!byEffect.A.field.signi[2]?.length, '正面にいたシグニがバニッシュされていない');
+  // ② バトル
+  const byBattle = await sc.scene({ signi: [null, null, L4] }, { signi: [HOST, null, null], field }, [{ atk: 2 }, { steps: 3 }], { phase: 'ATTACK_SIGNI' });
+  eq(count(byBattle.logs), 1, `🔴バトルでのバニッシュ＝${byBattle.logs.join(' / ')}`);
+  ok(!byBattle.A.field.signi[2]?.length, '正面にいたシグニがバニッシュされていない（バトル）');
+});
+
+asyncTest('2027-01-02 《ゲット・ゲート》＝支払ったエナの色の種類だけ、その色のシグニを手札に加える', async () => {
+  const sc = createBoardScene([...cardMap.values()], n => effectsMap.get(n));
+  const lv2 = (c: string) => [...cardMap.values()].find(x => x.Type === 'シグニ' && x.Color === c && x.Level === '2')!.CardNum;
+  const run = (ena: string[]) => sc.scene({ hand: ['WX04-063'], energy: ena.map(lv2), deck: ['緑', '白', '赤', '青', '黒', '白', '赤'].map(lv2) }, {}, [{ spell: 0, cost: [0, 1, 2] }]);
+  const three = await run(['白', '赤', '青']);
+  eq(three.A.hand.map(h => cardMap.get(h.split('#')[0])!.Color).sort().join(), ['白', '赤', '青'].sort().join(), '🔴3色なら3枚');
+  eq(three.A.energy.length, 0, '払ったエナが残っている');
+  eq((await run(['白', '白', '赤'])).A.hand.length, 2, '🔴同じ色は1種類と数える');
+});
+
+asyncTest('2027-01-02 ログ：開発用の語を出さない・付与する相手がいない耐性・同じ札の公開を2回書かない', async () => {
+  const sc = createBoardScene([...cardMap.values()], n => effectsMap.get(n));
+  const L3 = sc.plain(3), L1 = sc.plain(1);
+  const grow = await sc.scene({ signi: [L3, null, null] }, {}, [{ push: 'WX08-017-E1' }]);
+  ok(!grow.logs.some(l => l.startsWith('に効果耐性')), '🔴付与したシグニの名前が無い');
+  for (const id of ['WX03-002-E1', 'WX12-049-E1', 'WX16-006-E1']) {
+    const r = await sc.scene({ signi: [L3, null, null] }, { signi: [L3, null, null] }, [{ push: id }]);
+    ok(!r.logs.some(l => /payload|[A-Z]{3,}_[A-Z]/.test(l)), `🔴${id}: 開発用の語がログに出た`);
+  }
+  const zone = await sc.scene({ deck: [L1, L1, L3] }, {}, [{ push: 'WXK10-004-E1' }]);
+  ok(zone.logs.some(l => l.includes('チェックゾーンのカードは移動しない')), '🔴領域の名前が開発用の語のまま');
+  const sen = await sc.scene({ deck: ['WD01-009', L1, L1] }, { signi: ['WD02-009', null, null] }, [{ push: 'WXK05-030-E1' }]);
+  const shown = sen.logs.filter(l => l.endsWith('を公開'));
+  eq(new Set(shown).size, shown.length, '🔴同じ札の公開を2回書いた');
 });
 
 void (async () => {

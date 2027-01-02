@@ -128,7 +128,7 @@ export function createBoardScene(cards: CardData[], effectsOf: (num: string) => 
           else if ('piece' in act) await performKeyPiece(byNum.get(act.piece)!, new Set(), { ...seat, energyPayPool: [], coinNeeded: 0,
             growForMayu: (c: any, idx: any, opt: any) => performGrow(c, idx, opt, { ...seat, energyPayPool: [], onCostOnPlay: 'auto' }, ctx) }, ctx);
           else if ('spell' in act) {
-            const energyPayPool = r[key].energy.map((c: string, i: number) => ({ cardNum: c, num: c, source: 'energy', kind: 'energy', index: i, instanceId: c }));
+            const energyPayPool = r[key].energy.map((c: string, i: number) => ({ cardNum: c, origin: 'energy', energyIndex: i }));
             await performSpell(byNum.get(baseOf(r[key].hand[act.spell]))!, { costIndices: new Set(act.cost ?? []), handIdx: act.spell },
               { ...seat, energyPayPool, blockedSelf: calcContinuousBlockedActions(r[key], r[other], row.active_user_id === id, ctx.effectsMap, ctx.cardMap).forSelf, enaAllMulti: false, enaMultiStripped: isEnaMultiStripped(r[key], r[other], row.active_user_id === id, ctx.effectsMap, ctx.cardMap) }, ctx);
           } else if ('resona' in act) {

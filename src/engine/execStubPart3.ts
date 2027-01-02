@@ -182,7 +182,7 @@ export function execStubPart3(
   // 表示: ENERGY_SUBSTITUTE_TRASH_SIGNI: エナコストを支払う代わりに、エナゾーンからシグニをトラッシュに置いて支払う
   if (stub.id === 'ENERGY_COLOR_SUBSTITUTE_TRASH' || stub.id === 'ENERGY_SUBSTITUTE_TRASH_SIGNI'
       || stub.id === 'ENERGY_SUBSTITUTE_TRASH_KEY' || stub.id === 'ENERGY_SUBSTITUTE_WHITE_TRASH_SIGNI') {
-    return done(addLog(ctx, `[エナ代替: ${stub.id}（UIで処理済み）]`));
+    return done(ctx);   // 宣言だけ（支払いの画面が処理する）＝ログは書かない
   }
   // CLASS_CHANGE: シグニのクラスを一時変更
   // 🆕**§5.3 `O-60` 第18バッチ（2026-09-03）＝中身は payload（`classChange`）で受け取る。**
@@ -1099,7 +1099,7 @@ export function execStubPart3(
   // 表示: OPP_LRIG_ATTACK_COST: 対戦相手は《無》を支払わないかぎりルリグでアタックできない
   if (stub.id === 'FIRST_SPELL_COST_UP' || stub.id === 'OPP_LRIG_ATTACK_COST'
       || stub.id === 'ARTS_COLORLESS_MUST_PAY_CENTER_COLOR') {
-    return done(addLog(ctx, `[コストアップ/制限: ${stub.id}]`));
+    return done(ctx);   // 宣言だけ＝ログは書かない
   }
   // MOVE_TO_ATTACKER_FRONT: 相手シグニアタック時、正面が空なら自分をそのアタッカーの正面ゾーンに移動（してもよい）。実装済み（stub.value 優先、なければ attacked_signi_ids から動的特定）
   if (stub.id === 'MOVE_TO_ATTACKER_FRONT') {

@@ -11121,7 +11121,7 @@ function execGrantProtection(a: GrantProtectionAction, ctx: ExecCtx): ExecResult
     };
     const applied = applyActiveFieldGrant(target, { kind: 'keyword', keyword, filter: a.subjectFilter }, ctx);
     if (applied.applied) {
-      return done(addLog(applied.ctx, `対象集合に効果耐性（${protectionFromJa(a.from)}）を付与`));
+      return done(addLog(applied.ctx, `条件に合うシグニに効果耐性（${protectionFromJa(a.from)}）を付与`));
     }
   }
   // 発生源が場にいない等、動的宣言を保持できない異常系だけは解決時点の集合へ fail-safe 付与する。
@@ -11145,8 +11145,8 @@ function execGrantProtection(a: GrantProtectionAction, ctx: ExecCtx): ExecResult
       const own: Owner = tsOwner === 'any' ? sideOfFieldCard(n, cur) : tsOwner;
       cur = setOwnerState(own, withProtectionGrant(ownerState(own, cur), [n], a, ctx), cur);
     }
-    return addLog(cur,
-      `${selected.map(n => cardOf(cur.cardMap, n)?.CardName ?? n).join('・')}に効果耐性（${protectionFromJa(a.from)}）を付与`);
+    return addLog(cur, selected.length === 0 ? '効果耐性を得るシグニがいない'
+      : `${selected.map(n => cardOf(cur.cardMap, n)?.CardName ?? n).join('・')}に効果耐性（${protectionFromJa(a.from)}）を付与`);
   };
 
   // 「そのレゾナ」＝出現条件支払いトリガーが保持した、今出たレゾナへ直接付与。
@@ -15362,7 +15362,7 @@ function executeActionInner(actionIn: EffectAction, ctx: ExecCtx): ExecResult {
       const newZMI: PlayerState = zmi.startsNextTurn
         ? { ...sZMI, opp_move_immunity_next_turn: [...(sZMI.opp_move_immunity_next_turn ?? []), entryZMI] }
         : { ...sZMI, opp_move_immunity: [...(sZMI.opp_move_immunity ?? []), entryZMI] };
-      const ZONE_JA_ZMI: Record<string, string> = { hand: '手札', energy: 'エナゾーン', deck: 'デッキ', trash: 'トラッシュ', life: 'ライフクロス', lrig_deck: 'ルリグデッキ', lrig_trash: 'ルリグトラッシュ' };
+      const ZONE_JA_ZMI: Record<string, string> = { hand: '手札', energy: 'エナゾーン', deck: 'デッキ', trash: 'トラッシュ', life: 'ライフクロス', lrig_deck: 'ルリグデッキ', lrig_trash: 'ルリグトラッシュ', check: 'チェックゾーン' };
       const zonesJaZMI = zmi.zones.map(z => ZONE_JA_ZMI[z] ?? z).join('と');
       return done(addLog(setOwnerState(tgtOwnerZMI, newZMI, ctx),
         `${zmi.startsNextTurn ? '次の対戦相手のターンの間' : zmi.turns >= 2 ? 'このターンと次のターンの間' : 'このターン'}、対戦相手の効果によって${zonesJaZMI}のカードは移動しない`));

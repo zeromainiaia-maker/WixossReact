@@ -696,6 +696,7 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
   // 🆕§5.7 `S-9`＝席ごとのポリシー（無ければ既定）＝盤面の採点・閾値はここから流す。
   const cpuPolicy = d.policy ?? DEFAULT_CPU_POLICY;
   const cpuLookahead: LookaheadCtx = {
+    reserveFor: s => withEnaPayRank(cpuGrowReserveFor(s), cpuPlan),
     cardMap: battleCardMap,
     effectsOf: id => effectsMap.get(id) ?? [],
     effectsMap,

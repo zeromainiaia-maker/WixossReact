@@ -206,7 +206,9 @@ export function planLimitExcess(p: {
     return [zi, signiLimitCost(leveledMap.get(top) ?? leveledMap.get(baseNum(top)), lv)] as const;
   }));
   const total = [...costs.values()].reduce((sum, c) => sum + c, 0);
-  const excess = Number.isFinite(limit) ? Math.max(0, total - limit) : 0;
+  // 🆕2027-01-02＝リミットは0より小さいと数えない（レベル0のルリグ＋《因果の均衡　ウルトゥムＶＳリワト》の－1）。
+  //   🔴旧＝シグニが1体もいなくても「1超過」＝落とす札が無いまま片付けを待ち、効果の解決も選択の窓も先へ進めなかった。
+  const excess = Number.isFinite(limit) ? Math.max(0, total - Math.max(0, limit)) : 0;
   // ⚠体数はシグニゾーンだけで数える（配置ゲート `deployLimitBlockReason` の COUNT_LIMIT と同じ式）。
   const countCap = deployCountCap({ placingState: owner, opponentState: opponent, cardMap, effectsMap, isPlacingOwnerTurn: p.isOwnerTurn });
   const countExcess = countCap === undefined ? 0 : Math.max(0, levels.size - countCap);
