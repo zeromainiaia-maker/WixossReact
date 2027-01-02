@@ -26,7 +26,7 @@
  *   ⇒ 解凍すると**効果ごと消える**ので触らない。`manualEffects.ts` へ移すのが筋（`O-39` と同型）。
  *
  * ## 使い方
- *   npx tsx scripts/censusOrphanManual.ts              … サマリ＋明細（docs/_census_orphan_manual.txt）
+ *   npx tsx scripts/censusOrphanManual.ts              … サマリ＋明細（docs/generated/_census_orphan_manual.txt）
  *   npx tsx scripts/censusOrphanManual.ts --list A     … その分類の effectId だけを列挙（採用の入力）
  *   npx tsx scripts/censusOrphanManual.ts --id <効果ID> … 1件の live/fresh 完全 diff
  *   npx tsx scripts/censusOrphanManual.ts --unfreeze A          … A を機械的に解凍（分類は実行時に測り直す）
@@ -139,7 +139,7 @@ const byClsIds = (c: Row['cls']): string[] => rowsOut.filter(r => r.cls === c).m
 // 由来の原文ブロック（`build:effects` が出す effectId → 原文）。無ければ空で続行する。
 const srcText = new Map<string, string>();
 try {
-  const j = JSON.parse(readFileSync(join(root, 'docs', '_effect_srctext.json'), 'utf-8')) as Record<string, string>;
+  const j = JSON.parse(readFileSync(join(root, 'docs', 'generated', '_effect_srctext.json'), 'utf-8')) as Record<string, string>;
   for (const [k, v] of Object.entries(j)) srcText.set(k, v);
 } catch { /* 無ければ原文列は空 */ }
 
@@ -234,7 +234,7 @@ for (const c of ['A', 'B', 'C', 'D'] as const) {
   for (const r of rs) out.push(`  ${r.effectId}`);
   out.push('');
 }
-writeFileSync(join(root, 'docs', '_census_orphan_manual.txt'), out.join('\n'), 'utf-8');
+writeFileSync(join(root, 'docs', 'generated', '_census_orphan_manual.txt'), out.join('\n'), 'utf-8');
 
 console.log('===== live 限定 MANUAL スタンプ（§5.3 O-133）=====');
 console.log(`  live の MANUAL/PARTIAL 効果          : ${totalManual}`);
@@ -244,5 +244,5 @@ console.log(`    A 解凍候補（live == fresh）        : ${byCls('A').length}
 console.log(`    B 要レビュー（実体が違う）          : ${byCls('B').length}   ⚠一括で AUTO へ落とさない`);
 console.log(`    C fresh 無し（parser が出さない）   : ${byCls('C').length}   ⚠解凍すると効果ごと消える`);
 console.log(`    D 生成元あり（build 後の fixer）    : ${byCls('D').length}   ＝凍っていない（毎回生成し直される）`);
-console.log('明細: docs/_census_orphan_manual.txt');
+console.log('明細: docs/generated/_census_orphan_manual.txt');
 console.log('⚠ゲートではない。1件の内訳は --id <効果ID>、採用の入力は --list A。');

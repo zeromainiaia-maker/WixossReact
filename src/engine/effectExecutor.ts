@@ -14042,7 +14042,7 @@ function o535AutoResolveDeclared(result: ExecResult, ctx: ExecCtx): ExecResult {
  *
  * 🔴**なぜ funnel を作ったか**＝`energy: [...state.energy, …]` は engine だけで **69箇所**ある。
  *   そこへ1行ずつ記録を足す形は、この repo が何度も踏んだ「**同じ式を2箇所以上に書く**」型
- *   （[DRIVE_TRAPS.md](../../docs/DRIVE_TRAPS.md) の冒頭＝台帳の書き漏れが3種類に割れていた実例）そのもの。
+ *   （[DRIVE_TRAPS.md](../../docs/guides/DRIVE_TRAPS.md) の冒頭＝台帳の書き漏れが3種類に割れていた実例）そのもの。
  *   ⇒ **全アクションが必ず通る `executeAction` の入口で before/after を差分する**（記録の式は1つだけ）。
  * ⚠**`executeAction` は入れ子で呼ばれる**（`SEQUENCE` の各ステップ）＝外側も内側の追加を「新規」と見るので、
  *   `recordEnergyPlacements` 側で**エントリ単位の重複除去**をしている（`energyPlacement.ts` の近似の項）。

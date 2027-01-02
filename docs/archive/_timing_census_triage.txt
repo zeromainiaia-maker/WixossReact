@@ -1,6 +1,6 @@
 # timing センサス残クラスタの振り分け台帳（2026-07-17・Sonnet・PLAN §3 補欠(a)）
 #
-# 目的＝docs/_timing_census.txt の各クラスタについて、engine に該当timingの収集関数（collector）が
+# 目的＝docs/generated/_timing_census.txt の各クラスタについて、engine に該当timingの収集関数（collector）が
 # 既に存在するかを機械照合し、「Opusタスク16（parser regex 1本で直る＝parser語彙のみ不足）」と
 # 「§6.3送り（収集関数/filter軸が無く新規機構が要る）」に仕分ける。
 #

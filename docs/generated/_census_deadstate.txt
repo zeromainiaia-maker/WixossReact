@@ -6,25 +6,25 @@ PlayerState のキー: 472
 
 
 ## 参考：書き込みの多い順（上位40）
-  2316 読 / 134 書  energy
-  2030 読 /  97 書  deck
-  2715 読 /  93 書  hand
-  2263 読 /  90 書  trash
-  5206 読 /  85 書  field
-   370 読 /  43 書  lrig_deck
-   300 読 /  37 書  lrig_trash
+  2319 読 / 134 書  energy
+  2051 読 /  97 書  deck
+  2717 読 /  93 書  hand
+  2264 読 /  90 書  trash
+  5209 読 /  85 書  field
+   372 読 /  43 書  lrig_deck
+   301 読 /  37 書  lrig_trash
     66 読 /  31 書  temp_power_mods
    174 読 /  26 書  coins
-   382 読 /  23 書  actions_done
+   383 読 /  23 書  actions_done
    307 読 /  21 書  life_cloth
    136 読 /  19 書  blocked_actions
     10 読 /  16 書  pending_banish_substitute
      5 読 /  14 書  banish_substitute_choice
    127 読 /  12 書  keyword_grants
      2 読 /  12 書  self_optional_effect_taken
-     7 読 /  12 書  declared_modes
+     8 読 /  12 書  declared_modes
     11 読 /  11 書  pending_crash_source_card_nums
-     6 読 /  11 書  is_betting_this_effect
+     7 読 /  11 書  is_betting_this_effect
      4 読 /  11 書  cancel_current_signi_attack
     27 読 /  10 書  pending_crashed_cards
      8 読 /  10 書  crash_source_card_num
@@ -36,13 +36,13 @@ PlayerState のキー: 472
      9 読 /   8 書  pending_crash_causes
      1 読 /   8 書  draw_limit
     10 読 /   8 書  signi_color_overrides
-     4 読 /   8 書  declared_mode_targets
+     5 読 /   8 書  declared_mode_targets
      1 読 /   8 書  signi_attack_cancelled_by_own
     15 読 /   7 書  story_overrides
      5 読 /   7 書  crash_cause
      3 読 /   7 書  crash_to_trash_instead
      2 読 /   7 書  turn_end_energy_trash_targets
      4 読 /   7 書  next_spell_cost_reduction
-     9 読 /   7 書  declared_spell_targets
-     4 読 /   7 書  bet_coins_paid
+    10 読 /   7 書  declared_spell_targets
+     5 読 /   7 書  bet_coins_paid
      3 読 /   7 書  no_damage_current_signi_attack

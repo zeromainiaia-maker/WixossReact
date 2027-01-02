@@ -1,7 +1,7 @@
 /**
  * behaviorAudit.ts — 挙動トレース監査（Behavior Audit）基盤
  *
- * 方針（docs/BEHAVIOR_AUDIT.md）: JSON を読むのをやめ、engine で効果を実際に実行し
+ * 方針（docs/guides/BEHAVIOR_AUDIT.md）: JSON を読むのをやめ、engine で効果を実際に実行し
  *   「実行前→後の盤面差分＋engineログ」を原文と並べて人間が目視照合する。LLM不使用・決定論・無料。
  *
  * 中核:
@@ -16,7 +16,7 @@
  * 使い方:
  *   npx tsx scripts/behaviorAudit.ts --id WX25-P2-030        # 1カードのトレースを表示
  *   npx tsx scripts/behaviorAudit.ts --set WXDi-P02 --limit 20
- *   npx tsx scripts/behaviorAudit.ts --queue > docs/_behavior_queue.txt   # 要レビュー・キュー抽出
+ *   npx tsx scripts/behaviorAudit.ts --queue > docs/generated/_behavior_queue.txt   # 要レビュー・キュー抽出
  */
 import { isPrivateLogLine } from '../src/engine/hiddenInfo';
 import * as effectEngineAll from '../src/engine/effectEngine';
@@ -51,7 +51,7 @@ import { cardCsvRelPaths } from './cardDataFiles.mjs';   // 🆕2026-10-01 カ�
 // 🆕🔴**乱数を固定する**（2026-09-20・`S-9` の簿記中に発覚）＝この監査基盤は冒頭に「決定論」と書いてあるのに
 //   **`setRngSeed` を一度も呼んでいなかった**＝`src/engine/rng.ts` の既定は `Math.random`（`C-1` の契約）なので、
 //   **デッキをシャッフルする効果のトレースが毎回変わる**。
-//   ⇒ `docs/_census_trace_invariants.txt` が**ソースを1行も変えていない回でも差分を出し**（実測＝commit `b2c5292f0`＝
+//   ⇒ `docs/generated/_census_trace_invariants.txt` が**ソースを1行も変えていない回でも差分を出し**（実測＝commit `b2c5292f0`＝
 //   docs だけのバッチで18行動いた）、**本物の退化を差分ノイズから見分けられなくなっていた**。
 //   ⚠ゲートは I1（カード保存則）だけなので緑のまま通っていた。
 setRngSeed(20260920);
@@ -142,7 +142,7 @@ const BOARD_PATCHES: Record<string, BoardPatch> = argVal('--board-patch')
 let patchDeclareName: string | undefined;
 let patchChoose: string[] = [];
 const HTML = args.includes('--html');
-const HTML_OUT = argVal('--html-out') ?? 'docs/behavior_audit';
+const HTML_OUT = argVal('--html-out') ?? 'docs/generated/behavior_audit';
 const STEP_CAP = 200;
 
 // ── データ読み込み（smokeTest と同じ）──
@@ -1409,10 +1409,10 @@ function traceEffect(num: string, effIn: CardEffect, variant: Variant = 'base'):
   return { card: num, name, effectId: (eff.effectId as string) ?? '?', type, status: out.status, detail: out.detail, diff: out.diff, logs: out.logs, choices, board, ...(PROMPTS ? { prompts: promptLog } : {}), ...(seen ? { seen } : {}) };
 }
 
-// 逆翻訳シート（既存 docs/decompile_sheet*.txt）から該当行を引く
+// 逆翻訳シート（既存 docs/decompile/decompile_sheet*.txt）から該当行を引く
 const decompLines = new Map<string, string>();
 for (let s = 1; s <= 10; s++) {
-  const p = join(root, `docs/decompile_sheet${s}.txt`);
+  const p = join(root, `docs/decompile/decompile_sheet${s}.txt`);
   if (!fs.existsSync(p)) continue;
   for (const line of fs.readFileSync(p, 'utf-8').split(/\r?\n/)) {
     const m = line.match(/^\s{2,}([A-Za-z0-9-]+-(?:E\d+|BURST|SONG|G|[A-Z]+)):\s*(.*)$/);

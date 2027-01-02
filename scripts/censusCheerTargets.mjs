@@ -1,5 +1,5 @@
 // チアゾーンの対象センサス（§5.3 `O-538` 段階5・2026-10-01新設）
-//   実行: npm run census:cheer                                  （トレース生成 → 集計。明細 docs/_census_cheer_targets.txt）
+//   実行: npm run census:cheer                                  （トレース生成 → 集計。明細 docs/generated/_census_cheer_targets.txt）
 //         node scripts/censusCheerTargets.mjs --traces <traces.json>      （生成済みのトレースを使う）
 //         node scripts/censusCheerTargets.mjs --traces <…> --show <アクション型> [N]   （標本の差分を並べる）
 //
@@ -109,7 +109,7 @@ for (const t of [...allTypes].sort((a, b) => (miss.get(b)?.length ?? 0) - (miss.
   lines.push(`${t}\t${miss.get(t)?.length ?? 0} / ${ok.get(t)?.length ?? 0}\t${(miss.get(t) ?? []).slice(0, 4).join(' ')}`);
 }
 if (broken.length) { lines.push(''); lines.push('## カード保存則の違反'); lines.push(...broken); }
-fs.writeFileSync('docs/_census_cheer_targets.txt', lines.join('\n'));
+fs.writeFileSync('docs/generated/_census_cheer_targets.txt', lines.join('\n'));
 console.log(lines.slice(0, 5).join('\n'));
 console.log('上位の型:'); for (const [t, ids] of sortDesc(miss).slice(0, 12)) console.log(`  ${t}\t${ids.length}`);
-console.log('明細 → docs/_census_cheer_targets.txt');
+console.log('明細 → docs/generated/_census_cheer_targets.txt');

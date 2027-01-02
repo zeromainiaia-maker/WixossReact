@@ -13,7 +13,7 @@
  *   ④（較正の前後で高シグナル id 集合を機械差分し「消えた分＝目視した分／新規流入0」を確認）は必ず人がやる。
  * ⚠**排他（そのカテゴリだけで高シグナル）な効果しか数えない**＝他カテゴリと重複している効果は
  *   そこを直しても総数が減らないので、較正の候補としては数えない。
- * ⚠**事前に `npm run census` を回して `docs/_vocab_census.txt` を最新にすること。**
+ * ⚠**事前に `npm run census` を回して `docs/generated/_vocab_census.txt` を最新にすること。**
  */
 import fs from 'fs';
 import path from 'path';
@@ -24,10 +24,10 @@ for (const f of fs.readdirSync(DATA_DIR).filter(n => n.startsWith('effects_') &&
   const j = JSON.parse(fs.readFileSync(path.join(DATA_DIR, f), 'utf8'));
   for (const arr of Object.values(j)) for (const e of arr) if (!(e.effectId in byEid)) byEid[e.effectId] = e;
 }
-const src = JSON.parse(fs.readFileSync('docs/_effect_srctext.json', 'utf8'));
+const src = JSON.parse(fs.readFileSync('docs/generated/_effect_srctext.json', 'utf8'));
 
-// docs/_vocab_census.txt の「### 高シグナル（対応語彙なし）」節だけを読む
-const lines = fs.readFileSync('docs/_vocab_census.txt', 'utf8').split(/\r?\n/);
+// docs/generated/_vocab_census.txt の「### 高シグナル（対応語彙なし）」節だけを読む
+const lines = fs.readFileSync('docs/generated/_vocab_census.txt', 'utf8').split(/\r?\n/);
 let cat = null, mode = null;
 const cats = {};          // カテゴリ → [effectId…]
 const catsOf = {};        // effectId → Set<カテゴリ>

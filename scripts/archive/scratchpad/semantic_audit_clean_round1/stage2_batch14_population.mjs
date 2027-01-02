@@ -2,7 +2,7 @@ import { readFileSync, writeFileSync } from 'fs';
 const files=['effects_misc','effects_WX','effects_WX24_26','effects_WXDi','effects_WXK'];
 const live={};
 for(const f of files){const j=JSON.parse(readFileSync(`public/data/${f}.json`,'utf8'));for(const es of Object.values(j))for(const e of es)live[e.effectId]=e;}
-const src=JSON.parse(readFileSync('docs/_effect_srctext.json','utf8'));
+const src=JSON.parse(readFileSync('docs/generated/_effect_srctext.json','utf8'));
 // 「場に〈X〉がある(かぎり|場合)」を表しうる語彙を全部（§3-3‴＝1表現で数えない）
 const FIELD_COND=/HAS_CARD_IN_FIELD|FIELD_CLASS_COUNT|ALL_FIELD_SIGNI_MATCH|HAS_KEY_IN_FIELD|FIELD_SIGNI_COUNT|FIELD_SIGNI_POWER_COUNT|COUNT_THRESHOLD|NO_COMMON_COLOR_AMONG_FIELD_SIGNI|FIELD_LRIGS_SHARE_COLOR|FIELD_LRIGS_HAVE_COLORS|FIELD_HAS_GATE|SAME_ZONE_HAS_GATE|LRIG_STORY|HAS_BOND/;
 const re=/(あなた|対戦相手)の場に(?:ある)?([^、。]{0,30}?)(?:シグニ|ルリグ|カード)が?[^、。]{0,12}?(ある|いる)(かぎり|場合)/;

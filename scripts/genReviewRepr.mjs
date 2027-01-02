@@ -1,20 +1,20 @@
 /**
  * genReviewRepr.mjs
- * docs/decompile_sheet*.txt を groupSimilar と同じロジックで正規化グループ化し、
+ * docs/decompile/decompile_sheet*.txt を groupSimilar と同じロジックで正規化グループ化し、
  * 各グループの「代表1枚（先頭カード）」の原文と逆翻訳だけを並べた要約を出力する。
  *
  * groupSimilar.mjs（grouped_all.txt）はグループ内全カードを列挙するのに対し、
  * 本スクリプトは代表1枚のみを示す軽量レビュー用ビュー。
  *
- * 出力: docs/_review_repr.txt
+ * 出力: docs/decompile/_review_repr.txt
  * 使い方: node scripts/genReviewRepr.mjs
  */
 import { readFileSync, writeFileSync, readdirSync } from 'fs';
 import { join } from 'path';
 
-const outPath = process.argv[2] ?? 'docs/_review_repr.txt';
-const text = readdirSync('docs').filter(f => /^decompile_sheet\d+\.txt$/.test(f))
-  .map(f => readFileSync(join('docs', f), 'utf-8')).join('\n');
+const outPath = process.argv[2] ?? 'docs/decompile/_review_repr.txt';
+const text = readdirSync('docs/decompile').filter(f => /^decompile_sheet\d+\.txt$/.test(f))
+  .map(f => readFileSync(join('docs/decompile', f), 'utf-8')).join('\n');
 
 // UTF-16 混入検出（PowerShell の > で decompile シートを書くと UTF-16LE になり下流が静かに壊れる）
 if (text.includes(String.fromCharCode(0))) {

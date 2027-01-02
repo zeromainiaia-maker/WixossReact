@@ -1,4 +1,4 @@
-入力: docs/decompile_sheet*.txt(全シート)
+入力: docs/decompile/decompile_sheet*.txt(全シート)
 効果ありカード数: 5986
 抽出した効果文(のべ): 15876 / ユニーク文型: 8596
 2枚以上にまとまる文型: 1359  (カバー 4652枚)

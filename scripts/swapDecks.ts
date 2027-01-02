@@ -9,7 +9,7 @@
  *   → <out>/decks_swap.json・<out>/pairs.json・<out>/placed.txt（入れた未使用カード。次の巡の `--done` に渡す）
  *   ⇒ npm run selfplay:inv -- --deck-dir <out> --pairs-file <out>/pairs.json --jobs 8 …
  *
- * ■ 方針（`docs/deck_building_guide.txt`・`docs/lrig_classes.txt`）
+ * ■ 方針（`docs/lists/deck_building_guide.txt`・`docs/lists/lrig_classes.txt`）
  *   - 種族＝レガシー・キーは `lrig_classes.txt` に書かれた種族か、骨組みのデッキの中心の種族。ディーバは骨組みの中心の種族。
  *   - スペル・アーツは、テキストに種族が書かれていたら、その種族を使うデッキにだけ入れる。
  *   - 名前で参照する相方がデッキに無い札は、相方も入れる（入れられなければ見送る）。
@@ -71,7 +71,7 @@ if (argv.includes('--report')) process.exit(0);
 
 // ルリグごとの種族（レガシー・キー）
 const guide = new Map<string, string[]>();
-{ let sec = ''; for (const l of fs.readFileSync('docs/lrig_classes.txt', 'utf-8').split(/\r?\n/)) {
+{ let sec = ''; for (const l of fs.readFileSync('docs/lists/lrig_classes.txt', 'utf-8').split(/\r?\n/)) {
   const h = l.match(/^== (.+) ==/); if (h) { sec = h[1] === 'レガシー' ? 'legacy' : h[1] === 'キー' ? 'key' : ''; continue; }
   const m = l.match(/^([^#：]+)：(.+)$/); if (m && sec) guide.set(`${sec}|${m[1].trim()}`, m[2].split('・').map(s => s.trim()));
 } }

@@ -1,5 +1,5 @@
 // CPU の採点の盲点センサス（2026-12-29 新設・ユーザー依頼「トラップ以外にも CPU が考えていないものがないか調べる」）
-//   実行: npm run census:cpublind                     （全効果を解決 → 集計。明細 docs/_census_cpu_blind.txt・約1分）
+//   実行: npm run census:cpublind                     （全効果を解決 → 集計。明細 docs/generated/_census_cpu_blind.txt・約1分）
 //         npm run census:cpublind -- --reuse --show 自.field.signi_charms 20
 // ■ 何を測るか＝全効果を「CPU が持ち主」で解決し、前後の盤面を CPU の採点（`evaluateBoard`）で比べる。
 //   盤面は変わったのに点が1点も動かない効果＝CPU にとって「使っても使わなくても同じ」＝その効果の中では乱数・先頭固定で決まる。
@@ -57,4 +57,4 @@ const out = [`全効果（【常】以外） ${rows.length} ／ 盤面が変わ�
   ...[...byKey].filter(([, o]) => o.zero.length).sort((a, b) => b[1].blind.length - a[1].blind.length || b[1].zero.length - a[1].zero.length)
     .map(([k, o]) => `  ${k.padEnd(48)} ${String(o.all).padStart(5)} ${String(o.zero.length).padStart(5)} ${String(o.blind.length).padStart(5)} (${u(o.blind)})  例 ${o.blind.concat(o.zero).slice(0, 4).map(r => r.id).join(' ')}`)];
 console.log(out.join('\n'));
-fs.writeFileSync('docs/_census_cpu_blind.txt', out.join('\n') + '\n\nB1 の一覧\n' + blind.map(r => `${r.id}\t${[...new Set(r.keys.map(k => k.k))].join(' ')}`).join('\n') + '\n', 'utf8');
+fs.writeFileSync('docs/generated/_census_cpu_blind.txt', out.join('\n') + '\n\nB1 の一覧\n' + blind.map(r => `${r.id}\t${[...new Set(r.keys.map(k => k.k))].join(' ')}`).join('\n') + '\n', 'utf8');

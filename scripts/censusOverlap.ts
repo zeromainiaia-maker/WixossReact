@@ -10,7 +10,7 @@
  *   O3 例外・落ち着かない・カードの重複／消滅
  *
  * ⚠候補出し＝置き換えた先の出来事が、もう片方で更に置き換わる連鎖（正しい）は O1 に出る。原文と公式FAQで1件ずつ判定する。
- * 使い方: npx tsx scripts/censusOverlap.ts [--jobs 6] [--only <番号>] [--v]（明細 docs/_census_overlap.txt）
+ * 使い方: npx tsx scripts/censusOverlap.ts [--jobs 6] [--only <番号>] [--v]（明細 docs/generated/_census_overlap.txt）
  */
 import fs from 'node:fs';
 import { spawn } from 'node:child_process';
@@ -25,7 +25,7 @@ const arg = (k: string) => { const i = process.argv.indexOf(k); return i < 0 ? u
 const verbose = process.argv.includes('--v');
 const cards = loadBattleCards();
 const byNum = new Map<string, CardData>(); for (const c of cards) if (!byNum.has(c.CardNum)) byNum.set(c.CardNum, c);
-const srcText: Record<string, string> = JSON.parse(fs.readFileSync('docs/_effect_srctext.json', 'utf-8'));
+const srcText: Record<string, string> = JSON.parse(fs.readFileSync('docs/generated/_effect_srctext.json', 'utf-8'));
 const numOf = (id: string) => id.replace(/-(E\d+\w*|BURST|TRAP).*$/, '');
 const REPLACE = /(バニッシュされる|場を離れる|エナゾーンに置かれる|(?:手札|デッキ|トラッシュ)に(?:戻|移動|置か)[^。]{0,8})場合、[^。]*(?:。そうした場合、)?[^。]*代わりに/;
 
@@ -226,6 +226,6 @@ if (arg('--part')) {
   const out = parts.flatMap(p => p.out).sort();
   const lines = [`置き換えの重なり: 能力 ${sources.length}（1枚で働いたもの ${acted.size}）／ 重なった場面 ${parts.reduce((s, p) => s + p.cases, 0)} ／ 候補 ${out.length}`,
     `1枚でも働かなかった（盤面が条件を満たしていない）: ${sources.filter(s => !acted.has(s)).join(' ')}`, ...out];
-  if (!arg('--only')) fs.writeFileSync('docs/_census_overlap.txt', lines.join('\n') + '\n');
+  if (!arg('--only')) fs.writeFileSync('docs/generated/_census_overlap.txt', lines.join('\n') + '\n');
   console.log(lines.join('\n'));
 }

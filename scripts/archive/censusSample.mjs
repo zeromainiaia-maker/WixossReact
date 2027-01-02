@@ -7,10 +7,10 @@
 //
 // 使い方: node scripts/archive/censusSample.mjs [seed] [n]
 //   既定 seed=20260807 n=20（続き376 の測定と同一＝結果を再現できる）
-//   前提＝`npm run census` が走って `docs/_vocab_census.txt` が最新であること。
+//   前提＝`npm run census` が走って `docs/generated/_vocab_census.txt` が最新であること。
 //
 // 出力: union のサイズ（**注記の（…）を剥がすと census 公称と一致するはず**）と、
-//       抽出した各効果の 原文（docs/_effect_srctext.json）× live JSON。
+//       抽出した各効果の 原文（docs/generated/_effect_srctext.json）× live JSON。
 //       これを目視照合し PLAN §5d-0 ③ の4区分〔(i)配線 (ii)機構 (iii)構造混線 (iv)計器較正〕へ仕分ける。
 
 import fs from 'fs';
@@ -19,7 +19,7 @@ const seed = Number(process.argv[2] ?? 20260807);
 const n = Number(process.argv[3] ?? 20);
 
 // ---- census 明細から「高シグナル」だけを union する ----
-const lines = fs.readFileSync('docs/_vocab_census.txt', 'utf8').split(/\r?\n/);
+const lines = fs.readFileSync('docs/generated/_vocab_census.txt', 'utf8').split(/\r?\n/);
 const union = new Set();
 let inHigh = false;
 for (const l of lines) {
@@ -47,7 +47,7 @@ const pick = [];
 for (let i = 0; i < Math.min(n, pool.length); i++) pick.push(pool.splice(Math.floor(rnd() * pool.length), 1)[0]);
 
 // ---- 原文 × live JSON を並べて出す ----
-const src = JSON.parse(fs.readFileSync('docs/_effect_srctext.json', 'utf8'));
+const src = JSON.parse(fs.readFileSync('docs/generated/_effect_srctext.json', 'utf8'));
 const eff = new Map();
 for (const f of fs.readdirSync('public/data')) {
   if (!/^effects_.*\.json$/.test(f)) continue;

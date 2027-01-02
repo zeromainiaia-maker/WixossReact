@@ -2151,7 +2151,7 @@ export interface HeavenForecast { order: 'crossFirst' | 'crossLast' | null; cros
 const heavenMemo = new WeakMap<Map<string, CardEffect[]>, { policy: CpuPolicy; byBoard: Map<string, HeavenForecast | null> }>();
 
 /**
- * 🆕2026-12-25（`docs/CPU_PLAN.md` CP-25）＝**「アップ状態のシグニをダウンする」コストで、どのシグニをダウンするか**を、
+ * 🆕2026-12-25（`docs/cpu/CPU_PLAN.md` CP-25）＝**「アップ状態のシグニをダウンする」コストで、どのシグニをダウンするか**を、
  *   組み合わせごとに払って効果まで解決した盤面で比べる（多くて3通り）。先読みと実行の両方がこれを呼ぶ＝同じ盤面なら同じ答え。
  * 🔴旧＝左から順＝正面が空いていてライフを割れるシグニを寝かせていた。「ダウンしたシグニのパワー」を使う効果（《幻獣神　グリズリ》）も弱いほうを払った。
  * 選ぶ余地が無い・解決できないなら `undefined`（＝左から）。同点は左から。
@@ -2195,7 +2195,7 @@ function heavenKindOf(e: CardEffect): { lane: boolean; reuse: boolean } {
 }
 
 /**
- * 🆕2026-12-25（`docs/CPU_PLAN.md` CP-25）＝**《ヘブン》を実際に解決して、クロスの組を先に殴るか後に殴るかを比べる**（`heavenForecast`）。
+ * 🆕2026-12-25（`docs/cpu/CPU_PLAN.md` CP-25）＝**《ヘブン》を実際に解決して、クロスの組を先に殴るか後に殴るかを比べる**（`heavenForecast`）。
  * 🔴旧＝「ヘブンで【ランサー】が渡る」形だけ見ていた＝《ヨグソトス》《シュブニグラ》のヘブンで相手の場を一掃できるのに、
  *   クロスしていないシグニが先に1体ずつバトルし、割れたはずのライフを残した。
  * ■ 組が先／組が後 の2通りで全員のアタック（アタック時の【自】・バトル・ヘブンの【自】・アップしたシグニの2回目）を進め、割る枚数（同じなら残る相手のシグニ）を数える。

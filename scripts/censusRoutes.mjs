@@ -1,6 +1,6 @@
 // 分かれ道の全通しセンサス（2026-12-25新設）＝条件の成否・選択肢・「してもよい」の する／しない を1つずつ切り替え、
 //   効果の**すべての道**を engine で実行して、道ごとの結果を原文と比べる。
-//   実行: npm run census:routes                                        （並列。約1分。明細 docs/_census_routes.txt）
+//   実行: npm run census:routes                                        （並列。約1分。明細 docs/generated/_census_routes.txt）
 //         node scripts/censusRoutes.mjs --reuse --show R1 20 [--offset N]  （標本を原文つきで出す）
 //         node scripts/censusRoutes.mjs --reuse --id <effectId,…>          （1効果の道を全部出す）
 //
@@ -117,5 +117,5 @@ if (args.includes('--id')) {
   const k = argOf('--show'), n = +(args[args.indexOf('--show') + 2] ?? 20) || 20, off = +(argOf('--offset') ?? 0);
   for (const h of hits[k].slice(off, off + n)) console.log(`\n■ ${h.id}\n  原文: ${h.raw}\n  ${h.ev.slice(0, 420)}`);
 } else {
-  fs.writeFileSync('docs/_census_routes.txt', [...out, '', ...Object.keys(RULES).flatMap(k => [`== ${k} ${RULES[k]}`, ...hits[k].map(h => `${h.id}\t${h.ev.slice(0, 260)}`), ''])].join('\n'), 'utf8');
+  fs.writeFileSync('docs/generated/_census_routes.txt', [...out, '', ...Object.keys(RULES).flatMap(k => [`== ${k} ${RULES[k]}`, ...hits[k].map(h => `${h.id}\t${h.ev.slice(0, 260)}`), ''])].join('\n'), 'utf8');
 }

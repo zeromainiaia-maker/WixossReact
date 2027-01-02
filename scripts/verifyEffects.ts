@@ -181,7 +181,7 @@ function detectActionsFromText(text: string): { label: string; aliases: string[]
   return found;
 }
 
-// 実装済みSTUB（docs/STUBS.md ✅）が期待アクションの同等物として機能する場合のマッピング。
+// 実装済みSTUB（docs/generated/STUBS.md ✅）が期待アクションの同等物として機能する場合のマッピング。
 // 「STUBがそのアクションを実際に実行する」と確認できたもののみ登録すること
 // （ログのみ📝のSTUBを登録すると実欠落を隠蔽してしまう）。
 const STUB_EQUIVALENTS: Record<string, string[]> = {
@@ -492,7 +492,7 @@ for (const row of rows) {
   // 注釈（…）のみのテキストはルール説明であり効果定義不要:
   // - デュアルエナ「白か赤１つとして支払える」→ Color列「白赤」でエンジンが支払い判定
   // - ナナシ其ノ零ノ禍のゲーム開始時コイン → Coin列でゲーム開始時に付与
-  // - トークン（リミットアッパー/バリア等）→ エンジン側機構（docs/STUBS.md参照）
+  // - トークン（リミットアッパー/バリア等）→ エンジン側機構（docs/generated/STUBS.md参照）
   const isReminderOnly =
     effectText !== '' && effectText !== '-'
     && effectText.replace(/（[^（）]*）/g, '').trim() === '';
@@ -698,7 +698,7 @@ if (issues.length === 0) {
 }
 
 // STUBリスト（--stubs フラグがある場合のみ詳細表示）
-// 注意: STUBアクションを含むカード数であり「未実装」を意味しない。実装状況はdocs/STUBS.mdを参照。
+// 注意: STUBアクションを含むカード数であり「未実装」を意味しない。実装状況はdocs/generated/STUBS.mdを参照。
 const showStubs = args.includes('--stubs');
 console.log(`\n${'='.repeat(70)}`);
 console.log(`STUBアクション参照カード数: ${stubCards.length}件${showStubs ? '' : '  (詳細: --stubs オプション)'}`);

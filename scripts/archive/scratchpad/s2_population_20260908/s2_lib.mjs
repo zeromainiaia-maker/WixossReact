@@ -5,7 +5,7 @@
 import fs from 'fs';
 
 /** effectId -> 効果単位の原文（10,768件） */
-export const SRC = JSON.parse(fs.readFileSync('docs/_effect_srctext.json', 'utf8'));
+export const SRC = JSON.parse(fs.readFileSync('docs/generated/_effect_srctext.json', 'utf8'));
 
 /** effectId -> live の効果 JSON（public/data/effects_*.json をカード単位で束ねたもの） */
 export const LIVE = {};

@@ -4,7 +4,7 @@ import { optionalOnPlayCostStub, wrapOptionalOnPlay } from '../../src/engine/tri
 import type { CardEffect } from '../../src/types/effects';
 
 const FILES = ['effects_misc', 'effects_WX', 'effects_WX24_26', 'effects_WXDi', 'effects_WXK'];
-const src: Record<string, string> = JSON.parse(fs.readFileSync('docs/_effect_srctext.json', 'utf8'));
+const src: Record<string, string> = JSON.parse(fs.readFileSync('docs/generated/_effect_srctext.json', 'utf8'));
 
 const all: { cn: string; f: string; e: CardEffect }[] = [];
 for (const f of FILES) {

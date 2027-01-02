@@ -1,12 +1,12 @@
-// docs/decompile_sheet*.txt を走査し、逆翻訳に残る英語ID漏れ（[STUB:xxx]/[アクション:xxx]/[条件:xxx]/[未実装/UNKNOWN...]）を
+// docs/decompile/decompile_sheet*.txt を走査し、逆翻訳に残る英語ID漏れ（[STUB:xxx]/[アクション:xxx]/[条件:xxx]/[未実装/UNKNOWN...]）を
 // 系統（テーマ）別に集計する診断ツール（§5b・PLAN §3 Sonnetタスク12）。
 // 実行: node scripts/_stubLeakScan.mjs > docs/archive/_stub_leak_classification.txt
 // JSON/engine は一切変更しない（分析専用）。JSON再構造化の本修正は Opusタスク13。
 import fs from 'fs';
 
-const files = fs.readdirSync('docs').filter(f => /^decompile_sheet\d+\.txt$/.test(f));
+const files = fs.readdirSync('docs/decompile').filter(f => /^decompile_sheet\d+\.txt$/.test(f));
 let all = '';
-for (const f of files) all += fs.readFileSync('docs/' + f, 'utf8');
+for (const f of files) all += fs.readFileSync('docs/decompile/' + f, 'utf8');
 const blocks = all.split('==============================================================================\n');
 
 const leakRe = /\[STUB:[^\]]*\]|\[アクション:[^\]]*\]|\[条件:[^\]]*\]|\[未実装\/UNKNOWN[^\]]*\]/g;

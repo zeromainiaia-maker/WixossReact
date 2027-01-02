@@ -143,7 +143,7 @@ const FIXES = [
 ];
 
 const DIR = 'public/data';
-const sourceText = JSON.parse(fs.readFileSync('docs/_effect_srctext.json', 'utf8'));
+const sourceText = JSON.parse(fs.readFileSync('docs/generated/_effect_srctext.json', 'utf8'));
 const REAL_COST_SYNTAX = /(?:支払|捨て|トラッシュに置|手札に加え|場から|下に置|ダウンする|取り除|ゲームから除外|デッキ(?:の一番下)?に置|クラッシュ|【ビート】にする|エナゾーンに置)/;
 
 function applyFix(obj, type, params) {

@@ -1,4 +1,4 @@
-// 公開ログ・センサス（2026-12-28新設・`npm run census:reveallog`・明細 docs/_census_reveal_log.txt・約2分）
+// 公開ログ・センサス（2026-12-28新設・`npm run census:reveallog`・明細 docs/generated/_census_reveal_log.txt・約2分）
 //   全効果を、条件・選択の分かれ道ごとに実行し（`behaviorAudit.ts --routes`）、**非公開の領域（手札・デッキ・ライフクロスなど）の札の名前が
 //   ログに出たか**を、原文の「公開する」「見る」と突き合わせる。
 //   決まり＝「公開する」札は両者が見る＝共有ログに名前を出す／「見る」札は見た本人だけ＝共有ログに名前を出さず、自分だけに見える行か選択画面で見せる。
@@ -21,7 +21,7 @@ const DIR = join('node_modules', '.tmp', 'reveallog');
 const JOBS = Math.max(4, Math.min(14, os.cpus().length - 2));
 if (!args.includes('--reuse')) {
   fs.mkdirSync(DIR, { recursive: true });
-  const src = JSON.parse(fs.readFileSync('docs/_effect_srctext.json', 'utf8'));
+  const src = JSON.parse(fs.readFileSync('docs/generated/_effect_srctext.json', 'utf8'));
   const want = new Set(Object.entries(src).filter(([, t]) => /公開|見る|見て|見た|探して/.test(typeof t === 'string' ? t : JSON.stringify(t))).map(([id]) => id));
   const cards = fs.readdirSync('public/data').filter(f => /^effects_.*\.json$/.test(f)).flatMap(f => Object.entries(JSON.parse(fs.readFileSync(join('public/data', f), 'utf8'))))
     .filter(([, es]) => es.some(e => want.has(e.effectId))).map(([n]) => n);
@@ -78,4 +78,4 @@ if (args.includes('--id')) {
 }
 const sum = Object.entries(RULES).map(([k, t]) => `${k} ${String(hits[k].length).padStart(4)}  ${t}`).join('\n');
 console.log(`公開・見る・探すを含むカードの効果 ${effects.length}\n${sum}`);
-fs.writeFileSync('docs/_census_reveal_log.txt', `# 公開ログ・センサス（npm run census:reveallog で再生成）\n効果 ${effects.length}\n${sum}\n\n${Object.keys(RULES).map(k => `## ${k} ${RULES[k]}\n${hits[k].map(print).join('')}`).join('\n')}`);
+fs.writeFileSync('docs/generated/_census_reveal_log.txt', `# 公開ログ・センサス（npm run census:reveallog で再生成）\n効果 ${effects.length}\n${sum}\n\n${Object.keys(RULES).map(k => `## ${k} ${RULES[k]}\n${hits[k].map(print).join('')}`).join('\n')}`);

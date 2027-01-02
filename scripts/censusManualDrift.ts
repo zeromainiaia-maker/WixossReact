@@ -11,7 +11,7 @@
  *   `PR-426` のように **live のほうが新しい**ケースがある（後から live へ直接入れた効果）。1件ずつ原文照合して決める。
  *
  * 実行:
- *   npx tsx scripts/censusManualDrift.ts            … 全数分類を docs/_manual_drift.txt へ
+ *   npx tsx scripts/censusManualDrift.ts            … 全数分類を docs/generated/_manual_drift.txt へ
  *   npx tsx scripts/censusManualDrift.ts --card <ID> … 1カードの live/fresh 完全 diff を表示
  */
 import { readFileSync, writeFileSync, existsSync } from 'fs';
@@ -240,10 +240,10 @@ function dateMode(): void {
     }
     out.push('');
   }
-  writeFileSync(join(root, 'docs/_manual_drift_dates.txt'), out.join('\n'), 'utf-8');
+  writeFileSync(join(root, 'docs/generated/_manual_drift_dates.txt'), out.join('\n'), 'utf-8');
   console.log('git 履歴による方向判定:');
   for (const [k, v] of [...byVerdict].sort((a, b) => b[1].length - a[1].length)) console.log(`  ${k.padEnd(14)} ${String(v.length).padStart(4)} 効果`);
-  console.log('明細: docs/_manual_drift_dates.txt');
+  console.log('明細: docs/generated/_manual_drift_dates.txt');
 }
 if (process.argv.includes('--date')) { dateMode(); process.exit(0); }
 
@@ -364,10 +364,10 @@ out.push('');
 if (noCard.length) out.push(`## CSV に無い manual エントリ（${noCard.length}）: ${noCard.join(' ')}`, '');
 if (notInLive.length) out.push(`## live JSON に無いカード（${notInLive.length}）: ${notInLive.join(' ')}`, '');
 
-writeFileSync(join(root, 'docs/_manual_drift.txt'), out.join('\n'), 'utf-8');
+writeFileSync(join(root, 'docs/generated/_manual_drift.txt'), out.join('\n'), 'utf-8');
 console.log(`manualEffects ${Object.keys(MANUAL_EFFECTS).length} カード / 乖離 ${cardsAffected.size} カード・${rows.length} 効果`);
 for (const [k, v] of [...byKind].sort((a, b) => b[1].length - a[1].length)) {
   console.log(`  ${k.padEnd(12)} ${String(v.length).padStart(4)} 効果（manual定義 ${v.filter(r => r.fromManual).length} / parser由来 ${v.filter(r => !r.fromManual).length}）`);
 }
 console.log(`  削除候補（parser 出力と実体同一・§6.4 O-40） ${redundantManual.length} 効果`);
-console.log('明細: docs/_manual_drift.txt');
+console.log('明細: docs/generated/_manual_drift.txt');

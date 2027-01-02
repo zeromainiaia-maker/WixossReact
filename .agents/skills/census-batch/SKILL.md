@@ -40,7 +40,7 @@ parser に規則を足して `build:effects` で収穫し、`heldReview` で採�
 ```
 npm run census:clusters
 ```
-→ `docs/_census_clusters.txt` を**枚数順**に見て、消化する文型テンプレを1つ選ぶ。
+→ `docs/generated/_census_clusters.txt` を**枚数順**に見て、消化する文型テンプレを1つ選ぶ。
 残りの worklist は PLAN §5c の「残りの消化対象」を参照（消化済みの履歴は PLAN_DETAIL.md §5c）。
 
 ⚠ **クラスタ表の ID は effectId**（2026-07-13 続き109 で効果単位へ切替）。採用時は CardNum へ変換する。

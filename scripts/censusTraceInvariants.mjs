@@ -1,5 +1,5 @@
 // 実行結果の不変条件センサス（§5.2 round6 R6-1・2026-09-16新設）
-//   実行: npm run census:traceinv                       （トレース生成 → 集計。明細 docs/_census_trace_invariants.txt）
+//   実行: npm run census:traceinv                       （トレース生成 → 集計。明細 docs/generated/_census_trace_invariants.txt）
 //         node scripts/censusTraceInvariants.mjs --traces <traces.json>          （生成済みのトレースを使う）
 //         node scripts/censusTraceInvariants.mjs --traces <…> --show I3 20 [--offset N]   （標本を原文つきで出す）
 //
@@ -154,18 +154,18 @@ for (const card of traces) for (const tr of card.traces) {
   }
 }
 
-const src = JSON.parse(fs.readFileSync('docs/_effect_srctext.json', 'utf8'));
+const src = JSON.parse(fs.readFileSync('docs/generated/_effect_srctext.json', 'utf8'));
 const lines = [`# 実行結果の不変条件センサス（R6-1）`, `# トレース: ${tracesPath}（効果 ${effects}件）`, ''];
 for (const id of Object.keys(hits)) {
   lines.push(`## ${id}（${hits[id].length}効果）`);
   for (const h of hits[id]) lines.push(`${h.effectId}\t${h.where}\t${h.evidence}`);
   lines.push('');
 }
-fs.writeFileSync('docs/_census_trace_invariants.txt', lines.join('\n'));
+fs.writeFileSync('docs/generated/_census_trace_invariants.txt', lines.join('\n'));
 
 console.log(`実行結果の不変条件センサス（効果 ${effects}件）`);
 for (const id of Object.keys(hits)) console.log(`  ${id}: ${hits[id].length}効果${BASELINE[id] !== undefined ? `（BASELINE ${BASELINE[id]}）` : '（候補出し）'}`);
-console.log('明細 → docs/_census_trace_invariants.txt');
+console.log('明細 → docs/generated/_census_trace_invariants.txt');
 console.log('⚠I2〜I5 は候補出しであって判定ではない（精度は round6/TYPE_LEDGER.md）。I1・I6・I7 は 0 が正（ラチェット）。');
 
 if (showId) {

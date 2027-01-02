@@ -1,4 +1,4 @@
-// パック上限の区切りファイル `docs/pack_limit_order.txt` → 画面が読む `src/data/packLimits.json`（2026-12-31 ユーザー要望）。
+// パック上限の区切りファイル `docs/lists/pack_limit_order.txt` → 画面が読む `src/data/packLimits.json`（2026-12-31 ユーザー要望）。
 //
 //   node scripts/genPackLimits.mjs          … 読み取って書き出す。ファイルに無い新しいカードは末尾へ足す
 //   node scripts/genPackLimits.mjs --check  … 書かずに検査だけ（食い違いがあれば exit 1）
@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import { CARD_DATA_DIR, packCsvPaths, packOf, readCsvText } from './cardDataFiles.mjs';
 
 const root = join(CARD_DATA_DIR, '..', '..', '..');
-const SRC = join(root, 'docs', 'pack_limit_order.txt');
+const SRC = join(root, 'docs', 'lists', 'pack_limit_order.txt');
 const OUT = join(root, 'src', 'data', 'packLimits.json');
 const check = process.argv.includes('--check');
 
@@ -65,7 +65,7 @@ if (missing.length) {
   }
   text = text.trimEnd() + eol + add.join(eol) + eol;
   writeFileSync(SRC, text);
-  console.log(`末尾に ${missing.length}枚を足した。⚠docs/pack_limit_order.txt の正しい位置へ動かし、必要なら区切り（@…まで）を足してからもう一度実行する`);
+  console.log(`末尾に ${missing.length}枚を足した。⚠docs/lists/pack_limit_order.txt の正しい位置へ動かし、必要なら区切り（@…まで）を足してからもう一度実行する`);
 }
 writeFileSync(OUT, json);
 console.log(`区切り ${limits.length}・カード ${seen.size}枚・最後の区切りより後ろ ${cur.length + missing.length}枚 → src/data/packLimits.json`);

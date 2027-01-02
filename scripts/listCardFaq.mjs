@@ -1,6 +1,6 @@
 // 集めた公式FAQ（scratchpad-faq/faq.jsonl＝scripts/fetchCardFaq.mjs）を、同文をまとめて並べる（FAQ 照合＝docs/PLAN.md §5.8）。
 //   node scripts/listCardFaq.mjs [カード番号の頭…] [--from N --count M]   まとめた一覧（頭を省くと全部）
-//     --unseen＝読んだ記録（docs/_faq_read.txt・1問ごと）のある問いを省く ／ --mark＝表示した問いを読んだと記録
+//     --unseen＝読んだ記録（docs/cards/_faq_read.txt・1問ごと）のある問いを省く ／ --mark＝表示した問いを読んだと記録
 //   node scripts/listCardFaq.mjs --card <番号>                             その1枚の Q&A を全部
 // 文が同じ Q&A だけを1件にまとめる（＋N＝ほかに N 枚）。
 //   🔴2026-12-30 まで＝カード名・数字だけ違う問いもまとめて最初の1枚しか出さず（183問が隠れた）、用語の説明に見える808問を省く --brief があった。
@@ -23,11 +23,11 @@ for (const r of rows) for (const f of r.faq) {
   groups.get(k).nums.add(r.num);
 }
 const hit = [...groups.values()].map(g => ({ ...g, nums: [...g.nums] })).filter(g => !a.length || a.some(p => g.nums[0].startsWith(p)));
-// 🆕2026-12-30＝「読んだ」は**1問ごと**に `docs/_faq_read.txt`（問いと答えの短い指紋）で数える。--unseen は記録のある問いだけを省く。
+// 🆕2026-12-30＝「読んだ」は**1問ごと**に `docs/cards/_faq_read.txt`（問いと答えの短い指紋）で数える。--unseen は記録のある問いだけを省く。
 //   🔴旧＝カード番号が golden・BUGFIXES・CARD_REVIEW などの「FAQ」と同じ行にあれば、そのカードの**全部の Q&A** を読んだ扱いにしていた
 //     ＝《クマムス》（WX10-024）の「既に【チャーム】がついているシグニを選べますか」を読み飛ばした。
 //   --mark ＝いま表示した問いを読んだと記録する（原文・コードと突き合わせてから付ける）。
-const READ = 'docs/_faq_read.txt';
+const READ = 'docs/cards/_faq_read.txt';
 const idOf = g => crypto.createHash('sha1').update(key(g.q + '|' + g.a)).digest('hex').slice(0, 10);
 const seen = new Set(fs.existsSync(READ) ? fs.readFileSync(READ, 'utf8').split(/\r?\n/).filter(Boolean) : []);
 if (unseen) for (let i = hit.length - 1; i >= 0; i--) if (seen.has(idOf(hit[i]))) hit.splice(i, 1);

@@ -1,8 +1,8 @@
 # PARTIAL 刻印 152件のトリアージ（PLAN.md §3 Sonnetタスク9・2026-07-15・続き138・Sonnet 5）
 
-対象＝docs/_partial_report.txt（`npm run build:effects` 副産物・parseStatus PARTIAL 降格＝markSilentFallback の理由明細）。
+対象＝docs/generated/_partial_report.txt（`npm run build:effects` 副産物・parseStatus PARTIAL 降格＝markSilentFallback の理由明細）。
 `npm run build:effects` を再実行し新鮮であることを確認済み（152件・内容変化なし＝2026-07-15 06:08 生成分で判定）。
-docs/_effect_srctext.json から全152件の原文ブロックを引いて目視照合。効果JSON本体（public/data/effects_*.json）も代表サンプルを直接確認。
+docs/generated/_effect_srctext.json から全152件の原文ブロックを引いて目視照合。効果JSON本体（public/data/effects_*.json）も代表サンプルを直接確認。
 
 ## サマリ（3分類）
 

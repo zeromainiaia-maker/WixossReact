@@ -538,7 +538,7 @@ for (const f of ['effects_WX.json', 'effects_WXDi.json', 'effects_WX24_26.json',
  */
 const decompiledLineOf = (effectId: string): string => {
   for (let i = 1; i <= 10; i++) {
-    const p = join(root, 'docs', `decompile_sheet${i}.txt`);
+    const p = join(root, 'docs', 'decompile', `decompile_sheet${i}.txt`);
     if (!fs.existsSync(p)) continue;
     for (const line of fs.readFileSync(p, 'utf-8').split(/\r?\n/)) {
       const t = line.trim();
@@ -6923,7 +6923,7 @@ test('§5.3 O-302: 逆翻訳の $ref 名詞表が resolveCountRef と一致し�
   // 逆翻訳シート全10枚に [参照値] が1つも残らない。
   let placeholders = 0;
   for (let i = 1; i <= 10; i++) {
-    const sheet = join(root, 'docs', `decompile_sheet${i}.txt`);
+    const sheet = join(root, 'docs', 'decompile', `decompile_sheet${i}.txt`);
     if (!fs.existsSync(sheet)) continue;
     placeholders += (fs.readFileSync(sheet, 'utf-8').match(/\[参照値\]/g) ?? []).length;
   }
@@ -13463,7 +13463,7 @@ test('task12(lxviii): 母集団＝前置きを持つ AUTO のうちターン限�
     if (pred(n)) return true;
     return Array.isArray(n.conditions) && (n.conditions as unknown[]).some(cc => hasCond(cc, pred));
   };
-  const srcTextMap: Record<string, string> = JSON.parse(fs.readFileSync(join(root, 'docs/_effect_srctext.json'), 'utf-8'));
+  const srcTextMap: Record<string, string> = JSON.parse(fs.readFileSync(join(root, 'docs/generated/_effect_srctext.json'), 'utf-8'));
   const HEAD = /^【[^】]*】(?:《[^》]*》)*[：:]\s*対戦相手のターンの間[、,]/;
   let withPrefix = 0; const ungated: string[] = [];
   for (const effs of effectsMap.values()) {
@@ -13593,7 +13593,7 @@ test('続き376b トリップワイヤ: 修飾つきのアタック主語は「�
 //    修飾が2つ以上（パワー＋クラス等）だと**どちらにも当たらず既定 self へ潰れて**いた＝
 //    ①watcher 自身のアタックでしか発火しない過小実行 かつ ②その自身に対して主語の限定（パワー等）が
 //    一切効かない、という二重のズレ。`parseAllyAttackSubject` へ統合し修飾を順不同で取る。
-// ── 続き377j: `docs/_partial_fresh.json`（混在カードのレビュー行列）から見つけた parser 側の2系統。
+// ── 続き377j: `docs/generated/_partial_fresh.json`（混在カードのレビュー行列）から見つけた parser 側の2系統。
 //    どちらも **live には正しい形があるのに parser だけが退化**していた＝行列に居続ける原因。
 //    parser を直すと live と一致して行列から落ち、以後の改善も自動で届く（効果単位マージ）。
 test('続き377j: 「(あなた|対戦相手)のエナゾーンにあるカードがN枚以上/以下であるかぎり」を activeCondition へ', () => withSavedCursor(() => {
@@ -13743,7 +13743,7 @@ test('続き377l: 【K】は「を得る」隣接では取らない（保有フ�
   }
 }));
 
-// ── 続き377k: `docs/_partial_fresh.json` 行列の残りを parser 側で片付けた5系統（行列 10→3カード）。
+// ── 続き377k: `docs/generated/_partial_fresh.json` 行列の残りを parser 側で片付けた5系統（行列 10→3カード）。
 test('続き377k: 「手札から〈A〉N枚と〈B〉M枚を捨てる」の2グループ手札コストを拾う', () => withSavedCursor(() => {
   // ⚠旧実装は「[色]の＜A＞のシグニ」「＜A＞のシグニ」の**2形だけ**を別 regex で見ており、
   //   ①種別が混ざる形 ②クラス無しの色だけ が素通り＝**コスト節が丸ごと落ちて無料で撃てる**状態だった。
@@ -14425,7 +14425,7 @@ test('続き377e トリップワイヤ: 全体バフの対象に条件節のレ�
 }));
 
 test('task12(xcix): 母集団＝主語なしアタック watcher は3効果だけ', () => withSavedCursor(() => {
-  const srcT: Record<string, string> = JSON.parse(fs.readFileSync(join(root, 'docs/_effect_srctext.json'), 'utf-8'));
+  const srcT: Record<string, string> = JSON.parse(fs.readFileSync(join(root, 'docs/generated/_effect_srctext.json'), 'utf-8'));
   const ids = Object.entries(srcT)
     .filter(([, t]) => /(?:^|[：:、,])シグニ[０-９\d一]*体がアタックしたとき/.test(t))
     .map(([id]) => id).sort();
@@ -16231,7 +16231,7 @@ test('§5.3 O-93: parser 改善が live へ届かないカード数（_partial_f
   const BASELINE_PARTIAL_FRESH = 0;  // 旧10（2026-09-06 の O-93 バッチ前）→ 同バッチ内で 1 → **0**
   const BASELINE_IDSET_FRESH = 0;    // 旧6（同上）→ 同バッチ内で 1 → **0**
   const count = (name: string): number => {
-    const p = join(root, `docs/${name}.json`);
+    const p = join(root, `docs/generated/${name}.json`);
     if (!fs.existsSync(p)) return 0;
     return Object.keys(JSON.parse(fs.readFileSync(p, 'utf8')) as Record<string, unknown>).length;
   };
@@ -28238,7 +28238,7 @@ test('§6.4 O-7: WX25-P2-058-E1 は据置ブロッカー3軸をすべて表現�
     && JSON.stringify(rearrange.swapSourceTarget?.filter).includes('"max":2'), '＜遊具＞かつレベル2以下に絞る');
   ok(rearrange.target.filter?.thisCardOnly, '場側はこのシグニ自身（owner:any の場内交換に戻らない）');
   ok(rearrange.suppressOnPlay, '「それの【出】能力は発動しない」が消費経路つきで載る');
-  const sourceText = JSON.parse(fs.readFileSync(join(root, 'docs/_effect_srctext.json'), 'utf8'))['WX25-P2-058-E1'] as string;
+  const sourceText = JSON.parse(fs.readFileSync(join(root, 'docs/generated/_effect_srctext.json'), 'utf8'))['WX25-P2-058-E1'] as string;
   ok(sourceText.includes('アタック終了時') && sourceText.includes('《アイヤイ★クイーン》') && sourceText.includes('エナゾーンから'),
     '3軸を原文で固定（原文が変わったら見直す）');
 });
@@ -39697,7 +39697,7 @@ test('task12(xxix) NEGATE_THAT_ATTACK はアタッカー側 state へ登録す�
   //    効果だけ撃てる**（＝踏み倒し）。parser の `costUnparsed` 印＋PRESERVE カードへの外科パッチで
   //    塞いであるが、新カード追加で穴が開かないよう**母集団全数**で不変条件として固定する。
   test('(xxix)(2) 🔴 コスト無しで包む対象は必ず原文のコスト句が空＝踏み倒しが起きない', () => {
-    const srcText: Record<string, string> = JSON.parse(fs.readFileSync(join(root, 'docs/_effect_srctext.json'), 'utf-8'));
+    const srcText: Record<string, string> = JSON.parse(fs.readFileSync(join(root, 'docs/generated/_effect_srctext.json'), 'utf-8'));
     const headOf = (id: string): string | null => {
       const m = (srcText[id] ?? '').trim().match(/^【[^】]*出】([^：:]*)[：:]/);
       return m ? m[1].trim() : null;
@@ -40632,7 +40632,7 @@ test('task12(xxix) NEGATE_THAT_ATTACK はアタッカー側 state へ登録す�
   // 英知＝N は**コストではなく使用条件**。全角「＝」を取りこぼしていたため activeCondition が丸ごと落ち、
   // 【常】【自】【起】は**条件なしで発動する過剰実行**、【出】は mandatory:false で**無発火**になっていた。
   test('(xxix)(2) 英知＝N（全角）が activeCondition として復元され【出】は mandatory になる', () => {
-    const srcText: Record<string, string> = JSON.parse(fs.readFileSync(join(root, 'docs/_effect_srctext.json'), 'utf-8'));
+    const srcText: Record<string, string> = JSON.parse(fs.readFileSync(join(root, 'docs/generated/_effect_srctext.json'), 'utf-8'));
     let checked = 0;
     for (const effs of effectsMap.values()) {
       for (const e of effs) {
@@ -46497,7 +46497,7 @@ test('§6.4 O-10（続き508）: 【ゲート】同ゾーンの引用付与ク�
   // 🔑この defer は**新機構を要らなかった**＝原文 regex（「同じシグニゾーンに【ゲート】」）で数えた同族は
   //   20効果あり、うち引用付与形は**すべて「引用を平らにして `SAME_ZONE_HAS_GATE` を条件に持つ」形**で
   //   実装済みだった。1件だけ defer のまま残っていた＝**在庫表ではなく原文で数えると見つかる**型。
-  const srcText: Record<string, string> = JSON.parse(fs.readFileSync(join(root, 'docs/_effect_srctext.json'), 'utf-8'));
+  const srcText: Record<string, string> = JSON.parse(fs.readFileSync(join(root, 'docs/generated/_effect_srctext.json'), 'utf-8'));
   const quoted = Object.keys(srcText).filter(id =>
     /この(?:シグニ|カード)は同じシグニゾーンに【ゲート】があるかぎり[、,]「/.test(srcText[id]));
   ok(quoted.length >= 10, `引用付与形の母集団（${quoted.length}効果）`);
@@ -49818,7 +49818,7 @@ test('task12(cx) 実行: 支払えばアタックが消え、支払わなけれ�
 
 // ── §5d-0(iv) 計器較正 第3バッチ: 条件節を内包するaction型（実装変更なし）──
 test('§5d-0(iv) 条件節較正: actionが内包する19効果は高シグナル条件節に出ない', () => {
-  const src = JSON.parse(fs.readFileSync(join(root, 'docs/_effect_srctext.json'), 'utf8')) as Record<string, string>;
+  const src = JSON.parse(fs.readFileSync(join(root, 'docs/generated/_effect_srctext.json'), 'utf8')) as Record<string, string>;
   const byVocabulary: Record<string, string[]> = {
     BANISH_REDIRECT: [
       'WX01-027-E3', 'WX18-038-E2', 'WX19-078-E1', 'WX21-005-E1', 'WX24-P4-042-E1',
@@ -49847,7 +49847,7 @@ test('§5d-0(iv) 条件節較正: actionが内包する19効果は高シグナ�
 });
 
 test('§5d-0(iv) 条件節較正: 未モデル化の残渣と別条件は高シグナルに残る', () => {
-  const src = JSON.parse(fs.readFileSync(join(root, 'docs/_effect_srctext.json'), 'utf8')) as Record<string, string>;
+  const src = JSON.parse(fs.readFileSync(join(root, 'docs/generated/_effect_srctext.json'), 'utf8')) as Record<string, string>;
   const remains = [
     // 同じ BANISH_REDIRECT でも「次に」＋「このシグニの効果によって」がJSONに無い。
     'WX24-P4-050-E2',
@@ -49874,7 +49874,7 @@ test('§5d-0(iv) 条件節較正: 未モデル化の残渣と別条件は高シ�
 
 // ── §5d-0(iv) 計器較正 第4バッチ: actionが内包する置換（実装変更なし）──
 test('§5d-0(iv) 置換較正: 較正対象4効果を残渣なく認識する', () => {
-  const src = JSON.parse(fs.readFileSync(join(root, 'docs/_effect_srctext.json'), 'utf8')) as Record<string, string>;
+  const src = JSON.parse(fs.readFileSync(join(root, 'docs/generated/_effect_srctext.json'), 'utf8')) as Record<string, string>;
   const byVocabulary: Record<string, string[]> = {
     COST_SUBSTITUTE: ['WX08-042-E1', 'WX21-044-E1'],
     BANISH_SUBSTITUTE_LIFE_CRASH: ['WX14-026-E1'],
@@ -49893,7 +49893,7 @@ test('§5d-0(iv) 置換較正: 較正対象4効果を残渣なく認識する', 
 });
 
 test('§5d-0(iv) 置換較正: 逆向き・分割残渣・未実装形は高シグナルに残る', () => {
-  const src = JSON.parse(fs.readFileSync(join(root, 'docs/_effect_srctext.json'), 'utf8')) as Record<string, string>;
+  const src = JSON.parse(fs.readFileSync(join(root, 'docs/generated/_effect_srctext.json'), 'utf8')) as Record<string, string>;
   const remains = [
     'WX07-027-E2',       // cost.costSubstitute は engine 未実装で、COST_SUBSTITUTE action ではない。
     'WXDi-P05-076-E1',   // 段階差分の兄弟効果を合わせないと置換全文を表現できない。
@@ -53267,7 +53267,7 @@ test('§6.4 エナ支払い元: UNDER_CARD_AS_ENERGY_COST と underSelfTrash を
 //   **プレイヤーの選択を奪う**。どちらも盤面には出ないので、原文からの検算がここにしか無い。
 // ══════════════════════════════════════════════════════════════════════════════
 test('§6.4 離場置換: 強制2軸／任意3軸の分類が live の原文と一致する（前提のロック）', () => {
-  const srcText: Record<string, string> = JSON.parse(fs.readFileSync(join(root, 'docs/_effect_srctext.json'), 'utf-8'));
+  const srcText: Record<string, string> = JSON.parse(fs.readFileSync(join(root, 'docs/generated/_effect_srctext.json'), 'utf-8'));
   // STUB id ／ action.type から宣言カードを引き、原文の語尾で「してもよい」の有無を数える。
   const declarers = (marker: string): string[] => {
     const out: string[] = [];
@@ -53415,7 +53415,7 @@ test('§6.4 O-10（続き511）: 任意コストつきの離場置換＝払え�
   //    `SEQUENCE[OPTIONAL_COST, CONDITIONAL{IS_MY_TURN}→REMOVE_ABILITIES{self}]` で、
   //    CONTINUOUS の SEQUENCE は誰も実行しない（しかも表示は「自分のシグニの能力を消す」と嘘をつく）。
   //    母集団は原文 regex（場を離れる場合＋てもよい＋この能力を失う）で**ちょうど3効果**。
-  const srcText: Record<string, string> = JSON.parse(fs.readFileSync(join(root, 'docs/_effect_srctext.json'), 'utf-8'));
+  const srcText: Record<string, string> = JSON.parse(fs.readFileSync(join(root, 'docs/generated/_effect_srctext.json'), 'utf-8'));
   const population = Object.keys(srcText).filter(id =>
     /場を離れる場合/.test(srcText[id]) && /てもよい/.test(srcText[id]) && /この能力を失う/.test(srcText[id]));
   eq(population.sort().join(','), ['WX25-P2-059-E1', 'WX26-CP1-047-E1', 'WXDi-CP02-056-E1'].join(','),
@@ -53721,7 +53721,7 @@ test('§6.4 ライフクラッシュ置換: 続行中の対戦の legacy damage_
 //   書き分けているのが根拠（古い札の「このシグニを」は緩い表記）。
 // ══════════════════════════════════════════════════════════════════════════════
 test('§6.4 起動コスト増加: 原文どおり「センタールリグとシグニ」に限定されている', () => {
-  const srcText: Record<string, string> = JSON.parse(fs.readFileSync(join(root, 'docs/_effect_srctext.json'), 'utf-8'));
+  const srcText: Record<string, string> = JSON.parse(fs.readFileSync(join(root, 'docs/generated/_effect_srctext.json'), 'utf-8'));
   const decl = srcText['WXDi-P06-031-E1'] ?? '';
   ok(decl.includes('センタールリグとシグニ'), '前提：原文が「センタールリグとシグニ」に限定している');
   ok(!decl.includes('アシスト'), '前提：アシストルリグは対象外');
@@ -54473,7 +54473,7 @@ test('SPDi43-13-sub-E1: 付与ON_ENERGY_CHARGEの《ターン2回》を2件だ�
 // ══════════════════════════════════════════════════════════════════════════════
 test('§5.3 O-134: 帯分解した効果は「その帯の原文」だけを由来に持つ（census の効果単位判定）', () => {
   // `applyGradedThresholdBatch` ほかの後処理は **1つの能力ブロックを「下位帯／上位帯」の2効果へ割る**。
-  // 由来原文の対応表（`_sourceTextLog` → `docs/_effect_srctext.json`）を割らずに放置すると
+  // 由来原文の対応表（`_sourceTextLog` → `docs/generated/_effect_srctext.json`）を割らずに放置すると
   //   ・親（下位帯）＝上位帯の「代わりに＋N」まで**自分の原文として**突き合わせられる
   //   ・子（上位帯）＝そもそも登録が無く **カード全文**へフォールバックする
   // ＝`npm run census` が両方を高シグナルへ落とす（2026-08-28 実測 14効果／7カード・529→521）。
@@ -64457,7 +64457,7 @@ test('O-66② live: WXEX2-44-E1 の保護対象が両プレイヤーの全シグ
 // 🔴**このクラスは golden にも census にも映らない**（型としては正しい action が入っているだけ）。
 //    ⇒ **原文に根拠が無い破壊的アクション**を機械照合するトリップワイヤで守る。
 test('O-65 live: 自分のライフをクラッシュする効果は、原文にその記述がある', () => {
-  const srcT: Record<string, string> = JSON.parse(fs.readFileSync(join(root, 'docs/_effect_srctext.json'), 'utf8'));
+  const srcT: Record<string, string> = JSON.parse(fs.readFileSync(join(root, 'docs/generated/_effect_srctext.json'), 'utf8'));
   const bad: string[] = [];
   const walk = (n: unknown, id: string): void => {
     if (!n || typeof n !== 'object') return;
@@ -64491,7 +64491,7 @@ test('O-65 live: 自分のライフをクラッシュする効果は、原文に
 // 🔴**ペイロードの有無まで見るのが要**＝消費側は payload の無い宣言を**無視する**（fail-closed）ので、
 //   parser が payload を落とすと**ゲート全部緑のまま守り札が恒久 no-op**になる（`O-65` の教訓と同型）。
 test('O-66 live: 「ライフクロスは〜クラッシュされない」は全件ペイロードつき LIFE_CRASH_PREVENTION を持つ', () => {
-  const srcT: Record<string, string> = JSON.parse(fs.readFileSync(join(root, 'docs/_effect_srctext.json'), 'utf8'));
+  const srcT: Record<string, string> = JSON.parse(fs.readFileSync(join(root, 'docs/generated/_effect_srctext.json'), 'utf8'));
   const specOf = (n: unknown): Record<string, unknown> | undefined => {
     if (!n || typeof n !== 'object') return undefined;
     if (Array.isArray(n)) { for (const v of n) { const r = specOf(v); if (r) return r; } return undefined; }
@@ -64714,7 +64714,7 @@ test('O-65 engine: 条件つきの「バニッシュされない」を原文フ�
 // ②`WX25-P1-022-E1`＝`fieldTrash` へ化けて**行き先がトラッシュ**になっていた（バニッシュならエナが
 // 1枚増えるのに資源を失う＝§4.4 罠8f と同型）。
 test('O-67 live: コスト句の「をバニッシュする：」は全件 fieldBanish に載る（fieldTrash へ化けない）', () => {
-  const srcT: Record<string, string> = JSON.parse(fs.readFileSync(join(root, 'docs/_effect_srctext.json'), 'utf8'));
+  const srcT: Record<string, string> = JSON.parse(fs.readFileSync(join(root, 'docs/generated/_effect_srctext.json'), 'utf8'));
   // 🔑**「：」の直前に来る「バニッシュする」だけがコスト**（本文中の「〜をバニッシュする。」は効果）。
   const fromText = Object.entries(srcT).filter(([, t]) => typeof t === 'string' && t.includes('をバニッシュする：')).map(([id]) => id).sort();
   eq(fromText.join(','), 'WX05-044-E1,WX25-P1-022-E1', '母集団は原文側で2効果（増えたら配線を見直す合図）');
@@ -64811,7 +64811,7 @@ test('O-67 gate: バニッシュできるシグニがいなければ【起】を
 // 実測＝`WXK08-027-E2` は `energyTrash` だけになり、手札1枚と自分のシグニ1体がタダだった。
 // ⚠**母集団は毎回原文から再導出する**（登録票の件数を写経しない＝§4.1）。
 test('O-46 live: コスト句の連用形（「〜し、」）で2要素目以降が落ちない', () => {
-  const srcT: Record<string, string> = JSON.parse(fs.readFileSync(join(root, 'docs/_effect_srctext.json'), 'utf8'));
+  const srcT: Record<string, string> = JSON.parse(fs.readFileSync(join(root, 'docs/generated/_effect_srctext.json'), 'utf8'));
   // 🔑コスト句＝**先頭のマーカー【…】の直後から最初の「：」まで**（`parseCost` に渡る文字列と同じ切り方）。
   const costClause = (t: string): string | null => {
     const m = /^【[^】]+】/.exec(t);
@@ -65552,7 +65552,7 @@ test('Sheet1 B1: 対象名詞句の修飾語が対象フィルタへ載る（ク
 
 // ══════════════════════════════════════════════════════════════════════════════
 // Sheet1 B2（2026-08-27）＝**印字キーワードの `thisCardOnly` 欠落**と、それが招いていた
-// **サーバント18枚の永久凍結**（`docs/_idset_fresh.json`・§6.4 `O-39`）。
+// **サーバント18枚の永久凍結**（`docs/generated/_idset_fresh.json`・§6.4 `O-39`）。
 //
 // 🔑根＝`parseSentencePart1.ts` の印字キーワード汎用規則が `{SIGNI,self,1}` を**フィルタ無し**で返しており、
 //    `parseSentencePart4.ts` の専用規則（`【マルチエナ】` に `thisCardOnly:true` を付ける正しい版）と食い違っていた。
@@ -65593,7 +65593,7 @@ test('Sheet1 B2: 印字キーワードの付与は thisCardOnly（自分の任�
 
 test('Sheet1 B2: サーバント17枚のマルチエナは parser が1本だけ持つ（manual 影武者を撤去して解凍）', () => withSavedCursor(() => {
   // 🔴この18枚は `manualEffects.ts` に `-MULTIENA` の手書きコピーを持っていたため
-  //   `docs/_idset_fresh.json` に落ち続け、**このカードへの parser 改善が何ひとつ live に届かなかった**。
+  //   `docs/generated/_idset_fresh.json` に落ち続け、**このカードへの parser 改善が何ひとつ live に届かなかった**。
   //   撤去して parser（`-E2`）に所有権を返した。ここが崩れたら凍結が再発している。
   const SERVANTS = [
     'WD01-016', 'WD01-017', 'WD04-016', 'WD04-017', 'WX01-051', 'WX01-100',
@@ -65932,7 +65932,7 @@ test('O-128 第2 非採用契約: 展開不能な引用は GRANT_EFFECT にし�
 // ══════════════════════════════════════════════════════════════════════════════
 // Sheet1 B4（2026-08-27）＝「このターン、あなたが**次に**スペル／アーツを使用する場合、コストが減る」。
 //
-// 🔑**これは過剰効果では「なかった」**（着手前の実測で前提が崩れた例）。`docs/_vocab_census.txt` は
+// 🔑**これは過剰効果では「なかった」**（着手前の実測で前提が崩れた例）。`docs/generated/_vocab_census.txt` は
 //    11効果を高シグナルに挙げていたが、**engine は最初から「次の1回だけ」を実装していた**＝
 //    executor が `next_spell_cost_reduction` / `next_arts_cost_reduction` へ積み、
 //    `spellUseGate` / `ArtsModal` が読み、`BattleScreen` が使用時にクリアする。
@@ -68087,7 +68087,7 @@ test('O-144: 「残りを好きな順番で」の並べ替えが live に届い�
   //   →🆕**11**（2026-09-05 第145バッチ＝`SP27-009-E1` の held を採用して並べ替えが届いた）
   //   →🆕**10**（2026-09-05 §5.3 `O-249` 第154バッチ＝`SP38-006` の held を採用して**引用能力の中**にも届いた）。
   //   ⚠**払い戻したら実測値へ下げる**（CLAUDE.md）。
-  const srcPath = join(root, 'docs/_effect_srctext.json');
+  const srcPath = join(root, 'docs/generated/_effect_srctext.json');
   const srcMap = JSON.parse(fs.readFileSync(srcPath, 'utf8')) as Record<string, unknown>;
   const hasReorder = (o: unknown): boolean => {
     if (!o || typeof o !== 'object') return false;
@@ -74068,7 +74068,7 @@ test('§5.3 O-60 第55: GRANT_QUOTED_ACTIVATE_ABILITY は真 no-op だったの�
 //    評価されている＝トラッシュ以外から場に出たときは能力そのものが積まれない。
 // ⚠この形の登録票を二度作らないために、族（原文 12効果）を全数で固定する。
 test('§5.3 O-514: 「このシグニがトラッシュから場に出た場合」は効果レベルの condition に在る（action 木だけを見ない）', () => {
-  const srcText: Record<string, string> = JSON.parse(fs.readFileSync(join(root, 'docs/_effect_srctext.json'), 'utf-8'));
+  const srcText: Record<string, string> = JSON.parse(fs.readFileSync(join(root, 'docs/generated/_effect_srctext.json'), 'utf-8'));
   const seen: string[] = [];
   for (const effs of effectsMap.values()) {
     for (const e of effs) {
@@ -75465,7 +75465,7 @@ test('§5.3 O-245: 書かれるだけで読まれない PlayerState キーのラ
   //   `declared_card_name` と突き合わせて読む（宣言した**名前が一致したときだけ**効く）。
   // 🔴**0 が正常値**＝以後は「新しい真 no-op が入ったら 0 → 1 で止まる」門として働く。
   // 🔴**減ったら実数へ下げる**（払い戻しの記録を残すため）。増えたら新しい真 no-op が入った合図。
-  eq(n, 0, `書きあり・読み0 のキー数（増＝新しい真 no-op／減＝払い戻し。詳細は docs/_census_deadstate.txt）`);
+  eq(n, 0, `書きあり・読み0 のキー数（増＝新しい真 no-op／減＝払い戻し。詳細は docs/generated/_census_deadstate.txt）`);
 });
 
 test('§5.3 O-197: WXK10-051-E1 は「対象1体」「レベル違い黒4枚」「パワーの半分」を全部持つ', () => withSavedCursor(() => {
@@ -78646,7 +78646,7 @@ test('§5.3 O-260: 「それがチェックゾーンから…代わりに除外�
        { ...base.ownerState, excluded: [usedSpell] }, usedSpell, 'trash').trash.includes(usedSpell),
      false, '🔴excluded に在るカードはトラッシュへ置き直されない');
   // ⑥ 逆翻訳＝「対戦相手のチェックゾーンのカードをトラッシュへ」という嘘の説明を消した
-  const stubs = fs.readFileSync(join(root, 'docs/STUBS.md'), 'utf8');
+  const stubs = fs.readFileSync(join(root, 'docs/generated/STUBS.md'), 'utf8');
   ok(!stubs.includes('チェックゾーンから除外：対戦相手のチェックゾーンのカードをトラッシュへ'),
      '🔴STUBS.md（＝逆翻訳のラベル源）から旧説明が消えている');
   cursor = savedCursor;
@@ -79197,7 +79197,7 @@ test('§5.4 第188: 「対戦相手は自分のエナゾーンから…」は op
   //   `parseSentencePart1.ts` の「対戦相手エナゾーン→トラッシュ」規則はフラグを一度も立てておらず、
   //   **live 14効果**が「あなたが相手のエナから選んで落とす」＝プレイヤー有利側への取り違えだった。
   //   ⚠同じ意味の40効果は別規則で立っていた＝**同じ原文が2通りに解かれていた**のが本体。
-  const srcTexts = JSON.parse(fs.readFileSync(join(process.cwd(), 'docs/_effect_srctext.json'), 'utf-8')) as Record<string, string>;
+  const srcTexts = JSON.parse(fs.readFileSync(join(process.cwd(), 'docs/generated/_effect_srctext.json'), 'utf-8')) as Record<string, string>;
   const miss: string[] = [];
   const walk = (n: unknown, e: CardEffect): void => {
     if (!n || typeof n !== 'object') return;
@@ -79336,7 +79336,7 @@ test('§5.4 (b) 第190: 「限定条件を無視して」は原文にある効�
   //   いまは挙動を変えないが、**受け皿が実装された瞬間に原文にない自由度**を与えるので、
   //   「原文に綴りがある効果だけが持つ」を全数で固定する。
   //   ⚠`census:deadstate` はこの形を見つけられない（あれは `PlayerState` のキーしか走査しない）。
-  const srcTexts = JSON.parse(fs.readFileSync(join(process.cwd(), 'docs/_effect_srctext.json'), 'utf-8')) as Record<string, string>;
+  const srcTexts = JSON.parse(fs.readFileSync(join(process.cwd(), 'docs/generated/_effect_srctext.json'), 'utf-8')) as Record<string, string>;
   const wrong: string[] = [];
   for (const effs of effectsMap.values()) {
     for (const e of effs) {
@@ -80749,7 +80749,7 @@ test('O-D 一点物 B3 WX16-031-BURST: transferGroups 既存経路は各群を0�
 //   強制しているのに0枚で流せる。現在の live 8効果は**全件が原文に「まで」を持つ**（実測）ので、
 //   その一致をトリップワイヤで固定する（§5-27＝許容リストではなく毎回ゼロから再導出する）。
 test('§5.0 O-D B3: transferGroups を使う効果は原文が必ず「まで」を持つ（engine が無条件に任意化するため）', () => withSavedCursor(() => {
-  const srcTextsTG = JSON.parse(fs.readFileSync(join(process.cwd(), 'docs/_effect_srctext.json'), 'utf-8')) as Record<string, string>;
+  const srcTextsTG = JSON.parse(fs.readFileSync(join(process.cwd(), 'docs/generated/_effect_srctext.json'), 'utf-8')) as Record<string, string>;
   const usersTG: string[] = [];
   const wrongTG: string[] = [];
   for (const effs of effectsMap.values()) {
@@ -82276,8 +82276,8 @@ test('§5.0 第230: triage 済み BUG のうち 1〜2キーで直る 12効果', 
 }));
 
 // 🆕**§5.0 実装キュー（2026-09-08 第231バッチ）＝S-3 を 70効果ぶん検証し、真バグ 20効果を修正**。
-//   🔑**この巡でやり方を変えた**＝JSON を1件ずつ読むのをやめ、**原文（`docs/_effect_srctext.json`）×
-//     逆翻訳（`docs/decompile_sheet*.txt`）を並べて一気に読む**使い捨てスクリプトで仕分けた。
+//   🔑**この巡でやり方を変えた**＝JSON を1件ずつ読むのをやめ、**原文（`docs/generated/_effect_srctext.json`）×
+//     逆翻訳（`docs/decompile/decompile_sheet*.txt`）を並べて一気に読む**使い捨てスクリプトで仕分けた。
 //     1件あたりのコストが 5分の1 になり、同じセッションで前回の 62件 → 70件を見られた。
 //   ⚠**逆翻訳は情報を落とす**ので「逆訳に出ない＝JSON に無い」ではない＝**当たりだけ JSON を開く**という使い方。
 test('§5.0 第231: S-3 で直した 15効果', () => withSavedCursor(() => {
@@ -84291,7 +84291,7 @@ test('O-288 本体: 「〜を対象とし、対戦相手が〜しないかぎり
   //   `WXK06-047-E1`（罰則が触るのは相手の**手札**＝非公開札は事前に指せない）／
   //   `WX25-CP1-001-E1`（罰則は「対戦相手にダメージを与える」＝対象そのものが無い）。
   const EXPECTED_FALSE_POSITIVES = ['WDK10-001-E2', 'WXK06-047-E1', 'WX25-CP1-001-E1'];
-  const srcText: Record<string, string> = JSON.parse(fs.readFileSync(join(root, 'docs/_effect_srctext.json'), 'utf-8'));
+  const srcText: Record<string, string> = JSON.parse(fs.readFileSync(join(root, 'docs/generated/_effect_srctext.json'), 'utf-8'));
   let pre = 0;
   const missing: string[] = [];
   for (const effs of effectsMap.values()) {
@@ -84452,7 +84452,7 @@ test('O-324: 「それぞれ共通するクラスを持たない」が live で�
   const EXPECTED_UNWIRED = [
     'WX25-P1-041-E1',   // 参照カード基準（「そのシグニと共通するクラスを持たない」）＝§5.3 `O-325`
   ];
-  const srcText: Record<string, string> = JSON.parse(fs.readFileSync(join(root, 'docs/_effect_srctext.json'), 'utf-8'));
+  const srcText: Record<string, string> = JSON.parse(fs.readFileSync(join(root, 'docs/generated/_effect_srctext.json'), 'utf-8'));
   const unwired: string[] = [];
   for (const effs of effectsMap.values()) {
     for (const e of effs) {
@@ -90027,7 +90027,7 @@ test('§5.8 WX05-019 能力の喪失と付与の順番：失った後に得た�
   const pk = getSigniAttackKeywordState(printed, pc.ownerState, pc.otherState, cardMap as Map<string, CardData>, new Map());
   ok(pk.isLancer && !pk.isDoubleCrush, '🔴印刷の【ダブルクラッシュ】が残った／後から得た【ランサー】が無い');
   // 「新たに得られない」の印は原文から刻む（build 後段）＝live の REMOVE_ABILITIES で、アビリティブロックに「新たに得られない」があれば必ず印を持つ。
-  const srcT: Record<string, string> = JSON.parse(fs.readFileSync(join(root, 'docs/_effect_srctext.json'), 'utf-8'));
+  const srcT: Record<string, string> = JSON.parse(fs.readFileSync(join(root, 'docs/generated/_effect_srctext.json'), 'utf-8'));
   const miss: string[] = [];
   for (const [, effs] of effectsMap) for (const e of effs) {
     if (!/新たに得られない/.test(srcT[e.effectId] ?? '')) continue;
@@ -90365,7 +90365,7 @@ test('§5.8 WD04-009 セイリュ：【常】で得る【自】は「新たに�
   ok(go(own), '前提：3体とも15000以上ならアタック時に誘発');
   ok(!go({ ...own, ability_gain_blocked_this_turn: true }), '🔴新たに能力を得られない（WX13-029③）のに得た【自】が誘発した');
   // 印は原文から刻む（build 後段の `fillSourceTextPayloads`）＝live の全効果で、原文に当たるものは必ず印を持つ。
-  const srcT: Record<string, string> = JSON.parse(fs.readFileSync(join(root, 'docs/_effect_srctext.json'), 'utf-8'));
+  const srcT: Record<string, string> = JSON.parse(fs.readFileSync(join(root, 'docs/generated/_effect_srctext.json'), 'utf-8'));
   const miss: string[] = [];
   for (const [, effs] of effectsMap) for (const e of effs) {
     if (e.effectType !== 'AUTO' && e.effectType !== 'ACTIVATED') continue;
@@ -93933,7 +93933,7 @@ test('§5.3 O-537: デッキサーチは「公開した」ときだけ札名を�
 test('§5.3 O-537: live の deck→hand サーチは「原文に公開があるか」と受け皿が一致する', () => {
   // 🔑**受け皿は2つある**＝`then` の `REVEAL` ステップ（手札行き）と `revealPicked`（場／エナ等の行き先）。
   //   片方しか見ないと「公開しているのに伏せる／していないのに出す」が混ざる。
-  const srcText = JSON.parse(fs.readFileSync(join(root, 'docs/_effect_srctext.json'), 'utf8')) as Record<string, string>;
+  const srcText = JSON.parse(fs.readFileSync(join(root, 'docs/generated/_effect_srctext.json'), 'utf8')) as Record<string, string>;
   const walk = (a: unknown, cb: (o: Record<string, unknown>) => void): void => {
     if (!a || typeof a !== 'object') return;
     cb(a as Record<string, unknown>);
@@ -95287,7 +95287,7 @@ test('2026-11-29 デッキフォルダのサムネイル：候補はそのルリ
 });
 
 test('2026-11-29 デッキフォルダの並び順（ユーザー指定・全員に同じ順）', () => {
-  // 🔑並びはユーザーが docs/deck_folder_order.txt で変える＝名前の順を固定で書かない（2027-01-02）。
+  // 🔑並びはユーザーが docs/lists/deck_folder_order.txt で変える＝名前の順を固定で書かない（2027-01-02）。
   const [f0, f1, f2] = DECK_FOLDER_ORDER;
   const fLast = DECK_FOLDER_ORDER.at(-2)!;
   const sorted = [f2, UNSET_FOLDER, f1, '__新しいタイプ__', f0, fLast].sort(compareDeckFolders);
@@ -95308,7 +95308,7 @@ test('2026-11-29 デッキフォルダの並び順（ユーザー指定・全員
   const missing = [...types].filter(t => !DECK_FOLDER_ORDER.includes(t) && !NON_CENTER_LRIG_TYPES.includes(t));
   // 🆕センターにならないタイプ（アシストの系統のチーム名）はフォルダを作らない＝並び順にも空のフォルダにも出さない。
   ok(NON_CENTER_LRIG_TYPES.every(t => !DECK_FOLDER_ORDER.includes(t)), '🔴センターにならないタイプが並び順に残っている');
-  eq(missing.join(','), '', '🔴並び順（docs/deck_folder_order.txt）に載っていないルリグのタイプがある＝node scripts/genDeckFolderOrder.mjs で末尾へ足し、位置はユーザーに確認');
+  eq(missing.join(','), '', '🔴並び順（docs/lists/deck_folder_order.txt）に載っていないルリグのタイプがある＝node scripts/genDeckFolderOrder.mjs で末尾へ足し、位置はユーザーに確認');
 });
 
 test('デッキのフォルダ（センターのルリグタイプ別）・種類（自分／CPU）・ランダム選択', () => withSavedCursor(() => {
@@ -96700,7 +96700,7 @@ test('2026-12-02 代表絵柄（src/data/artRepresentatives.json）＝本体の�
   const vRows = Papa.parse<Record<string, string>>(fs.readFileSync(variantsCsvPath(), 'utf-8').replace(/^﻿/, ''), { header: true, skipEmptyLines: true }).data as unknown as CardData[];
   const vByNum = new Map(vRows.map(r => [r.CardNum, r]));
   const reps = Object.entries(artRepresentatives as Record<string, string>);
-  eq(reps.length, 179, '代表絵柄の数が変わった（docs/variant_representatives.csv を反映し直したらここも更新）');
+  eq(reps.length, 179, '代表絵柄の数が変わった（docs/lists/variant_representatives.csv を反映し直したらここも更新）');
   for (const [main, rep] of reps) {
     ok(cardMap.has(main), `🔴代表絵柄のキー ${main} が本体に無い`);
     ok(vByNum.get(rep)?.CardName === cardMap.get(main)?.CardName, `🔴代表絵柄 ${rep} が ${main} の絵柄違いに無い（名前が違う／外された）`);
@@ -96718,8 +96718,8 @@ test('2026-12-02 代表絵柄（src/data/artRepresentatives.json）＝本体の�
   eq(withArt(fake, 'PR-102').CardNum, 'WX09-Re01', '🔴絵柄を変えたら本体の番号まで変わった');
 });
 
-test('2026-12-02 ディソナのカード一覧（docs/dissona_cards.txt＝ユーザー提供）＝本体は Story=Dissona・絵柄違いはディソナの本体にだけ付く', () => {
-  const list = fs.readFileSync('docs/dissona_cards.txt', 'utf8').split(/\r?\n/).map(x => x.trim()).filter(Boolean);
+test('2026-12-02 ディソナのカード一覧（docs/lists/dissona_cards.txt＝ユーザー提供）＝本体は Story=Dissona・絵柄違いはディソナの本体にだけ付く', () => {
+  const list = fs.readFileSync('docs/lists/dissona_cards.txt', 'utf8').split(/\r?\n/).map(x => x.trim()).filter(Boolean);
   eq(list.length, 185, 'ディソナの一覧の枚数が変わった'); // 175→185（2026-12-02 SPDi34-01〜10 をユーザーが追加指定）
   const vRows = Papa.parse<Record<string, string>>(fs.readFileSync(variantsCsvPath(), 'utf-8').replace(/^﻿/, ''), { header: true, skipEmptyLines: true }).data as unknown as CardData[];
   const vByNum = new Map(vRows.map(r => [r.CardNum, r]));
@@ -96779,13 +96779,13 @@ test('2026-12-02 カード画像のファイル名（utils/cardImageUrl.ts）＝
   eq(cardImageFileName('WX01-001'), 'WX01-001.webp', '通常の番号が変わった');
 });
 
-test('2026-12-02 レベル０のルリグを名前違いの絵柄違いへ統合（docs/lv0_lrig_variants.csv の各行の先頭が本体）', () => withSavedCursor(() => {
+test('2026-12-02 レベル０のルリグを名前違いの絵柄違いへ統合（docs/lists/lv0_lrig_variants.csv の各行の先頭が本体）', () => withSavedCursor(() => {
   // 🔑ユーザー指定＝名前が違ってもレベル０のルリグは絵柄違いとしてまとめる（レベル０は効果を持たない）。
   const vRows = Papa.parse<Record<string, string>>(fs.readFileSync(variantsCsvPath(), 'utf-8').replace(/^﻿/, ''), { header: true, skipEmptyLines: true }).data;
   const vName = new Map(vRows.map(r => [r.CardNum, r.CardName]));
-  const groups = fs.readFileSync(join(root, 'docs/lv0_lrig_variants.csv'), 'utf-8').replace(/^﻿/, '').split(/\r?\n/).slice(1)
+  const groups = fs.readFileSync(join(root, 'docs/lists/lv0_lrig_variants.csv'), 'utf-8').replace(/^﻿/, '').split(/\r?\n/).slice(1)
     .map(l => l.split(',').filter(x => cardMap.has(x) || vName.has(x))).filter(g => g.length > 1);
-  eq(groups.length, 52, '組の数が変わった（docs/lv0_lrig_variants.csv を直したら CSV への反映も要る）'); // 53→52（2026-12-02 SPDi34-05 をディソナへ移して《みこみこ☆ぜろ》の組が消えた）
+  eq(groups.length, 52, '組の数が変わった（docs/lists/lv0_lrig_variants.csv を直したら CSV への反映も要る）'); // 53→52（2026-12-02 SPDi34-05 をディソナへ移して《みこみこ☆ぜろ》の組が消えた）
   for (const [body, ...moved] of groups) {
     ok(cardMap.has(body), `🔴本体 ${body} が無い`);
     for (const m of moved) {
@@ -102968,7 +102968,7 @@ test('2026-09-23 手を戻す：何手目→スナップショット番号の解
   const battle = battleScreenSource();
   ok(battle.includes("supabase.rpc('rewind_battle'"), '🔴画面が rewind_battle RPC を呼んでいない');
   ok(battle.includes("typeof bs?.move_no === 'number'"), '🔴SQL 未適用の環境で入口を隠していない');
-  const sql = fs.readFileSync(join(root, 'docs/SQL_REWIND.md'), 'utf8');
+  const sql = fs.readFileSync(join(root, 'docs/sql/SQL_REWIND.md'), 'utf8');
   ok(sql.includes('create or replace function public.rewind_battle('), '🔴SQL に rewind_battle が無い');
   ok(sql.includes(`move_no <= new.move_no - ${REWIND_SNAPSHOT_KEEP}`), '🔴保存する手数が SQL と TS で食い違っている');
   // 🔴引数名は RPC の契約＝1つズレると「押した瞬間に必ず失敗する」ボタンになる（型検査も lint も踏めない層）。
@@ -112630,7 +112630,7 @@ asyncTest('§5.3 O-615 CPU がルリグデッキのスペル/クラフトを使�
   ok(pick.includes('烈火') && !pick.includes('ホワイト'), `🔴加えるクラフトを盤面で選んでいない（${pick}）`);
   ok(b.logs.some(l => l.includes('スペルを発動: フェゾーネマジック・烈火')), '🔴加えたクラフトを使わない');
 });
-// ── `docs/CPU_PLAN.md` CP-01〜CP-04（2026-12-24）──
+// ── `docs/cpu/CPU_PLAN.md` CP-01〜CP-04（2026-12-24）──
 test('CP-01 エナは5枚まで満額・ライフが少ないときは【ガード】を重く見る（サーチでも先に取る）・サーチのスペルに加点', () => withSavedCursor(() => {
   const pol = DEFAULT_CPU_POLICY, old = CPU_POLICIES['legacy-cp01'];
   eq(energyUnits(5, pol), 5, '🔴5枚までは満額');
@@ -118746,7 +118746,7 @@ test('「ターン開始」＝ターンが進んだときだけ流す（開い�
 });
 
 test('パック上限: 区切りの読み取り・使えるカード・対戦可否・保存と表示の配線', () => {
-  // 正本（docs/pack_limit_order.txt）と JSON が一致し、全カードが載っている
+  // 正本（docs/lists/pack_limit_order.txt）と JSON が一致し、全カードが載っている
   const chk = spawnSync(process.execPath, ['scripts/genPackLimits.mjs', '--check'], { encoding: 'utf-8' });
   eq(chk.status, 0, `🔴パック上限のデータが古い／カードの漏れ: ${chk.stderr}`);
   const within = (num: string, limit?: string) => cardWithinPackLimit(cardMap.get(num) ?? { CardNum: num, Type: 'シグニ', Level: '1' }, limit);

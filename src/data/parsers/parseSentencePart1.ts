@@ -4189,7 +4189,7 @@ export function parseSentencePart1(t: string, cardNum?: string): EffectAction | 
       //   **専用規則（`【マルチエナ】` に `thisCardOnly:true` を付ける正しい版）と食い違っていた**。
       //   ⚠dispatch は Part1→2→3→4 なので**この汎用規則が先に返って専用規則へ届かない**
       //   （§5.3 `O-94`① と同型の優先順位事故）。食い違いのせいで `WD01-016` 等の
-      //   サーバント19枚が `docs/_idset_fresh.json` に落ち続け、**そのカードへの parser 改善が
+      //   サーバント19枚が `docs/generated/_idset_fresh.json` に落ち続け、**そのカードへの parser 改善が
       //   何ひとつ live へ届かない凍結状態**になっていた（§6.4 `O-39`）。
       //   ⚠engine の CONTINUOUS 収集（`effectEngine.ts` の `count:1` は効果元のみ）では挙動は変わらないが、
       //   `matchesFilter` を通る他の消費地点では意味が違う＝**正準形に揃える**。

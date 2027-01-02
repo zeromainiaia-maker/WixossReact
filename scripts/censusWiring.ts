@@ -14,7 +14,7 @@
 // 実行: npx tsx scripts/censusWiring.ts  （npm run census:wiring）
 //       --key <キー名>   … 1語彙だけに絞る（バッチを取るとき）
 //       --cell <キー名>:<入口ラベル> … 1セルの効果IDを全部出す
-// 出力: サマリ表を stdout、明細を docs/_census_wiring.txt（コミット対象・回帰diff用）
+// 出力: サマリ表を stdout、明細を docs/generated/_census_wiring.txt（コミット対象・回帰diff用）
 //
 // ⚠これは**ゲートではない**（常に exit 0）。census（`npm run census`）と違って
 //   「数字が増えたら回帰」ではなく「掘る場所を指す索引」。
@@ -43,9 +43,9 @@ import * as fs from 'fs';
 import * as path from 'path';
 
 // パスは他の計器スクリプト（timingCensus 等）と同じく **リポジトリルート相対**（npm scripts はルートで走る）。
-const SRCTEXT = path.join('docs', '_effect_srctext.json');
+const SRCTEXT = path.join('docs', 'generated', '_effect_srctext.json');
 const EFFECTS_DIR = path.join('public', 'data');
-const OUT = path.join('docs', '_census_wiring.txt');
+const OUT = path.join('docs', 'generated', '_census_wiring.txt');
 
 // ===== 語彙表 =====
 // [表示名, 原文フレーズ正規表現, TargetFilter キー]
@@ -424,7 +424,7 @@ function main(): void {
   }
 
   emit('');
-  emit('--- セル別明細（miss 降順・上位のみ stdout／全量は docs/_census_wiring.txt）---');
+  emit('--- セル別明細（miss 降順・上位のみ stdout／全量は docs/generated/_census_wiring.txt）---');
   const allCells: { key: string; label: string; c: Cell }[] = [];
   for (const [k, byLabel] of cells) {
     if (!keyTotal.get(k)?.has) continue;

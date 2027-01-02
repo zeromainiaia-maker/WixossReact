@@ -3066,7 +3066,7 @@ function parseActiveCondition(text: string): ConditionParseResult {
 // ── 無言フォールバックの刻印（PLAN §5c 死角(d)対応・2026-07-07） ──
 // parser が「原文の条件/ステップを黙って落とす近似」を行った箇所で markSilentFallback(理由) を呼ぶ。
 // 効果1件のトップレベル action パース直後に consumeSilentFallbacks() で回収し、parseStatus 'AUTO' を
-// 'PARTIAL' へ降格＋計器ログへ記録する（build:effects が docs/_partial_report.txt に書き出す）。
+// 'PARTIAL' へ降格＋計器ログへ記録する（build:effects が docs/generated/_partial_report.txt に書き出す）。
 // ⚠意図的な慣例エンコードは刻印しない：「そうした場合、」の常時true IS_MY_TURN（§9-9・engine特別処理あり）・
 // 「代わりに」REPLACEモード・OPPONENT_PAY_OPTIONAL の else ラップ・「あなたのターンの間」正抽出。
 let _silentFallbacks: string[] = [];
@@ -3149,7 +3149,7 @@ function setSourceText(effectId: string, text: string): void {
 
 // ── 帯分解した効果へ「その帯を書いている原文の断片」を割り当てる（§5.3 `O-134`）──
 // 後処理（`applyGradedThresholdBatch` ほか）が **1つの能力ブロックを「下位帯／上位帯」の2効果へ割る**
-// 一方、由来原文の対応表（`_sourceTextLog` → `docs/_effect_srctext.json`）は割る前のままだった。すると
+// 一方、由来原文の対応表（`_sourceTextLog` → `docs/generated/_effect_srctext.json`）は割る前のままだった。すると
 //   ・親（下位帯）＝上位帯の「代わりに＋N」まで**自分の原文として**突き合わせられる
 //   ・子（上位帯）＝そもそも登録が無く **カード全文**へフォールバックする（＝他能力の語彙まで背負う）
 // ＝`npm run census` の効果単位判定が両方を高シグナルへ落とす（実測 14効果／7カード）。
@@ -6814,7 +6814,7 @@ function parseSingleSentenceInner(text: string): EffectAction {
   }
   // ---- 状態条件節の CONDITIONAL 持ち上げ（2026-07-04 続き23・census文型クラスタバッチ①）----
   // 文頭または「〜対象とし、」の直後に現れる盤面状態の条件節を既存 Condition 型でエンコードする
-  // （従来は語彙が無く条件丸ごと脱落＝無条件発火の過剰効果。docs/_census_clusters.txt 上位テンプレ）。
+  // （従来は語彙が無く条件丸ごと脱落＝無条件発火の過剰効果。docs/generated/_census_clusters.txt 上位テンプレ）。
   // engine（evalCondition）・decompiler 対応済みの条件型のみ扱う。「あなたのターンの場合」は
   // engine 側 IS_MY_TURN がプレースホルダ常時真のため対象外。「場に《X》がいる」（X はルリグ名の
   // ことが多い）は execUtils/effectEngine の HAS_CARD_IN_FIELD がルリグゾーンも走査するよう対応済み
@@ -18274,7 +18274,7 @@ function rewriteUnderCardOpToTransfer(text: string, action: EffectAction): Effec
  * 🔑**位置（top/bottom）は既存の解析が正しく出している**ので、ここで足すのは「並び順をプレイヤーが決める」
  *   という1ビットだけ。⇒ `remainder` の生成地点は49箇所あるが、**後段の一括マークで足りる**。
  *
- * ⚠**原文の言い回しは実測で2種類に集中している**（`docs/_effect_srctext.json` 全10,745効果を走査）＝
+ * ⚠**原文の言い回しは実測で2種類に集中している**（`docs/generated/_effect_srctext.json` 全10,745効果を走査）＝
  *   「好きな順番でデッキの一番下に」331／「好きな順番でデッキの一番上に」55。残りは単発11種で、
  *   その大半は**この機構と無関係**（「好きな順番で発動する」「好きな順番でアタックでき」等）。
  *   ⇒ **`一番上／一番下` まで含めて照合する**（「好きな順番で」だけで拾うと無関係な文まで巻き込む）。

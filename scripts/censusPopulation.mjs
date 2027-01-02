@@ -15,7 +15,7 @@
 //   node scripts/censusPopulation.mjs "<regex>" --json "<部分文字列>" … live JSON に含むかで OK/MISS に仕分け
 //   node scripts/censusPopulation.mjs "<regex>" --full               … 原文を全文表示（既定は120字）
 //
-// ⚠**逆翻訳は `npm run regen` の出力（docs/decompile_sheet*.txt）を読む**＝
+// ⚠**逆翻訳は `npm run regen` の出力（docs/decompile/decompile_sheet*.txt）を読む**＝
 //   parser を直した直後は **regen を回してから**使う（古い逆翻訳で判断すると2度手間になる）。
 import fs from 'fs';
 import path from 'path';
@@ -31,7 +31,7 @@ const jsonNeedle = jsonIdx >= 0 ? args[jsonIdx + 1] : null;
 const full = args.includes('--full');
 
 const root = process.cwd();
-const srcMap = JSON.parse(fs.readFileSync(path.join(root, 'docs/_effect_srctext.json'), 'utf8'));
+const srcMap = JSON.parse(fs.readFileSync(path.join(root, 'docs/generated/_effect_srctext.json'), 'utf8'));
 
 // live（効果単位）
 const live = new Map();
@@ -45,7 +45,7 @@ for (const f of fs.readdirSync(dataDir).filter(x => /^effects_.*\.json$/.test(x)
 
 // 逆翻訳（`npm run regen` が書いた decompile シートから effectId 行を拾う）
 const ja = new Map();
-const docsDir = path.join(root, 'docs');
+const docsDir = path.join(root, 'docs/decompile');
 for (const f of fs.readdirSync(docsDir).filter(x => /^decompile_sheet\d+\.txt$/.test(x))) {
   for (const line of fs.readFileSync(path.join(docsDir, f), 'utf8').split(/\r?\n/)) {
     const m = line.match(/^\s{2}([A-Za-z0-9-]+(?:-[A-Za-z0-9]+)*):\s(.*)$/);

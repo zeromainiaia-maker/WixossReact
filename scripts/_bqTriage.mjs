@@ -14,9 +14,9 @@ for (const f of ['effects_WX.json','effects_WXDi.json','effects_WX24_26.json','e
   for (const [k,v] of Object.entries(JSON.parse(readFileSync('public/data/'+f,'utf8')))) eff.set(k,v);
 // 逆翻訳
 const dec = new Map();
-for (let s=1;s<=10;s++){ try{ for(const line of readFileSync(`docs/decompile_sheet${s}.txt`,'utf8').split(/\r?\n/)){ const m=line.match(/^\s{2,}([A-Za-z0-9-]+-(?:E\d+|BURST|SONG|G|[A-Z]+)):\s*(.*)$/); if(m)dec.set(m[1],m[2]); } }catch{} }
+for (let s=1;s<=10;s++){ try{ for(const line of readFileSync(`docs/decompile/decompile_sheet${s}.txt`,'utf8').split(/\r?\n/)){ const m=line.match(/^\s{2,}([A-Za-z0-9-]+-(?:E\d+|BURST|SONG|G|[A-Z]+)):\s*(.*)$/); if(m)dec.set(m[1],m[2]); } }catch{} }
 
-const q = readFileSync('docs/_behavior_queue.txt','utf8').split(/\r?\n/).filter(l=>/^\S+\t\S+-/.test(l));
+const q = readFileSync('docs/generated/_behavior_queue.txt','utf8').split(/\r?\n/).filter(l=>/^\S+\t\S+-/.test(l));
 const VERB = /(バニッシュ|トラッシュに置|手札に加え|エナゾーンに置|エナチャージ|カードを[０-９\d一二三四五六七八九]+枚?引|ダウンする|凍結する|バウンス|手札に戻|デッキの一番下|場に出|回収|捨てさせ|奪|パワーを[＋+\-－])/;
 const COND = /(場合|かぎり|ある限り|以上ある|以下である|３体|いるかぎり)/;
 

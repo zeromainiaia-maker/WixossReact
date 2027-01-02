@@ -136,7 +136,7 @@ function cardEntry(num) {
 }
 
 // ---- プロンプト ----
-const guide = readFileSync(join(root, 'docs/effects-json-guide.md'), 'utf8');
+const guide = readFileSync(join(root, 'docs/guides/effects-json-guide.md'), 'utf8');
 const header = `あなたは WIXOSS カードゲームの効果DSL監査員です。
 各カードについて「原文テキスト」と「effects JSON」を意味レベルで比較し、JSON が原文を正しく表現していない点（不一致）だけを列挙してください。
 文言・語順の違いは無視し、ゲーム上の意味（何が・いくつ・誰に・いつ・任意か強制か）だけを比較します。

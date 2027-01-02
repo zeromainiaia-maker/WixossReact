@@ -1,5 +1,5 @@
 // 原文エコー・センサス（§5.3 `O-356`・2026-09-13新設）
-//   実行: npm run census:srcecho              （明細 docs/_census_src_echo.txt）
+//   実行: npm run census:srcecho              （明細 docs/generated/_census_src_echo.txt）
 //         node scripts/censusSrcEcho.mjs --id <STUB_ID>   （1 id の当たりカード全部）
 //         node scripts/censusSrcEcho.mjs --group A        （A群だけ／B・C も同様）
 //
@@ -220,9 +220,9 @@ for (const [id, v] of idRows) {
 p('');
 p('── B群（原文を読むが戻り値には乗らない＝照合は生きている）──');
 for (const r of groupB) p(`  ${SRC}:${r.line}  [${r.id}]  ${r.code.slice(0, 120)}`);
-writeFileSync(join(root, 'docs/_census_src_echo.txt'), out.join('\n') + '\n');
+writeFileSync(join(root, 'docs/generated/_census_src_echo.txt'), out.join('\n') + '\n');
 console.log(out.slice(0, 14).join('\n'));
-console.log('明細 → docs/_census_src_echo.txt');
+console.log('明細 → docs/generated/_census_src_echo.txt');
 
 // ── ラチェット ──
 // 🔴**0 を目標にしない**＝原文の引用そのものが中身の分岐は `ALLOWED` に落とすのが正で、そちらは件数に出ない。

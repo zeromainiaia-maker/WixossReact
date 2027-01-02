@@ -1,5 +1,5 @@
 // UI コスト層の全文 regex センサス（§5.3 `O-86`・2026-09-02新設）
-//   実行: npx tsx scripts/censusCostText.ts            （明細 docs/_census_costtext.txt）
+//   実行: npx tsx scripts/censusCostText.ts            （明細 docs/generated/_census_costtext.txt）
 //         npx tsx scripts/censusCostText.ts --id <部分文字列>   （1規則の完全内訳＝当たっているカード全部）
 //
 // ねらい＝**「カードを使うときの実効コスト」を UI 層が原文 regex で決めている箇所**を全数で測る。
@@ -302,7 +302,7 @@ for (const cls of ['COST', 'GATE', 'OTHER'] as const) {
     lines.push('');
   }
 }
-writeFileSync(join(root, 'docs/_census_costtext.txt'), lines.join('\n'), 'utf-8');
+writeFileSync(join(root, 'docs/generated/_census_costtext.txt'), lines.join('\n'), 'utf-8');
 
 const costDistinct = distinct(costRules);
 // 🔑**真の worklist ＝「規則に当たる ∧ コスト payload が無い」カード**。
@@ -312,7 +312,7 @@ const costBare = new Set([...costDistinct].filter(n => !payloadCards.has(n)));
 const costDead = costRules.filter(r => hits.get(r)!.length === 0);
 console.log(`[census:costtext] A🔴 COST ${costRules.length}規則 / 当たり ${costDistinct.size}カード`
   + `・B GATE ${byCls('GATE').length}規則 / ${distinct(byCls('GATE')).size}カード`
-  + `・C OTHER ${byCls('OTHER').length}規則 / ${distinct(byCls('OTHER')).size}カード（明細 docs/_census_costtext.txt）`);
+  + `・C OTHER ${byCls('OTHER').length}規則 / ${distinct(byCls('OTHER')).size}カード（明細 docs/generated/_census_costtext.txt）`);
 console.log(`[census:costtext] 🔑 うち コスト payload が無い＝O-86 の真の worklist: ${costBare.size}カード`
   + `（payload 済み ${costDistinct.size - costBare.size}カードは既に regex から降りている）`);
 console.log(`[census:costtext] 🔴 A群の死に規則（live 0件）: ${costDead.length}本`

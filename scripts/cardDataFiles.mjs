@@ -11,7 +11,7 @@
 //       （`node scripts/cardDataIndex.mjs` が足す。golden が「フォルダと index の食い違い」を検出する）。
 // 🔑パック番号＝最初のハイフンまで（`WX01-001` → `WX01`）。**WXDi と WX24 以降は2つ目のハイフンまで**
 //   （`WXDi-P01-001` → `WXDi-P01`／`WX24-P1-044` → `WX24-P1`）。**SP・SPDi・SPK はそれぞれ1ファイル**（`SP.csv`／`SPDi.csv`／`SPK.csv`）。
-// ⚠`legacySheet`＝再編前のシート番号（1〜10）。`census:cards --sheet N`・逆翻訳シート（`docs/decompile_sheetN.txt`）が使う。
+// ⚠`legacySheet`＝再編前のシート番号（1〜10）。`census:cards --sheet N`・逆翻訳シート（`docs/decompile/decompile_sheetN.txt`）が使う。
 //   **新しく足したパックは null**＝どのシートにも属さない（全体を数える計器には入る）。
 import { readFileSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';

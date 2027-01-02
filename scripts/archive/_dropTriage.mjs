@@ -7,8 +7,8 @@
 import { readFileSync, writeFileSync, readdirSync } from 'fs';
 import { join } from 'path';
 
-const text = readdirSync('docs').filter(f => /^decompile_sheet\d+\.txt$/.test(f))
-  .map(f => readFileSync(join('docs', f), 'utf-8')).join('\n');
+const text = readdirSync('docs/decompile').filter(f => /^decompile_sheet\d+\.txt$/.test(f))
+  .map(f => readFileSync(join('docs/decompile', f), 'utf-8')).join('\n');
 
 const CARD_NUM_RE = /[A-Z][A-Za-z0-9]*(?:-[A-Za-z0-9]+)+/g;
 const STOP = new Set(['', 'そうした場合', 'その後', 'あなたは', 'それを行う', '次の効果を得る']);

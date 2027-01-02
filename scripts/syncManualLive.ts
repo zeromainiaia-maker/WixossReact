@@ -6,7 +6,7 @@
  * （`PRESERVE_STATUSES`）。これは「人が直したものを parser が壊さない」ための保護だが、
  * **人が `manualEffects.ts` の既存 id を書き直したとき**も同じ保護が効いて live に届かない
  * （新しい id の追加だけは `adopted_manual_add` で通る）。
- * その結果、直したはずの効果が `docs/_partial_fresh.json` へ回るだけで live は古いまま残る。
+ * その結果、直したはずの効果が `docs/generated/_partial_fresh.json` へ回るだけで live は古いまま残る。
  *
  * 実際に3セッション連続で踏んだ（`WX20-069`／`WXDi-P07-010`／`WX22-016`）ので専用ツールにした。
  *

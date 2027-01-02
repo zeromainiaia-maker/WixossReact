@@ -6,7 +6,7 @@
 import fs from 'node:fs';
 import Papa from 'papaparse';
 import { cardCsvPaths, readCsvText } from './cardDataFiles.mjs';
-const src = JSON.parse(fs.readFileSync('docs/_effect_srctext.json', 'utf8'));
+const src = JSON.parse(fs.readFileSync('docs/generated/_effect_srctext.json', 'utf8'));
 const effs = {};
 for (const f of fs.readdirSync('public/data').filter(f => /^effects_.*json$/.test(f))) Object.assign(effs, JSON.parse(fs.readFileSync('public/data/' + f, 'utf8')));
 const cards = new Map(cardCsvPaths().flatMap(p => Papa.parse(readCsvText(p), { header: true, skipEmptyLines: true }).data).map(c => [c.CardNum, c]));
@@ -116,7 +116,7 @@ for (const [num, list] of Object.entries(effs)) {
   const f = o => Object.entries(o).filter(([k, v]) => v && !/コイン/.test(k)).map(([k, v]) => k.split(/[|/]/).sort().join('|') + v).sort().join();
   if (f(a) !== f(g)) out.push([e.effectId, `カードのコスト：CSV=${card.Cost} データ=${JSON.stringify(e.cost.energy)}`, '']);
 }
-fs.writeFileSync('docs/_census_usecost.txt', out.map(x => x.join('\n   ')).join('\n') + '\n');
+fs.writeFileSync('docs/generated/_census_usecost.txt', out.map(x => x.join('\n   ')).join('\n') + '\n');
 fs.writeFileSync('node_modules/.tmp/conds.txt', conds.map(x => x.join('\n   ')).join('\n') + '\n');
 const g = {}; for (const [, w] of out) { const k = w.replace(/[：「].*/, '').replace(/=.*/, ''); g[k] = (g[k] ?? 0) + 1; }
 console.log(`コスト見出しを読んだ効果 ${checked}・条件文か条件データを持つ効果 ${conds.length}・食い違い ${out.length}`); console.log(g);

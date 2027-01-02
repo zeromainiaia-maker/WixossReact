@@ -1,5 +1,5 @@
 // 「この〜」センサス（2026-12-27新設）＝原文が「このシグニ／ルリグ／カード／キー…」なのに、別の札に効いていないかを全数で調べる。
-//   実行: npm run census:this                                    （約2分。明細 docs/_census_this.txt）
+//   実行: npm run census:this                                    （約2分。明細 docs/generated/_census_this.txt）
 //         node scripts/censusThis.mjs --reuse --show T3 20 [--offset N]   （標本を原文つきで出す）
 //         node scripts/censusThis.mjs --reuse --id <effectId,…>
 //
@@ -21,7 +21,7 @@ for (const mode of ['force', 'no']) for (let i = 0; i < JOBS; i++) files.push({ 
 
 if (!args.includes('--reuse')) {
   fs.mkdirSync(DIR, { recursive: true });
-  const src = JSON.parse(fs.readFileSync('docs/_effect_srctext.json', 'utf8'));
+  const src = JSON.parse(fs.readFileSync('docs/generated/_effect_srctext.json', 'utf8'));
   const has = new Set(Object.entries(src).filter(([, t]) => /この(シグニ|カード|ルリグ|キー|アーツ|スペル|レゾナ|ピース)/.test(JSON.stringify(t))).map(([k]) => k.replace(/-[^-]+$/, '')));
   const only = fs.readdirSync('public/data').filter(f => /^effects_.*\.json$/.test(f))
     .flatMap(f => Object.keys(JSON.parse(fs.readFileSync(join('public/data', f), 'utf8')))).filter(n => has.has(n));
@@ -59,7 +59,7 @@ for (const { out } of files) for (const line of fs.readFileSync(out, 'utf8').spl
 }
 const block = (id, h) => `■ ${id}\n   ${h.raw}\n${h.text.split('\n').map(l => `   → ${l}`).join('\n')}`;
 const head = `調べた効果 ${seen.size} 件 ／ T1 同名の取り違え ${hits.T1.size}（0 が正）／ T2 効果元以外も変わる【常】 ${hits.T2.size} ／ T3 身代わりが動いた ${hits.T3.size}`;
-fs.writeFileSync('docs/_census_this.txt', [head, ...Object.entries(hits).flatMap(([t, m]) => [`\n===== ${t} =====`, ...[...m].sort((a, b) => a[0] < b[0] ? -1 : 1).map(([id, h]) => block(id, h))])].join('\n') + '\n');
+fs.writeFileSync('docs/generated/_census_this.txt', [head, ...Object.entries(hits).flatMap(([t, m]) => [`\n===== ${t} =====`, ...[...m].sort((a, b) => a[0] < b[0] ? -1 : 1).map(([id, h]) => block(id, h))])].join('\n') + '\n');
 console.log(head);
 const show = argOf('--show'), id = argOf('--id');
 if (show) [...hits[show]].slice(Number(argOf('--offset') ?? 0)).slice(0, Number(args[args.indexOf('--show') + 2]) || 20).forEach(([k, h]) => console.log(block(k, h)));

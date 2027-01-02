@@ -6,7 +6,7 @@
  * ON_SIGNI_BANISH_OPPONENT（「バトルによってバニッシュしたとき」）がまさにそれで、31枚が「召喚しただけで発火する」
  * 幻覚になっていた（続き75で是正）。同型の穴を継続的に検出するための計器。
  *
- * 実行: npm run census:timing   → docs/_timing_census.txt
+ * 実行: npm run census:timing   → docs/generated/_timing_census.txt
  * 見方: 上位クラスタ＝「その原文パターンに対応する timing 語彙が parser に無い」候補。engine 側に既に収集関数が
  *       あれば parser に regex を1本足すだけで直る（＝最も費用対効果が高い）。
  */
@@ -55,8 +55,8 @@ for (const [k, v] of sorted) {
   out.push(`${String(v.n).padStart(4)}  ${k}`);
   out.push(`      例: ${v.ids.join(', ')}`);
 }
-writeFileSync('docs/_timing_census.txt', out.join('\n'), 'utf-8');
+writeFileSync('docs/generated/_timing_census.txt', out.join('\n'), 'utf-8');
 console.log(`timing フォールバック: ${hits.length} 効果 / ${sorted.length} クラスタ`);
 console.log('上位15クラスタ:');
 for (const [k, v] of sorted.slice(0, 15)) console.log(`  ${String(v.n).padStart(4)}  ${k}`);
-console.log('\n明細: docs/_timing_census.txt');
+console.log('\n明細: docs/generated/_timing_census.txt');

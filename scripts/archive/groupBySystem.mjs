@@ -1,14 +1,14 @@
 /**
  * groupBySystem.mjs
- * docs/decompile_sheet1.txt をパースし、各カードの「原文」と「逆翻訳」を分離。
+ * docs/decompile/decompile_sheet1.txt をパースし、各カードの「原文」と「逆翻訳」を分離。
  * 原文の特徴フレーズで効果を系統分けし、逆翻訳側の不完全シグナル(STUB/UNKNOWN/近似)を併記する。
  * 目的: 似た系統をまとめて修正するための「検索インデックス」を機械的に作る。LLMに全文を読ませない。
  *
- * 使い方: node scripts/groupBySystem.mjs [docs/decompile_sheet1.txt]
+ * 使い方: node scripts/groupBySystem.mjs [docs/decompile/decompile_sheet1.txt]
  */
 import { readFileSync } from 'fs';
 
-const path = process.argv[2] ?? 'docs/decompile_sheet1.txt';
+const path = process.argv[2] ?? 'docs/decompile/decompile_sheet1.txt';
 const text = readFileSync(path, 'utf-8');
 
 // カードブロックに分割（"====" 区切り）

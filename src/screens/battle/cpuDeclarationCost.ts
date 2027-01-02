@@ -30,7 +30,7 @@ export interface DeclarationScalingCost {
   /** 「レベル１につきエナを１枚トラッシュ」。 */
   energyTrashPerLevel?: boolean;
   /**
-   * 🆕2026-12-24（`docs/CPU_PLAN.md` CP-05）＝**宣言した対象に後で何をするか**（`targetsStored: true` のアクション）。
+   * 🆕2026-12-24（`docs/cpu/CPU_PLAN.md` CP-05）＝**宣言した対象に後で何をするか**（`targetsStored: true` のアクション）。
    * 🔴「シグニ１体を対象とし、〜してもよい。そうした場合、それをバニッシュする」は両方の場から選べ、宣言の対話には何をするかが書かれていない
    *   ＝CPU が乱数で選んでいた（`WX20-042-CB` ほか22効果）。
    */

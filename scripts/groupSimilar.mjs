@@ -1,6 +1,6 @@
 /**
  * groupSimilar.mjs
- * docs/decompile_sheet1.txt の各カードについて、原文を「正規化」(カード名《…》・種族＜…＞・
+ * docs/decompile/decompile_sheet1.txt の各カードについて、原文を「正規化」(カード名《…》・種族＜…＞・
  * 数字をプレースホルダに置換)して、同型の効果を持つカードを束ねる。
  *
  * 目的:「対象カードが違うだけ」「数字が違うだけ」で他は同じ文のカードをグループ化し、
@@ -9,20 +9,20 @@
  * さらに「原文は同型なのに逆翻訳の構造が割れている」グループに ★ を付ける
  * (= どれかの逆翻訳がバグの可能性。WX05-009 型の静かな食い違いも拾える)。
  *
- * 出力: docs/grouped_<sheet>.txt （コンテキストには載せず、人間が開いて使う）
+ * 出力: docs/decompile/grouped_<sheet>.txt （コンテキストには載せず、人間が開いて使う）
  * 使い方: node scripts/groupSimilar.mjs [入力decompile] [出力txt]
  */
 import { readFileSync, writeFileSync, readdirSync } from 'fs';
 import { join } from 'path';
 
-const arg1 = process.argv[2] ?? 'docs/decompile_sheet1.txt';
-// --all: docs/decompile_sheet*.txt を全シート結合して横断分析（系統が弾をまたいでも束ねる）
+const arg1 = process.argv[2] ?? 'docs/decompile/decompile_sheet1.txt';
+// --all: docs/decompile/decompile_sheet*.txt を全シート結合して横断分析（系統が弾をまたいでも束ねる）
 const allMode = arg1 === '--all';
-const inPath = allMode ? 'docs/decompile_sheet*.txt(全シート)' : arg1;
-const outPath = process.argv[3] ?? (allMode ? 'docs/grouped_all.txt' : 'docs/grouped_sheet1.txt');
+const inPath = allMode ? 'docs/decompile/decompile_sheet*.txt(全シート)' : arg1;
+const outPath = process.argv[3] ?? (allMode ? 'docs/decompile/grouped_all.txt' : 'docs/decompile/grouped_sheet1.txt');
 const text = allMode
-  ? readdirSync('docs').filter(f => /^decompile_sheet\d+\.txt$/.test(f))
-      .map(f => readFileSync(join('docs', f), 'utf-8')).join('\n')
+  ? readdirSync('docs/decompile').filter(f => /^decompile_sheet\d+\.txt$/.test(f))
+      .map(f => readFileSync(join('docs/decompile', f), 'utf-8')).join('\n')
   : readFileSync(arg1, 'utf-8');
 
 // UTF-16 混入検出（PowerShell の > で decompile シートを書くと UTF-16LE になり下流が静かに壊れる）

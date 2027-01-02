@@ -1,5 +1,11 @@
 # バグ修正記録 (BUGFIXES)
 
+## 2027-01-03 docs/ をフォルダ分けした（ユーザー要望・アプリの動きは変わらない）
+
+- 直下は `PLAN`・`LESSONS`・`DESIGN`・`RULES`・`BUGFIXES`・`README`（案内）だけにし、ほかの78ファイルを `lists/`・`cpu/`・`cards/`・`guides/`・`sql/`・`history/`・`archive/`・`generated/`・`decompile/` へ移した。
+- スクリプト・ソースのコメント・文書内のリンクのパスも書き換えた（この記録の過去分も）。`scripts/archive/` の古い報告書（.md）だけは当時のパスのまま。
+- 検証＝`npm run gates` 全緑・`regen`／`build:effects`／`heldReview` の出力先が新しい場所・効果データの差分0・文書内リンク1,063本の切れ0。
+
 ## 2027-01-03 v1.132 デッキのカードが使うトークンを、デッキ内容と対戦のルリグデッキの下に出す（ユーザー要望）
 
 - **追加**＝`deckTokensOf`（`src/utils/cardTokens.ts`）＝拡大表示の「使うトークン」と同じ索引で、ルリグデッキ → メインの順に引いて重複を除く。トークンが使うトークンも入れる。ブルアカの絆のトークン（`-TKR`）は出さない（《雷ちゃん》などのクラフトは出す）。
@@ -67,7 +73,7 @@
 
 ## 2027-01-02 v1.123 デッキフォルダの並び順をファイルで変えられるようにした（ユーザー要望）
 
-- 正本を `src/utils/deckFolderOrder.ts` の配列から `docs/deck_folder_order.txt` へ移した（81個・並びは変えていない）→ `node scripts/genDeckFolderOrder.mjs`（`--check` あり）→ `src/data/deckFolderOrder.json`。無い名前・重複は行番号つきで止まり、足りないタイプは末尾へ足す。「未設定」は常に最後。
+- 正本を `src/utils/deckFolderOrder.ts` の配列から `docs/lists/deck_folder_order.txt` へ移した（81個・並びは変えていない）→ `node scripts/genDeckFolderOrder.mjs`（`--check` あり）→ `src/data/deckFolderOrder.json`。無い名前・重複は行番号つきで止まり、足りないタイプは末尾へ足す。「未設定」は常に最後。
 - golden は並びの固定をやめ、ファイルの順に追従する形へ直した＝逆順にしても 5629/5629 PASS を確認（確認後に元へ戻した）。画面の部品は触っていない＝実機不要。
 - v1.124＝ユーザーが並べ替えた順を反映（ガブリエラ・アザエラ・ミカエラをヒナの後ろへ／ヤミノ・ララ・ルー・ソウイをシュンの後ろへ／ゆきめをヴィオラの後ろへ）。
 
@@ -98,11 +104,11 @@
 ## 2026-12-31 v1.118 デッキ制限（パック制限）を追加（ユーザー要望）
 
 - デッキごとに「WX05まで」のように使えるカードを登場順で区切る。デッキ設定と新規作成で選ぶ・デッキ名の下に「デッキ制限:WX05まで」・範囲外のカードは入れられず、入っているデッキは「使用不可」。
-- 🔑区切りと順番の正本＝`docs/pack_limit_order.txt`（ユーザーが手で書いた65区切り・WX06 の区切りだけ「WX09まで」と重複していたので「WX06まで」に直した）→ `node scripts/genPackLimits.mjs` → `src/data/packLimits.json`。判定は `src/utils/packLimit.ts`（本体の行の位置だけ＝再録は見ない）。
+- 🔑区切りと順番の正本＝`docs/lists/pack_limit_order.txt`（ユーザーが手で書いた65区切り・WX06 の区切りだけ「WX09まで」と重複していたので「WX06まで」に直した）→ `node scripts/genPackLimits.mjs` → `src/data/packLimits.json`。判定は `src/utils/packLimit.ts`（本体の行の位置だけ＝再録は見ない）。
 - カードの絞り込みに「パック制限」（ピン止めつき・デッキ編成ではそのデッキの制限が初期値）。
 - オンライン対戦＝部屋に自分の使用デッキの制限を出し、相手が使えるデッキの制限も選べる（初期値は自分と同じ）。参加できるかはデッキの設定ではなく中身で決める。
 - DB＝`decks`・`shared_cpu_decks` の `pack_limit`、`rooms` の `host_pack_limit`・`guest_pack_limit`（`docs/sql/2026-12-31_deck_pack_limit.sql`）。🔴列が無いとデッキの保存と部屋の作成が失敗する＝SQL を先に流してから公開する。
-- PR・SP の同名一覧＝`docs/pr_sp_by_name.txt`（区切りを決めるための調査用）。
+- PR・SP の同名一覧＝`docs/lists/pr_sp_by_name.txt`（区切りを決めるための調査用）。
 - 検査＝golden 1本・`npm run gates` 全緑・本物の画面（編成・一覧・対戦モード選択）をスマホの大きさで操作して確認（通信は代用品）。
 
 ## 2026-12-30 v1.117 ターンの始めに「ターン開始」を右から左へ流す（ユーザー要望）
@@ -216,8 +222,8 @@
   - `WXDi-CP02-035`＝「それのパワーが15000以上の場合」を印刷値で見ていた（上がったパワーを数えない）うえ、効果を受けないシグニだと手札を捨てさせなかった。
   - `WXK02-004-E2`＝同じ文の `WXDi-P11-048-E3` と動きが違った。専用の処理をやめて同じ部品（`MILL`）にそろえた。
 - **「既に〜」の場面**（【ウィルス】3つ・凍結済み・ダウン済み・【トラップ】や【ソウル】が既にある・手札が足りない・1体しかいない）を公式FAQどおりか10効果で動かした＝上記以外は正しかった。golden で固定。
-- **見逃しの理由**＝公式FAQには答えが書いてあった。①2026-12-23 の確認で、【チャーム】が付いた盤面を動かさずに [CARD_REVIEW.md](./CARD_REVIEW.md) へ「公式FAQと一致」と書いた。②12-26 に全カードのFAQを読んだとき、一覧の道具が「番号の記録があるカード」のQ&Aを全部省いた＝《クマムス》を読んでいない。
-- **再発防止**＝`listCardFaq.mjs` の「読んだ」を1問ごとに変えた（`docs/_faq_read.txt`・`--mark`）。省かれていた問いのうち「表に書いてあるだけ」の410問は今回全部読んだ。golden かコードに番号がある716問は未読のまま残す（`O-628`）。
+- **見逃しの理由**＝公式FAQには答えが書いてあった。①2026-12-23 の確認で、【チャーム】が付いた盤面を動かさずに [CARD_REVIEW.md](./cards/CARD_REVIEW.md) へ「公式FAQと一致」と書いた。②12-26 に全カードのFAQを読んだとき、一覧の道具が「番号の記録があるカード」のQ&Aを全部省いた＝《クマムス》を読んでいない。
+- **再発防止**＝`listCardFaq.mjs` の「読んだ」を1問ごとに変えた（`docs/cards/_faq_read.txt`・`--mark`）。省かれていた問いのうち「表に書いてあるだけ」の410問は今回全部読んだ。golden かコードに番号がある716問は未読のまま残す（`O-628`）。
 - 検査の追加＝`census:combos` の規則 `E1`（前半ができないと後半まで消える）と盤面 `marked`・`oppNone`／自己対戦の `DUPTRIG`（同じ手で同じ効果が同じきっかけで2つ積まれる＝`e8c45942` の形）。
 - 画面が重なって止まる形（`4eb05226`）＝選択画面より手前に出る画面を全部読んだ。待つだけで進めない画面はほかに無い。
 - golden 6本（直す前のコードで落ちることを確認。最後の1本＝「すべてのシグニをデッキに置く」は、この修正の途中で `census:combos` の C0 が見つけた終わらない選択を固定したもの）。
@@ -409,7 +415,7 @@ v1.097 の「英知＝N」と同じ直し方を、ほかの条件が付いた【
 **見つけた不具合（人間にも影響）**＝クラフトのアーツ（《改造素材》《棘々迷路》ほか8枚）を使っても「アーツを使用したとき」「対戦相手のアーツの対象になったとき」が発動しなかった。コストで絞った【シャドウ】もクラフトのアーツを防がなかった。種類を完全一致で比べていたため。
 
 - 検証＝golden 3本追加（旧の採点では0点に戻ることも確認）・`npm run gates` 全緑（golden 5551/5551）・新旧の CPU の対戦6デッキ48戦＝30勝18敗（組で8勝2敗14分け＝差があるとまでは言えない）・`play:ui`・`selfplay:inv` 所見0。
-- 残り＝[CPU_PLAN.md](./CPU_PLAN.md) §6 の CP-37。
+- 残り＝[CPU_PLAN.md](./cpu/CPU_PLAN.md) §6 の CP-37。
 
 ## 2026-12-29 v1.091 《ヘブン》の解決順（不具合）・CPU の【トラップ】・リムーブ・ログの「ヘブン」（CPU観戦の報告5件＝同じ1試合・手数249が一致）
 
@@ -777,7 +783,7 @@ v1.097 の「英知＝N」と同じ直し方を、ほかの条件が付いた【
 
 ## 2026-12-27 v1.052 「この〜」が別の札に効いていないかの全数検査（ユーザー依頼）
 
-- **調べ方**＝原文に「このシグニ／ルリグ／カード／キー…」がある札 2,912枚・効果 3,943件を、効果元の左や置き場の先頭に同じカードの身代わりを置いて実行（`npm run census:this` を新設・明細 `docs/_census_this.txt`）。置き換えの【常】と「このカード」を支払うコストは実行できないのでコードを読んだ（支払いは全部、起動した1枚に掛かる＝問題なし）。
+- **調べ方**＝原文に「このシグニ／ルリグ／カード／キー…」がある札 2,912枚・効果 3,943件を、効果元の左や置き場の先頭に同じカードの身代わりを置いて実行（`npm run census:this` を新設・明細 `docs/generated/_census_this.txt`）。置き換えの【常】と「このカード」を支払うコストは実行できないのでコードを読んだ（支払いは全部、起動した1枚に掛かる＝問題なし）。
 - **「このシグニのパワーは、このシグニの下にあるカード1枚につき＋N」が自分のシグニ全部に掛かっていた**（6枚）＝`WX05-023`・`WX17-026`・`WX24-P2-056`・`WX25-P1-090`・`WXDi-P12-052`・`WDK15-011`。
 - **「このシグニと《融合の儀　ウムル//メモリア》のパワーを＋4000」が全部に掛かっていた**（`WXDi-P11-051`）＝`anyOf` の中の `thisCardOnly` は `matchesFilter` が無視する。
 - **【アクセ】の付け先を自分のどのシグニでも選べた**（3枚）＝「このシグニの」`WX22-Re02`・`WXK11-037`／「この方法で場に出したシグニの」`SP24-010`。⇒ 付け先の候補は `acceHostCandidates` の1本。決まっているなら選ばせない。
@@ -910,7 +916,7 @@ v1.097 の「英知＝N」と同じ直し方を、ほかの条件が付いた【
 ## 2026-12-27 v1.034 置き換え・コスト・発動の順番が重なる場面を調べて直した＋バグ報告8件（ユーザー依頼）
 
 - **やったこと**
-  - **「代わりに〜」が重なる検査を新設**（`npm run census:overlap`・明細 `docs/_census_overlap.txt`・約80秒）。盤面を手で組んで実際の対戦の進行で動かす道具 `scripts/boardScene.ts` も作った（golden も使う）。
+  - **「代わりに〜」が重なる検査を新設**（`npm run census:overlap`・明細 `docs/generated/_census_overlap.txt`・約80秒）。盤面を手で組んで実際の対戦の進行で動かす道具 `scripts/boardScene.ts` も作った（golden も使う）。
   - **使用コストの計算を1か所にまとめた**（`src/screens/battle/useCost.ts`）＝提示・支払い画面・CPU・効果での使用が同じ答えを見る。
   - **発動条件を満たした後に元のカードがいなくなる場面**を、シグニの【自】【出】2,439効果で動かした＝発動しなくなるものは0件。
 - **バグ報告8件**
@@ -940,7 +946,7 @@ v1.097 の「英知＝N」と同じ直し方を、ほかの条件が付いた【
 ## 2026-12-26 v1.033 効果どうしの組み合わせと、場面のある公式FAQを engine で動かして調べ、見つけた食い違いを直した（ユーザー依頼）
 
 - **やったこと**
-  - **組み合わせ検査を新設**（`npm run census:combos`・明細 `docs/_census_combos.txt`）＝9,696効果を「相手のシグニが効果を受けない／バニッシュされない／動かない／能力を失わない／【シャドウ】」「手札やエナが動かない」「実効パワーと表記が違う」などの盤面で動かし、普段の結果と比べる。候補は全部読んだ。
+  - **組み合わせ検査を新設**（`npm run census:combos`・明細 `docs/generated/_census_combos.txt`）＝9,696効果を「相手のシグニが効果を受けない／バニッシュされない／動かない／能力を失わない／【シャドウ】」「手札やエナが動かない」「実効パワーと表記が違う」などの盤面で動かし、普段の結果と比べる。候補は全部読んだ。
   - **公式FAQを動かす検査を新設**（`npm run census:faq`・結果 `scratchpad-faq/census_faq.txt`＝git 管理外）＝「デッキが2枚以下のとき」のような質問文から盤面を作り、答えと実行結果を見比べる。約950問ぶんを読んだ。⚠「〜を使ったあとに」のような手順のある場面は作れない＝対象外。
 - **直したもの：組み合わせ**
   - **「場以外の領域のカードは移動しない」**（WXEX2-22・WXK10-004・WX26-P2-009）が、手札・エナ・デッキ・トラッシュ・ライフを動かす処理の一部にしか効かなかった → 効果の出口で1回だけ見る形にして全部に効かせた。そこから場に出す効果も止まる。
@@ -1222,7 +1228,7 @@ v1.097 の「英知＝N」と同じ直し方を、ほかの条件が付いた【
 
 ## 2026-12-25 v1.009 CPU デッキ同士の対戦（184デッキ・468戦）で見つけたバグ
 
-- 回したもの＝カルカドールの CPU デッキ184（レガシー135・キー35・キーレガシー14）を「テスト用タマ」抜きで総当たりの3周ぶん組み、不変条件つきで468戦（既定の CPU 183／全札を使わせる 183／席の入れ替えと再開の比較 102）。止まる・カードが消える・二重に居る等の異常は**0件**。以下はログの「発動したのに何も起きない効果」を原文と突き合わせて見つけたもの（手順は [CPU_PLAN.md](./CPU_PLAN.md) §1.1）。
+- 回したもの＝カルカドールの CPU デッキ184（レガシー135・キー35・キーレガシー14）を「テスト用タマ」抜きで総当たりの3周ぶん組み、不変条件つきで468戦（既定の CPU 183／全札を使わせる 183／席の入れ替えと再開の比較 102）。止まる・カードが消える・二重に居る等の異常は**0件**。以下はログの「発動したのに何も起きない効果」を原文と突き合わせて見つけたもの（手順は [CPU_PLAN.md](./cpu/CPU_PLAN.md) §1.1）。
 - **コストで場やエナから置いたシグニを、本文の「この方法で〜したシグニ」が読めない**（人間のプレイでも同じ）。真因＝解決側が `lastProcessedCards` を見るが、支払いと解決は別の ExecCtx なので必ず空。コストのある全効果を「最初の処理が直前のカードを参照するか」で洗って同型は次の5つ：
   - `WX09-021-E2`《フィア＝ヴィックス》・`WXK03-075-E1`＝「置いたシグニのレベル1につき－2000」がいつも無言 ⇒ `fromCostTrashed`（`last_cost_field_trash_signi`）。
   - `WXDi-P00-067-E1`《翠魔　スカンダ》＝「置いたシグニよりパワーの低い」がいつも対象なし ⇒ `powerLtCostTrashed`（場を離れる直前のパワー）。
@@ -1263,7 +1269,7 @@ v1.097 の「英知＝N」と同じ直し方を、ほかの条件が付いた【
   ⇒ 6秒進まなければ DB を読み直してからやり直す（`cpuSetupRetryDue`・`useCpuDriver.ts`）／デッキの読み込みは成功するまで最大8回やり直す（`utils/retryLoad.ts`・自分のデッキも同じ＝対人戦にも効く）。
 - 確認＝`SETUP_DROP=1 node scripts/verifyFullMatch.mjs cpu`（書き込みと読み込みを1回ずつわざと失敗させる）で対戦が始まる。
 - **自己対戦と CPU観戦に演出用の0.9秒の待ちが入っていた**（真因＝`cpuTurn.ts` を切り出したとき、待ちも一緒に入った）⇒ `actionDelayMs` を渡せるようにし、ヘッドレスは0。1試合21.8秒 → 5.6秒・3試合のログは修正前と一致。画面の CPU 対戦は変えていない。
-- CPU の新しい判断（CP-13〜CP-20）はどれも計測で差が出ず**既定0＝標準の打ち方は変わらない**。数字は [CPU_PLAN.md](./CPU_PLAN.md) §3.1。
+- CPU の新しい判断（CP-13〜CP-20）はどれも計測で差が出ず**既定0＝標準の打ち方は変わらない**。数字は [CPU_PLAN.md](./cpu/CPU_PLAN.md) §3.1。
 - 検証＝`npm run gates` の各項目を個別に実行して全部通過（golden 6本追加・全 5233 本 PASS）、実機は CPU 戦の通し1戦と CPU観戦が PASS。
 
 ## 2026-12-25 v1.004 CPU がメイン専用アーツを高く見すぎて、アーツを払う【出】を断り続ける（CP-12 の一部）
@@ -1286,7 +1292,7 @@ v1.097 の「英知＝N」と同じ直し方を、ほかの条件が付いた【
   **勝率が上がったと言える差ではない**。勝てない5デッキ（ヘラカブト・スヴァローグ・キス・ネクロノミコ・エナジェの各軸）の再戦は1勝19敗で変わらない。
 - 検証＝golden 1本追加（旧挙動での反転確認つき・全 5227 本 PASS）、`npm run gates` 全緑、実機は CPU 戦の通し1戦 PASS。
 
-## 2026-12-25 v1.002 レガシーの CPU デッキ134個を「テスト用タマ」と戦わせて見つけたバグと CPU の弱い手（[CPU_PLAN.md](./CPU_PLAN.md) 新設）
+## 2026-12-25 v1.002 レガシーの CPU デッキ134個を「テスト用タマ」と戦わせて見つけたバグと CPU の弱い手（[CPU_PLAN.md](./cpu/CPU_PLAN.md) 新設）
 
 - **《天啓の天恵　アン=フォース》（`SP07-001`）の「グロウコストの《白》の代わりにエナの＜美巧＞のシグニをトラッシュに置いてもよい」が一度も効かなかった**（人間・CPU とも）。真因＝宣言を**場のシグニ**から探していた（持ち主はグロウ先のルリグ自身）⇒ `growTargetSubstituteColors`＝このグロウでは＜美巧＞を《白》としても払える。グロウ画面・CPU の候補・グロウ用エナの予約が同じ `payerForGrow` を通る。旧の「1枚少なく選ぶと自動で1枚払う」処理は撤去。
 - **CPU が「手札から＜天使＞を捨ててもよい。そうした場合、グロウのコストは…」を使わなかった**（`WX21-017`・`WX21-018`）⇒ エナで払えないときだけ捨ててグロウする。捨てる予定の札はエナへ置かない。
@@ -1507,7 +1513,7 @@ v1.097 の「英知＝N」と同じ直し方を、ほかの条件が付いた【
 
 ## 2026-12-23 v0.980 ♥の付いた106枚を公式FAQとコードで確認＝バグを直した（ユーザー依頼）
 
-カードごとの結果は [CARD_REVIEW.md](./CARD_REVIEW.md)「♥確認」。どれも同じ形を全カードで探して直した。
+カードごとの結果は [CARD_REVIEW.md](./cards/CARD_REVIEW.md)「♥確認」。どれも同じ形を全カードで探して直した。
 
 **場・ルール処理**
 - 《ターン１回》《ターン２回》《ゲーム１回》を効果の番号で数えていた＝同名のシグニが2体いると共有された（回数制限を持つシグニの効果 約590）。カード1枚ごとの鍵で数える（`engine/usageKey.ts`）。場を離れて出直したシグニは数え直す。パワー0の監視（7効果）の番号による重複よけも外した。
@@ -2196,7 +2202,7 @@ v1.097 の「英知＝N」と同じ直し方を、ほかの条件が付いた【
 - 確認＝公式のカード詳細で2枚の本文・Q&A は完全に同じ（違いは番号とレアリティだけ）＝本文は CSV のまま使った。
 - 実装＝CSV の本体行を `WX03.csv` → `WX15.csv`（番号・画像を WX15-Re09 へ）・`_Variants.csv` から WX15-Re09 を外した・`listOrder.txt` は同じ位置で番号だけ差し替え・効果 JSON と `cardKnowledge.json` のキー（effectId も）を付け替え（`build:effects` を回して live の中身が変わらないことを確認）。新しい台帳 `src/data/erratumArtCards.json`（`num`・`name`・`type`・`replacedBy`）＝繭の部屋の新しい欄・`mergedCardNums.ts`（保存済みデッキの WX03-032 は WX15-Re09 へ付け替え、絵柄としては残さない）・`deckFolders.ts`（表紙に選ばれていても使わない）。golden・実機シナリオの番号も WX15-Re09 へ。
 - 検証＝golden「繭の部屋」にエラッタカードの検査（カードデータにも絵柄違いにも無い・本体の名前が同じ・保存済みデッキの付け替えと絵柄が残らないこと）・`npm run gates` 全緑。実機＝`vite preview` で繭の部屋を開き、「エラッタカード」の欄が「実装しないカード」の上に出て画像が読み込まれることを確認（`src/screens/` を触ったため）。
-- docs＝`docs/REFERENCE_ARTICLES.md` の未検証にユーザーが貼った URL 16本をそのまま含めた。
+- docs＝`docs/guides/REFERENCE_ARTICLES.md` の未検証にユーザーが貼った URL 16本をそのまま含めた。
 
 ## 2026-12-16 コインの上限で得られなかったときのログ（ユーザー要望・v0.883）＋参考記事の URL 台帳
 
@@ -2204,7 +2210,7 @@ v1.097 の「英知＝N」と同じ直し方を、ほかの条件が付いた【
 - 実装＝獲得の唯一の入口 `engine/coinGain.ts` `applyCoinGain` が**上限で得られなかった枚数**（`capped`）を返すようにし、文言は `COIN_CAP_LOG` の1か所に置いた。ログを出すのは4経路＝効果の `GAIN_COIN`（全部得られないときは旧「コインは上限（これ以上得られない）」を置き換え／一部だけ得たときは「コインN枚獲得」の後に追記）・`GAIN_COIN_AND_DISCARD`・グロウ（`performGrow`）・アシストグロウ（`performAssistGrow`）。「このゲーム、《コイン》を得られない」で止まったときは上限のログを出さない。
 - ついでに直した＝グロウのログ「〜にグロウ（コイン+N）」は**印刷値**をそのまま出しており、上限で得られなくても「+N」と出ていた → 実際に増えた枚数を出す。
 - 検証＝golden「2026-12-16 コインの上限で得られなかったらログ」（5枚から得る／4枚から2枚得る／上限に届かない／獲得禁止）・`npm run gates`。実機＝`src/screens/` を触ったが、変えたのはログの文言を1行足すだけ（盤面・操作は変わらない）なので省略した。
-- docs＝`docs/REFERENCE_ARTICLES.md` を新設（参考にした解説記事の URL を「未検証」「検証済み」に分ける。検証済み2本＝ランサー・リフレッシュ）。
+- docs＝`docs/guides/REFERENCE_ARTICLES.md` を新設（参考にした解説記事の URL を「未検証」「検証済み」に分ける。検証済み2本＝ランサー・リフレッシュ）。
 
 ## 2026-12-16 リフレッシュ記事（電源ケン「『リフレッシュ』について」）の再照合＋《ディストラクト・アウト》の条件の範囲（v0.882）
 
@@ -2835,7 +2841,7 @@ CPU観戦の報告は報告の盤面（`snapshot.row`）を engine／ヘッド�
 
 ## 2026-12-05 レガシーのスペル 222枚の確認（ユーザー指示）＝6系統を直した
 
-実機の要否＝`src/screens/`（`cutinPass.ts`・`turnScopedState.ts`・`EffectInteractionModal.tsx`）を触った＝実機まで＝`v324SpellVsProtected`・`v325LookOnlyLog`・`v326FollowingTurnBlock` PASS。台帳＝[CARD_REVIEW.md](./CARD_REVIEW.md)「スペル」。
+実機の要否＝`src/screens/`（`cutinPass.ts`・`turnScopedState.ts`・`EffectInteractionModal.tsx`）を触った＝実機まで＝`v324SpellVsProtected`・`v325LookOnlyLog`・`v326FollowingTurnBlock` PASS。台帳＝[CARD_REVIEW.md](./cards/CARD_REVIEW.md)「スペル」。
 
 | 系統 | 真因 | 影響 | 検証 |
 |---|---|---|---|
@@ -2899,7 +2905,7 @@ CPU観戦の報告は報告の盤面（`snapshot.row`）を engine／ヘッド�
 
 ## 2026-12-04 レガシーのアーツを1枚ずつ確認（WX19〜WX22・WD・WDA・PR・SP）＝完了
 
-台帳＝`docs/CARD_REVIEW.md`。実機の要否＝`src/screens/`（カットイン・バトルのクラッシュ・ターン終了の捨て札・アタック制限）を触った＝実機まで。
+台帳＝`docs/cards/CARD_REVIEW.md`。実機の要否＝`src/screens/`（カットイン・バトルのクラッシュ・ターン終了の捨て札・アタック制限）を触った＝実機まで。
 
 | 真因 | 影響 | 検証 |
 |---|---|---|
@@ -2922,7 +2928,7 @@ CPU観戦の報告は報告の盤面（`snapshot.row`）を engine／ヘッド�
 
 ## 2026-12-04 アーツを1枚ずつ確認（WX13〜WX18・75枚）＝19枚の BUG を直した
 
-台帳＝`docs/CARD_REVIEW.md`（OK 56／BUG 19）。判定に迷う点は全部公式FAQ を読んでから決めた。実機の要否＝`src/screens/`（カットイン・CPU の支払い・ゾーン選択モーダル・ルール処理）を触ったので実機まで。
+台帳＝`docs/cards/CARD_REVIEW.md`（OK 56／BUG 19）。判定に迷う点は全部公式FAQ を読んでから決めた。実機の要否＝`src/screens/`（カットイン・CPU の支払い・ゾーン選択モーダル・ルール処理）を触ったので実機まで。
 
 | 真因 | 影響 | 検証 |
 |---|---|---|
@@ -2960,7 +2966,7 @@ CPU観戦の報告は報告の盤面（`snapshot.row`）を engine／ヘッド�
 
 ## 2026-12-04 アーツを1枚ずつ確認（WX08〜WX12・51枚）＝9系統を直した
 
-台帳＝`docs/CARD_REVIEW.md`（OK 42／BUG 9）。実機の要否＝`src/screens/`（`performLifeBurstResponse`）を触ったので実機まで（`v314FlashBackOppBurst` PASS）。
+台帳＝`docs/cards/CARD_REVIEW.md`（OK 42／BUG 9）。実機の要否＝`src/screens/`（`performLifeBurstResponse`）を触ったので実機まで（`v314FlashBackOppBurst` PASS）。
 
 | 真因 | 影響 | 検証 |
 |---|---|---|
@@ -2989,7 +2995,7 @@ CPU観戦の報告は報告の盤面（`snapshot.row`）を engine／ヘッド�
 
 - **真因**＝`WX07-014-E1`「その後、あなたはそれを…使用して**もよい**」が `SEQUENCE[COUNTER_SPELL, STUB{PLAY_FREE}]`＝`STUB{PLAY_FREE}` は選ばせずに効果を実行する＝断れなかった。
 - **修正**＝`manualEffects.ts` に手書き（`PLAY_FREE{source:'opp_trash', targetsLastProcessed, ignoreCost, ignoreRestrictions, optional}`＝打ち消したスペルだけを候補にし、0枚で辞退できる SEARCH）→ `syncManualLive.ts`。逆翻訳も `optional` なら「使用してもよい」と描く。
-- **影響**＝1効果。ほか9枚は OK（台帳 [CARD_REVIEW.md](./CARD_REVIEW.md)）。
+- **影響**＝1効果。ほか9枚は OK（台帳 [CARD_REVIEW.md](./cards/CARD_REVIEW.md)）。
 - **検証**＝golden「WX07-014-E1 live: 打ち消したスペルは使っても使わなくてもよい」（修正前の live JSON で FAIL を確認）＋`npm run gates` 全緑。実機は不要（`src/data/`・`public/data/`・`scripts/` だけ）。
 - **続けて直した2系統**（同日・ユーザー指示「バグを見つけたら直すまでセットで」）
   - **①効果で使ったスペルが「使用した」にならなかった**＝真因＝効果でスペルを実行する4か所（`PLAY_FREE`／`PLAY_SPELL_FREE_IGNORE_RESTRICTION`／`INTERNAL_USE_OPP_SPELL_FREE`／`TRASH_SPELL_FREE_USE_LIMIT`）が `USE_SPELL` を積まず、誘発の印は `CAST_FROM_OPP_TRASH` の相手のスペルだけ、収集も「対戦相手のスペルを」限定の効果だけだった＝「このターンにスペルを使用していた場合」に数えず、「スペルを使用したとき」（自分側・相手側）が誘発しなかった。公式FAQ `WX21-038`（回数は２回）・`WX14-027`。修正＝`execUtils.recordEffectSpellUse`（使用回数＋印＝相手のスペルは `opp_spell_used_just`・自分のは新設 `effect_spell_used_just`）／`triggerCollect.collectEffectSpellUseTriggers`（自分側 `self`・相手側 `any_opp`/`any`）／見張り＝`BattleScreen`・`justFlags`。残り＝相手のスペルカットインは `O-582`（新しい機構）。
@@ -2998,7 +3004,7 @@ CPU観戦の報告は報告の盤面（`snapshot.row`）を engine／ヘッド�
 
 ## 2026-12-04 カード1枚ずつの確認（アーツ WD01〜WX06・72枚）で見つけた5系統
 
-確かめ方＝原文の1文ごとに JSON → engine の処理 → 画面の使用経路を読む（台帳＝[CARD_REVIEW.md](./CARD_REVIEW.md)）。
+確かめ方＝原文の1文ごとに JSON → engine の処理 → 画面の使用経路を読む（台帳＝[CARD_REVIEW.md](./cards/CARD_REVIEW.md)）。
 
 - **①めくれたスペル・他所から使うスペルが原文を読み直していた**（`WX04-015`《マインド・マインズ》で発見）
   - 真因＝`INTERNAL_USE_OPP_SPELL_FREE` など engine の9か所が `parseCardEffects(card)` で原文を実行時に解析し直していた＝live JSON の手修正（`MANUAL`）が届かない。実測＝スペル437枚中121枚（28%）で読み直しと live が食い違う。
@@ -3080,7 +3086,7 @@ CPU観戦の報告は報告の盤面（`snapshot.row`）を engine／ヘッド�
 ## 2026-12-04（v0.781）カード一覧の並び順（ユーザーが手で並べ替え）＋代表絵柄7枚の追加
 
 - `listOrder.txt` をユーザーが並べ替えた（PR・SP はパックの間に挟んだ）。検査＝全6,723枚が1回ずつ・存在しない番号なし。
-- 代表絵柄を7枚追加（173→180）＝WDA-F01-05→WDK05-T04／WDA-F01-09→WDK05-T08／WDA-F02-02→WDK02-002／WDA-F02-04→WDK02-004／WDA-F02-07→WDK05-R07／WDA-F03-05→WDK08-Y04／WDA-F03-09→WDK07-Y09（7枚とも本体と同じ名前の絵柄違い）。`artRepresentatives.json`・`docs/variant_representatives.csv`・`listOrder.txt` の番号・golden の数を更新。検証＝`npm run gates` 全緑（データだけ＝実機不要）。
+- 代表絵柄を7枚追加（173→180）＝WDA-F01-05→WDK05-T04／WDA-F01-09→WDK05-T08／WDA-F02-02→WDK02-002／WDA-F02-04→WDK02-004／WDA-F02-07→WDK05-R07／WDA-F03-05→WDK08-Y04／WDA-F03-09→WDK07-Y09（7枚とも本体と同じ名前の絵柄違い）。`artRepresentatives.json`・`docs/lists/variant_representatives.csv`・`listOrder.txt` の番号・golden の数を更新。検証＝`npm run gates` 全緑（データだけ＝実機不要）。
 
 ## 2026-12-03（v0.778）代表絵柄を本体として見せる（ユーザー指摘「本体が変わっていない」）
 
@@ -3237,7 +3243,7 @@ CPU観戦の報告は報告の盤面（`snapshot.row`）を engine／ヘッド�
 ## 2026-12-02（v0.742）SPDi34-01〜10 をディソナのレベル０ルリグの絵柄違いへ移した（ユーザー指定）
 
 - 通常版のレベル０ルリグ（《新月の巫女　タマヨリヒメ》ほか）の絵柄違いになっていた。公式サイトの色（例 SPDi34-01 は**黒**＝新月の巫女は白）とルリグタイプで、ディソナのレベル０の本体へ1対1で対応づけた＝01→不和の巫女　タマヨリヒメ／02→百禍の巫女　ユキ／03→花代・黎／04→メル＝桜花／05→みこみこ☆ぜろぜろ／06→狂奏の巫女　リメンバ・ファイン／07→コード・ピルルク・初／08→初陣の一歩　ヒラナ／09→霊令　緑姫／10→ナナシ　其ノ零ノ禍。
-- `_Variants.csv` の名前を付け替え・`MERGED_CARD_NUMS` の SPDi34-05／09 の行き先をディソナの本体へ・`docs/lv0_lrig_variants.csv` から外した（《みこみこ☆ぜろ》の組は1枚になったので行ごと削除＝組 53→52）・`docs/dissona_cards.txt` に10枚を追加（175→185）。保存済みデッキへの影響は DB を実測して0件。
+- `_Variants.csv` の名前を付け替え・`MERGED_CARD_NUMS` の SPDi34-05／09 の行き先をディソナの本体へ・`docs/lists/lv0_lrig_variants.csv` から外した（《みこみこ☆ぜろ》の組は1枚になったので行ごと削除＝組 53→52）・`docs/lists/dissona_cards.txt` に10枚を追加（175→185）。保存済みデッキへの影響は DB を実測して0件。
 - 検証＝`npm run gates` 全緑（データだけ＝実機不要）。
 
 ## 2026-12-02（v0.739〜0.741）代表絵柄の追加指定（ユーザー指定）
@@ -3246,9 +3252,9 @@ CPU観戦の報告は報告の盤面（`snapshot.row`）を engine／ヘッド�
 - v0.740＝PR-441《閉ざされし使　リワト＝ノル》（本体 SP35-028）も代表絵柄に（172→173）。
 - 代表絵柄にした6枚＝WX25-P2-015《ララ・ルー”N”》・PR-K003《闘娘　緑姫》・WX25-P2-019《ソウイ＝ゼロ》・PR-050《星占の巫女　リメンバ》・WX24-P3-027《黒衣の花嫁　アルフォウ》・PR-304《冥者　ハナレ》。
 - 本体の絵柄に戻した2枚＝WDA-F04-06《ドーナ　START》・WDA-F05-06《駄姫　グズ子》（代表絵柄 PR-355・PR-385 を外した）。
-- `src/data/artRepresentatives.json` 168→172・`docs/variant_representatives.csv` も同じ内容に更新。検証＝`npm run gates` 全緑（データだけ＝実機不要）。
+- `src/data/artRepresentatives.json` 168→172・`docs/lists/variant_representatives.csv` も同じ内容に更新。検証＝`npm run gates` 全緑（データだけ＝実機不要）。
 
-## 2026-12-02（v0.738）ディソナのカードを一覧どおりに（ユーザー提供 `docs/dissona_cards.txt`＝175枚）
+## 2026-12-02（v0.738）ディソナのカードを一覧どおりに（ユーザー提供 `docs/lists/dissona_cards.txt`＝175枚）
 
 - **ディソナの印の付け漏れ 52枚**＝WXDi-P12・P13 のルリグ・アーツ・ピースなど（例 WXDi-P12-004《ディソナンス》・WXDi-P13-006《狂奏の巫女　リメンバ・テンペスト》）が `Story=-` だった＝《ディソナアイコン》を数える効果・絞り込みから漏れていた。`Story=Dissona` にした（43枚＋下の9枚。両面カードの裏面 WXDi-P13-003B・004B を含む）。
 - **絵柄違いからの分離 9枚**＝v0.733 のレベル０の統合で、ディソナのレベル０ルリグ9枚が通常版の絵柄違いになっていた（例 WXDi-P12-011《百禍の巫女　ユキ》→《花蕾の巫女　ユキ》）。統合前の行（`b5095392f~1`）から元の名前・元の位置で本体へ戻し、`MERGED_CARD_NUMS` から外した。再録の SPDi25-01〜04 も元の名前に戻して、戻した本体の絵柄違いにした（SPDi25-05 はもとからディソナの本体の絵柄違い）。保存済みデッキへの影響は DB を実測して0件。
@@ -3258,7 +3264,7 @@ CPU観戦の報告は報告の盤面（`snapshot.row`）を engine／ヘッド�
 
 ## 2026-12-02（v0.737）代表絵柄＝絵柄違いのあるカードで「何も選んでいないときに出る絵柄」を指定できるようにした（ユーザー指定168枚）
 
-- ユーザーが `docs/variant_representatives.csv` で選んだ代表を `src/data/artRepresentatives.json`（本体の番号 → 絵柄違いの番号）へ。171行のうち3行は本体のまま・1行は番号の打ち間違い（`WWXDi-P09-042` → `WXDi-P09-042`）。
+- ユーザーが `docs/lists/variant_representatives.csv` で選んだ代表を `src/data/artRepresentatives.json`（本体の番号 → 絵柄違いの番号）へ。171行のうち3行は本体のまま・1行は番号の打ち間違い（`WWXDi-P09-042` → `WXDi-P09-042`）。
 - 🔑**本体の番号は変えない**＝変えるのは表示の既定の絵柄だけ。番号ごと入れ替えると 160枚の効果 ID（live JSON・manualEffects・golden・監査台帳）を付け替えることになるため。デッキに保存される番号・フォーマットの判定・効果は今までどおり。
 - 仕組み＝App.tsx が本体の `ImgURL` を代表絵柄の画像にする（一覧・デッキ・対戦の既定がそれになる）。絵柄の選択（`utils/cardArtVariants.ts`）は先頭が代表絵柄、本体の項目は**元の絵柄**。本体の元の絵柄を選ぶと `art_overrides[本体] = 本体` が保存される（代表絵柄を選び直すと消える）。デッキ編成・対戦の絵柄の反映は `withArt` の1本にまとめた。
 - 検証＝`npm run gates` 全緑・golden「代表絵柄」を追加。`src/screens/` を触ったので実機（vite preview＋Playwright）で WX09-Re01 を確認＝カード一覧の画像と拡大の既定が PR-102、本体を押すと WX09-Re01、デッキ編成で本体を選ぶ→戻すまで（検証デッキは元に戻した）。
@@ -3287,7 +3293,7 @@ CPU観戦の報告は報告の盤面（`snapshot.row`）を engine／ヘッド�
 
 ## 2026-12-02（v0.733）レベル０のルリグを名前違いでも絵柄違いへ統合（ユーザー指定）／《美兎＆楓＆凛　レベル０》を実装しないカードへ
 
-- **統合**＝ユーザーが `docs/lv0_lrig_variants.csv` で組を指定（各行の先頭が本体）。53組・172枚を本体 CSV から `_Variants.csv` へ本体の名前で移し、移したカードに付いていた絵柄違い162行も本体の名前へ付け替えた。PR-340 は「あーや！」→「あーや！０」（ユーザー指示）。レベル０は効果を持たない（例外 WXDi-P13-023 はコインの注釈だけ＝コイン数は本体と同じ）。
+- **統合**＝ユーザーが `docs/lists/lv0_lrig_variants.csv` で組を指定（各行の先頭が本体）。53組・172枚を本体 CSV から `_Variants.csv` へ本体の名前で移し、移したカードに付いていた絵柄違い162行も本体の名前へ付け替えた。PR-340 は「あーや！」→「あーや！０」（ユーザー指示）。レベル０は効果を持たない（例外 WXDi-P13-023 はコインの注釈だけ＝コイン数は本体と同じ）。
 - **保存済みデッキ**＝`MERGED_CARD_NUMS` に追加（DB は書き換えない）。SQL を流した 2026-10-23 分は `MERGED_CARD_NUMS_SQL_2026_10_23` に分け、golden の SQL 突き合わせはそちらを見る。付け替えの連鎖（SP12-006 → PR-202 → WD06-005）は最後の本体までたどる。移した番号をキーにした `art_overrides`（本体として選んでいた絵柄）も本体へ引き継ぐ。
 - **フォーマット**＝どの組も「ディーバ／レガシーで使えるか」は統合元の和集合を保つことを確かめた（錨：本体数 6893→6720・ディーバ 3047→2971・レガシー 3939→3825・両プール 93→76＝本体が減っただけ）。
 - **ついでに直したバグ**＝原文「センタールリグが＜ユヅキ＞」（WX12-004）・＜花代＞（WXK07-001）・＜アルフォウ＞（WDK17-009）が `LRIG_NAME_CONTAINS`（名前の部分一致）だった＝名前が「遊月」「華代」のルリグで成立しない。`LRIG_STORY`（ルリグタイプ）へ。golden は名前が「ユヅキ」の Lv0（今回統合した SPDi34-13）を使っていたので通っていた＝`WD15-005`《遊月・零》へ差し替えて反転を確認。
@@ -4763,7 +4769,7 @@ engine に判定の機構を足したので §2.2 により実機まで（`node 
 - ⚠🔴**この機能の hook（`useState`/`useEffect`）は `if (!bs) return` より前に置く**＝
   後ろに置くと bs 到着後の再レンダーで hook 数が増えて React #310 で画面が丸ごと落ちる（golden が検出した）。
 - 🔴**SQL は Claude が流せない**（`.env.local` は anon キーだけ／`supabase` MCP は未認証）＝
-  **`docs/SQL_REWIND.md` をユーザーが1回流すまで入口ごと出ない**（`typeof bs.move_no === 'number'` で判定）。
+  **`docs/sql/SQL_REWIND.md` をユーザーが1回流すまで入口ごと出ない**（`typeof bs.move_no === 'number'` で判定）。
   流す前でも対戦は一切壊れない。
 
 ### 検証
@@ -4860,7 +4866,7 @@ engine に判定の機構を足したので §2.2 により実機まで（`node 
   - 🔑🔴**印は `applyDirectAction` の `SEQUENCE` のループの中で付ける**＝このループは戻り値から `ownerState/otherState/logs` **しか引き継がない**ので、`execReveal` の戻り値に載せても**黙って落ちる**（新しい軸を足すときに必ず踏む形）。
 - 🆕**ついでに直した逆翻訳の穴**＝`decompileEffects.ts` が**受け皿を片方（`REVEAL` ステップ）しか読んでいなかった**＝`revealPicked` だけを持つ効果（場／エナ／トラッシュ／ライフ行き＝2026-08-27 の B5 バッチの産物）は**原文に「公開し」と書いてあるのに逆翻訳に出ず、そこだけ原文照合が効いていなかった**。📏`npm run regen` の差分＝**6効果から「公開し」が消え、13効果に「公開し」が付いた**（どちらも原文どおり）。
 - **`WX04-029-BURST`**（「探して公開し、手札に加えるか場に出し」）は manual 定義で受け皿が無く、このままでは伏せられてしまう ⇒ `manualEffects.ts` の2つの `SEARCH` に `revealPicked:true` を足して `npx tsx scripts/syncManualLive.ts WX04-029` で live へ。
-- **配送**＝`npm run build:effects` の収穫マージで6効果が `docs/_held_fresh.json` に落ちた ⇒ `node scripts/heldReview.mjs --adopt-sig "-REVEAL -SEQUENCE"`／`--adopt-sig "-REVEAL×2 -SEQUENCE×2"` で採用。⚠**署名がこの2群だけ**であることを確認してから採用した（カード単位で採るとそのカードの無関係な held 差分まで入る）。
+- **配送**＝`npm run build:effects` の収穫マージで6効果が `docs/generated/_held_fresh.json` に落ちた ⇒ `node scripts/heldReview.mjs --adopt-sig "-REVEAL -SEQUENCE"`／`--adopt-sig "-REVEAL×2 -SEQUENCE×2"` で採用。⚠**署名がこの2群だけ**であることを確認してから採用した（カード単位で採るとそのカードの無関係な held 差分まで入る）。
 - **検証**＝golden **3本**（①挙動＝公開したら名前を出す／しなければ伏せる の**両方向** ②live 構造＝deck→hand サーチ全件で「原文に『探して公開』があるか」と「受け皿（`REVEAL` か `revealPicked`）があるか」が一致 ③トリップワイヤ＝parser の条件式と逆翻訳の2受け皿）。📏**反転確認＝`ADD_TO_HAND` のログを `logCardLabel` から戻すと ① が FAIL**（`幻獣　オウルを手札に加える` が出る）。`npm run gates` **全緑**（golden **4398**）。
   - ⚠**②を書くとき `effectsMap` の鍵を効果IDだと思い込んで 250件の偽 FAIL を出した**＝鍵は**カード番号**（live JSON の形）で、原文は効果ごと＝`e.effectId` で引く。
 - 📏**リーク計器**（`node --max-old-space-size=8192 scripts/archive/censusHiddenInfoLeak.mjs`）＝**群2 が 46 → 40**（6効果ぶん減）。群1 は 1（既知の偽陽性）。
@@ -5025,7 +5031,7 @@ engine に判定の機構を足したので §2.2 により実機まで（`node 
 - 🆕**実機シナリオを直した**＝`v268CpuDeckPlan` は `selectOption('deploy')` のように**使い方を決め打ち**していたので、
   種別で絞った新 UI では **"did not find some options" で 30秒待ってから落ちる**。
   ⇒ **カードを選んでから出ている選択肢を読む**形に替え、**`select` の value が選択肢の中にあること**も assert に足した
-  （罠は [DRIVE_TRAPS.md](./DRIVE_TRAPS.md) §4.4-132 へ採番）。
+  （罠は [DRIVE_TRAPS.md](./guides/DRIVE_TRAPS.md) §4.4-132 へ採番）。
 
 ## 2026-09-22（第454バッチ）🏁§5.6 `C-11`／`C-12`／`C-13`＝**カットイン窓を3方向で閉じた**
 
@@ -5865,7 +5871,7 @@ engine に判定の機構を足したので §2.2 により実機まで（`node 
   🔴**`effectId` からカード番号を正規表現で削り出さない**＝接尾辞は `-E1` だけでなく `-BURST`／`-TRAP`／`-RIDE`／`-DECORE` …
   と開いた集合で、**実測で 95件が外れる**。⇒ 場のシグニ・場以外は `choice.cardNum`、**ルリグ【起】はセンタールリグの一番上**で代用。
 
-### 📏 実測（下書き（`docs/CPU_DECK_PLANS.md`）を当てて自己対戦）
+### 📏 実測（下書き（`docs/cpu/CPU_DECK_PLANS.md`）を当てて自己対戦）
 
 - **コンボが判断を変えた対戦＝6/6**（`WD06`／`WD08`／`WD16`・最初の分岐は**12手目**／全82手）。
 - ✅**`WD06`＝リュウグウの【起】を 5〜6回/戦**使う（1手だけのコンボ＝その【起】を優先する形）。
@@ -5901,7 +5907,7 @@ engine に判定の機構を足したので §2.2 により実機まで（`node 
 - ⇒ **ユーザー決定（2026-09-21）＝「先に私（Claude）が作戦データを下書きする」**（PLAN §5.7.0 の
   「LLM は作るときだけ使う＝CPU デッキの作戦データの下書き等」に沿う）。
 
-### ②下書き＝**21デッキ全部**（`docs/CPU_DECK_PLANS.md`）
+### ②下書き＝**21デッキ全部**（`docs/cpu/CPU_DECK_PLANS.md`）
 
 - **キーカード 20枚／優先して出す札 34枚／コンボ 14件（13デッキ）**。
   🔑**キーカードは20デッキで1枚に決まる**＝Lv4 ルリグの【常】が参照する札（`WD01`〜`WD05` は全部この形）かデッキの主役。
@@ -7155,7 +7161,7 @@ engine に判定の機構を足したので §2.2 により実機まで（`node 
 - 🔑⚠**踏んだ罠＝定数名が計器を壊した**（`O-147` と同型）＝上限値を `POWER_CAP` と名付けたら、
   **`WX22-022` の STUB id `POWER_CAP` と衝突して** `npm run census:stubs` がこの行を「その STUB の消費地点」として数え始めた。
   ⚠**接頭辞を足すだけでは逃げられない**（照合は部分一致＝`SCORING_POWER_CAP` でも当たる）⇒ **`scoringPowerCap` と camelCase にして
-  大文字の STUB id 空間から出した**。🔑**計器の明細（`docs/_census_*.txt`）の差分は毎回読む**＝ゲートは緑のまま通る。
+  大文字の STUB id 空間から出した**。🔑**計器の明細（`docs/generated/_census_*.txt`）の差分は毎回読む**＝ゲートは緑のまま通る。
 - ⚠**残した限界（意図）**＝①**除去圏（「パワー○以下」593効果）の閾値跨ぎは未実装**（登録票③・相手の盤面に実在する閾値を読む必要がある）
   ②`laneWin` / `fieldPowerScale` の**値そのものは手で決めた初期値**＝`S-6` の自己対戦で調整する対象（関数形を直したのが `S-10` の成果）。
 - **検証コマンド**＝`npm run gates`（全緑・golden **4333**＝+1）／`npm run selfplay:ab -- --a legacy-power --b default --games 185 --jobs 12`／
@@ -7202,7 +7208,7 @@ engine に判定の機構を足したので §2.2 により実機まで（`node 
 - 🔴🔑**ついでに直したもの②＝挙動トレース監査が決定論ではなかった**（簿記中に差分ノイズから発覚）。
   `scripts/behaviorAudit.ts` は冒頭に「**決定論**」と書いてあるのに **`setRngSeed` を一度も呼んでいなかった**
   （`src/engine/rng.ts` の既定は `Math.random`＝`C-1` の契約どおり）。⇒ **デッキをシャッフルする効果のトレースが毎回変わり**、
-  `docs/_census_trace_invariants.txt` が**ソースを1行も変えていない回でも差分を出していた**
+  `docs/generated/_census_trace_invariants.txt` が**ソースを1行も変えていない回でも差分を出していた**
   （実測＝commit `b2c5292f0`＝**docs だけのバッチで18行動いた**／その次の回は23行）。
   🔴**本物の退化を差分ノイズから見分けられない状態**だった。⚠ゲートは I1（カード保存則）だけなので**緑のまま通っていた**。
   ⇒ `setRngSeed(20260920)` を1行入れた。**検証＝連続2回の出力が md5 まで完全一致**（`ea23d0c1…`）。
@@ -7367,7 +7373,7 @@ engine に判定の機構を足したので §2.2 により実機まで（`node 
   handDiscardOptionThreeDownsOpponentSigni underCostFiltersByColor underCostUnavailableWhenNoRed`）。
   - 🔑**`lxivMultiTargetPayBanishesBoth` が `WXDi-P02-043-E1` そのもの**＝前バッチで「`O-536` を閉じたら
     ここが FAIL になる観測点」として残しておいた1本。**「支払いのあとに候補が出たら即 FAIL」へ書き換え**、
-    実機で `支払い後の問い直し=0回` を観測した（罠 [DRIVE_TRAPS.md](./DRIVE_TRAPS.md) §4.4-131 を更新）。
+    実機で `支払い後の問い直し=0回` を観測した（罠 [DRIVE_TRAPS.md](./guides/DRIVE_TRAPS.md) §4.4-131 を更新）。
   - ⑤実機まで回した理由＝**実機シナリオが期待する対話の回数が変わる**回（PLAN §2.2）。
 
 ## 2026-09-19（第402バッチ）§5.3 `O-535` クローズ＝宣言済みの対象を2回聞かない（631効果 / 608カード）
@@ -7401,7 +7407,7 @@ engine に判定の機構を足したので §2.2 により実機まで（`node 
 - **既存テストの直し方**＝3本の golden が「2回目の `SELECT_TARGET` が出る」を**経過点として**assert していたので、
   **直接の帰結**（バニッシュ／エナ送り／`lastProcessedCards`）を見る形へ直した（`task12(xxii)` ×2／`§5.3 O-451`）。
   実機は**回数まで assert** へ直した（`targetRounds === 1`／2回目が来たら即 FAIL）＝旧版の `targetRounds > 0` は
-  **2回聞く形へ戻っても緑**だった。新しい罠＝[DRIVE_TRAPS.md](./DRIVE_TRAPS.md) §4.4-131。
+  **2回聞く形へ戻っても緑**だった。新しい罠＝[DRIVE_TRAPS.md](./guides/DRIVE_TRAPS.md) §4.4-131。
 - **検証**＝golden 2本を新設（`§5.3 O-535` 本体＝`WD12-009-E1` の正準形／対照4向き＝①印なし ②宣言2体から1体
   ③`optional` ④`upToCount`）。**funnel を外すと両方 FAIL**＝反転確認済み。`npm run gates` 全緑（golden **4322**）。
   ⑤実機まで回した理由＝**新しい機構（対話の自動解決）**を足した回（PLAN §2.2）。
@@ -7438,7 +7444,7 @@ engine に判定の機構を足したので §2.2 により実機まで（`node 
   **同じ「【シャドウ】を得る」でも live の action 型で入り先が変わる**（`GRANT_KEYWORD`→`keyword_grants*`／**`GRANT_EFFECT`→`granted_effects*`**）。
 - ⚠🔴**判別力ゼロの assert を1件見つけて直した**（`v64`）＝`queryState` に**無い**キー（`lrigGranted`）を `?? []` で読んでいて
   「付与能力が消えた」が**最初から true**だった。⇒ `grantedLrigAutoIds` で見て、**先に「在った」を観測してから「消えた」を要求**する形へ。
-- **新しい罠**＝[DRIVE_TRAPS.md](./DRIVE_TRAPS.md) §4.4-125〜128。**follow-up**＝`v57TeamConditionPieceNoUseButtonOutsideCutin` は
+- **新しい罠**＝[DRIVE_TRAPS.md](./guides/DRIVE_TRAPS.md) §4.4-125〜128。**follow-up**＝`v57TeamConditionPieceNoUseButtonOutsideCutin` は
   いま盤面がセンター1体だけで、`C-7` 以後は**チーム条件に関係なくボタンが出ない**＝判別力が怪しい（一覧ファイルの「観測メモ」）。
 - **検証**＝`npm run gates` 全緑（golden **4320**）。実機＝解消した24本（対照を含む）を PASS で確認。
 
@@ -8007,7 +8013,7 @@ engine に判定の機構を足したので §2.2 により実機まで（`node 
 - 画面＝`DeckListScreen` に［自分のデッキ］［CPUデッキ］タブ＋フォルダ（`screens/deck/DeckFolderGrid.tsx`）＋フォルダ見出しの［🖼 サムネイル設定］
   （`screens/deck/CardThumbnailPicker.tsx`＝デッキ編集のサムネイル選択から切り出して共用）。`App.tsx` がタブ／開いているフォルダを保持し、
   編集から戻るとセンター指定後のフォルダを開く。`MatchmakingScreen` は自分＝`player` のデッキだけ・CPU＝`deck_kind=cpu` を `user_id` で絞らずに引く
-  （公開ポリシーを足すと他人の CPU デッキが並ぶ＝`docs/RELEASE.md` §1.1）。CPU の選び方は［デッキを選ぶ］［ルリグタイプからランダム］。
+  （公開ポリシーを足すと他人の CPU デッキが並ぶ＝`docs/guides/RELEASE.md` §1.1）。CPU の選び方は［デッキを選ぶ］［ルリグタイプからランダム］。
 - ⚠**CPU デッキの既定選択をやめた**（旧＝有効なデッキの先頭が選ばれていた）＝デッキが増えると CPU の山が黙って入れ替わるため。
 - 検証スクリプト＝`verifySetupDeck.mjs` は同じ名前・中身で `player`／`cpu` の両方を作る（`verify-deck.json` が無ければ DB の player 行を元にする）。
   `verifyFullMatch.mjs`／`verifyBattleDrive.mjs` はフォルダを順に開いてデッキを探す `clickDeckInFolders`（testid `match-deck-`／`deck-card-`）。
@@ -8619,7 +8625,7 @@ engine に判定の機構を足したので §2.2 により実機まで（`node 
 ## 2026-09-16 PLAN.md の掃除（66KB → 34KB）
 
 - **やったこと**＝経緯・日付つきの実績・教訓を PLAN から抜き、「現在地・手順・ルール・worklist（残数と一行）」だけにした。
-  教訓は [LESSONS.md](./LESSONS.md)（§4.1／§4.3／§4.7 の末尾）と [DRIVE_TRAPS.md](./DRIVE_TRAPS.md)（109〜114）へ移し、
+  教訓は [LESSONS.md](./LESSONS.md)（§4.1／§4.3／§4.7 の末尾）と [DRIVE_TRAPS.md](./guides/DRIVE_TRAPS.md)（109〜114）へ移し、
   §1 の第377バッチ要約は PLAN_PROGRESS へ、掃除前の全文は PLAN_DETAIL 末尾へ無改変で退避。
 - 🔴**§2「作業の流れ」が第350バッチ（`3afcfa5af`）で丸ごと消えていた**（そのコミットは O-398 の修正で、PLAN の差分に §2 の削除が紛れていた）。
   CLAUDE.md と PLAN 自身が §2.0〜§2.6 を参照し続けていたので、消える直前の版から手順だけを戻した。
@@ -8774,7 +8780,7 @@ engine に判定の機構を足したので §2.2 により実機まで（`node 
   （`src/screens/battle/lifeBurstSuppress.ts:28`）が **`flag === true` で即 `return true`**＝**そのターンの全バーストを止める**。
   消えるのは**ターン終了時だけ**（`BattleScreen.tsx:4387`）。⇒ **同じターンに2枚割れると2枚目も不発**（過剰実行）。
 - 🔑**受け皿は隣に在る**＝同じリセット表の数行上に **`banish_redirect_once_source_nums`（「次に1回だけ」の印）** の先例がある。
-  ⇒ 新機構ではなく**既存の「once」イディオムを与えるだけ**。全文は [PLAN_DETAIL.md](./PLAN_DETAIL.md) の登録票。
+  ⇒ 新機構ではなく**既存の「once」イディオムを与えるだけ**。全文は [PLAN_DETAIL.md](./history/PLAN_DETAIL.md) の登録票。
 - ⚠🔴**反転側が本体**＝「1枚目が止まる」だけでは旧実装と区別が付かない。**2枚目が発動することまで assert する。**
 
 ### 🔑この回いちばん効いた実測＝「アシストが外れる」は**そのアシストが実在するか**を数える
@@ -8834,7 +8840,7 @@ effectId を `semantic_bug_fixed.txt` へ必ず書く」を、**索引G の一�
 
 ### 検証
 
-- **原文 × 逆翻訳を全158件 目視**（`docs/decompile_sheet*.txt` は第371時点＝内容は現行）。
+- **原文 × 逆翻訳を全158件 目視**（`docs/decompile/decompile_sheet*.txt` は第371時点＝内容は現行）。
 - **27件は live JSON まで当たって修正signatureを確認**＝`O-380`（`cardName` の括弧が残る）／`O-382`
   （`snapshotLastProcessedForConditionals`）／`O-405`（`shuffle:true,position:'bottom'`）／`O-446`（`triggerCondition.anyTurn`）／
   `O-461`・`O-462`（`count:'ALL'`＋`totalLevelExactRef`）／`O-492`（`WX26-CP1-100-E2` が新設されている）／
@@ -8871,7 +8877,7 @@ effectId を `semantic_bug_fixed.txt` へ必ず書く」を、**索引G の一�
 - **影響**＝シグニに【トリプルクラッシュ】を与える **live 4効果**
   （`WDK01-007-E1` / `WX15-032-E1` / `WX18-006-E1` / `WXEX1-33-E2b`）。⚠`WD21-009-E1` は**ルリグ**に与えるので無傷。
 - 🔑**ルリグアタック側は元から正しかった**（`Math.min(opLrigHasTripleCrush ? 2 : 1, …)`）＝
-  **同じ規則を2箇所に書いた**典型（[DRIVE_TRAPS.md](./DRIVE_TRAPS.md) 冒頭の「片方だけ機能を足す」）。
+  **同じ規則を2箇所に書いた**典型（[DRIVE_TRAPS.md](./guides/DRIVE_TRAPS.md) 冒頭の「片方だけ機能を足す」）。
 - **直し方**＝`const extraCrashCount = Math.min(crashCount - 1, newOpState.life_cloth.length);` で枚数を出し、
   `pending_crashed_cards` / `pending_crash_source_card_nums` / `pending_crash_causes` の**3列を同じ長さで**伸ばす。
 - 🔑**見つかったのは対照（トリプル）を「同じ盤面の1ビット反転」として置いたから**＝
@@ -8887,7 +8893,7 @@ effectId を `semantic_bug_fixed.txt` へ必ず書く」を、**索引G の一�
 - 観測面の追加＝`queryState` に `crashCause` / `pendingCrashCauses` / `lifeCrashCounters`
   （§4.4-71＝枚数だけでは「限定が効いた」と「そもそもクラッシュしていない」を切り分けられない）。
 
-### 🔴この巡で踏んだ罠（[DRIVE_TRAPS.md](./DRIVE_TRAPS.md) 106〜108 に採番）
+### 🔴この巡で踏んだ罠（[DRIVE_TRAPS.md](./guides/DRIVE_TRAPS.md) 106〜108 に採番）
 
 - **106**＝アーツ使用後もモーダルが前面に残り、「アーツ終了」が**2秒タイムアウトを繰り返して119秒空振り**した。
   state は正しく進んでいた（`life_crash_counters` が載っていた）＝**engine ではなく重なり**。`page.reload()` で畳む。
@@ -9851,7 +9857,7 @@ parser 22効果のうち 21枚は収穫マージが `_held_fresh` に回した�
 回数達成ゲート欠落／`CENTER_LRIG_OR_SIGNI` でアシストルリグが外れる／`targetsStored` 未参照／【チーム】条件欠落／付与範囲の過剰と過少／
 「シグニゾーンのカード」がシグニ限定（2効果）／カード名の部分一致／【アンチェイン】未実装／「支払わないかぎり」の極性が逆／
 チェックゾーンの欠落／ライフを「トラッシュに置く」が「クラッシュ」／【英知】の複数レベル／ライフバースト抑制の順序 ほか。
-**登録票の全文は [PLAN_DETAIL.md](./PLAN_DETAIL.md)（`O-452`／`O-453`）と PLAN §5.3 索引。**
+**登録票の全文は [PLAN_DETAIL.md](./history/PLAN_DETAIL.md)（`O-452`／`O-453`）と PLAN §5.3 索引。**
 
 ### 検証
 
@@ -10087,7 +10093,7 @@ engine の did-it 契約は **`CONDITIONAL{IS_MY_TURN}` が任意アクション
 | `v227OptionalDownSkip` | 辞退＝ダウンもエナチャージも起きない | `signiDown[0]=false` / `energy=0` ✅ |
 | `v227OptionalDownTake`（対照） | 実行＝ダウンしてエナチャージ1 | `signiDown[0]=true` / `energy=1` ✅ |
 
-🔑**対照は「同じ盤面・同じ操作で選択だけ1ビット違う」**（[DRIVE_TRAPS.md](./DRIVE_TRAPS.md) 罠3）＝spec を共有し、0体確定と1体選択だけで分けた。
+🔑**対照は「同じ盤面・同じ操作で選択だけ1ビット違う」**（[DRIVE_TRAPS.md](./guides/DRIVE_TRAPS.md) 罠3）＝spec を共有し、0体確定と1体選択だけで分けた。
 カード＝`WXDi-P16-078`「【自】：あなたのアタックフェイズ開始時、アップ状態のこのシグニをダウンして**もよい**。そうした場合、【エナチャージ１】をする。」
 
 🔴**反転確認を実機で取った**＝`execDown` の修正を無効化して同じシナリオを回すと
@@ -10155,7 +10161,7 @@ FAIL 文言が原因をそのまま指している（罠3b）。
 
 **⚠踏んだ罠**＝置換のセンチネルに `N0` のような**可読文字**を使うと、復元の正規表現が本文へ誤爆する（`N` ＋数字は本文に出る）。⇒ **センチネル方式をやめ、出現位置で判定する**実装にした。
 
-**副次的な収穫**＝**`docs/_effect_srctext.json` の欠落が 8 → 0**。これは **PLAN §2.6 ② の「原文コーパスで minimal pair を探す」手法の死角**そのものだった（この巡で実際に踏み、監査員の正しい引用を誤読と判断しかけた）。
+**副次的な収穫**＝**`docs/generated/_effect_srctext.json` の欠落が 8 → 0**。これは **PLAN §2.6 ② の「原文コーパスで minimal pair を探す」手法の死角**そのものだった（この巡で実際に踏み、監査員の正しい引用を誤読と判断しかけた）。
 
 **検証**＝`npm run gates` **全緑**（golden **4174/4174**＝回帰テスト `§5.3 O-380` を新設。ルール注記は従来どおり剥がれることの**反転確認**も同テストに含む）。逆翻訳を目視確認（`WX26-CP1-073-E1` が `《プリンセス・ジール(テイクミーハイヤー)》` と出る）。
 ⚠**実機は不要と判定**（§2.2＝触ったのは `src/data/` `public/data/` `scripts/` のみ／新しい型・機構は足していない）。
@@ -10374,7 +10380,7 @@ FAIL 文言が原因をそのまま指している（罠3b）。
 
 - 原文ブロック分割が `（…）` をルール注記として剥がすため、**カード名の一部**まで落ちる。実測＝CSV に出る `《…（…）…》` は**4名・8効果**で、**8効果すべて**が欠落していた。
 - 🔴**live の `cardName` が別カードを指す**＝`鰐渕アカリ（正月）`（`WX25-CP1-083`）を指すはずが `鰐渕アカリ`（`WXDi-CP02-098`＝**実在する別カード**）に。`プリンセス・ジール` ほか3名は**素の名前のカードが存在しない**＝完全一致なら恒久 no-op。
-- 🔑**`docs/_effect_srctext.json` にも同じ欠落がある**＝**§2.6 ② で新設した「原文コーパスで minimal pair を探す」手法の死角**。⚠この巡で実際に踏んだ＝監査員は CSV 全文を見て `《鰐渕アカリ（正月）》` と正しく引用したのに、コーパス側を見ると括弧が無く**監査員の誤読に見えた**。⇒ **コーパスが原文と一致していることを、引用が合わないときは必ず CSV で確かめる。**
+- 🔑**`docs/generated/_effect_srctext.json` にも同じ欠落がある**＝**§2.6 ② で新設した「原文コーパスで minimal pair を探す」手法の死角**。⚠この巡で実際に踏んだ＝監査員は CSV 全文を見て `《鰐渕アカリ（正月）》` と正しく引用したのに、コーパス側を見ると括弧が無く**監査員の誤読に見えた**。⇒ **コーパスが原文と一致していることを、引用が合わないときは必ず CSV で確かめる。**
 
 ### engine を読んで確定した真バグ（抜粋）
 
@@ -10397,7 +10403,7 @@ FAIL 文言が原因をそのまま指している（罠3b）。
 ## 2026-09-15 — 第339バッチ：索引 H（ルール解釈待ち）を**原文コーパスで裁定**＝3件が3件とも決着
 
 **きっかけ**＝ユーザー指摘「索引 H は、逆翻訳ではなく**原文**を読むことで判断できないか？」。
-🔑**できた。** 逆翻訳は「JSON がどちらの読みで実装されているか」しか映さないが、**原文コーパス（`docs/_effect_srctext.json`＝効果単位10,768件）で同じ言い回しを使う全カードを集めると、片方の読みだと矛盾する実例（minimal pair）が出る**。
+🔑**できた。** 逆翻訳は「JSON がどちらの読みで実装されているか」しか映さないが、**原文コーパス（`docs/generated/_effect_srctext.json`＝効果単位10,768件）で同じ言い回しを使う全カードを集めると、片方の読みだと矛盾する実例（minimal pair）が出る**。
 ⇒ **ゲームルールの解釈ではなく「このゲームのテキスト規約の実測」として決着する。** §2.6 ②へ「コーパスで裁定を試してから登録する」を追記した。
 
 ### `O-377`「そうした場合、A。**その後**、B」の B は条件の内側か → **読みB（内側）＝実装が誤りだった**
@@ -10958,7 +10964,7 @@ golden も **「defer は解体済み」「①も続き518 で実装済み（応
     ②`performLifeBurstResponse` 側の解除を外す→**2回目も +1/+0**（ターン継続のまま）
     ③live を `UNTIL_END_OF_TURN` へ戻す→**2回目も2枚**。
 
-### シナリオを書くときに踏んだ罠（2件とも [DRIVE_TRAPS.md](./DRIVE_TRAPS.md) の既知の型）
+### シナリオを書くときに踏んだ罠（2件とも [DRIVE_TRAPS.md](./guides/DRIVE_TRAPS.md) の既知の型）
 
 - 🔴**`H.stdStep()` の既定ラベルには `スキップ`／`選ばない` が入っている**＝
   「このシグニを場からトラッシュに置いてもよい」の**対象選択を盲目に飛ばして**おり、
@@ -11182,7 +11188,7 @@ engine は `performLrigAttack`（`src/screens/BattleScreen.tsx`）に
   使用条件を載せたので原文の「３種類」が逆翻訳に出るようになった）。
 - **実機不要と判定**（PLAN §2.2）＝触ったのは `src/data` `public/data` `scripts` だけで **`src/screens/` は非変更**。
   使用条件の評価は `canUseArtsCondition`／`evalUseCondition` という**既存の純関数**で、golden から直接呼んで両方向を固定した。
-- ⚠**踏んだ罠（記録）**＝バッチ途中で `git stash` を使ったところ、**live JSON と `docs/decompile_*` が食い違った状態**になり
+- ⚠**踏んだ罠（記録）**＝バッチ途中で `git stash` を使ったところ、**live JSON と `docs/decompile/decompile_*` が食い違った状態**になり
   `census:numberdrift` が **52** という偽の値を返した（真値は 56）。**生成物を持つリポジトリで stash を挟んだら
   `build:effects` → `regen` をやり直してから計器を読む。**
 
@@ -11540,7 +11546,7 @@ engine（`effectExecutor.ts` の `BLOCK_CARD_USE`）は **`ctx.ownerState.blocke
   3. `listGrowCandidates` に `restrictNames`（⚠**他の判定を緩めずに重ねる**追加の絞り）
   条件は既存の `CONDITIONAL{LRIG_LEVEL owner:'opponent' operator:'gte' value:4}` で足りた。
   ⚠**`free` の既定は `'plus1_paid'`（コストを払う）のまま**＝原文に「支払わずに」がある形だけ `'plus1'`（`O-83` の注意書き）。
-- 🔴**parser を直したのに live が変わらなかった**＝新出力が純粋上位集合でないため `docs/_held_fresh.json` に保留されていた。
+- 🔴**parser を直したのに live が変わらなかった**＝新出力が純粋上位集合でないため `docs/generated/_held_fresh.json` に保留されていた。
   **3つのバケツ（`_held_fresh` / `_partial_fresh` / `_idset_fresh`）を見る**規約どおりに見つけ、原文照合のうえ
   `node scripts/heldReview.mjs --adopt-effect WX19-007-E2` で採用。
 - **検証コマンド**＝`npm run build:effects` → `heldReview --adopt-effect` → `npm run regen` → `npm run gates` 全緑（**golden 4092 PASS**）。
@@ -11732,7 +11738,7 @@ engine（`effectExecutor.ts` の `BLOCK_CARD_USE`）は **`ctx.ownerState.blocke
 
 ## 2026-09-13 — 🏁§5.3 `O-348` クローズ＝逆翻訳が描き落としていた payload キー 19種 → 0（第311バッチ）
 
-- **真因**＝`scripts/decompileEffects.ts` の STUB ラベルが **`miscStubMap` / `docs/STUBS.md` の固定文**で、
+- **真因**＝`scripts/decompileEffects.ts` の STUB ラベルが **`miscStubMap` / `docs/generated/STUBS.md` の固定文**で、
   **engine が実際に読む payload の値を1つも見ていなかった**。⇒ **JSON も engine も正しいのに逆翻訳だけが嘘をつく**＝
   このプロジェクトの主軸の検査（原文 × 逆翻訳の目視照合）が**そのカードだけ効かない**。
   ⚠`census:stubs` の C/E/F群は「生の英語 ID が出ていないか」しか見ないので、**綺麗な日本語の固定文は3群とも素通りする**。
@@ -12266,7 +12272,7 @@ engine は探したカードを**いったん手札へ入れてから**【アク
 
 `npm run gates` 全緑（golden 4060 PASS）。**ラチェットを3本払い戻した**＝
 `census:stublabel` **B 17→1 / C 26→0**、`census:numberdrift` **75→72**。A群は **11 で据置**。
-**反転確認**＝あり＝`docs/decompile_sheet*.txt` の該当11効果を原文と目視照合した（BUGFIXES の①②に引用）。
+**反転確認**＝あり＝`docs/decompile/decompile_sheet*.txt` の該当11効果を原文と目視照合した（BUGFIXES の①②に引用）。
 
 **⑤実機の要否＝不要と判定**（§2.2）。触ったのは `src/engine/`（コメント行のみ）と `scripts/`（逆翻訳）だけで、
 **`src/screens/` も live JSON も型も1行も変えていない**＝engine の挙動は1ビットも動いていない（索引 E の性質）。
@@ -12495,7 +12501,7 @@ live は `STUB{OPTIONAL_TRASH_ENERGY_CLASS}`（payload なし）＝実際は**�
 （`effectExecutor.ts:7242` の did-it ゲート）。**条件として読んで書き換えてはいけない。**
 
 **影響枚数**＝2効果 / 2カード。**残2件は遅いレーン**（`WX19-007-E2`＝名前指定の無償グロウ payload／
-`WXK03-023-E1`＝シグニの下からの任意コスト payload。受け皿の実測は [PLAN_DETAIL.md](./PLAN_DETAIL.md) の `O-345`）。
+`WXK03-023-E1`＝シグニの下からの任意コスト payload。受け皿の実測は [PLAN_DETAIL.md](./history/PLAN_DETAIL.md) の `O-345`）。
 
 **検証**＝`npm run gates` 全緑（**golden 4048 PASS**＝+2）。**逆翻訳を目視して原文一致を確認**
 （①「《ディソナアイコン》を持つカードを3枚トラッシュに置いてもよい」②「対戦相手のレベル2以下のシグニ1体までを対象とする…**それは**【アタックできない】を得る」）。
@@ -12505,7 +12511,7 @@ live は `STUB{OPTIONAL_TRASH_ENERGY_CLASS}`（payload なし）＝実際は**�
 
 ## 2026-09-13 — 🏁`V-213`＝**リリースゲートの通し対戦スモークを道具にした**（第296バッチ）
 
-**新規＝`scripts/verifyFullMatch.mjs`**（`node scripts/verifyFullMatch.mjs [cpu|pvp]`・全文は [VERIFY_BROWSER.md](./VERIFY_BROWSER.md)）。
+**新規＝`scripts/verifyFullMatch.mjs`**（`node scripts/verifyFullMatch.mjs [cpu|pvp]`・全文は [VERIFY_BROWSER.md](./guides/VERIFY_BROWSER.md)）。
 **盤面を一切注入せず**、実デッキで最初から**勝敗が付くまで**回す。判定は
 **`battle_states.global_phase === 'FINISHED'` かつ `winner_id` が付くこと**で、
 🔴**「例外が出ない」だけでは PASS にしない**（一番あり得る壊れ方は**決着せずに詰まる**こと）＝
@@ -12656,7 +12662,7 @@ stubs A・C・E・F群 0／enginetext・costtext A群 0／payloadkeys 56＝BASEL
 
 ### ③ 🆕`census:numberdrift` を新設（`npm run gates` 同梱・BASELINE 77）
 
-**`scripts/censusNumberDrift.mjs`・明細 `docs/_census_number_drift.txt`。**
+**`scripts/censusNumberDrift.mjs`・明細 `docs/generated/_census_number_drift.txt`。**
 🔑**なぜ要るか**＝`MILL` の枚数バグ（8カード9箇所）は**抜き取り8枚の目視で偶然見つけた**。
 ⇒ **目視で見つけた型を、その場で機械の全数検出に変える**（CLAUDE.md §2.6）ための計器にした。
 ⚠**0 を目標にしない**（偽陽性 35% を含む）＝止めるのは「増えた」場合＝parser/decompiler の変更でズレが広がった回。
@@ -12724,7 +12730,7 @@ payload から描くよう直した（**出力は不変**＝34件とも self。�
 
 ### ③ 🆕`npm run census:payloadkeys` を新設＝この型を恒久ラチェットにした
 
-**`scripts/censusPayloadKeys.ts`・明細 `docs/_census_payload_keys.txt`・`npm run gates` 同梱。**
+**`scripts/censusPayloadKeys.ts`・明細 `docs/generated/_census_payload_keys.txt`・`npm run gates` 同梱。**
 **live JSON に在るのに `decompileEffects.ts` が一度も言及していない payload キー**を全数で出す。
 
 🔴**この形はどの既存計器にも映らない**＝`census:stubs` A群に出ない（ハンドラも消費地点も在る）／
@@ -12829,7 +12835,7 @@ faithful だったのは2枚で、**3枚が内部実装メモの漏れ、2枚が
 
 | 軸 | 値 |
 |---|---|
-| 真因 | `genStubsMd.mjs` が**ハンドラ直前コメントをそのまま** `docs/STUBS.md` の説明欄に入れ、その説明欄が `decompileEffects.ts` 経由で逆翻訳の `[STUB:…]` ラベルになる。⇒ **実装メモがそのままカードの逆翻訳に出る** |
+| 真因 | `genStubsMd.mjs` が**ハンドラ直前コメントをそのまま** `docs/generated/STUBS.md` の説明欄に入れ、その説明欄が `decompileEffects.ts` 経由で逆翻訳の `[STUB:…]` ラベルになる。⇒ **実装メモがそのままカードの逆翻訳に出る** |
 | 影響 | **56箇所 / 32 id**＝engine 関数名（`effectEngine.collectAllColorSigniで動的処理済み`）／内部変数名（`lastProcessedCards[0]`）／state キー（`keyword_grants`・`all_cont_effects_negated`・`abilities_removed`）／PLAN 参照（`§5.3 O-60 第58バッチ`）。⚠さらに**2件は別 id の説明が付く誤帰属**だった（`SET_STORED_BASE_LEVEL`／`CHECK_ZONE_FLIP_FREE_GROW`＝共有コメントから隣の id のラベルを拾っていた） |
 | 直し方 | 🔑**コメントを消さない**（開発側の情報が失われる）＝**`// 表示: <カードが何をするかの日本語>` を1行足す**だけ。`genStubsMd.mjs` の `descriptionForId` が `表示:` を**最優先**で採る（複数 id を捌く共有コメントは `// 表示: <ID>: <日本語>` と id を明示）。32 id 分を原文照合して書いた |
 | 検証 | `node scripts/genStubsMd.mjs` → `npm run regen` → **56 → 0箇所**／逆翻訳の英語ID漏れ **340 → 323箇所** |
@@ -12907,7 +12913,7 @@ npm run gates
 **3回連続でバッチ全緑**（1回だけ `v210…WhileSourceInField` が「盤面は動いたのに【出】が走らない」で落ちたので、
 盤面とストアの両方を待って**召喚からやり直すリトライ**を入れた＝DRIVE_TRAPS 94）。
 
-### 踏んだ罠（[DRIVE_TRAPS.md](./DRIVE_TRAPS.md) 92〜94 に登録）
+### 踏んだ罠（[DRIVE_TRAPS.md](./guides/DRIVE_TRAPS.md) 92〜94 に登録）
 
 - **92**＝「提示されているか」は `[data-testid="card-detail-modal"] [data-testid^="card-action-"]` の
   `data-action-label` 列で読む（押せないものは disabled ではなく**そもそも出ない**）。
@@ -12991,7 +12997,7 @@ const affordable = canAffordWithOneWildCostSlot(effectiveCost, …, cost =>
 
 ### 検証
 
-- `npm run build:effects` → 採用後に再実行し、`docs/_held_fresh.json` / `_partial_fresh.json` / `_idset_fresh.json` は **0 / 0 / 0**。`npm run regen` 後の逆翻訳は原文と一致。
+- `npm run build:effects` → 採用後に再実行し、`docs/generated/_held_fresh.json` / `_partial_fresh.json` / `_idset_fresh.json` は **0 / 0 / 0**。`npm run regen` 後の逆翻訳は原文と一致。
 - 全ゲートの最終値は本項目の作業報告に記載。
 
 ## 2026-09-12 — 符号化キーワードの生 JSON が対戦ログ／逆翻訳へ漏れていた（第290バッチ・live 54効果/51枚・逆翻訳85枚→0）
@@ -13126,7 +13132,7 @@ parser を戻しても消えなかった**。**`git checkout -- public/data/` �
 ### 残した軸（§5.3 へ `O-341` を新設）
 
 **移動先の限定**（「トラッシュとデッキに移動しない」＝母集団6効果。いまは**除外まで止まる**過剰実行）と
-**位相の限定**（「グロウフェイズ以外で」＝1効果）は受け皿に軸が無い。登録票は [PLAN_DETAIL.md](./PLAN_DETAIL.md) の `O-341`。
+**位相の限定**（「グロウフェイズ以外で」＝1効果）は受け皿に軸が無い。登録票は [PLAN_DETAIL.md](./history/PLAN_DETAIL.md) の `O-341`。
 
 🔧**検証**＝`npm run gates` 全緑（golden **4028 PASS**＝新規2本／smoke／fuzz／census 据置／stubs A・C群 0／
 enginetext・costtext A群 0／manual-fields／deadstate／orphanmanual／lint 0 errors）。`npm run regen` 済み。
@@ -13180,7 +13186,7 @@ live の変更は **2カードのみ**（`WXK03-011` / `WXDi-P16-002`）を機�
 ### 併せて足したもの
 
 - **golden 1本**＝`§5.1 V-204 deckAddBlockReason：構築制限の判定は1本（アーツ上限3／反転確認つき）`＝上限3／反転（上限札を抜けば入る）／3枚目までは入る（off-by-one）／**上限札の後入れ**（`LRIG_ARTS_OVER_CAP`）／ルリグ同名1枚・メイン同名4枚・メイン40枚。
-- **新トラップ §4.4-89〜91**（[DRIVE_TRAPS.md](./DRIVE_TRAPS.md)＝117項 → **120項**）。
+- **新トラップ §4.4-89〜91**（[DRIVE_TRAPS.md](./guides/DRIVE_TRAPS.md)＝117項 → **120項**）。
 
 🔧**検証**＝`npm run gates` 全緑（golden **4026 PASS**／smoke／fuzz／census 据置／stubs A・C群 0／enginetext・costtext A群 0／manual-fields／deadstate／orphanmanual／lint 0 errors）。
 ✅**実機 2/2 PASS**（各2回連続＋一括でも全緑＝`v204LrigDeckArtsCapBlocksFourth` / `v206AcceFromTrashReturnsOnlyAcced` を `order` に常設）。
@@ -13268,8 +13274,8 @@ live の変更は **2カードのみ**（`WXK03-011` / `WXDi-P16-002`）を機�
 
 ### 再照合のやり方（次に同じことをする人向け）
 
-**1件ずつ4点を突き合わせた**＝①triage の判定文 ②**効果単位の原文**（`docs/_effect_srctext.json`）
-③**逆翻訳**（`docs/decompile_sheet*.txt` の `  <effectId>:` 行）④**live JSON**（`public/data/effects_*.json`）。
+**1件ずつ4点を突き合わせた**＝①triage の判定文 ②**効果単位の原文**（`docs/generated/_effect_srctext.json`）
+③**逆翻訳**（`docs/decompile/decompile_sheet*.txt` の `  <effectId>:` 行）④**live JSON**（`public/data/effects_*.json`）。
 ⚠**判定文だけで「直った／直っていない」を決めない**＝実際に
 **deferred=STALE と書かれていた20件のうち1件（`WX09-032-E1`）は成立していなかった**し、
 逆に**deferred=MECH の32件のうち26件は直っていた**。
@@ -13341,7 +13347,7 @@ live の変更は **2カードのみ**（`WXK03-011` / `WXDi-P16-002`）を機�
 1. 🔴**機構項目（§5.3 `O-nn`）をクローズする回は、その機構が閉じた effectId を必ず `semantic_bug_fixed.txt` へ書く。** 書かないと在庫カウンタが膨らみ続け、**次の担当が「直っているもの」を何度も読み直す**（今回は89%がそれだった）。
 2. 🔴**「受け皿が無い」は消費地点を読むまで書かない。** 第284〜285 に続き、第286でも2件が誤り（`must_attack_signi` の「可能ならば」／`reserveFieldGrant`）。
 3. 🔑**`matchesFilter` が黙って無視する動的 filter は、対象宣言（`STUB{SELECT_TARGET_ONLY}`）側でも剥がす。** `resolveDynamicFilter` だけに入れると**候補は絞られないのに本体だけ絞られる**。
-4. 🔑**`parseStatus` が MANUAL のカードは `build:effects` では live へ届かない**＝`npx tsx scripts/syncManualLive.ts <CardNum>`（目印は `docs/_partial_fresh.json`。`_held_fresh` 側は `heldReview.mjs --adopt`）。
+4. 🔑**`parseStatus` が MANUAL のカードは `build:effects` では live へ届かない**＝`npx tsx scripts/syncManualLive.ts <CardNum>`（目印は `docs/generated/_partial_fresh.json`。`_held_fresh` 側は `heldReview.mjs --adopt`）。
 5. 🔑**修正が逆翻訳に出ているかまで見る。** 今回2件（`levelLteSelf` の未描画／`thisCardOnly` 無しの「あなたのシグニ1体」）は、JSON は正しいのに**逆翻訳だけが嘘**になっていた。
 
 ## 2026-09-12 — PLAN §5.3 `O-333` をクローズ（索引 G 残0＝機構 worklist が空になった）
@@ -13943,7 +13949,7 @@ MANUAL 2件（`WX12-038-E1`／`WXK06-053-E1`）を手で足して **13/13**。
   アタックで【自】が立つ／**アーツ側の列には混ざっていない**ことも同時に確認）／`o321PieceUsedGateBlocked`（使わなければ立たない）。
   **`executeKeyPiece` の1行を外すと Fires だけが赤**。`order` に常設。
 
-### 実機シナリオのフレークを4つ潰した（[DRIVE_TRAPS.md](./DRIVE_TRAPS.md) §4.4-78〜80）
+### 実機シナリオのフレークを4つ潰した（[DRIVE_TRAPS.md](./guides/DRIVE_TRAPS.md) §4.4-78〜80）
 
 - 🔴**注入直後の窓に前シナリオの対話が見える**＝観測を「目的のフェイズに入ったあと」に限らないと対照が赤くなる（3回踏んだ）。
   ＋**立てた対話は自分で畳んでから返す**。
@@ -14002,7 +14008,7 @@ MANUAL 2件（`WX12-038-E1`／`WXK06-053-E1`）を手で足して **13/13**。
   🔑**実機でしか確かめられないのは `src/screens/` の記録地点**＝golden は engine funnel を直接叩けるが、
   「エナチャージ」ボタンが台帳へ書くかどうかは実機からしか観測できない。`order` に常設。
 
-### 実機で踏んだ罠（[DRIVE_TRAPS.md](./DRIVE_TRAPS.md) §4.4-75〜77 に採番）
+### 実機で踏んだ罠（[DRIVE_TRAPS.md](./guides/DRIVE_TRAPS.md) §4.4-75〜77 に採番）
 
 - 🔴**バックグラウンドに残っていた別のドライバが同じ部屋を書き続けていた**＝注入した盤面が毎回別物へ化け、
   `lrig` も `phase` も実行のたびに違う値になった（`hand` だけ spec と一致するという読みにくい症状）。
@@ -14051,7 +14057,7 @@ MANUAL 2件（`WX12-038-E1`／`WXK06-053-E1`）を手で足して **13/13**。
   **同じ盤面の制限なしアーツ `WX21-007` には出る**）／`o329OppTurnOnlyUsableOnOppTurn`（相手のアタックフェイズでは出る）。
   **反転確認あり**＝ゲートの2行を外すと**負方向だけが赤**（対照は緑のまま＝判別力がある）。`order` に常設。
 
-### 実機で踏んだ罠（[DRIVE_TRAPS.md](./DRIVE_TRAPS.md) §4.4-72〜74 に採番）
+### 実機で踏んだ罠（[DRIVE_TRAPS.md](./guides/DRIVE_TRAPS.md) §4.4-72〜74 に採番）
 
 - 🔴**`SKIP_BUILD=0` した回は古い `dist` を掴む**＝症状が「行動ボタンが0本」なのでゲート・コスト・限定を疑って時間を溶かした（2回踏んだ）。**判定は次の実行で行う。**
 - 🔴**相手ターンの注入は `active:'cpu'`**（`'guest'` だと注入が効かず、観測時には CPU がターンを回しきって `MAIN`／host 手番へ戻っている）。
@@ -14338,9 +14344,9 @@ live は既に `STUB{IGNORE_LRIG_RESTRICTION_ARTS, ignoreRestrictionScopes:['sig
 - **実機 `V-191`(1)(2) PASS**（`src/screens/` を触ったので §2.2 により**実機まで必須**と判定）。
   盤面は同一で**捨てる札のクラスだけ**を天使／アームで反転＝**回収先も入れ替わる**ことを確認。
   **反転確認**＝記録行を外し engine のゲートを `false &&` で無効化すると、**両方とも「候補に別クラスが混ざった」で赤**
-  （候補3件）。復元後に両方 PASS を取り直した（[DRIVE_TRAPS.md](./DRIVE_TRAPS.md) §4.4-70 の手順）。
+  （候補3件）。復元後に両方 PASS を取り直した（[DRIVE_TRAPS.md](./guides/DRIVE_TRAPS.md) §4.4-70 の手順）。
 
-### 踏んだ罠（[DRIVE_TRAPS.md](./DRIVE_TRAPS.md) §4.4-71 へ登録）
+### 踏んだ罠（[DRIVE_TRAPS.md](./guides/DRIVE_TRAPS.md) §4.4-71 へ登録）
 
 🔴**「候補が何件か」で絞り込みを判定してはいけない**＝**コストで捨てた札自身がトラッシュに残り、
 同じクラス・Lv2以下なので必ず候補に入る**。旧挙動3件・新挙動2件で**どちらも複数**になるため、
@@ -14524,7 +14530,7 @@ PLAN §5.3 の「規模」と「母集団」の混同（登録票の注意書き
   （`lrigTop` の有無だけで候補化）ので、**`isUp`／`isDown` が明示されたときだけ**状態を判定するようにした。
   ⚠**省略時は従来どおり候補にする**（既定を変えない＝他の効果が no-op へ裏返らない）。
 - **decompiler**＝宣言は `targetJa` を通るので追加実装は不要。逆翻訳は
-  「対戦相手の**アップ状態の**ルリグ1体を対象とする」になった（`docs/decompile_sheet9.txt`）。
+  「対戦相手の**アップ状態の**ルリグ1体を対象とする」になった（`docs/decompile/decompile_sheet9.txt`）。
 
 ### 母集団・triage（`OPTIONAL_COST`／`OPPONENT_PAY_OPTIONAL` と `DOWN` を併せ持つ live 25効果を全件）
 
@@ -14582,7 +14588,7 @@ Codex の到達点＝parser／engine の修正と golden 3本の記述まで。
 - `同じシグニゾーンに【ゲート】がある` は **20効果 / 16カード**。同じゲートゾーンのシグニがバニッシュされる文型は `WXDi-P16-074-E2` の **1効果だけ**で、残り19効果は `SAME_ZONE_HAS_GATE`、`filter.inGateZone` 等の別軸だった。
 - live の `FIELD_HAS_GATE` は **10効果 / 10カード**。対象以外の9効果は変更していない（うち `WXDi-P15-079-E1` はゲートゾーン限定配置の成立条件、ほかは場全体のゲート条件）。
 - baseline `9cd0e7980` との全 effects JSON の再帰 per-effect 比較で、変化集合は **`WXDi-P16-074-E2` の1件だけ**。
-- `docs/decompile_sheet8.txt:9037` に新しい逆翻訳が現れることを確認した。
+- `docs/decompile/decompile_sheet8.txt:9037` に新しい逆翻訳が現れることを確認した。
 
 ### 回帰検証
 
@@ -14630,7 +14636,7 @@ Codex の到達点＝parser／engine の修正と golden 3本の記述まで。
   成否分岐・追跡であってターン内使用制限ではないためスコープ外。
 - baseline `c395cbe65` との全 effects JSON の per-effect 比較＝**変更2件だけ**：
   `WX24-P2-050-E1` は usageLimit 変更、`WX25-P3-061-E1` は同 usageLimit とカード名条件の追加。
-- `npm run regen` 済み。`docs/decompile_sheet9.txt:8066` に
+- `npm run regen` 済み。`docs/decompile/decompile_sheet9.txt:8066` に
   `《once_per_turn_on_success》` と《虚幸の閻魔姫　ウリス》条件が出現し、
   `:1646` は WX24 の原文相当「このターンにこの能力で…置いていない場合」を維持。
 - held / partial / idset は **1 / 0 / 0**（held は既存 `WXK07-018` のみ）。
@@ -15094,7 +15100,7 @@ deck/energy/trash の枝）が `zone_moved_just` へ**交換の両側**を積ん
 - **反転確認あり**＝live を `PERMANENT` へ戻すと新 golden が
   `PERMANENT（永続）へ戻っている expected=NEXT_TURN got=PERMANENT` で FAIL することを実行して確認した。
 - `npm run regen` 後の逆翻訳（§5-14 の証跡）＝
-  `docs/decompile_sheet7.txt:6655` → `WXDi-P04-007-E3: 【起】（メイン起動）：《once_per_game》〈《白×0》〉あなたのすべてのシグニに【シャドウ】を与える（次の対戦相手のターンの間）`
+  `docs/decompile/decompile_sheet7.txt:6655` → `WXDi-P04-007-E3: 【起】（メイン起動）：《once_per_game》〈《白×0》〉あなたのすべてのシグニに【シャドウ】を与える（次の対戦相手のターンの間）`
 
 ### ⑤ 実機は不要と判定（§2.2）
 
@@ -15143,7 +15149,7 @@ census 高シグナル **1 / BASELINE 1**／`census:stubs` A群・C群 0／`cens
 **存在判定ではない**と実コードで示し、使わなかった。⇒ センター基準の `LRIG_LEVEL` を採った。
 
 **⭐3回連続で外していた §5-14 を、今回は証跡つきで満たした**＝
-「足したキー名 → `docs/decompile_sheet*.txt` から grep した実際の行」を報告に貼れ、と指示書の必須項目にしたところ、
+「足したキー名 → `docs/decompile/decompile_sheet*.txt` から grep した実際の行」を報告に貼れ、と指示書の必須項目にしたところ、
 **8件すべての実行が提出された**（Claude も現物を確認）。golden も `decompiledLineOf` で固定されている。
 ⇒ **§5-14 は「指示書に書く」だけでは3回とも守られなかったが、「証跡を貼れ」にしたら守られた。**
 
@@ -15258,7 +15264,7 @@ census 高シグナル **1 / BASELINE 1**（据置）／`census:stubs` A群・C�
 「（対戦相手の効果によって）**場を離れる場合**」＝**効果による離場の全経路**を指す。
 ⇒ **取り方＝処理を `collectLeaveSubstituteOptions` の軸へ持ち上げ、バトル経路はその funnel を呼ぶ側にする。**
 ⚠**`src/screens/` を触るので §2.2 により実機まで必須**。**8件の内訳と取る順は
-[PLAN_DETAIL.md](./PLAN_DETAIL.md) の `O-299` 登録票**（カード番号もそちら）。
+[PLAN_DETAIL.md](./history/PLAN_DETAIL.md) の `O-299` 登録票**（カード番号もそちら）。
 
 ## 2026-09-10 — 第255バッチ（§5.3 索引 A `O-299`）：離場置換の「誰も読まない宣言」3件を funnel へ配線＋実機（`V-186`）
 
@@ -15295,7 +15301,7 @@ golden も「funnel を直接叩く」ので緑。**「代わりに」が1度も
 - `npm run gates` **全緑**＝golden **3918 PASS**（3913 → +5）／smoke 10744 ／ fuzz 0 ／ census 1 / BASELINE 1 ／
   census:stubs A群 0 ／ enginetext A🔴 0 ／ costtext A🔴 0 ／ lint 0 errors。既存実機（`V-184`/`V-185`）も再実行して PASS。
 
-### 実機シナリオで踏んだ罠（[DRIVE_TRAPS.md](./DRIVE_TRAPS.md) 65／66 に採番）
+### 実機シナリオで踏んだ罠（[DRIVE_TRAPS.md](./guides/DRIVE_TRAPS.md) 65／66 に採番）
 
 - 🔴**注入した `effect_stack` は「解決が始まらない」ことがある**（対話が1つも出ず `stack=1 / pEff=null` のまま21秒）
   ＝**数ティック無反応なら1度だけ `page.reload()`** で解決を起こす（盤面は Supabase 側なので失われない）。
@@ -15394,7 +15400,7 @@ golden も「funnel を直接叩く」ので緑。**「代わりに」が1度も
 - **観測点**＝①アップが効果元だけの盤面で**【起】が一覧に出ない** ②他にアップが居れば出て、撃つと
   **他のシグニだけがダウンし効果元はアップのまま**（`down=[false,true,false]`）。
 - **1ビット反転**＝盤面は同一で `signi_down[1]` だけを変える（カードを抜くと「候補が居ない」別経路になる）。
-- **反転確認（軸ごとに1本ずつ＝[DRIVE_TRAPS.md](./DRIVE_TRAPS.md) の 60）**：
+- **反転確認（軸ごとに1本ずつ＝[DRIVE_TRAPS.md](./guides/DRIVE_TRAPS.md) の 60）**：
   - `signiActivateGate.ts:240` の1行を殺す → **対照が赤**（`labels=["【起】場のシグニ1体ダウン"]`＝自分を候補に数えて提示された）。
   - `BattleScreen.tsx:13828` の1行を殺す → **本題が赤**（`down=[true,false,false]`＝効果元自身をコストに払った）。
 - 🔑**その場で直した表示バグ1件**＝`cost.fieldDown` だけコストラベルに `excludeSelf`（「**他の**」）を出しておらず、
@@ -15416,7 +15422,7 @@ golden も「funnel を直接叩く」ので緑。**「代わりに」が1度も
 `v184DriveCrasherFires` / `v184NonDriveCrasherSilent` / `v185FieldDownExcludesSelfOffered` / `v185FieldDownExcludesSelfBlocked`
 ＝**4本を1回で回して 24秒**（`node scripts/verifyBattleDrive.mjs v184DriveCrasherFires v184NonDriveCrasherSilent v185FieldDownExcludesSelfOffered v185FieldDownExcludesSelfBlocked`）。
 
-### 踏んだ罠（[DRIVE_TRAPS.md](./DRIVE_TRAPS.md) に 63／64 として採番）
+### 踏んだ罠（[DRIVE_TRAPS.md](./guides/DRIVE_TRAPS.md) に 63／64 として採番）
 
 - 🔴**Playwright 更新でブラウザ実体が消えており、全シナリオが `Executable doesn't exist` で即 FAIL**＝
   `npx playwright install chromium` で復旧。**§4.4-25b「新しいシナリオを書く前に既存の1本を回す」が3秒で切り分けた。**
@@ -15699,7 +15705,7 @@ parser は `filter.commonClass` をやめて `source.selectionConstraint` へ載
 
 ### 🔴 母集団の実測＝登録票の「27効果」は原文 grep で、実装軸は3つに割れる
 
-`docs/_effect_srctext.json` で「共通するクラス」を含む効果は **37**（登録票の27より多い）。
+`docs/generated/_effect_srctext.json` で「共通するクラス」を含む効果は **37**（登録票の27より多い）。
 **1つの真偽値では足りない**という登録票の警告どおり、**意味軸が3つある**：
 
 | 軸 | 効果数 | 内容 | 状態 |
@@ -16258,7 +16264,7 @@ live JSONの差分effectIdは採用9件と完全一致し、全件トップレ�
 検証＝`npm run regen` 完走、`npm run typecheck` PASS、フィルタなし`npm run golden` **3799/3799 PASS**（投入前3788→+11）、
 `npm run gates` 全緑。smoke **10744/10744**（CRASH/HANG/INVARIANT 0）、fuzz 200ゲーム不具合0、census高シグナル`0 / baseline 0`、
 `census:stubs` A群0、`census:enginetext` A群0、`census:costtext` A群0、manual field loss 0、lint `0 errors / 254 warnings`。
-commit/pushなし、`docs/PLAN.md`・`docs/PLAN_PROGRESS.md`不触。
+commit/pushなし、`docs/PLAN.md`・`docs/history/PLAN_PROGRESS.md`不触。
 
 ### Claude の独立検証（すべて再実行）
 
@@ -16402,7 +16408,7 @@ triage記載以外では、`WXDi-D09-P04-E3`の宣言上限、`WXDi-P03-035-E1`�
 `npm run gates`全緑。smoke **10744/10744**（CRASH/HANG/INVARIANT 0）、fuzz 200ゲーム不具合0、
 census高シグナル`0 / baseline 0`、`census:stubs` A群0、`census:enginetext` A群0、
 `census:costtext` A群0、manual field loss 0、lint `0 errors / 254 warnings`。
-commit/pushなし、`docs/PLAN.md`・`docs/PLAN_PROGRESS.md`不触。
+commit/pushなし、`docs/PLAN.md`・`docs/history/PLAN_PROGRESS.md`不触。
 
 ### 🔴 Claude の独立検証で見つけた engine の穴（同じ巡で塞いだ）
 
@@ -16584,7 +16590,7 @@ golden に `BASELINE_ORPHAN_MANUAL`（6→5）の較正1件＋新規テスト2�
 
 ⚠**母集団はすべて上限値**＝着手時に §2.1 ② で割り直す（`O-269` は登録時16 → 実測1だった）。
 
-🔑**測り方**＝原文（`docs/_effect_srctext.json`）に言い回しがある効果を数え、live JSON に受け皿キーが在るかで引き算した。
+🔑**測り方**＝原文（`docs/generated/_effect_srctext.json`）に言い回しがある効果を数え、live JSON に受け皿キーが在るかで引き算した。
 `O-298` は「`STUB{OPTIONAL_COST}`→`CONDITIONAL` かつ `STORE` 無し」が **187効果**あるが、そのうち
 **原文で対象が任意コストより前に来る 15効果**だけが穴＝**構造だけで数えると12倍に過大計上する。**
 
@@ -16598,8 +16604,8 @@ golden に `BASELINE_ORPHAN_MANUAL`（6→5）の較正1件＋新規テスト2�
 
 ### 🔑 やり方を変えた＝**原文 × 逆翻訳を並べて一気に読む**
 
-前回（第230）は JSON を1件ずつ開いて 62件で力尽きたので、**`docs/_effect_srctext.json`（効果単位の原文）×
-`docs/decompile_sheet*.txt`（逆翻訳）を並べる使い捨てスクリプト**で仕分けた。1件3行で読めるので
+前回（第230）は JSON を1件ずつ開いて 62件で力尽きたので、**`docs/generated/_effect_srctext.json`（効果単位の原文）×
+`docs/decompile/decompile_sheet*.txt`（逆翻訳）を並べる使い捨てスクリプト**で仕分けた。1件3行で読めるので
 **判定コストが約5分の1**になり、同じ労力で 70件（S-3 の全数）を見られた。
 ⚠**逆翻訳は情報を落とす**ので「逆訳に出ない＝JSON に無い」ではない＝**当たりだけ JSON を開く**という使い方。
 
@@ -16716,7 +16722,7 @@ S-3（MANUAL 残）は **106 → 70効果**。
 `mkLimitOk`／起動能力は `signiActivateGate.ts:100`・`lrigActivateGate.ts:120`）が**素通りする**＝
 **《ターン1回》が無制限になる**。受け皿は全経路に実在していたので、**JSON に1キー足すだけで直る**。
 
-**②母集団の実測**（`docs/_effect_srctext.json` の効果単位原文 × live JSON をツリー全走査）：
+**②母集団の実測**（`docs/generated/_effect_srctext.json` の効果単位原文 × live JSON をツリー全走査）：
 
 | 原文 | 母集団 | 制限あり | 欠落 | うち真バグ |
 |---|---:|---:|---:|---:|
@@ -16762,7 +16768,7 @@ triage 由来ではなく**この母集団実測で新たに見つけた**分＝
 ### やったこと
 
 **codex 2アカウントを並列で回した**（`CODEX_HOME=/c/Users/zerom/.codex-work` ＝バッチA／既定 `~/.codex` ＝バッチB）。
-🔑**先に共通ローダ `tmp_s2_lib.mjs` を私が書いて渡した**（`docs/_effect_srctext.json` の効果単位原文 10,768件 ×
+🔑**先に共通ローダ `tmp_s2_lib.mjs` を私が書いて渡した**（`docs/generated/_effect_srctext.json` の効果単位原文 10,768件 ×
 `public/data/effects_*.json` の live 10,745効果を突き合わせる `scan(regex, predicate)` API）＝
 **codex が「データの在処を探す」ターンを丸ごと削るため**。実測でどちらも一発で測定に入った。
 **報告書**＝`scripts/archive/scratchpad/s2_population_20260908/REPORT_A.md` / `REPORT_B.md`。
@@ -16838,7 +16844,7 @@ triage 由来ではなく**この母集団実測で新たに見つけた**分＝
 
 🔑**この回いちばん再利用できる教訓＝`grep` で消費地点が見つかっても「名前どおりに動く」証拠にはならない。**
 **状態を書くハンドラを見つけたら、必ず「どこで消えるか」（リセット地点）まで追う。**
-⇒ §5.3 索引 G へ **`O-293`** として登録（登録票の全文は [PLAN_DETAIL.md](./PLAN_DETAIL.md)）。
+⇒ §5.3 索引 G へ **`O-293`** として登録（登録票の全文は [PLAN_DETAIL.md](./history/PLAN_DETAIL.md)）。
 ⚠**`src/screens/` を触る**＝着手する回は §2.2 により実機まで必須。
 
 ### 検証・簿記
@@ -17310,11 +17316,11 @@ guest は3ゾーンとも埋める。**観測点は `pendingCandidates`**。
 ※1回目の反転では scope と resolver を同時に殺している。
 🔑**`hasIgnoreLrigRestriction` は scope 判定と levelEq 判定の2段**なので、**scope だけ殺しても
 `Lv4不可` は緑のまま**だった＝**対照の本数ぶん反転を用意しないと「どの対照がどのビットを守っているか」が
-対応づかない**（[DRIVE_TRAPS.md](./DRIVE_TRAPS.md) の 60 として採番した）。
+対応づかない**（[DRIVE_TRAPS.md](./guides/DRIVE_TRAPS.md) の 60 として採番した）。
 🔴**復元は `git checkout` ＋ `SKIP_BUILD=0`**（同 39＝mtime 保存の `mv` で戻すと stale dist で回る）。
 **復元後にもう一度 5本とも PASS を確認済み。**
 
-### シナリオを書く過程で踏んだ罠（[DRIVE_TRAPS.md](./DRIVE_TRAPS.md) へ 58〜60 で採番）
+### シナリオを書く過程で踏んだ罠（[DRIVE_TRAPS.md](./guides/DRIVE_TRAPS.md) へ 58〜60 で採番）
 
 - **58**＝`getByRole('button', { name: 'アタック', exact: false })` が盤面常設の「**ルリグアタック**へ」に当たり、
   **シグニのアタックを1度も宣言しないまま毎ティック「押せた」と報告**していた（`exact: true` で解決）。
@@ -18238,7 +18244,7 @@ CRASH/HANG/INVARIANT/SKIP 全0、fuzz 全0、census 高シグナル 0、lint 0 e
   ⚠ついでに `tf.story` しか見ておらず live の `cardClass:'水獣'` も効いていない（同じ登録票に記録）。
 - 🔑**`WX12-035-E1` は engine を1箇所だけ触った**（下記④）。それ以外の8件は `manualEffects.ts` の手書きだけ。
 
-⚠**9件とも母集団を測り直した**（`docs/_effect_srctext.json` を原文 regex で走査＋live に受け皿キーがあるかの miss 判定）。
+⚠**9件とも母集団を測り直した**（`docs/generated/_effect_srctext.json` を原文 regex で走査＋live に受け皿キーがあるかの miss 判定）。
 **どれも実害は1効果**で、同じ言い回しの他効果は既に正しく出ていた（例＝「あなたのセンタールリグが〜の場合」は
 原文10効果あるが miss はこの1件／「【出】能力は発動しない」は 97 hit / 11 miss で実害1件）。⇒ **parser を触る理由が無い＝速いレーン。**
 
@@ -18701,7 +18707,7 @@ node scripts/semanticAuditRun.mjs --out tmp_sa_sheet1 --model sonnet
 ### ④ 検証・簿記の範囲
 
 `src/` 無変更のため golden/smoke/census 等のゲートは**対象外**（変化なし）。`scripts/semanticAuditRun.mjs` は
-`node --check` で構文のみ確認。`docs/PLAN.md`（§1／§5／§5.0／§5.2／§6）・`docs/PLAN_PROGRESS.md`・
+`node --check` で構文のみ確認。`docs/PLAN.md`（§1／§5／§5.0／§5.2／§6）・`docs/history/PLAN_PROGRESS.md`・
 `scripts/archive/scratchpad/semantic_audit_sheet1_round4/`（README・TYPE_LEDGER・findings・pending/audited リスト）を更新。
 
 ---
@@ -19262,7 +19268,7 @@ Sheet1 要対応 **0 / 863**・台帳 残 OPEN **24**・census 高シグナル *
 | ファイル | 中身 | 読むタイミング |
 |---|---|---|
 | `docs/LESSONS.md`（333行） | §4.1 着手前／§4.2 実装／§4.3 計器／§4.5 配送経路／§4.6 Codex | §5 のどの項目に着手するときも先に読む |
-| `docs/DRIVE_TRAPS.md`（382行） | §4.4 実機シナリオの罠（番号つき89項） | 実機シナリオを書く／直す回だけ |
+| `docs/guides/DRIVE_TRAPS.md`（382行） | §4.4 実機シナリオの罠（番号つき89項） | 実機シナリオを書く／直す回だけ |
 
 🔴**節番号 `§4.1`〜`§4.6` は住所として維持した**＝BUGFIXES・`scripts/`・`src/` から**数百箇所**が
 「§4.2」「§4.4-2c」の形で参照している（実測＝**`§4.4` だけで `scripts/` から 216箇所**）。**詰め直さない。**
@@ -19293,7 +19299,7 @@ Sheet1 要対応 **0 / 863**・台帳 残 OPEN **24**・census 高シグナル *
 ### ④ 参照の更新
 
 - `CLAUDE.md`＝docs 配置ルールに2ファイルを追加＋cold start の読み順に「着手を決めたら LESSONS を読む」を追記。
-- `docs/CODEX_GUIDE.md`＝「まず読むもの（… PLAN.md §4 …）」→ `docs/LESSONS.md` へ。
+- `docs/guides/CODEX_GUIDE.md`＝「まず読むもの（… PLAN.md §4 …）」→ `docs/LESSONS.md` へ。
 - `.claude/skills/baton/SKILL.md`＝**旧構造の「§4＝進捗サマリ」を指したままだった**のを §1 へ修正
   （2026-08-23 の再編で進捗サマリは §1 へ移っており、§4 は教訓集になっていた＝**§4 が別ファイルになった今は誤誘導**）。
   ついでに stale な「Opus 側 / Sonnet 側 で分けて書く」も撤去（モデル分担は廃止済み）。
@@ -19579,7 +19585,7 @@ if (!after.energy.includes(beforeTop) && after.trash.includes(beforeTop)) result
 | `WX21-028-E2` | 「あなたのエナゾーンから**指定色の指定クラス**のシグニを1枚ずつ…」 | 「あなたのエナゾーンから**赤と青と緑の＜天使＞**のシグニを1枚ずつ…」 |
 | `WXDi-P10-007-E3` | 「デッキの上からカードを**見て**…コストの合計が**上限以下**になるように**スペルを**チェックゾーンに置き…」 | 「デッキの上からカードを**10枚**見て…コストの合計が**4以下**になるように**スペルを2枚まで**チェックゾーンに置き…」 |
 
-⇒ どちらも**原文と一致**するようになった（`npm run regen` で `docs/decompile_sheet2/8.txt` を確認）。
+⇒ どちらも**原文と一致**するようになった（`npm run regen` で `docs/decompile/decompile_sheet2/8.txt` を確認）。
 **固定文は残したが「【※ペイロード欠落】…（枚数・コスト上限が未指定）」へ降格**＝
 payload が落ちたときだけ出る正直なフォールバックにした。
 
@@ -19595,7 +19601,7 @@ payload が落ちたときだけ出る正直なフォールバックにした。
 ＝**部分文字列が残っているので検出できない**。
 
 ⇒ **生成物を読む形へ差し替えた**＝`goldenTest.ts` に `decompiledLineOf(effectId)` を新設し、
-`docs/decompile_sheet*.txt` から該当 effectId の行を引いて assert する。
+`docs/decompile/decompile_sheet*.txt` から該当 effectId の行を引いて assert する。
 ⚠**シート帰属は先勝ち**なので全10枚を走査する。⚠**decompiler を直したら `npm run regen` まで回す**のが前提
 （`census:stubs` C群と同じ規約）。
 **反転確認をやり直して2本とも FAIL** することを確認した。
@@ -20402,7 +20408,7 @@ live は `SEQUENCE[PLAY_FREE{source:'trash'}, PLAY_FREE{source:'opp_trash'}]` �
 
 ### 🛡 張ったゲート
 
-- 🆕**golden `§5.3 O-93`**＝`docs/_partial_fresh.json` / `docs/_idset_fresh.json` のカード数ラチェット。
+- 🆕**golden `§5.3 O-93`**＝`docs/generated/_partial_fresh.json` / `docs/generated/_idset_fresh.json` のカード数ラチェット。
   **0 が正常値**（増えたら「また凍らせた」、減ったら基準を下げる）。🔁**反転確認済み**（基準を下げると FAIL する）。
 - **`MANUAL_DRIFT_KNOWN` を空にした**＝1件でも積まれたら「manual を直したのに live へ届いていない」の再発。
 - `BASELINE_ORPHAN_MANUAL` **8 → 7** に払い戻し。
@@ -21550,7 +21556,7 @@ npm run census:population -- "デッキの下から"
 **反転確認が通ったのはこの単体側だけ**＝live 側の4本は反転でも緑だった。
 
 🔑**もうひとつ**＝この退化は **`census` にも `census:stubs` にも `golden` にも `smoke` にも出なかった**。
-**唯一の検出器が「収穫マージの held キュー」**だった（＝`docs/_held_fresh.json` は計器として読む価値がある）。
+**唯一の検出器が「収穫マージの held キュー」**だった（＝`docs/generated/_held_fresh.json` は計器として読む価値がある）。
 
 ### 検証コマンド
 
@@ -21975,7 +21981,7 @@ golden `rise: getRiseRequirement`＝`RISE_CARD_TOTAL 41`（据置）／**`RISE_C
 - 🔑**材料の選択状態は `useEffect` でリセットしない**＝「どの召喚に対する選択か」をキーごと state に持ち、
   キーが違えば空として読む（`useEffect` だと1フレーム古い選択が見えるうえ cascading render になる）。
 - 🔑**添字で領域を指す選択は「降順に削る」**＝昇順に `splice` すると後続の添字がズレて**別のカードが消える**
-- 🔴🆕**計器を壊すのは計器側だけではない＝実装側の変数名でも壊れる**＝`census:costtext` の原文追跡は**ファイル全体を変数名で伝播する**（`const X = <追跡済みの変数を含む式>`）ので、`const paid = payRiseMaterials(...)` という**一般名**を汚染源にした瞬間 `card`／`cardNum`／`timing` まで「原文由来」に化け、C群が **3規則/14カード → 6規則/941カード**に膨らんだ（A群0のまま＝`gates` は緑）。⇒ **原文由来の値を受ける変数には固有名を付ける**（`riseMaterialPayment` へ改名＝追跡変数 933 → 13）。🔑**`docs/_census_*.txt` の差分は毎回読む**（ゲートが緑でも計器は濁る）。
+- 🔴🆕**計器を壊すのは計器側だけではない＝実装側の変数名でも壊れる**＝`census:costtext` の原文追跡は**ファイル全体を変数名で伝播する**（`const X = <追跡済みの変数を含む式>`）ので、`const paid = payRiseMaterials(...)` という**一般名**を汚染源にした瞬間 `card`／`cardNum`／`timing` まで「原文由来」に化け、C群が **3規則/14カード → 6規則/941カード**に膨らんだ（A群0のまま＝`gates` は緑）。⇒ **原文由来の値を受ける変数には固有名を付ける**（`riseMaterialPayment` へ改名＝追跡変数 933 → 13）。🔑**`docs/generated/_census_*.txt` の差分は毎回読む**（ゲートが緑でも計器は濁る）。
 - 🔑**実機ドライバは「注入が勝ったか」を先に確かめてから driving する**＝`o147RiseTrashStack` が1度だけ**前のシナリオの盤面のまま回って**「材料選択が出なかった＝旧挙動」と誤報した（§5.1 の既知の注入レース）。⇒ 4本とも冒頭に**注入確認 → 再注入 → reload** のループを入れた。⚠**「出ないこと」を主張する観測ほど前提の確認が要る**（注入が負けていても同じ結果に見える）。
   （`payRiseMaterials` は「積む順（昇順）」と「削る順（降順）」を分けてある）。
 
@@ -22862,7 +22868,7 @@ census-enginetext A🔴 10行 据置・census-costtext A🔴0 据置・lint 0 er
 
 ### 新設した計器2本（この巡の本題）
 - **`npm run census:population -- "<原文の正規表現>" [--json "<部分文字列>"] [--full]`**（②母集団の実測）
-  ＝**効果単位の原文**（`docs/_effect_srctext.json`）で数え、**`npm run regen` の逆翻訳を並べて出す**。
+  ＝**効果単位の原文**（`docs/generated/_effect_srctext.json`）で数え、**`npm run regen` の逆翻訳を並べて出す**。
   🔴**なぜ要るか**＝索引 A の登録票が**7件連続で「実測 0」**だった原因が毎回 ①カード全文で数えて水増し
   ②キー名1つで「配線済み」を判定（trap (h)）の2つだったから。⚠`--json` の MISS は「配線されていない」ではない。
 - **`npm run census:deadstate`**＝**PlayerState の「書かれるだけで読まれない」キー**。
@@ -24137,7 +24143,7 @@ PLAN §1 の「次の一手」は **(a) モーダル選択（①②③④）6ハ
   選択数の上書きが **`betChoose` / `conditionChoose` / `recollectArts` / `recollect` /
   `preUseVirusChoose` / `additionalCostChoose` / `countChoose`** の **7本**も既にある。
 - ✅**parser も既に typed を出していた**＝`BET_MECHANIC` の live 8カードは**8枚とも** `parseCardEffects` が
-  typed `CHOOSE{…, betChoose}` を返しており、**8枚とも `docs/_held_fresh.json` で採用待ち**だった。
+  typed `CHOOSE{…, betChoose}` を返しており、**8枚とも `docs/generated/_held_fresh.json` で採用待ち**だった。
 - 🔴**しかし単純採用は退行になる。** engine 側の `src/engine/choiceTextParser.ts`（**492行**）は
   **汎用 parser より賢い分岐を20個ほど持っている**＝
   `WX16-005` の `levelLteFieldVirusCount`（fresh は落ちる＝過剰実行）／
@@ -25156,7 +25162,7 @@ npx tsx scripts/censusEngineText.ts --id "HAND_CARDS_UNDER_SIGNI|PLACE_SIGNI_UND
 
 **第2段＝分類を捨てて総ざらいした**＝「原文ブロックに『かぎり／限り』がある ∧ live の効果 JSON に
 `condition` / `activeCondition` / `CONDITIONAL` / `triggerCondition` が1つも無い」
-（`O-195` と同じ計器・突き合わせは `docs/_effect_srctext.json`）。
+（`O-195` と同じ計器・突き合わせは `docs/generated/_effect_srctext.json`）。
 
 | 段 | 件数 | 中身 |
 |---|---:|---|
@@ -25669,7 +25675,7 @@ live は支払いの**後**で対象を選び直していた（＝対象が1体�
 
 計器＝続き549 と同じ「**原文ブロックに『〜場合、』がある ∧ live の効果 JSON に
 `condition` / `activeCondition` / `CONDITIONAL` / `triggerCondition` が1つも無い**」。
-突き合わせは `docs/_effect_srctext.json`（`build:effects` が作る effectId ↔ 原文ブロック表・10,750効果）。
+突き合わせは `docs/generated/_effect_srctext.json`（`build:effects` が作る effectId ↔ 原文ブロック表・10,750効果）。
 
 | 段 | 件数 | 中身 |
 |---|---:|---|
@@ -25748,7 +25754,7 @@ manual 側は `GRANT_PROTECTION` に `thisCardOnly` を持つぶん parser よ�
   fuzz 全0／census 3 / BASELINE 5／`census:stubs` A🔴0・C0／manual-fields 0／
   `census:enginetext` A🔴129 据置／`census:costtext` A🔴0 据置／lint 0 errors）。
 - `npm run regen` 完走・**同型★0**。`node scripts/genStubsMd.mjs`（`PRDI035_PARADISE_COLOR` が live へ出たため）。
-- 再計測スクリプトは使い捨て（`tmp_*`）。手順は上表のとおりで、入力は `docs/_effect_srctext.json` と live JSON だけ。
+- 再計測スクリプトは使い捨て（`tmp_*`）。手順は上表のとおりで、入力は `docs/generated/_effect_srctext.json` と live JSON だけ。
 
 ### 反転確認
 
@@ -26010,7 +26016,7 @@ regex で読み直して」決めていた**。同じ意味を **2〜5個の入�
 再生成後の**同型★は 0（据置）**。
 
 **残り**＝`computeArtsEffectiveCost` の条件つき軽減群（`@957` センタールリグ＜X＞14カード／
-`@854` 相手センタールリグ色12／`@986` 場のシグニN体につき11 ほか）。詳細は `docs/PLAN_DETAIL.md` の `O-86`。
+`@854` 相手センタールリグ色12／`@986` 場のシグニN体につき11 ほか）。詳細は `docs/history/PLAN_DETAIL.md` の `O-86`。
 
 
 ## 2026-09-02（索引 A 第1巡）：§5.3 `O-86` の①計器・②母集団実測・③死に規則5本の撤去
@@ -27674,7 +27680,7 @@ census-stubs A🔴0・C0／manual-fields 0／census-enginetext A🔴130行 据�
 - 報告直前の `build:effects` → `heldReview` は `_held_fresh` **75** /
   `_partial_fresh` **10** / `_idset_fresh` **7**（すべてベースライン据置）。
 - 変更ファイルのベースライン比較で U+FFFD、3文字以上連続 `?`、先頭BOMの新規増は0。
-- `docs/PLAN.md` / `docs/PLAN_PROGRESS.md` は編集せず、commit / push もしていない。
+- `docs/PLAN.md` / `docs/history/PLAN_PROGRESS.md` は編集せず、commit / push もしていない。
 
 ### Claude 側の独立検証（Codex の報告を鵜呑みにしない＝CODEX_GUIDE §7）
 
@@ -27844,7 +27850,7 @@ parser も `parseExplicitSelectionGroups` で群を作っていた**。しかし
 同日の `O-188` 第2バッチは、この効果を「**上流の別規則が先に食うので未修正・負方向 golden で固定**」と記録していた。
 🔴**実測すると、その時点で fresh パースは既に `filter:{thisCardOnly:true}` を出していた**（`src/` を第2バッチ時点へ戻して確認）。
 **live に届いていなかっただけ**＝`cardType` が消える変更は**純粋上位集合ではない**ので収穫マージが live を温存し、
-カードは `docs/_held_fresh.json` に載っていた。**負方向 golden が live しか見ていなかったので緑のまま**だった。
+カードは `docs/generated/_held_fresh.json` に載っていた。**負方向 golden が live しか見ていなかったので緑のまま**だった。
 
 ⇒ **`node scripts/heldReview.mjs --adopt WXDi-P09-043` の1コマンドで解決**（parser の変更は0行）。
 🔑**教訓＝「直っていない」と記録する前に fresh を見る。** §5-29 は「live だけの assert では parser の退行を検知できない」だったが、
@@ -28170,11 +28176,11 @@ CSV 12枚を BOM 除去・CardNum 先勝ちで読み、**カード総数6712**�
 - `scripts/goldenTest.ts` — 8効果の fresh/live、4受け皿の pay/skip/支払不能、4効果の did-it gate を固定した。
 - `public/data/effects_WXDi.json` / `public/data/effects_WX24_26.json` — parser 出力を `build:effects` と
   `heldReview` で採用した。手編集ではない。
-- `docs/decompile_sheet7.txt` / `docs/decompile_sheet8.txt` / `docs/decompile_sheet9.txt` /
-  `docs/grouped_sentence_all.txt` — `npm run regen` による8効果の逆翻訳・下流帳票更新。
-- `docs/_vocab_census.txt` — 修正済み効果が STUB/MANUAL 格納群から外れた結果を再生成した。
-- `docs/_census_stubs.txt` — parser 行追加に伴う生成地点の行番号だけを再生成した。A群/C群の件数は不変。
-- `docs/_held_fresh.json` / `docs/_held_review.txt` — fresh/live 収穫帳票を再生成し、4件のゲート差分を目視採用した。
+- `docs/decompile/decompile_sheet7.txt` / `docs/decompile/decompile_sheet8.txt` / `docs/decompile/decompile_sheet9.txt` /
+  `docs/decompile/grouped_sentence_all.txt` — `npm run regen` による8効果の逆翻訳・下流帳票更新。
+- `docs/generated/_vocab_census.txt` — 修正済み効果が STUB/MANUAL 格納群から外れた結果を再生成した。
+- `docs/generated/_census_stubs.txt` — parser 行追加に伴う生成地点の行番号だけを再生成した。A群/C群の件数は不変。
+- `docs/generated/_held_fresh.json` / `docs/generated/_held_review.txt` — fresh/live 収穫帳票を再生成し、4件のゲート差分を目視採用した。
 - `docs/BUGFIXES.md` — 本報告。
 
 ### 既存受け皿と支払不能判定の実査
@@ -28296,7 +28302,7 @@ CSV 12枚を BOM 除去・CardNum 先勝ちで読み、**カード総数6712**�
   `EffectAction`、`StubAction`キー、STUB id、engine分岐、支払いUIを作っていない。
 - 正解10効果、受け皿のない4効果、上記4件の別軸原文差へ変更を波及させていない。
 - `effects_*.json` の手編集、`buildEffectsJson.ts` のforce-adopt、`stage2_closed.txt` 更新をしていない。
-- `docs/PLAN.md` / `docs/PLAN_PROGRESS.md` を編集していない。commit / push もしていない。
+- `docs/PLAN.md` / `docs/history/PLAN_PROGRESS.md` を編集していない。commit / push もしていない。
 - ブラウザ実機確認はしていない。既存機構だけを使うdata/parser変更のため、fresh/runtime両方向goldenと
   smoke/fuzzを権威ある検証とした。
 
@@ -28915,7 +28921,7 @@ node scripts/archive/semanticAuditLedger.mjs      # 157 → 127
 - `WXDi-D05-011` の golden には**相手センター不在なら0回＝1枚も引かない**という反証を足した
   （これが無いと「レベル比例」を足したつもりで常に1回に潰れていても緑のままになる）。
 
-⚠**収穫マージの関門**＝今回の14カードのうち**10枚が held に落ちた**（`docs/_held_fresh.json`）。
+⚠**収穫マージの関門**＝今回の14カードのうち**10枚が held に落ちた**（`docs/generated/_held_fresh.json`）。
 `build:effects` だけでは live に届かないので `node scripts/heldReview.mjs --adopt <CardNum,…>` が要る。
 **「parser を直したのに live が変わらない」ときは真っ先にここを見る**（CLAUDE.md の3ファイル）。
 
@@ -29427,7 +29433,7 @@ node scripts/verifyBattleDrive.mjs censusSideAttackLancerFrontNoop
   ＝申告どおりの実装が既に入っていた（`WX16-074-E1` は `execStubPart3.ts:3554-3559` のコメントが「第221バッチで
   ゲート1行だけ直した」と明記しており、より古いバッチでの既修正と確認できた）③新規発見2件（`WXEX2-10-E2`／
   `WXEX2-12-E4`）の live JSON・原文を直接照合し、真に機構待ちと確認 → **`O-306`／`O-307`** として §5.3 索引 G
-  ＋ [PLAN_DETAIL.md](./PLAN_DETAIL.md) 登録票へ追加登録した。`WX09-032-E1` は既存の `DEFERRED_COST_SUBSTITUTE_MULTI_ENERGY`
+  ＋ [PLAN_DETAIL.md](./history/PLAN_DETAIL.md) 登録票へ追加登録した。`WX09-032-E1` は既存の `DEFERRED_COST_SUBSTITUTE_MULTI_ENERGY`
   （`census:stubs` の DEFERRED_ 免除規約）で十分カバーされているため新規登録はしていない。
 - 消化記録＝stale21件を `scripts/archive/scratchpad/semantic_bug_fixed.txt` へ`FP（stale）`として追記
   （実装キューの在庫カウンタを引き算するため）。実装キュー: 309→**288効果**。
@@ -29501,7 +29507,7 @@ node scripts/verifyBattleDrive.mjs censusSideAttackLancerFrontNoop
 
 triage記載以外にも、`WXK06-025-E2`・`WXK10-044-E1`・`WXK10-091-E1`の相手側選択者、`WD20-008-E1`の使用条件STUBが非ゲート、`WXK08-001-E1`の対象宣言順、`WXK08-017-E1`の任意処理成否未記録を確認した。これらも今回の範囲では新しい受け皿が要るため未修正。
 
-検証＝対象6件の個別`npm run golden -- --only` PASS、`npm run regen`完走、`npm run typecheck` PASS、フィルタなし`npm run golden` **3745/3745 PASS**（投入前3737→新規8本）、`npm run gates`全緑。smoke **10744/10744**（CRASH/HANG/INVARIANT 0）、fuzz 200ゲーム不具合0、census高シグナル`0 / baseline 0`、`census:stubs` A群0、`census:enginetext` A群0、`census:costtext` A群0、manual field loss 0、lint `0 errors / 254 warnings`。commit/pushなし、`docs/PLAN.md`・`docs/PLAN_PROGRESS.md`不触。
+検証＝対象6件の個別`npm run golden -- --only` PASS、`npm run regen`完走、`npm run typecheck` PASS、フィルタなし`npm run golden` **3745/3745 PASS**（投入前3737→新規8本）、`npm run gates`全緑。smoke **10744/10744**（CRASH/HANG/INVARIANT 0）、fuzz 200ゲーム不具合0、census高シグナル`0 / baseline 0`、`census:stubs` A群0、`census:enginetext` A群0、`census:costtext` A群0、manual field loss 0、lint `0 errors / 254 warnings`。commit/pushなし、`docs/PLAN.md`・`docs/history/PLAN_PROGRESS.md`不触。
 
 - **Claude 側の独立検証**＝①`git diff`のeffectId単位差分がちょうど6件（採用申告と一致）②`typecheck`／`npm run golden`全件（`3745/3745`）／`npm run gates`を独立実行して全緑（申告値と一致）③新規識別子6点（`betChoose`／`DRAW_PER_FIELD_COUNT`／`hasUnderCards`／`TRASH_SIGNI_UNDER_FIELD_SIGNI`／`costReplacement.accumulate`／`levelEqLastProcessedLevelSum`）をすべてコードで実在・消費確認済み ④`src/screens/`不触のため実機検証は不要（PLAN §2.2）。
 - **見送り24効果は今回の「機構不要」スクリーニングの誤判定**＝いずれも実際には新しい動的条件・選択者・遅延状態などの

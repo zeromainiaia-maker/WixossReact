@@ -8,7 +8,7 @@ import type { BattlePersist } from './persist';
  * ■ なぜ要るか＝`S-5`（対戦丸ごとのシミュレータ）の第1段。画面と DB を外して盤面を進めるには、
  *   **「書いて realtime の通知を待つ」非同期の段取り**を「その場で反映する同期の代入」に差し替える必要がある。
  *   `BattleScreen` は既に**全書き込みが `persist.commit(reduceBattle(...))` の1本**を通っているので、
- *   差し替える口はここだけで足りる（`docs/BATTLE_CONTROLLER.md` の seam）。
+ *   差し替える口はここだけで足りる（`docs/guides/BATTLE_CONTROLLER.md` の seam）。
  *
  * ■ 本物（`useBattlePersist`）との違い
  *   - `commit` は**即座に**盤面へ反映される（DB 往復も realtime も無い）＝呼び出し側は待ちを入れなくてよい。

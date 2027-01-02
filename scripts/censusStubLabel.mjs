@@ -1,5 +1,5 @@
 // STUB ラベル忠実性センサス（§5.3 `O-351`・2026-09-13新設）
-//   実行: npm run census:stublabel                          （明細 docs/_census_stub_label.txt）
+//   実行: npm run census:stublabel                          （明細 docs/generated/_census_stub_label.txt）
 //         node scripts/censusStubLabel.mjs --show 20        （標本を原文つきで出す）
 //         node scripts/censusStubLabel.mjs --show 20 --group A   （群を絞る＝A/B）
 //
@@ -37,8 +37,8 @@ const showN = args.includes('--show') ? Number(argOf('--show', 20)) : 0;
 const onlyGroup = argOf('--group', '');
 
 let sheets = '';
-for (const f of fs.readdirSync('docs').filter(x => /^decompile_sheet[0-9]+[.]txt$/.test(x))) {
-  sheets += fs.readFileSync('docs/' + f, 'utf8');
+for (const f of fs.readdirSync('docs/decompile').filter(x => /^decompile_sheet[0-9]+[.]txt$/.test(x))) {
+  sheets += fs.readFileSync('docs/decompile/' + f, 'utf8');
 }
 /** カード番号 -> { type, text }（原文はカード全文＝EffectText＋BurstText） */
 const cards = new Map();
@@ -227,9 +227,9 @@ for (const [name, rows] of [['A群', rowsA], ['B群', rowsB], ['C群', rowsC]]) 
   }
   out.push('');
 }
-fs.writeFileSync('docs/_census_stub_label.txt', out.join('\n') + '\n');
+fs.writeFileSync('docs/generated/_census_stub_label.txt', out.join('\n') + '\n');
 console.log(out.slice(0, 12).join('\n'));
-console.log('明細 → docs/_census_stub_label.txt');
+console.log('明細 → docs/generated/_census_stub_label.txt');
 
 // ── ラチェット ──
 // 🔴**0 を目標にしない**（偽陽性を含む＝0 にはできない）。止めるのは「**増えた**」場合＝

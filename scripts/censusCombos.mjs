@@ -1,5 +1,5 @@
 // 効果どうしの組み合わせセンサス（2026-12-26新設）＝全効果に同じ「もう片方の効果」を掛け、**結果を予測できる形**で比べる。
-//   実行: npm run census:combos                                       （並列。明細 docs/_census_combos.txt）
+//   実行: npm run census:combos                                       （並列。明細 docs/generated/_census_combos.txt）
 //         node scripts/censusCombos.mjs --reuse --show C1 20 [--offset N]  （標本を原文つきで出す）
 //         node scripts/censusCombos.mjs --reuse --id <effectId,…>          （1効果の全部の組み合わせを出す）
 //
@@ -139,6 +139,6 @@ if (ids) {
   const out = [`# 効果どうしの組み合わせセンサス（npm run census:combos）`, `# 対象 ${effects.length} 効果 ⚠候補出し＝1件ずつ原文と engine を読む`, ''];
   for (const [k, v] of Object.entries(RULES)) out.push(`${k} ${v}: ${hits[k].length}件`);
   for (const k of Object.keys(RULES)) out.push('', `## ${k} ${RULES[k]}`, ...hits[k].map(h => `${h.id}\t${h.key}\t${h.ev.replace(/\n\s*/g, ' ').slice(0, 200)}`));
-  fs.writeFileSync('docs/_census_combos.txt', out.join('\n') + '\n');
+  fs.writeFileSync('docs/generated/_census_combos.txt', out.join('\n') + '\n');
   console.log(out.slice(0, 4 + Object.keys(RULES).length).join('\n'));
 }

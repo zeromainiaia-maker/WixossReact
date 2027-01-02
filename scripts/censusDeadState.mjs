@@ -95,6 +95,6 @@ const out = [
   '## 参考：書き込みの多い順（上位40）',
   ...rows.slice(0, 40).map(r => `  ${String(r.reads).padStart(4)} 読 / ${String(r.writes).padStart(3)} 書  ${r.key}`),
 ];
-fs.writeFileSync(path.join(root, 'docs/_census_deadstate.txt'), out.join('\n'), 'utf8');
-console.log(`[census:deadstate] PlayerState ${keys.length}キー中、書きあり・読み0 は ${dead.length}件（明細 docs/_census_deadstate.txt）`);
+fs.writeFileSync(path.join(root, 'docs/generated/_census_deadstate.txt'), out.join('\n'), 'utf8');
+console.log(`[census:deadstate] PlayerState ${keys.length}キー中、書きあり・読み0 は ${dead.length}件（明細 docs/generated/_census_deadstate.txt）`);
 for (const d of dead) console.log(`  🔴 ${d.key}（書き ${d.writes}）`);

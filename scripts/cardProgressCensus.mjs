@@ -22,7 +22,7 @@
  * ## 実測して踏んだ罠（同じ数え違いを繰り返さないために残す）
  * 1. 🔴**CSV は効果なしカードを `--` で表す**（空文字ではない）＝空判定だけだと
  *    「6712枚 全部に効果テキストがある」という誤った母数になる。
- * 2. 🔴**`docs/_vocab_census.txt` は「### 高シグナル」の *次の行以降* に effectId が
+ * 2. 🔴**`docs/generated/_vocab_census.txt` は「### 高シグナル」の *次の行以降* に effectId が
  *    スペース区切りで並ぶ**＝行頭アンカーで拾うと1行1件しか取れず 604→108 と過小に出る。
  * 3. 🔴**STUB を「未実装」と数えない**（CLAUDE.md）＝実装済みハンドラの表示名でもある。
  *    無言 no-op は `census:stubs` の A群🔴 が測っており現在0件。ここでは参考値として出すだけ。
@@ -106,7 +106,7 @@ const mark = (card, f) => { if (!flags.has(card)) flags.set(card, new Set()); fl
 const cardOf = eid => Object.keys(live).find(c => (live[c] ?? []).some(e => e.effectId === eid));
 // ⚠明細は「### 高シグナル（対応語彙なし）」の**次の行以降にスペース区切りで effectId が並ぶ**形式。
 // 行頭アンカーで拾うと1行1件しか取れず 108カードに見える（実測して修正）。
-const censusLines = fs.readFileSync('docs/_vocab_census.txt', 'utf-8').split(/\r?\n/);
+const censusLines = fs.readFileSync('docs/generated/_vocab_census.txt', 'utf-8').split(/\r?\n/);
 const censusEffects = new Set();
 const effToCard = new Map();
 for (const c of Object.keys(live)) for (const e of live[c] ?? []) effToCard.set(e.effectId, c);
@@ -133,13 +133,13 @@ for (const f of ledgerOpen) {
 // (3) ⚠**STUB は「未実装」ではない**（実装済みハンドラの表示名でもある＝CLAUDE.md）。
 //     無言 no-op（`census:stubs` の A群🔴）は現在0件なので、**懸念フラグには数えない**（別枠で表示）。
 // (4) 収穫マージの温存キュー
-for (const c of Object.keys(JSON.parse(fs.readFileSync('docs/_held_fresh.json', 'utf-8')))) mark(c, 'held');
-for (const c of Object.keys(JSON.parse(fs.readFileSync('docs/_partial_fresh.json', 'utf-8')))) mark(c, 'partial');
+for (const c of Object.keys(JSON.parse(fs.readFileSync('docs/generated/_held_fresh.json', 'utf-8')))) mark(c, 'held');
+for (const c of Object.keys(JSON.parse(fs.readFileSync('docs/generated/_partial_fresh.json', 'utf-8')))) mark(c, 'partial');
 // (5) 🆕**id 集合が live と fresh でズレたカード**（§6.4 O-39）＝収穫マージが effectId で
 //     突き合わせられず、そのカードへの parser 改善が届いていない。「parser を直したのに live が
 //     変わらない」ときの三大容疑者のひとつ（held / partial / idset）なので懸念フラグに数える。
-if (fs.existsSync('docs/_idset_fresh.json')) {
-  for (const c of Object.keys(JSON.parse(fs.readFileSync('docs/_idset_fresh.json', 'utf-8')))) mark(c, 'idset');
+if (fs.existsSync('docs/generated/_idset_fresh.json')) {
+  for (const c of Object.keys(JSON.parse(fs.readFileSync('docs/generated/_idset_fresh.json', 'utf-8')))) mark(c, 'idset');
 }
 
 let mechOpenIds = [];
@@ -163,7 +163,7 @@ let mechOpenIds = [];
   const sec53 = from >= 0 && to > from ? planText.slice(from, to) : '';
   if (!sec53) console.error('⚠ PLAN.md の §5.3 節を切り出せなかった＝mech フラグは索引ぶんが0件になる（節見出しが変わった可能性）');
 
-  const detailText = fs.readFileSync('docs/PLAN_DETAIL.md', 'utf-8');
+  const detailText = fs.readFileSync('docs/history/PLAN_DETAIL.md', 'utf-8');
   const dFrom = detailText.indexOf('## 2026-09-01 整理：PLAN §5.3 機構 worklist 登録票の全文');
   const dTo = dFrom >= 0 ? detailText.indexOf('\n### 恒久指標（退避）', dFrom) : -1;
   const tickets = dFrom >= 0 ? detailText.slice(dFrom, dTo > dFrom ? dTo : detailText.length) : '';

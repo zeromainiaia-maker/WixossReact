@@ -1,5 +1,5 @@
 // 選択の台本センサス（2026-12-25新設）＝**誰に・何を・何枚・断れる形で・どの順番で選ばせたか**を原文と比べる。
-//   実行: npm run census:prompts                                  （8並列でトレース → 集計。約1分。明細 docs/_census_prompts.txt）
+//   実行: npm run census:prompts                                  （8並列でトレース → 集計。約1分。明細 docs/generated/_census_prompts.txt）
 //         node scripts/censusPrompts.mjs --reuse --show P1 20 [--offset N]   （生成済みの台本から標本を原文つきで出す）
 //         node scripts/censusPrompts.mjs --reuse --id <effectId,…>            （1効果の台本を全部出す）
 //
@@ -145,7 +145,7 @@ for (const [k, d] of Object.entries(RULES)) {
   console.log(`  ${k}: ${String(hits[k].length).padStart(4)}  ${d}`);
   lines.push(`## ${k} ${d}（${hits[k].length}）`, ...hits[k].map(h => `${h.id}\t${h.where}\t${h.ev}`), '');
 }
-if (DIR.endsWith('prompts')) fs.writeFileSync('docs/_census_prompts.txt', lines.join('\n'));
+if (DIR.endsWith('prompts')) fs.writeFileSync('docs/generated/_census_prompts.txt', lines.join('\n'));
 const show = argOf('--show');
 if (show) {
   const n = Number(args[args.indexOf('--show') + 2]) || 20, off = Number(argOf('--offset') ?? 0);

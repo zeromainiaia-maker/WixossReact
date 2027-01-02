@@ -7,7 +7,7 @@
 //   node scripts/verifyBattleDrive.mjs wxk02029   # 指定シナリオのみ
 //   node scripts/verifyBattleDrive.mjs wd07012 wxk09050
 //
-// 前提: verify-accounts.json / .env.local / デッキ「VERIFY_DECK」。詳細は docs/VERIFY_BROWSER.md。
+// 前提: verify-accounts.json / .env.local / デッキ「VERIFY_DECK」。詳細は docs/guides/VERIFY_BROWSER.md。
 import { spawn, spawnSync } from 'node:child_process';
 import { chromium } from '@playwright/test';
 import { readFileSync, mkdirSync, readdirSync, statSync } from 'node:fs';
@@ -25502,7 +25502,7 @@ order.push('powerLteSelfCeiling', 'powerLteSelfCeilingNoTarget');
 // Sheet1 B1（2026-08-27）＝対象名詞句の修飾語の配線漏れ。候補絞り込みは実機でしか観測できない（§2.2）。
 // ── Sheet1 B2（2026-08-27）＝サーバントの【マルチエナ】が parser 所有になっても効くか ──────
 // 18枚のサーバントは `manualEffects.ts` に `-MULTIENA` の手書きコピーを持っており、そのせいで
-// `docs/_idset_fresh.json` に落ちて**あらゆる parser 改善が永久に届かない凍結状態**だった（§6.4 `O-39`）。
+// `docs/generated/_idset_fresh.json` に落ちて**あらゆる parser 改善が永久に届かない凍結状態**だった（§6.4 `O-39`）。
 // 手書きを撤去して parser（`-E2`）へ所有権を返したので、**支払い経路が本当に生きているか**を実機で確かめる。
 // ⚠`costs.ts` のマルチエナ判定は4経路あり、**経路2（カード自身の CONTINUOUS GRANT_KEYWORD・count!=ALL）**が今回の `-E2`。
 //   経路3（原文 `：【マルチエナ】` のフォールバック）が別に在るため、**golden だけでは経路2の死活が分からない**。

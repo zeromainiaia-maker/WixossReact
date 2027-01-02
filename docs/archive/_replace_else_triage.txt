@@ -1,6 +1,6 @@
 # 置換else系統 A/B/C/OK 全数台帳
 
-抽出条件: `docs/_effect_srctext.json` の効果原文に JavaScript 正規表現 `/ていた場合、?\s*代わりに/u` を適用する。
+抽出条件: `docs/generated/_effect_srctext.json` の効果原文に JavaScript 正規表現 `/ていた場合、?\s*代わりに/u` を適用する。
 表記ゆれ: 読点なしと読点後空白を許容。「していた」だけでなく「支払っていた／移動していた」等の活用を含めるため語尾を `ていた場合` に置く。「達成している場合」「かぎり」や、単なる「代わりに」全体は別系統として除外する。
 再現コマンド: `node tmp_replace_else_triage.mjs`（現在 73 効果 / 73 CardNum。各効果は別カード）
 

@@ -223,7 +223,7 @@ const heldFresh: Record<string, ReturnType<typeof parseCardEffects>> = {};
 const partialFresh: Record<string, ReturnType<typeof parseCardEffects>> = {};
 // id 集合がズレた混在カードの fresh（§6.4 O-39）。旧実装はここでカード丸ごと温存して**どの計器にも出さなかった**。
 // ＝「live 固有の手書き効果がある」「parser が粗い重複効果を吐く」「id 命名が食い違う」の3系統が混ざるので、
-// 自動採用はせず**人が読む索引**として出す（`docs/_idset_fresh.json`＋レポートの該当節）。
+// 自動採用はせず**人が読む索引**として出す（`docs/generated/_idset_fresh.json`＋レポートの該当節）。
 const idsetFresh: Record<string, ReturnType<typeof parseCardEffects>> = {};
 for (const id of allIds) {
   let existing = existingEffects.get(id);
@@ -305,7 +305,7 @@ for (const id of allIds) {
     //   **片側にしか無い id は触らない**（fresh 固有 id を勝手に足さない＝重複 `-E2` は載らない／
     //   live 固有 id は温存＝手書き効果を消さない）。安全性は変わらない＝MANUAL/PARTIAL は不可侵、
     //   AUTO も `isPureSuperset` を個別に通ったものだけ採る。
-    //   ⚠**id 集合がズレたカードは `docs/_idset_fresh.json` に必ず出す**（黙って温存しないための計器）。
+    //   ⚠**id 集合がズレたカードは `docs/generated/_idset_fresh.json` に必ず出す**（黙って温存しないための計器）。
     const exIds = existing.map(e => e?.effectId);
     const frIds = fresh.map(e => e?.effectId);
     const freshById = new Map<string, ReturnType<typeof parseCardEffects>[number]>();
@@ -385,9 +385,9 @@ if (wx24p2047Choice1) {
     type: 'STUB', id: 'GUARD_EXTRA_COST_BY_OPP', count: 2, until: 'END_OF_TURN',
   };
 }
-writeFileSync(join(root, 'docs', '_held_fresh.json'), JSON.stringify(heldFresh), 'utf-8');
-writeFileSync(join(root, 'docs', '_partial_fresh.json'), JSON.stringify(partialFresh), 'utf-8');
-writeFileSync(join(root, 'docs', '_idset_fresh.json'), JSON.stringify(idsetFresh), 'utf-8');
+writeFileSync(join(root, 'docs', 'generated', '_held_fresh.json'), JSON.stringify(heldFresh), 'utf-8');
+writeFileSync(join(root, 'docs', 'generated', '_partial_fresh.json'), JSON.stringify(partialFresh), 'utf-8');
+writeFileSync(join(root, 'docs', 'generated', '_idset_fresh.json'), JSON.stringify(idsetFresh), 'utf-8');
 console.log(`costScaling inheritance: ${report.adopted_cost_scaling.length}`);
 console.log(`収穫マージ: 新規採用 ${report.adopted_new.length} / 純改善採用 ${report.adopted_gain.length} / 効果単位採用 ${report.adopted_partial.length} / 手書き効果の新規追加 ${report.adopted_manual_add.length} / 温存(手修正) ${report.preserved_manual.length} / 温存(要レビュー) ${report.preserved_held.length} / 温存(fresh空) ${report.preserved_emptyFresh.length} / 温存(parseStatusのみ差) ${report.preserved_metaOnly.length} / id集合ズレ(要レビュー) ${report.preserved_idset.length}`);
 // レポート出力（採用・保留の全カードIDを残し、何も黙って変えない）
@@ -407,10 +407,10 @@ console.log(`収穫マージ: 新規採用 ${report.adopted_new.length} / 純改
   section('温存：要レビュー（再生成で損失/値変更/混在＝パーサー改善候補）', report.preserved_held);
   section('温存：パーサーが効果0（既存維持）', report.preserved_emptyFresh);
   section('温存：parseStatusのみ差（PARTIAL刻印＝実体同一）', report.preserved_metaOnly);
-  section('要レビュー：effectId 集合が live と fresh でズレた混在カード（§6.4 O-39・fresh は docs/_idset_fresh.json）',
+  section('要レビュー：effectId 集合が live と fresh でズレた混在カード（§6.4 O-39・fresh は docs/generated/_idset_fresh.json）',
     report.preserved_idset);
-  writeFileSync(join(root, 'docs', 'effects_merge_report.md'), lines.join('\n'), 'utf-8');
-  console.log('レポート: docs/effects_merge_report.md');
+  writeFileSync(join(root, 'docs', 'generated', 'effects_merge_report.md'), lines.join('\n'), 'utf-8');
+  console.log('レポート: docs/generated/effects_merge_report.md');
 }
 
 // ── 無言フォールバック刻印の計器レポート（PLAN §5c 死角(d)・2026-07-07） ──
@@ -433,8 +433,8 @@ console.log(`収穫マージ: 新規採用 ${report.adopted_new.length} / 純改
     lines.push(`${e.effectId}\t${e.reasons.join(' / ')}`);
   }
   lines.push('');
-  writeFileSync(join(root, 'docs', '_partial_report.txt'), lines.join('\n'), 'utf-8');
-  console.log(`無言フォールバック刻印: ${log.length}効果（明細 docs/_partial_report.txt）`);
+  writeFileSync(join(root, 'docs', 'generated', '_partial_report.txt'), lines.join('\n'), 'utf-8');
+  console.log(`無言フォールバック刻印: ${log.length}効果（明細 docs/generated/_partial_report.txt）`);
 }
 
 // ── effectId → 原文ブロック 対応表（語彙センサスの効果単位判定の基盤・続き109）──
@@ -513,13 +513,13 @@ console.log(`収穫マージ: 新規採用 ${report.adopted_new.length} / 純改
     }
   }
   console.log(`原文ブロック位置合わせ: 解決 ${aligned}効果 / マーカー不整合で棄却 ${rejected}カード / 未解決 ${unresolved}効果`);
-  writeFileSync(join(root, 'docs', '_srctext_align.txt'),
+  writeFileSync(join(root, 'docs', 'generated', '_srctext_align.txt'),
     ['# effectId ↔ 原文ブロック 位置合わせレポート（build:effects 生成）', '',
       `解決 ${aligned} / 棄却カード ${rejected} / 未解決 ${unresolved}`, '', ...alignReport.sort(), ''].join('\n'), 'utf-8');
 
   const sorted = Object.fromEntries(Object.entries(src).sort((a, b) => a[0].localeCompare(b[0])));
-  writeFileSync(join(root, 'docs', '_effect_srctext.json'), JSON.stringify(sorted), 'utf-8');
-  console.log(`原文ブロック対応表: ${Object.keys(sorted).length}効果（docs/_effect_srctext.json）`);
+  writeFileSync(join(root, 'docs', 'generated', '_effect_srctext.json'), JSON.stringify(sorted), 'utf-8');
+  console.log(`原文ブロック対応表: ${Object.keys(sorted).length}効果（docs/generated/_effect_srctext.json）`);
 }
 
 const total = Object.values(result).flat().length;

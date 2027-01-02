@@ -16,7 +16,7 @@ description: BEHAVIOR_AUDIT（挙動トレース監査）の1カード監査を1
 
 **キューは engine/parser を触るたび古くなる。まず再生成する。**
 ```
-npx tsx scripts/behaviorAudit.ts --queue > docs/_behavior_queue.txt
+npx tsx scripts/behaviorAudit.ts --queue > docs/generated/_behavior_queue.txt
 node scripts/_bqTriage.mjs        # 要レビュー・キューを高シグナルに絞る
 ```
 
@@ -32,7 +32,7 @@ npm run audit -- --id <CardNum>
 |---|---|---|
 | **真 no-op（バグ）** | 原文の効果が engine で実行されていない（未実装 action 型・未配線 timing・誤配線・トリガー主語ミス） | ④で修正 |
 | **シナリオ空振り** | engine は正しいが、監査用トイ盤面に有効な対象が居ないだけ | `scripts/behaviorAudit.ts` の**シナリオビルダーを拡充**して偽陽性を消す（対象を盤に置く） |
-| **STUB 未実装** | STUB id のまま engine 実装が無い | `docs/STUBS.md` / PLAN §5.3 の worklist へ登録（その場では直さない） |
+| **STUB 未実装** | STUB id のまま engine 実装が無い | `docs/generated/STUBS.md` / PLAN §5.3 の worklist へ登録（その場では直さない） |
 
 ⚠ **偽陽性パターン（PLAN 付録B）をまず除外する**。トリガー主語系（audit はトリガー条件を模擬しない＝逆翻訳照合で判定するしかない）・
 CONTINUOUS（モディファイア登録なので盤面カード列が動かない）・条件未成立は**バグではない**。

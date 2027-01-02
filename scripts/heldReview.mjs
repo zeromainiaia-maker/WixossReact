@@ -6,12 +6,12 @@
 // これにより census 消化の作業単位を「カード」から「文型（署名）」へ圧縮する（PLAN.md §5c）。
 //
 // 使い方:
-//   node scripts/heldReview.mjs                     … レビュー表を docs/_held_review.txt へ出力
+//   node scripts/heldReview.mjs                     … レビュー表を docs/generated/_held_review.txt へ出力
 //   node scripts/heldReview.mjs --adopt ID1,ID2,…   … 指定カードの fresh を effects_*.json に採用
 //   node scripts/heldReview.mjs --adopt-sig "署名"  … その署名グループ全カードを一括採用
 //   node scripts/heldReview.mjs --adopt-effect ID1,… … held/partial から**効果単位**で採用（AUTO→AUTO 限定）
 // 採用後は必ず npm run gates（typecheck/golden/smoke/fuzz/census/lint 一括）を回す（§3ワークフロー）。
-// 前提: 直前に npm run build:effects を実行済み（docs/_held_fresh.json が最新であること）。
+// 前提: 直前に npm run build:effects を実行済み（docs/generated/_held_fresh.json が最新であること）。
 //   → 2026-07-07 から mtime で自動検査する（parser ソース/CSV が _held_fresh.json より新しければ
 //     エラーで停止＝続き31の stale-held 誤読の再発防止。意図的に無視する場合のみ --stale-ok）。
 //   → fresh == curated（採用済み）のエントリは自動的にレビュー対象から除外して件数を表示する。
@@ -22,12 +22,12 @@ import { cardCsvRelPaths, cardDataIndex } from './cardDataFiles.mjs';   // 🆕2
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const DATA_DIR = join(root, 'public', 'data');
-const HELD_PATH = join(root, 'docs', '_held_fresh.json');
-const PARTIAL_PATH = join(root, 'docs', '_partial_fresh.json');
-const OUT_PATH = join(root, 'docs', '_held_review.txt');
+const HELD_PATH = join(root, 'docs', 'generated', '_held_fresh.json');
+const PARTIAL_PATH = join(root, 'docs', 'generated', '_partial_fresh.json');
+const OUT_PATH = join(root, 'docs', 'generated', '_held_review.txt');
 
 if (!existsSync(HELD_PATH)) {
-  console.error('docs/_held_fresh.json が無い。先に npm run build:effects を実行する。');
+  console.error('docs/generated/_held_fresh.json が無い。先に npm run build:effects を実行する。');
   process.exit(1);
 }
 
@@ -48,7 +48,7 @@ if (!process.argv.includes('--stale-ok')) {
   check(join(DATA_DIR, 'CardDatas'), /\.(csv|json)$/);   // 原文 CSV（パック別）
   if (statSync(join(root, 'scripts', 'buildEffectsJson.ts')).mtimeMs > heldM) stale.push('scripts/buildEffectsJson.ts');
   if (stale.length) {
-    console.error('⚠ docs/_held_fresh.json が古い（生成後に以下が更新されている）。先に npm run build:effects を実行する。無視する場合は --stale-ok。');
+    console.error('⚠ docs/generated/_held_fresh.json が古い（生成後に以下が更新されている）。先に npm run build:effects を実行する。無視する場合は --stale-ok。');
     for (const f of stale.slice(0, 10)) console.error('  - ' + f);
     process.exit(1);
   }
@@ -195,7 +195,7 @@ if (argIdx >= 0) {
   const ids = mode === '--adopt'
     ? arg.split(',').map(s => s.trim()).filter(Boolean)
     : (groups.get(arg) ?? []);
-  if (!ids.length) { console.error('対象カードが無い（署名の綴りは docs/_held_review.txt からコピーする）。'); process.exit(1); }
+  if (!ids.length) { console.error('対象カードが無い（署名の綴りは docs/generated/_held_review.txt からコピーする）。'); process.exit(1); }
   const missing = ids.filter(id => !heldFresh[id]);
   if (missing.length) { console.error(`held に無いID: ${missing.join(', ')}（build:effects 後に held から外れた可能性）`); process.exit(1); }
   const byFile = new Map();
@@ -237,4 +237,4 @@ for (const [sig, ids] of sorted) {
 writeFileSync(OUT_PATH, out.join('\n') + '\n', 'utf-8');
 console.log(`held ${Object.keys(heldFresh).length}枚 → 署名グループ ${sorted.length}件`);
 for (const [sig, ids] of sorted.slice(0, 20)) console.log(String(ids.length).padStart(4), sig);
-console.log(`\nレビュー表: docs/_held_review.txt`);
+console.log(`\nレビュー表: docs/generated/_held_review.txt`);

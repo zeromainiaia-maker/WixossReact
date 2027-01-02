@@ -11,7 +11,7 @@
 // 複雑な遷移（トリガー収集・スタック整列を伴うもの）は engine 側が既に純粋（triggerCollect /
 // boardDiff / effectStack）なので、計算済みの断片を action payload に載せ、パッチ組み立て（どの
 // キーへ書くか・opp/スタック/pending を併せるか）を本 reducer に集約する。レシピは
-// docs/BATTLE_CONTROLLER.md。
+// docs/guides/BATTLE_CONTROLLER.md。
 import { expireSourceTurnSpans } from '../../../engine/sourceTurnSpan';
 import type { BattleStateRow, PlayerState, EffectStack, PendingSpell, PendingEffect, StackEntry } from '../../../types';
 import { initStack, isStackDone, pushToStack } from '../../../engine/effectStack';

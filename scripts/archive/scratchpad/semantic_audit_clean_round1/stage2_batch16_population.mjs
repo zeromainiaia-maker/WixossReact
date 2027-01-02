@@ -2,7 +2,7 @@ import { readFileSync, writeFileSync } from 'fs';
 const files=['effects_misc','effects_WX','effects_WX24_26','effects_WXDi','effects_WXK'];
 const live={};
 for(const f of files){const j=JSON.parse(readFileSync(`public/data/${f}.json`,'utf8'));for(const es of Object.values(j))for(const e of es)live[e.effectId]=e;}
-const src=JSON.parse(readFileSync('docs/_effect_srctext.json','utf8'));
+const src=JSON.parse(readFileSync('docs/generated/_effect_srctext.json','utf8'));
 const rows=[];
 for(const [id,e] of Object.entries(live)){
   let t=src[id]||''; if(!t) continue;

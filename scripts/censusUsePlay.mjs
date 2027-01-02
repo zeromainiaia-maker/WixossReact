@@ -13,7 +13,7 @@ import { openUiHarness } from './uiHarness.mjs';
 const args = process.argv.slice(2), argOf = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; };
 const ONLY = argOf('--only', '').split(',').filter(Boolean), ROUTE = argOf('--route', '').split(',').filter(Boolean), VAR = argOf('--variant', '').split(',').filter(Boolean), WHEN = args.includes('--when'), DEEP = args.includes('--deep'), PAGES = Number(argOf('--pages', '12')), LIMIT = Number(argOf('--limit', '0')), XS = Number(argOf('--seeds', '10'));
 const cards = new Map(cardCsvPaths().flatMap(p => Papa.parse(readCsvText(p), { header: true, skipEmptyLines: true }).data).map(c => [c.CardNum, c]));
-const src = JSON.parse(fs.readFileSync('docs/_effect_srctext.json', 'utf8'));
+const src = JSON.parse(fs.readFileSync('docs/generated/_effect_srctext.json', 'utf8'));
 const live = Object.assign({}, ...fs.readdirSync('public/data').filter(f => /^effects_.*\.json$/.test(f)).map(f => JSON.parse(fs.readFileSync(`public/data/${f}`, 'utf8'))));
 
 const routeOf = (c, e) => {
@@ -181,7 +181,7 @@ console.log(`追加と軽減 ${xl.length}効果・通せていない払い方あ
 lines.sort();
 fs.mkdirSync('node_modules/.tmp', { recursive: true });
 fs.writeFileSync('node_modules/.tmp/useplay.json', JSON.stringify(results, null, 0));
-if (!ONLY.length && !ROUTE.length && !VAR.length && !LIMIT) fs.writeFileSync('docs/_census_useplay.txt', `コストと使用条件の検査（画面で使う） ${effs.length}効果・${results.length}盤面・所見${lines.length}\n\n${lines.join('\n\n')}\n`);
+if (!ONLY.length && !ROUTE.length && !VAR.length && !LIMIT) fs.writeFileSync('docs/generated/_census_useplay.txt', `コストと使用条件の検査（画面で使う） ${effs.length}効果・${results.length}盤面・所見${lines.length}\n\n${lines.join('\n\n')}\n`);
 fs.writeFileSync('node_modules/.tmp/useplay.txt', lines.join('\n\n'));
 console.log(`${effs.length}効果・${results.length}盤面・${Math.round((Date.now() - t0) / 1000)}秒 ${JSON.stringify(ends)}`);
 for (const [k, l] of Object.entries(kinds).sort((a, b) => b[1].length - a[1].length).slice(0, 60)) console.log(`${l.length} ${k}: ${l.slice(0, 4).join(',')}`);

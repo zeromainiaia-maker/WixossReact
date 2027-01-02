@@ -161,7 +161,7 @@ const HEADER = `あなたは WIXOSS カードゲーム実装（このリポジ�
 # 同型の母集団（BUG のときだけ）
 
 BUG と判定したら、finding の \`grep\` 句（原文の言い回し）で**同型が何効果あるか**を数えてください。
-\`docs/_effect_srctext.json\`（効果単位の原文）を grep するのが最短です。
+\`docs/generated/_effect_srctext.json\`（効果単位の原文）を grep するのが最短です。
 ⚠**カード全文で数えると同じカードの別効果を数えて水増しします。**
 数えられなければ \`population: null\` で構いません（**推測値を書かない**）。
 

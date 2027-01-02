@@ -18,7 +18,7 @@ const countOcc = (s) => s.split(PHRASE).length - 1;
 // --- 1. decompile_sheet から 原文/逆翻訳 を取得（症状カウント用） ---
 const blocks = new Map(); // cardId -> {origText, jsonText}
 for (let i = 1; i <= 10; i++) {
-  const raw = fs.readFileSync(path.join(DOCS, `decompile_sheet${i}.txt`), 'utf8');
+  const raw = fs.readFileSync(path.join(DOCS, 'decompile', `decompile_sheet${i}.txt`), 'utf8');
   for (const part of raw.split(/^={20,}\s*$/m)) {
     const lines = part.split('\n');
     let idx = 0; while (idx < lines.length && lines[idx].trim() === '') idx++;
@@ -119,7 +119,7 @@ out.push('');
 out.push('cardId\tdrop(orig/dec)\t該当effect[脱落型;MANUAL]');
 for (const r of rows) out.push(`${r.cardId}\t${r.drop}(${r.co}/${r.cj})\t${r.effs.join(' ')}`);
 
-fs.writeFileSync(path.join(DOCS, '_duration_lead_population.txt'), out.join('\n'), 'utf8');
+fs.writeFileSync(path.join(DOCS, 'archive', '_duration_lead_population.txt'), out.join('\n'), 'utf8');
 console.log(`該当カード ${rows.length}`);
 console.log('型別:', Object.entries(typeCount).sort((a,b)=>b[1]-a[1]).map(([t,n])=>`${t}=${n}`).join(' / '));
-console.log('→ docs/_duration_lead_population.txt');
+console.log('→ docs/archive/_duration_lead_population.txt');

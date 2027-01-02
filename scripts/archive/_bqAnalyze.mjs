@@ -1,11 +1,11 @@
-// 要レビュー・キュー(docs/_behavior_queue.txt)の残を「action型＋対象/条件」で分類し、
+// 要レビュー・キュー(docs/generated/_behavior_queue.txt)の残を「action型＋対象/条件」で分類し、
 // 段階2c で埋めるべき空振り要因を特定する。
 import { readFileSync } from 'fs';
 const eff = new Map();
 for (const f of ['effects_WX.json','effects_WXDi.json','effects_WX24_26.json','effects_WXK.json','effects_misc.json'])
   for (const [k,v] of Object.entries(JSON.parse(readFileSync('public/data/'+f,'utf8')))) eff.set(k,v);
 
-const lines = readFileSync('docs/_behavior_queue.txt','utf8').split(/\r?\n/).filter(l => /^\S+\t\S+-/.test(l));
+const lines = readFileSync('docs/generated/_behavior_queue.txt','utf8').split(/\r?\n/).filter(l => /^\S+\t\S+-/.test(l));
 const byId = new Map();
 for (const l of lines) { const [card, effId] = l.split('\t'); byId.set(effId, card); }
 

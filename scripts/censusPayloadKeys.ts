@@ -1,5 +1,5 @@
 // payload キー被覆センサス（§5.5・2026-09-12新設）
-//   実行: npm run census:payloadkeys        （明細 docs/_census_payload_keys.txt）
+//   実行: npm run census:payloadkeys        （明細 docs/generated/_census_payload_keys.txt）
 //         npx tsx scripts/censusPayloadKeys.ts --key <キー名>  （1キーの当たりカード全部）
 //
 // 🔴**ねらい**＝**live JSON に在るのに `decompileEffects.ts` が一度も言及していない payload キー**を
@@ -124,9 +124,9 @@ for (const [k, v] of undrawn) {
   p(`  ${String(v.n).padStart(4)}ノード ${String(v.cards.size).padStart(3)}枚  ${k}  [${[...v.types].slice(0, 3).join(', ')}]`);
   p(`        例: ${v.ids.slice(0, 4).join(', ')}`);
 }
-writeFileSync(join(root, 'docs/_census_payload_keys.txt'), out.join('\n') + '\n');
+writeFileSync(join(root, 'docs/generated/_census_payload_keys.txt'), out.join('\n') + '\n');
 console.log(out.slice(0, 9).join('\n'));
-console.log(`明細 → docs/_census_payload_keys.txt`);
+console.log(`明細 → docs/generated/_census_payload_keys.txt`);
 
 // ── ラチェット ──
 // 🔴**0 を目標にしない**＝意味を持たないキーは IGNORED に落とすのが正で、そちらは件数に出ない。

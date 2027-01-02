@@ -5,7 +5,7 @@
 // - 「このシグニ/このルリグ」内部参照で target が対象UI選択に化けている疑い → 目視列へ
 import * as fs from 'fs';
 
-const fresh = JSON.parse(fs.readFileSync('docs/_held_fresh.json', 'utf8'));
+const fresh = JSON.parse(fs.readFileSync('docs/generated/_held_fresh.json', 'utf8'));
 const cur = new Map();
 for (const f of fs.readdirSync('public/data').filter(f => f.startsWith('effects_') && f.endsWith('.json'))) {
   const j = JSON.parse(fs.readFileSync('public/data/' + f, 'utf8'));

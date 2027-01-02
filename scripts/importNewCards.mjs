@@ -142,9 +142,9 @@ console.log('\n✅ 書き込んだ。index.json を更新する:');
 execFileSync(process.execPath, [join(root, 'scripts', 'cardDataIndex.mjs')], { stdio: 'inherit' });
 // カード一覧の並び順（listOrder.txt）へ新しいカードを追記（手で並べた順は保つ・2026-12-03）
 execFileSync(process.execPath, [join(root, 'scripts', 'genListOrder.mjs')], { stdio: 'inherit' });
-// パック上限の並び（docs/pack_limit_order.txt）の末尾へ新しいカードを追記＝位置と区切りは手で直す（2026-12-31）
+// パック上限の並び（docs/lists/pack_limit_order.txt）の末尾へ新しいカードを追記＝位置と区切りは手で直す（2026-12-31）
 execFileSync(process.execPath, [join(root, 'scripts', 'genPackLimits.mjs')], { stdio: 'inherit' });
-// デッキフォルダの並び（docs/deck_folder_order.txt）の末尾へ新しいルリグタイプを追記＝位置は手で直す（2027-01-02）
+// デッキフォルダの並び（docs/lists/deck_folder_order.txt）の末尾へ新しいルリグタイプを追記＝位置は手で直す（2027-01-02）
 execFileSync(process.execPath, [join(root, 'scripts', 'genDeckFolderOrder.mjs')], { stdio: 'inherit' });
 // 画像が横長のカードの一覧（画像の並びで2枠分にする・2026-12-19）を測り直す＝画像のアップロード（手順①）の後に回すこと
 execFileSync(process.execPath, [join(root, 'scripts', 'genLandscapeCards.mjs')], { stdio: 'inherit' });

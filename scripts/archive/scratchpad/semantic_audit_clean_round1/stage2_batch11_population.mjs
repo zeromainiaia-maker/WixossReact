@@ -1,6 +1,6 @@
 import { readFileSync, writeFileSync } from 'fs';
 const files = ['effects_misc','effects_WX','effects_WX24_26','effects_WXDi','effects_WXK'];
-const src = JSON.parse(readFileSync('docs/_effect_srctext.json','utf8'));
+const src = JSON.parse(readFileSync('docs/generated/_effect_srctext.json','utf8'));
 const OPT = new Set(['OPTIONAL_COST','TARGET_OPP_SIGNI_OPTIONAL_COLOR_COST','OPTIONAL_TRASH_ENERGY_CLASS']);
 const DIDIT = new Set(['BANISH','BOUNCE','DOWN','FREEZE','TRANSFER_TO_DECK','TRANSFER_TO_HAND','SEND_TO_ENERGY','LIFE_CRASH','EXILE','TRASH']);
 const NOOP_MARKERS = new Set(['ARTS_COST_REDUCTION_BY_EFFECT','SELF_ABILITY_COST_REDUCTION']);

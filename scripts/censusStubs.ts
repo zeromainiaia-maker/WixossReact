@@ -1,5 +1,5 @@
 // STUB 仕分け計器（§6.4「生ID残存＝表示or実装の穴」・2026-08-10新設）
-//   実行: npx tsx scripts/censusStubs.ts        （明細 docs/_census_stubs.txt）
+//   実行: npx tsx scripts/censusStubs.ts        （明細 docs/generated/_census_stubs.txt）
 //         npx tsx scripts/censusStubs.ts --id X （1 id の完全内訳＝消費地点を全部出す）
 //
 // ねらい＝逆翻訳に出る `[STUB:...]` を **「表示だけの穴」と「実装の穴」に機械で仕分ける**。
@@ -212,7 +212,7 @@ function cardNumConsumers(id: string): Ref[] {
 // ── 3) 逆翻訳シートでの「生ID露出」を実測 ──
 // `[STUB:<生ID>` がそのまま出ているか＝表示語彙が無い（説明文が付いていれば日本語になる）。
 const sheetText = (() => {
-  const dir = join(root, 'docs');
+  const dir = join(root, 'docs/decompile');
   let all = '';
   for (const f of readdirSync(dir).filter(f => /^decompile_sheet\d*\.txt$/.test(f))) {
     all += readFileSync(join(dir, f), 'utf-8');
@@ -250,7 +250,7 @@ for (const m of sheetText.matchAll(/\[条件:([A-Za-z][A-Za-z0-9_]*)\]/g)) {
 const condTotal = [...condExposure.values()].reduce((a, b) => a + b, 0);
 
 // 🆕F群（§5.5・2026-09-12）＝**STUB ラベルに内部実装の識別子が漏れている**箇所。
-// 🔴**真因**＝`genStubsMd.mjs` はハンドラ直前コメントを**そのまま** `docs/STUBS.md` の説明欄に入れ、
+// 🔴**真因**＝`genStubsMd.mjs` はハンドラ直前コメントを**そのまま** `docs/generated/STUBS.md` の説明欄に入れ、
 //   その説明欄が `decompileEffects.ts` 経由で逆翻訳の `[STUB:…]` ラベルになる。⇒ **実装メモ
 //   （engine 関数名・`lastProcessedCards[0]` のような内部変数名・`keyword_grants` のような state キー・
 //   `§5.3 O-60 第58バッチ` のような PLAN 参照）がそのままカードの逆翻訳に出る**（実測 56箇所/32 id）。
@@ -409,9 +409,9 @@ for (const r of holeDisplay.sort((a, b) => b.raw - a.raw || a.id.localeCompare(b
 }
 p('');
 
-writeFileSync(join(root, 'docs/_census_stubs.txt'), out.join('\n') + '\n');
+writeFileSync(join(root, 'docs/generated/_census_stubs.txt'), out.join('\n') + '\n');
 console.log(out.slice(0, 22).join('\n'));
-console.log(`\n明細 → docs/_census_stubs.txt`);
+console.log(`\n明細 → docs/generated/_census_stubs.txt`);
 
 // ── ゲート化（2026-08-11 続き427）──
 // **A群の「無言の no-op」が 0 になった**ので、以後は**増えたら止める**（従来は常に exit 0 の索引だった）。

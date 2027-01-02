@@ -1,4 +1,4 @@
-// デッキフォルダの並び順 `docs/deck_folder_order.txt`（ユーザーが手で並べ替える）→ 画面が読む `src/data/deckFolderOrder.json`（2027-01-02 ユーザー要望）。
+// デッキフォルダの並び順 `docs/lists/deck_folder_order.txt`（ユーザーが手で並べ替える）→ 画面が読む `src/data/deckFolderOrder.json`（2027-01-02 ユーザー要望）。
 //
 //   node scripts/genDeckFolderOrder.mjs          … 読み取って書き出す。ファイルに無い新しいルリグタイプは末尾へ足す
 //   node scripts/genDeckFolderOrder.mjs --check  … 書かずに検査だけ（食い違いがあれば exit 1）
@@ -11,7 +11,7 @@ import Papa from 'papaparse';
 import { CARD_DATA_DIR, packCsvPaths, readCsvText } from './cardDataFiles.mjs';
 
 const root = join(CARD_DATA_DIR, '..', '..', '..');
-const SRC = join(root, 'docs', 'deck_folder_order.txt');
+const SRC = join(root, 'docs', 'lists', 'deck_folder_order.txt');
 const OUT = join(root, 'src', 'data', 'deckFolderOrder.json');
 const check = process.argv.includes('--check');
 const { nonCenter } = JSON.parse(readFileSync(OUT, 'utf-8'));

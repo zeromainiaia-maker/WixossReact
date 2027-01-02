@@ -98,7 +98,7 @@ pool.forEach(e => { e.pri = score(e.desc); });
 pool.sort((a, b) => a.pri - b.pri);
 
 // ── live JSON と原文を添える（指示書の表に必要）──
-const srctext = JSON.parse(readFileSync(join(root, 'docs', '_effect_srctext.json'), 'utf8'));
+const srctext = JSON.parse(readFileSync(join(root, 'docs', 'generated', '_effect_srctext.json'), 'utf8'));
 const live = new Map();
 for (const f of readdirSync(join(root, 'public', 'data')).filter(x => /^effects_.*\.json$/.test(x))) {
   const data = JSON.parse(readFileSync(join(root, 'public', 'data', f), 'utf8'));

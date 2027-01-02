@@ -123,14 +123,14 @@ public/data/CardDatas/*.csv（カードテキスト・パック別。並びは i
 |---|---|
 | `npm run build:effects` | `effects_*.json` を再生成（※原則禁止。上記運用注意参照） |
 | `npm run verify` | effects JSON ⇔ CSV の照合（`scripts/verifyEffects.ts`） |
-| `npm run census` | 語彙センサス＝原文修飾句×JSON対応語彙の突き合わせで**過剰効果（フィルタ脱落）**を検出（高シグナル529枚ベースライン・超過で exit 1・明細 `docs/_vocab_census.txt`） |
-| `node scripts/genStubsMd.mjs` | `docs/STUBS.md`（全 STUB 一覧）を再生成 |
+| `npm run census` | 語彙センサス＝原文修飾句×JSON対応語彙の突き合わせで**過剰効果（フィルタ脱落）**を検出（高シグナル529枚ベースライン・超過で exit 1・明細 `docs/generated/_vocab_census.txt`） |
+| `node scripts/genStubsMd.mjs` | `docs/generated/STUBS.md`（全 STUB 一覧）を再生成 |
 | `npx tsc --noEmit` | 型チェック |
 | `npm run lint` | ESLint |
 
-- STUB 実装状況: [STUBS.md](./STUBS.md)（`genStubsMd.mjs` で自動生成）
-- トークン↔呼び出し元: [TokenCallers.md](./TokenCallers.md)
-- effects JSON 表現語彙: [effects-json-guide.md](./effects-json-guide.md)
+- STUB 実装状況: [STUBS.md](./generated/STUBS.md)（`genStubsMd.mjs` で自動生成）
+- トークン↔呼び出し元: [TokenCallers.md](./cards/TokenCallers.md)
+- effects JSON 表現語彙: [effects-json-guide.md](./guides/effects-json-guide.md)
 
 ---
 

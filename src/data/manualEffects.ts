@@ -6324,7 +6324,7 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
   // 🔴**2026-08-27（Sheet1 B2）に18枚を撤去した。** `parseSentencePart1.ts` の印字キーワード汎用規則が
   //   `thisCardOnly` を落としており、`parseSentencePart4.ts` の専用規則（正しい版）と食い違っていたため、
   //   `buildEffectsJson.ts` が「parser の粗い `-E2` を二重に載せない」ガードでサーバント19枚を弾き続け、
-  //   結果その19枚が `docs/_idset_fresh.json` に落ちて**あらゆる parser 改善が永久に届かない凍結状態**だった（§6.4 `O-39`）。
+  //   結果その19枚が `docs/generated/_idset_fresh.json` に落ちて**あらゆる parser 改善が永久に届かない凍結状態**だった（§6.4 `O-39`）。
   //   汎用規則に `thisCardOnly` を足したことで parser 出力が**この手書きと実体同一**になった（18枚とも相違0を実測）ので、
   //   影武者（§6.4 `O-93`）として撤去し parser に所有権を返した。
   // ⚠**`WXK05-030` だけは残す**＝スペル本文の末尾に付く「。【常】：【マルチエナ】」は parser が拾わないため
@@ -13203,7 +13203,7 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
   // 🆕**§5.3 `O-409`（2026-09-16）＝「（置く順番は対戦相手が決める／選ぶ）」。**
   //   🔴落とすと**使用者が相手の次のドロー順を決められる**（デッキの一番下に積む順がそのまま残る）。
   //   🔑受け皿は既存＝`TransferToDeckAction.orderChosenBy:'opponent'`（先例 `WXDi-P09-002-E1`＝一番上に置く形）。
-  //   ⚠**効果単位の原文にこの括弧書きは入らない**（別文のルール補足なので `docs/_effect_srctext.json` に出ない）
+  //   ⚠**効果単位の原文にこの括弧書きは入らない**（別文のルール補足なので `docs/generated/_effect_srctext.json` に出ない）
   //     ＝parser の文型からは見えない。母集団2効果なのでここに手で書く（§2.0 の速いレーン）。
   "WXDi-CP02-036": [
     {"effectId":"WXDi-CP02-036-E1","onPlayIcon":true,"effectType":"AUTO","timing":["ON_PLAY"],"cost":{"energy":[{"color":"無","count":1},{"color":"無","count":1},{"color":"無","count":1},{"color":"無","count":1},{"color":"無","count":1},{"color":"無","count":1}]},"action":{"type":"TRANSFER_TO_DECK","source":{"type":"SIGNI","owner":"opponent","count":"ALL","filter":{"cardType":"シグニ"}},"shuffle":false,"position":"bottom","orderChosenBy":"opponent"},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL"},

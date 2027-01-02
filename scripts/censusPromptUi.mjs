@@ -1,5 +1,5 @@
 // 選択画面センサス（2026-12-25新設）＝全効果の選択データを**本物の選択画面**に表示し、実際に押して調べる。
-//   実行: npm run census:promptui                                   （台本づくり＋表示。明細 docs/_census_prompt_ui.txt）
+//   実行: npm run census:promptui                                   （台本づくり＋表示。明細 docs/generated/_census_prompt_ui.txt）
 //         node scripts/censusPromptUi.mjs --reuse --show U7 20       （生成済みの台本を使い、標本を見えている文つきで出す）
 //         node scripts/censusPromptUi.mjs --reuse --shot <effectId>  （その効果の画面をスクリーンショット＝scratchpad-verify/）
 //
@@ -115,7 +115,7 @@ if (results.length) {
     const n = Number(args[args.indexOf('--show') + 2]) || 20, off = Number(argOf('--offset') ?? 0);
     for (const x of by[show].slice(off, off + n)) console.log(`\n${x.effectId} [${x.type}・答える人=${x.viewer}] ${x.note}\n   画面: ${x.text}`);
   } else {
-    fs.writeFileSync('docs/_census_prompt_ui.txt', [...head, ...Object.entries(by).filter(([, l]) => l.length).map(([k, l]) =>
+    fs.writeFileSync('docs/generated/_census_prompt_ui.txt', [...head, ...Object.entries(by).filter(([, l]) => l.length).map(([k, l]) =>
       `\n■ ${k} ${RULES[k]}\n${[...new Set(l.map(x => `  ${x.effectId} [${x.type}・${x.viewer}] ${x.note}`))].join('\n')}`)].join('\n') + '\n', 'utf8');
   }
 }

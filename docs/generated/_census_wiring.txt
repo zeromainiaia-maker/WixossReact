@@ -49,7 +49,7 @@
 --- 除外：一度も配線されていない語彙（＝配線漏れではなく機構未実装／計器の誤検出）---
   levelLtSelf  miss=1 has=0
 
---- セル別明細（miss 降順・上位のみ stdout／全量は docs/_census_wiring.txt）---
+--- セル別明細（miss 降順・上位のみ stdout／全量は docs/generated/_census_wiring.txt）---
   miss=  5 has=  10  powerRange × GRANT_KEYWORD{SIGNI}  ★同入口に配線済みあり＝穴が濃い
   miss=  4 has=   4  powerRange × (filter無)  （同入口の配線済みは僅少＝先に用法分類を）
   miss=  3 has=   3  powerRange × POWER_SET{SIGNI}  （同入口の配線済みは僅少＝先に用法分類を）

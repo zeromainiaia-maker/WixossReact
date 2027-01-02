@@ -1,4 +1,4 @@
-// docs/STUBS.md を再生成する。
+// docs/generated/STUBS.md を再生成する。
 //   実行: node scripts/genStubsMd.mjs
 // effects JSON の全 STUB ノードを集計し、execStubPart1-3.ts のハンドラ実装状況・
 // 直前コメント（説明）と突き合わせて Markdown 表を出力する。
@@ -200,5 +200,5 @@ md += `
 ${table(dead)}
 `;
 
-fs.writeFileSync('docs/STUBS.md', md);
-console.log(`docs/STUBS.md を生成（使用中 ${inJson.length} 種 / 実装 ${impl.length} / フォールバック ${fallback.length} / 内部 ${dead.length}）`);
+fs.writeFileSync('docs/generated/STUBS.md', md);
+console.log(`docs/generated/STUBS.md を生成（使用中 ${inJson.length} 種 / 実装 ${impl.length} / フォールバック ${fallback.length} / 内部 ${dead.length}）`);

@@ -23,7 +23,7 @@ import { effectProtectionMaterials } from './effectProtectionCtx';
 
 /**
  * 🆕**スタック解決の切り出し**（§5.7 `S-5a`・2026-09-18）＝`BattleScreen.resolveStackNext` の本体（385行）を
- * **React にも DB にも触らない純関数**へ出した1本。`docs/BATTLE_CONTROLLER.md` の seam（計算＝純粋／永続化＝`persist`）の続き。
+ * **React にも DB にも触らない純関数**へ出した1本。`docs/guides/BATTLE_CONTROLLER.md` の seam（計算＝純粋／永続化＝`persist`）の続き。
  *
  * ■ 契約＝**盤面（`bs`）と依存（`deps`）から「次に commit する `BattleAction` と、書くログ」を求めるだけ**。
  *   書き込み（`persist.commit`）・ログの flush・多重実行の防止（ref）・`loading` は**呼び出し側**に残す。

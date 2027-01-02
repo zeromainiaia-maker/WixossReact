@@ -2188,7 +2188,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
    * ⚠🔴**このブロックも `if (!bs) return` より前**（上の2つの hook と同じ理由＝後ろに置くと React #310）。
    *   `useState` と `useEffect` を含むので、`bs` 到着後の再レンダーで hook 数が増えると画面が丸ごと落ちる。
    */
-  // ══════════ 「手を戻す」（2026-09-23 ユーザー要望・判定は `battle/rewind.ts`・SQL は `docs/SQL_REWIND.md`） ══════════
+  // ══════════ 「手を戻す」（2026-09-23 ユーザー要望・判定は `battle/rewind.ts`・SQL は `docs/sql/SQL_REWIND.md`） ══════════
   // 🔑**盤面の履歴は DB（`battle_snapshots`）が持つ**＝ここは「どの番号へ戻すか」を決めて RPC を呼ぶだけ。
   // ⚠**SQL 未適用の環境では `move_no` が来ない**＝入口ごと出さない（押せるのに必ず失敗するボタンを作らない）。
   const rewindAvailable = typeof bs?.move_no === 'number';

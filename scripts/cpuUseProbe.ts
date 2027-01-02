@@ -1,5 +1,5 @@
 /**
- * 🆕2026-12-25（docs/CPU_PLAN.md CP-08）＝**CPU がスペル・アーツを「なぜ使わなかったか」を札ごとに数える**。
+ * 🆕2026-12-25（docs/cpu/CPU_PLAN.md CP-08）＝**CPU がスペル・アーツを「なぜ使わなかったか」を札ごとに数える**。
  * `scripts/selfPlayInvariants.ts --use-out <f.jsonl>` が1戦に1つ作り、CPU が手を選ぶ直前の盤面（計測専用のフック）で判定する。
  *
  * 分類（1判断ごとに1つ）：

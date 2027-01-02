@@ -287,7 +287,7 @@ export interface CpuPolicy {
    *   🔑`levelKeep` と同じ1か所（手札を手放す並び）に足す（`cpuCrossKeep`）。
    */
   readonly crossPairKeep: number;
-  /** 🆕2026-12-25（`docs/CPU_PLAN.md` CP-15・ユーザー要望）＝「あなたの場に〜があるかぎり／ある場合」の札と、その条件を満たす相方を手元に残す加点（`cpuCondKeep`・0＝従来）。 */
+  /** 🆕2026-12-25（`docs/cpu/CPU_PLAN.md` CP-15・ユーザー要望）＝「あなたの場に〜があるかぎり／ある場合」の札と、その条件を満たす相方を手元に残す加点（`cpuCondKeep`・0＝従来）。 */
   readonly condPairKeep: number;
   /** 🆕2026-12-25（CP-16・ユーザー要望）＝手札・エナ・トラッシュの枚数や中身が条件の効果を、**達成度**で数える重み（`cpuCondition.ts`・0＝従来）。 */
   readonly conditionProgressValue: number;
@@ -342,7 +342,7 @@ export interface CpuPolicy {
    */
   readonly chargeTurnSpend: number;
   /**
-   * 🆕2026-12-24（`docs/CPU_PLAN.md` CP-03）＝**空きゾーンを埋めるシグニは、エナが「グロウ ＋ この枚数」あれば置かない**
+   * 🆕2026-12-24（`docs/cpu/CPU_PLAN.md` CP-03）＝**空きゾーンを埋めるシグニは、エナが「グロウ ＋ この枚数」あれば置かない**
    *   （`cpuKeepsForField`・0＝従来＝`legacy-cp03`）。
    */
   readonly chargeTempoAt: number;
@@ -516,7 +516,7 @@ export interface CpuPolicy {
    */
   readonly spellCycleBonus: number;
   /**
-   * 🆕2026-12-24（`docs/CPU_PLAN.md` CP-01）＝**サーチ・回収で手札が減らないスペル**への加点（0＝従来・`spellCycleBonus` に上乗せ）。
+   * 🆕2026-12-24（`docs/cpu/CPU_PLAN.md` CP-01）＝**サーチ・回収で手札が減らないスペル**への加点（0＝従来・`spellCycleBonus` に上乗せ）。
    *   🔴旧＝手札は枚数だけで数えるので「1枚使って好きな1枚を取る」がエナの分だけ損＝《ゲット・バイブル》をエナ10枚でも使わなかった。
    */
   readonly searchSpellBonus: number;
@@ -532,13 +532,13 @@ export interface CpuPolicy {
    */
   readonly guardLowLife: number;
   /**
-   * 🆕2026-12-24（`docs/CPU_PLAN.md` CP-02）＝**相手のアーツステップで「このターンに負ける盤面」への減点**（0＝従来）。
+   * 🆕2026-12-24（`docs/cpu/CPU_PLAN.md` CP-02）＝**相手のアーツステップで「このターンに負ける盤面」への減点**（0＝従来）。
    *   `lethalValue` の守り側。ルリグアタックは、手札に【ガード】が無い（またはガードできない）ときだけ通ると数える。
    *   🔴旧＝守りの先読みはシグニが空けたレーンしか数えず、ライフ0・エナ8でもルリグを止めるアーツを使わずに負けた。
    */
   readonly defenseLethal: number;
   /**
-   * 🆕2026-12-25（`docs/CPU_PLAN.md` CP-08）＝**効果で掛かった制限・渡した能力を採点に入れる**（0＝従来）＝
+   * 🆕2026-12-25（`docs/cpu/CPU_PLAN.md` CP-08）＝**効果で掛かった制限・渡した能力を採点に入れる**（0＝従来）＝
    *   「〜を支払わないかぎりアタックできない」「バニッシュされない」・先読みの盤面で渡した「アタックしたとき」の能力。
    */
   readonly grantAwareEval: number;
@@ -546,7 +546,7 @@ export interface CpuPolicy {
   readonly mainArtsLate: number;
   /** 🆕2026-12-25（CP-12）＝メインフェイズ専用のアーツの温存の値段の倍率（守りに使えるアーツ＝1・1＝従来）。 */
   readonly mainArtsScale: number;
-  /** 🆕2026-12-25（`docs/CPU_PLAN.md` CP-14）＝次の相手ターンのバトルを**相手のターンのパワー**で数える（「対戦相手のターンの間、基本パワーは～」）。0＝自分のターンのパワー（従来）。 */
+  /** 🆕2026-12-25（`docs/cpu/CPU_PLAN.md` CP-14）＝次の相手ターンのバトルを**相手のターンのパワー**で数える（「対戦相手のターンの間、基本パワーは～」）。0＝自分のターンのパワー（従来）。 */
   readonly oppTurnPower: number;
   /** 🆕2026-12-25（CP-13）＝自分のターンの終わりの盤面のまま**次の相手ターンに負ける**ときの減点（0＝従来）。いま場にいる相手のシグニだけで負けるなら全額、これから出るシグニが要るなら4割。 */
   readonly nextTurnLethal: number;
@@ -889,7 +889,7 @@ export const DEFAULT_CPU_POLICY: CpuPolicy = {
   // 🆕2026-12-15（バグ報告 4d68a928）。旧挙動は `legacy-doomed`。
   battleDoomedOpp: 1,
   spellCycleBonus: 200,
-  // 🆕2026-12-24（`docs/CPU_PLAN.md` CP-01）。旧挙動は `legacy-cp01`。
+  // 🆕2026-12-24（`docs/cpu/CPU_PLAN.md` CP-01）。旧挙動は `legacy-cp01`。
   searchSpellBonus: 1200,
   energyPlentyAt: 5,
   energyPlentyScale: 0.4,

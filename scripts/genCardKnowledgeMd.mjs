@@ -1,4 +1,4 @@
-// カードの知識帳（`src/data/cardKnowledge.json`）を人が読む文書（`docs/CARD_KNOWLEDGE.md`）にする（2026-10-22 ユーザー要望）。
+// カードの知識帳（`src/data/cardKnowledge.json`）を人が読む文書（`docs/cards/CARD_KNOWLEDGE.md`）にする（2026-10-22 ユーザー要望）。
 //   node scripts/genCardKnowledgeMd.mjs
 // ⚠文書は生成物＝手で直さない。直すのは JSON の方。
 import { readFileSync, writeFileSync } from 'fs';
@@ -33,5 +33,5 @@ for (const c of done) {
   if (k.lb) out.push(`- **ライフバースト**：${k.lb}`);
   out.push('');
 }
-writeFileSync('docs/CARD_KNOWLEDGE.md', out.join('\n'));
-console.log(`docs/CARD_KNOWLEDGE.md ← ${done.length} / ${cards.length} 枚`);
+writeFileSync('docs/cards/CARD_KNOWLEDGE.md', out.join('\n'));
+console.log(`docs/cards/CARD_KNOWLEDGE.md ← ${done.length} / ${cards.length} 枚`);

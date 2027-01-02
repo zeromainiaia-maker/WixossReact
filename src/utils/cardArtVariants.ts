@@ -14,7 +14,7 @@ const UNUSABLE_ART_NUMS = new Set(erratumArtCards.map(c => c.num));
  *   本体1枚＋その名前の絵柄違いだけを返す。
  *
  * 🆕2026-12-02（ユーザー指定）＝**代表絵柄**（`src/data/artRepresentatives.json`＝本体の番号 → 絵柄違いの番号）。
- *   ユーザーが `docs/variant_representatives.csv` で選んだ「そのカードを代表する絵柄」。
+ *   ユーザーが `docs/lists/variant_representatives.csv` で選んだ「そのカードを代表する絵柄」。
  *   ⚠**本体の番号（効果・デッキに保存する番号）は変えない**＝変えるのは**何も選んでいないときに出る絵柄**だけ
  *   （App.tsx が本体の `ImgURL` を代表絵柄の画像にする）。
  *   ⇒ 本体の**元の絵柄**を選ぶと `art_overrides[本体] = 本体` が保存される（＝代表絵柄ではないほう）。

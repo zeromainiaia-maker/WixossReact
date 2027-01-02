@@ -2,18 +2,18 @@
 
 > 🆕**2026-09-06 に `PLAN.md` から分離した。** 分離前の PLAN.md は **1,313行中 634行（52%）が §4 教訓集**で、
 > 「計画表」として読めなくなっていた（うち §4.4 だけで 368行＝30%）。
-> ⇒ **§4.1〜4.3／4.5／4.6 をここへ、§4.4（実機シナリオの罠）を [DRIVE_TRAPS.md](./DRIVE_TRAPS.md) へ**分けた。
+> ⇒ **§4.1〜4.3／4.5／4.6 をここへ、§4.4（実機シナリオの罠）を [DRIVE_TRAPS.md](./guides/DRIVE_TRAPS.md) へ**分けた。
 >
 > 🆕**2026-09-07 に §4.7（意味照合ラウンドと triage の読み方）／§4.8（監視だけしている項目）を追加**＝
 > PLAN §5.0 と §5.3 に**バッチごとの日記として積まれていた**ぶんの引き取り先。
-> **PLAN には「いまの残数」だけ、判定の履歴は [PLAN_DETAIL.md](./PLAN_DETAIL.md)、再利用できる知識はここ。**
+> **PLAN には「いまの残数」だけ、判定の履歴は [PLAN_DETAIL.md](./history/PLAN_DETAIL.md)、再利用できる知識はここ。**
 >
 > 🔴**節番号 `§4.1`〜`§4.6` は変えない。** BUGFIXES・PLAN・`scripts/`・`src/` のコメントから
 > **数百箇所**が「§4.2」「§4.4-2c」の形で参照している（実測＝`§4.4` だけで `scripts/` から 216箇所）。
 > **番号は住所**なので、節を足すときも既存番号を詰め直さないこと。
 >
 > 🔑**読むタイミング**＝**§5 のどの項目に着手するときも、先にこのファイルを読む**
-> （実機シナリオを書く回はそれに加えて [DRIVE_TRAPS.md](./DRIVE_TRAPS.md)）。
+> （実機シナリオを書く回はそれに加えて [DRIVE_TRAPS.md](./guides/DRIVE_TRAPS.md)）。
 > 🔴**この節が生まれた理由**（2026-08-23）＝再編前は教訓が**クローズ済みタスクの本文に埋まっていた**ため、
 > **完了行を消すと巻き添えで消える**状態だった。**だからここへ書く**。
 
@@ -296,7 +296,7 @@
 
 > 🆕🔴🔑**原文の読み方が2通りあるときは、コーパスそのものが裁定器になる**（2026-09-15・索引 H の3件が3件とも決着）。
 > **逆翻訳を読んでも決まらない**＝あれは「JSON がどちらの読みで実装されているか」しか映さない。
-> **やること**＝`docs/_effect_srctext.json`（効果単位の原文10,768件）で**同じ言い回しを使う全カードを集め、
+> **やること**＝`docs/generated/_effect_srctext.json`（効果単位の原文10,768件）で**同じ言い回しを使う全カードを集め、
 > 片方の読みだと矛盾する実例（minimal pair）を探す**。1回の node ワンライナーで済む（数十秒）。
 > **実績**＝①「そうした場合、A。**その後**、B」＝該当13件すべてで B が A にぶら下がり、**無条件の後続は
 > コネクタ無しで書かれる実例**（`WD12-006-E1`／`WD06-018-E1`）が別に在った ⇒ B は条件の内側（`O-377`＝実バグ）。
@@ -388,7 +388,7 @@
 
 - 🔴**worklist の「見立て」は実測と食い違う。着手前に必ず数え直す。**（続き629〜636 で**9回連続**で当たった。実例＝「少なくとも3枚」が実測75効果／「caller 0件」が実は既に2箇所配線済みで正常／「新しい仕組みが要る」が実は既存フィールドに消費実績あり／「hasCharm 68効果」が実測17効果／「998効果」が実測29効果／miss「541」が実測242）
 - 🔴🆕**②母集団の実測は `npm run census:population -- "<原文の正規表現>"` で回す**（2026-09-04 新設）。
-  **効果単位の原文（`docs/_effect_srctext.json`）で数え、`npm run regen` の逆翻訳を並べて出す。**
+  **効果単位の原文（`docs/generated/_effect_srctext.json`）で数え、`npm run regen` の逆翻訳を並べて出す。**
   `--json "<部分文字列>"` を足すと live JSON にそれが載っているかで OK/MISS に仕分けるが、
   ⚠**MISS は「配線されていない」ではない**＝**逆翻訳を読んで判定する**。
 - 🔴🆕**「配線済みか」をキー名1つで判定しない（trap (h)＝同じ概念に複数の正準形がある）。**
@@ -423,7 +423,7 @@
   ②live に当てて引き算する。**「無い」を証明するには、在るものを全部数えるしかない。**
   ⚠**この罠は登録票を書いた本人にも効く**＝§5.3 の登録は「そのとき知っていた受け皿」しか反映しないので、
   🔑**着手時に必ずもう一度実測する**（`O-269` は登録から1日で 16 → 1 に縮んだ）。
-- 🔴**母集団はカード全文ではなく `docs/_effect_srctext.json`（効果単位の原文・`build:effects` が生成）で数える。** カード全文で数えると同じカードの別効果まで巻き込む。
+- 🔴**母集団はカード全文ではなく `docs/generated/_effect_srctext.json`（効果単位の原文・`build:effects` が生成）で数える。** カード全文で数えると同じカードの別効果まで巻き込む。
 - **母集団の切り方＝10原則**（続き603〜608 で確立・詳細は `CODEX_GUIDE.md` §5）＝①消費地点まで見る ②srctext でなく CSV ③完全一致で数えない ④同義語彙を全部列挙 ⑤「変な形＝バグ」と決めつけない ⑥原文の括弧内ルール説明を能力として数えない ⑦再帰探索で入れ子まで拾わない ⑧既存の受け皿型を先に一覧化して引き算する ⑨カード単位の「個数差」で数えない ⑩`CardData_Sheet8.csv` の先頭 BOM を必ず剥がす
 - ⚠**原文の `《…》` はカード名だけでなくコスト記号にも使う**（`《黒》`／`《ダウンズ》`/`《ターン１回》` 等）＝素朴な正規表現でカード名を数えると過大計上になる。
 - ⚠**簿記の件数を完了指標にしない。**「脱落疑いNN枚」「census NN」は粗い網で、内容を直しても件数が減らないことがある。判断は**同型★0＋該当カードの逆翻訳が原文一致**で行う。
@@ -452,7 +452,7 @@
   その時点で fresh は正しく、live が古いだけだった）。
   ⇒ **据置を記録する golden は live と fresh の両方を assert する。** §5-29（live だけの assert は
   parser の退行を見逃す）の**逆向きが同じ穴**だと気付くこと。
-  ⇒ **バッチの前に `docs/_held_fresh.json` を見る**（`_partial_fresh` / `_idset_fresh` も同様）。
+  ⇒ **バッチの前に `docs/generated/_held_fresh.json` を見る**（`_partial_fresh` / `_idset_fresh` も同様）。
 - 🆕🔴**STUB の日本語ラベルは「実装の要約」であって「原文の要約」ではない**（2026-09-01 続き768・`O-188` 第6）。
   `BANISH_MULTI_COLOR_SIGNI` は原文「白、赤、青、緑、黒のシグニを**それぞれ１体**対象とし、それらを**トラッシュに置く**」に対し、
   engine が **「2色以上を持つ相手シグニを、選択させずに全部バニッシュ」**を実装していた。
@@ -567,8 +567,8 @@
   🔑**着手前に `grep -n "<effectId>" scripts/goldenTest.ts` を打つ**＝1コマンドで済み、外すと gates 1回（約5分）を捨てる。
   🔑**「直す」より「壊さない」が難しい**＝golden 3680本のうち何が自分の変更に依存しているかは事前に分からないので、
   **1バッチ直したら必ずフィルタなしで全件を回す**（`--only` は権威ではない）。
-- 🆕🔑**原文 × 逆翻訳を並べて読むと仕分けが約5分の1になる**（同・第231）＝`docs/_effect_srctext.json` と
-  `docs/decompile_sheet*.txt` を effectId で突き合わせる使い捨てスクリプト。1件3行で読めるので
+- 🆕🔑**原文 × 逆翻訳を並べて読むと仕分けが約5分の1になる**（同・第231）＝`docs/generated/_effect_srctext.json` と
+  `docs/decompile/decompile_sheet*.txt` を effectId で突き合わせる使い捨てスクリプト。1件3行で読めるので
   **70効果（S-3 全数）を1バッチで仕分けられた**（前回は JSON を1件ずつ開いて 62件で力尽きた）。
   ⚠**逆翻訳は情報を落とす**（群・フィルタ・payload が描かれない）ので**「逆訳に出ない＝JSON に無い」ではない**＝
   **当たりだけ JSON を開く**一次選別に使う。
@@ -756,7 +756,7 @@
   （chicken-and-egg）＝**シナリオの被害者役は「自分の入口を塞がない宣言」を選ぶ**。
   ⚠選択UIの素の `div` は role を持たない＝`data-testid` を付ける／候補クリックは**トグル**。
 
-📌（消化済み項目の全文は [BUGFIXES.md](./BUGFIXES.md) の 2026-09-12 と [PLAN_DETAIL.md](./PLAN_DETAIL.md)）
+📌（消化済み項目の全文は [BUGFIXES.md](./BUGFIXES.md) の 2026-09-12 と [PLAN_DETAIL.md](./history/PLAN_DETAIL.md)）
 
 🔑**登録票の「受け皿が無い」は stale になる**＝着手前に必ず `grep` で消費地点を読み直す（`O-289` は S-2 実測で「機構不要」と確定して §5.0 の系統行へ降ろした）。
 
@@ -1126,7 +1126,7 @@
 - 🔴🆕**逆翻訳のトリップワイヤは「生成物」を assert する。ソース grep は素通りする。**（2026-09-06 第191バッチで実測）＝
   `decompileEffects.ts` は**何も export しない**ので `fs.readFileSync(...).includes('...')` 型の golden を書きがちだが、
   それは **`if (false && …)` を1つ挟むだけで PASS のまま通る**（反転確認で実測）。
-  ⇒ **`goldenTest.ts` の `decompiledLineOf(effectId)`**（`docs/decompile_sheet*.txt` から該当行を引く）を使う。
+  ⇒ **`goldenTest.ts` の `decompiledLineOf(effectId)`**（`docs/decompile/decompile_sheet*.txt` から該当行を引く）を使う。
   ⚠シート帰属は先勝ちなので全10枚を走査する。⚠**decompiler を直したら `npm run regen` まで回す**のが前提。
 
 - 🔴🆕**collector のゲートを直しても「collector まで到達するか」は別問題**（2026-09-06 第192バッチ＝`O-265`）＝
@@ -1246,7 +1246,7 @@
   `decompileEffects.ts` の `ON_OPP_LIFE_CRASHED` × `any_ally` は **`filterJa` を通さず色とクラスだけを手で組んで**おり、
   `triggerFilter.excludeResona` を足しても**逆翻訳に1文字も出なかった**（＝限定が監査面から消える）。
   🔑**`filterJa` に描画があること ≠ その効果の逆翻訳に出ること。** 足したら**必ず `npm run regen` して
-  `docs/decompile_sheet*.txt` を grep で確かめる**（第214の `levelLtOwnLrig` と同型で2回目）。
+  `docs/decompile/decompile_sheet*.txt` を grep で確かめる**（第214の `levelLtOwnLrig` と同型で2回目）。
 - 🔴🆕**worklist の項目が「もう実装済み」であることがある。**（同上）＝§5.3 `O-271` は**11日前に実装され、
   提示ゲート・支払い funnel・golden まで揃っていた**のに索引から消し忘れて残っていた。
   🔑**着手前に「受け皿があるか」ではなく「もう直っていないか」を先に見る**＝
@@ -2218,7 +2218,7 @@ collector は**場のシグニだけを走査**していた＝原文「**すべ�
 **真の miss は `WX22-014`（「追加で**白と**＜タウィル＞を得る」＝regex が実際に外れる）程度。**
 
 ⇒ 🔑**A群を payload 化する前に「門 id ごとに miss を割り直す」triage を必ず1回入れる。**
-**ランキングの miss をそのまま母集団にすると、存在しない作業を17件作る**（[CODEX_GUIDE.md](./CODEX_GUIDE.md) §5-3-3⁷ と同じ形）。
+**ランキングの miss をそのまま母集団にすると、存在しない作業を17件作る**（[CODEX_GUIDE.md](./guides/CODEX_GUIDE.md) §5-3-3⁷ と同じ形）。
 
 #### 🆕🔴 一括ダンプから原文を引くときはカード番号を同じ行に印字する（2026-09-13・第313バッチ）
 
@@ -2253,7 +2253,7 @@ collector は**場のシグニだけを走査**していた＝原文「**すべ�
 - 🔴**固定文が payload と **逆** のことを書いていた実例**＝`MOVE_TO_OTHER_SIGNI_ZONE` のラベルは
   「（すでにシグニがあるゾーンには配置できない）」だったが、`moveSelfZone.allowSwap` の札は**入れ替えられる**。
 - 🔴**実装メモのプレースホルダがそのまま live のシートに出る**＝`OPP_SIGNI_LEAVE_TO_TRASH` は
-  `[STUB:「〈期間〉、〈フィルタ〉…」]` と表示されていた（`docs/STUBS.md` のハンドラ直前コメント由来）。
+  `[STUB:「〈期間〉、〈フィルタ〉…」]` と表示されていた（`docs/generated/STUBS.md` のハンドラ直前コメント由来）。
 - 🔴**入れ子の本体が丸ごと消える**＝`REPEAT_BODY_WHILE` は `repeatBodyWhile.body` を描いていなかったので、
   `WXDi-CP01-033-E1` の効果が**1文字も逆翻訳に出ていなかった**。⇒ **本体を持つ payload は `actionJa` で入れ子を描く。**
 - 🔑**原文エコー（`costText` / `rawText`）は payload より**後**に読む**＝先に読むと逆翻訳がいつも正しく見え、
@@ -2281,7 +2281,7 @@ collector は**場のシグニだけを走査**していた＝原文「**すべ�
 
 🆕🔴🔑**2026-09-11（第256）＝この系統は「新しい限定を payload に足した回」に必ず生える。**
 `minUnderCards` は**足したその回に**逆翻訳から落ちていた（golden も census も緑）。
-⇒ **payload にキーを1つ足したら、`npm run regen` 後の `docs/decompile_sheet*.txt` に
+⇒ **payload にキーを1つ足したら、`npm run regen` 後の `docs/decompile/decompile_sheet*.txt` に
 その限定が文字列として出るまでが1巡**（§5-14）。**出たら `decompiledLineOf` で golden に固定する。**
 🔑**「挙動を壊さない嘘」は engine のバグと同じ重さで扱う**＝次に着手する人の**母集団の切り方を狂わせる**
 
@@ -2301,7 +2301,7 @@ payload キー22種を `decompileEffects.ts` に配線した回で、**4件が�
 ②**早期 return を書いたら、同じ関数の他の分岐が描いている軸を全部列挙して持ち込む**
 ③**条件つきの新分岐は、条件を外れたときの落ち先を読む**（落ち先が「今回直した嘘」なら、その分岐は無条件にする）
 🔴**この4件はどれも `census:payloadkeys` に出ない**（キー名は文字列として登場しているので「言及あり」と数えられる）
-＝**計器が緑になったことは「正しく描けた」の証拠ではない。`git diff docs/decompile_sheet*.txt` を原文と3列で読む。**
+＝**計器が緑になったことは「正しく描けた」の証拠ではない。`git diff docs/decompile/decompile_sheet*.txt` を原文と3列で読む。**
 
 🆕🔑**同じ回の実測＝「母集団が小さいキーほど安全」ではない。**
 母集団の大きい10キー / 46ノード（バッチA）は**実バグ0件**（engine は全部正しかった）だったのに、
@@ -2324,7 +2324,7 @@ payload キー22種を `decompileEffects.ts` に配線した回で、**4件が�
 - ⚠**payload から描く形へ移すと、そのカードの逆翻訳が原文と「ずれる」ことがある。
   それは退化ではなく可視化**（engine の欠落が初めて見えた状態）＝**原文に寄せて隠さない。**
 （「3枚以上」が見えないカードを「配線済み」と数える）。⚠**この2件は Codex の報告では「食い違い0件」だった**＝
-**`decompileEffects.ts` を触っていない回でも、payload を足したなら逆翻訳を自分で読む**（[CODEX_GUIDE.md](./CODEX_GUIDE.md) §7）。
+**`decompileEffects.ts` を触っていない回でも、payload を足したなら逆翻訳を自分で読む**（[CODEX_GUIDE.md](./guides/CODEX_GUIDE.md) §7）。
 
 🆕🔴🔑**2026-09-13（第306・`O-356` 着手）＝この系統に専用計器を付けた＝`npm run census:srcecho`。**
 **ラチェットは A群の「id 数」**（行数ではない＝**払い戻しの単位が「1 id を payload 化する」**だから。
@@ -2348,7 +2348,7 @@ payload キー22種を `decompileEffects.ts` に配線した回で、**4件が�
   **計器を較正するときは除外を最小にする**＝`×0` 全般で書いたら《コイン×0》の2件（別軸）まで黙って隠れたので、エナ色だけへ絞った。
 - 🆕🔴🔑**2026-09-13（第308）＝`census:srcecho` の「live ノード数」は「分岐を共有する id のノード数」であって「原文を貼っている数」ではない。**
   `DECLARE_NUMBER` 27ノードのうち、regex が実際に当たっていたのは同じ分岐の `DECLARE_NUMBER_RANGE` **4効果だけ**だった。
-  ⇒ **取る前に、エコーの regex を効果単位の原文（`docs/_effect_srctext.json`）に当てて「実際に当たる効果」を数える。**
+  ⇒ **取る前に、エコーの regex を効果単位の原文（`docs/generated/_effect_srctext.json`）に当てて「実際に当たる効果」を数える。**
 - 🆕🔴🔑**2026-09-13（第309・`O-356` クローズ）＝原文エコーを外す作業は、それ自体が実バグの発見器だった。**
   44 id を閉じる過程で **engine の実バグが7件**出た（3件その場で修正・4項目登録）。どれも**逆翻訳が原文を貼っていたので原文照合では正しく見えていた**。
   ⇒ **エコーを外すときは「engine が実際にすることを書く」**（原文に寄せない）。書こうとして書けない＝そこに食い違いがある。
@@ -2371,10 +2371,10 @@ payload キー22種を `decompileEffects.ts` に配線した回で、**4件が�
 
 🆕🔥🔑**2026-09-11（第257）＝守らせ方が分かった。「書く」ではなく「証跡を貼らせる」。**
 この規律（§5-14 の後半）は**第214・第215・第256 と3回連続で破られた**。3回とも**指示書には書いてあった**。
-**第257 で報告の必須項目を「足したキー名 → `docs/decompile_sheet*.txt` から grep した実際の行を貼れ」に変えたら、
+**第257 で報告の必須項目を「足したキー名 → `docs/decompile/decompile_sheet*.txt` から grep した実際の行を貼れ」に変えたら、
 8件すべての実行が提出されて1件も落ちなかった。**
 🔑**一般形＝「確認せよ」は守られない。「確認した証拠を提出せよ」は守られる。**
-**自分に対しても同じ**＝1巡を閉じる前に、足したキーで `docs/decompile_sheet*.txt` を実際に grep する。
+**自分に対しても同じ**＝1巡を閉じる前に、足したキーで `docs/decompile/decompile_sheet*.txt` を実際に grep する。
 
 🆕🔴**最悪形＝逆翻訳が「原文を regex で抜き出して」描いている**（2026-09-09 第243・`COPY_TARGET_POWER`）。
 `/(?:次の対戦相手の)?ターン終了時まで、このシグニの基本パワーは…/` と**両方の期限を受ける regex** で原文を抜いていたため、
@@ -2390,12 +2390,12 @@ payload キー22種を `decompileEffects.ts` に配線した回で、**4件が�
 
 - 🔴🆕**逆翻訳シートを読む計器は `npm run regen` を回すまで嘘をつく＝そのツケは次のバッチが払う**
   （2026-09-08 第224 で実測）。`census:stubs` の **C群（逆翻訳に生の英語 ID が出る STUB）はゲート**だが、
-  読んでいるのは `docs/decompile_sheet*.txt` の**生成物**なので、**live を変えたバッチが regen を
+  読んでいるのは `docs/decompile/decompile_sheet*.txt` の**生成物**なので、**live を変えたバッチが regen を
   回さなければ緑のまま通る**。第222バッチが新設した `STUB{TRASH_TRAP_ONE}` は逆翻訳の綴りが無いまま
   push され、**次のバッチ（第224）が regen した瞬間に exit 1** になった（engine は正しく、逆翻訳だけの穴）。
   ⇒ 🔑**live JSON を変えた回は `npm run regen` まで回す**（CLAUDE.md の `census:stubs` C群の規約）。
   ⇒ 🔑**逆に、自分のバッチで突然 C群が落ちたら「自分が壊した」と決めつけない**＝
-  `git diff docs/decompile_sheet*.txt` を読むと、**前のバッチの live 変更が今回初めて描画された**だけのことがある。
+  `git diff docs/decompile/decompile_sheet*.txt` を読むと、**前のバッチの live 変更が今回初めて描画された**だけのことがある。
 
 - 🔴🆕**`census:*` はゲートでも「動かないこと」を成果と読まない／逆に「動いたこと」を退化と読まない**
   （同）。第224 は live 4効果を直したが 3計器はすべて据置だった＝**どの計器も見ていない型のバグ**
@@ -2416,7 +2416,7 @@ payload キー22種を `decompileEffects.ts` に配線した回で、**4件が�
 - 🆕🔴🔑**census を減らすときの手順（2026-08-30 続き739〜741 で確立・3巡で 460→245／較正 -173・実装 -42）**
   🆕**手順1〜2は道具になった**＝**`node scripts/archive/censusKeyScan.mjs`**
   （引数なし＝カテゴリ別の型名・キー名の頻度表／`<カテゴリ名の一部>` ＝そのカテゴリを原文 × live JSON で全数 dump）。
-  ⚠**事前に `npm run census` を回して `docs/_vocab_census.txt` を最新にする。**
+  ⚠**事前に `npm run census` を回して `docs/generated/_vocab_census.txt` を最新にする。**
   1. **カテゴリを1つ選び、その高シグナル効果を全数 dump する**（原文ブロック × live JSON）。
   2. 🔑**JSON の「型名」と「キー名」を縦に並べて集計する**（2件以上に出る名前を数える）。
      **同じ名前が縦に並んだら実装ではなく較正**＝計器が受け皿の綴りを知らないだけ。
@@ -2458,7 +2458,7 @@ payload キー22種を `decompileEffects.ts` に配線した回で、**4件が�
 - ⚠**`census:wiring` の miss 数は「1本直せば N 件直る」ではない。** 効果は持っている入口ラベル全部のセルに計上される（**クロス計上**）＝「原文にフレーズはあるが同じ効果の**別の入口**に掛かっている」ものが関係ないセルにも出る。**`--cell` で原文を全部読んで、真の脱落／クロス計上／条件節用法／コスト側フィルタに仕分けてから配線する。miss 数は「掘る価値の指標」であって「見込み件数」ではない。**
 - ⚠**`census:wiring` は `has===0` の語彙を表から捨てる**＝**正規表現を絞りすぎると穴ごと不可視になる**（`hasAcce` の除外を広く書いたら has が落ちて穴が消えた実測あり）。**「census:wiring が0件だから穴はない」と読んではいけない。**
 - ⚠**`census:stubs` の「STUB＝未実装」ではない**＝実装済みハンドラの表示名でもある。**新しい綴りを足す前に、同義の STUB が engine に無いかを必ず見る。**
-- ⚠**`docs/_partial_report.txt` を「直すべきリスト」として読まない**＝刻印は *fresh parse* の記録で、live が `MANUAL` なら既に解消済み（40件中38件がそれだった）。
+- ⚠**`docs/generated/_partial_report.txt` を「直すべきリスト」として読まない**＝刻印は *fresh parse* の記録で、live が `MANUAL` なら既に解消済み（40件中38件がそれだった）。
 - 🔴**既存の計器に映らない穴が1種類ある**＝**「受け皿（型・engine）はあるのに parser が配線していない」**。`census` にも `census:wiring` にも出ない。🆕**2026-08-24 続き640 の `O-53` はさらに悪い型**＝**逆翻訳が原文どおり正しいのに engine だけが別のゾーンを読む**（`LOOK_AND_REORDER` の `source.location:'hand'` が `state.deck` へ暗黙フォールバック）―**逆翻訳・census・golden・smoke・fuzz の全部が緑のまま16効果が壊れていた**。⚠**型の union にある値を executor が全部分岐しているか**はどの計器も見ていない（三項演算子の else に落ちる形）。**7回連続で当たった型**なので、「型はあるが live 利用が極端に少ない語彙」を数える計器は最優先の在庫（未着手）。
 - 🆕🔴**逆翻訳がカード全文 regex から描いている STUB は、計器として嘘をつく**（2026-08-24・`O-55`）＝`PLACE_TRAP_OPTIONAL` の表示は原文をそのまま切り出していたので、**JSON が出所（どこから設置するか）を1つも持っていなくても逆翻訳シートは緑**だった。**逆翻訳は必ず JSON のフィールドから描く**（§6.4 O-20 と同じ落とし穴）。engine 側が `ctx.cardMap` の `EffectText` を読んで分岐している STUB も同類で、**JSON を見ても何が起きるか分からない**（`TRAP_OPERATION`／`TRAP_OP`＝`O-56`）。
 - 🆕🔴**「N セッション連続で同じ FAIL が再現する」は「本物のバグ」の証拠ではない**（2026-08-29・`V-89`）。
@@ -2529,7 +2529,7 @@ payload キー22種を `decompileEffects.ts` に配線した回で、**4件が�
   無視されていたのに、新フィールドが乗ると差分が復活して要レビュー行きになる（実測 `WX24-P2-044`）。
   ⇒ **live へ新フィールドだけを外科パッチして** `build:effects` を回し直す（ネストした `MANUAL` 刻印を失わない）。
 - 🔴**`build:effects` の収穫マージは `parseStatus:MANUAL`／`PARTIAL` の効果を不可侵にする**＝`manualEffects.ts` を後から直しても **live には永久に届かない**（新しい id の追加だけは通る）。届けるには **`npx tsx scripts/syncManualLive.ts <CardNum>`**。⚠実行後は必ず `npm run gates`（live を直接書くので、ゲートだけが安全網）。
-- 🔴**parser を直したのに live が変わらないときは、まず3ファイルを見る**＝`docs/_held_fresh.json`／`_partial_fresh.json`／`_idset_fresh.json`。**id 集合が live と fresh でズレたカードは `_idset_fresh` に出る**（実測46カード）。
+- 🔴**parser を直したのに live が変わらないときは、まず3ファイルを見る**＝`docs/generated/_held_fresh.json`／`_partial_fresh.json`／`_idset_fresh.json`。**id 集合が live と fresh でズレたカードは `_idset_fresh` に出る**（実測46カード）。
 - 🆕🔴**`parseStatus:MANUAL` なのに `manualEffects.ts` に実体が無いカードがある**（2026-08-24・`O-54`＝`WXDi-P08-038`）＝過去の外科パッチが刻印だけ残した **live 限りの遺物**。この状態だと **`syncManualLive` は「同期元が無い」ので効かず**、`build:effects` はカード単位 PRESERVE で永久に凍る。**直し方＝`grep <CardNum> src/data/manualEffects.ts` が空なら、live の `parseStatus` を `AUTO` へ戻してから `build:effects`→`heldReview --adopt`**（以後 parser 改善が届くようになる）。⚠戻す前に **fresh が live の全情報を保っているか**を effectId のリーフパス単位で必ず確認する（本件は fresh が上位＝BURST の `isUp` 脱落まで同時に直った）。
 - ⚠**`manualEffects.ts` のトップレベル効果は `MANUAL` か `PARTIAL` のみ**（`AUTO` と書くと `manual-fields` ゲートが exit 1）＝`mergeManualEffects` は `parseStatus` を見ず effectId 一致で常に manual 側を勝たせるので、`AUTO` の手書きコピーは **parser の最新出力を永久に上書きし続ける**。
 - ⚠**`build:effects` は破壊的ではない**（curated は温存され、`heldReview --adopt` で明示採用したものだけが変わる）。正しい規律は「実行禁止」ではなく**「実行後に effectId 単位で全数比較して、意図した件数だけが変わったことを確認する」**（出力は minified 1行なのでテキスト diff は役に立たない）。
@@ -2560,7 +2560,7 @@ payload キー22種を `decompileEffects.ts` に配線した回で、**4件が�
   のときだけ採用するので、**リーフを減らす方向の変更は絶対に live へ伝わらない**。
   ⇒ parser を1行変えて「赤くなるか」を見る反転確認をやると、**赤くするために足した誤った値が live に焼き付き、
   parser を戻しても消えない**（実測＝`WXEX2-06-E3` の `zones` に誤って `deck` が入り、戻しても残った）。
-  🔑**正しい手順**＝反転を測ったら **`git checkout -- public/data/`（＋`docs/_held_fresh.json` ほか3本）で live を
+  🔑**正しい手順**＝反転を測ったら **`git checkout -- public/data/`（＋`docs/generated/_held_fresh.json` ほか3本）で live を
   HEAD へ戻してから `npm run build:effects` を回し直す**。最後に**変更カードを機械で数えて意図した件数だけか確認する**
   （出力は minified 1行なのでテキスト diff は役に立たない＝`git show HEAD:<file>` と JSON で突き合わせる）。
   🔑**live 側だけを外科的に壊す反転**（該当 effectId を JSON から抜いて golden を回し、コピーから復元）は安全で速い。
@@ -2573,7 +2573,7 @@ payload キー22種を `decompileEffects.ts` に配線した回で、**4件が�
 - 🆕🔴**`parseStatus` が MANUAL のカードは `build:effects` では live へ届かない**（2026-09-12・第286）＝
   `manualEffects.ts` を直したら **`npx tsx scripts/syncManualLive.ts <CardNum>`** を必ず回す
   （第286では `WXDi-D09-H15` / `WXDi-D0[3-6]-011` / `WXDi-P08-030` の6枚がこれで初めて live に入った）。
-  ⚠**`docs/_partial_fresh.json` に出ているのが目印**（`_held_fresh` は `heldReview.mjs --adopt` 側）。
+  ⚠**`docs/generated/_partial_fresh.json` に出ているのが目印**（`_held_fresh` は `heldReview.mjs --adopt` 側）。
 
 ### 4.6 Codex へ委譲するときの作法
 
@@ -2583,9 +2583,9 @@ payload キー22種を `decompileEffects.ts` に配線した回で、**4件が�
 - ⚠**判定の誤りは「クラスタの共通根拠を、構造の違う1件へそのまま適用する」形で出る**＝クラスタ単位の結論は**構造が同じことを1件ずつ確かめてから**採る。
 - ⚠**1バッチ 20クラスタ／40 findings 前後を厳守**（107件を投げたバッチは根拠がテンプレート化して証拠にならなかった）。**件数を減らして1件ごとの証拠を厚くするほうが総合的な収量は高い。**
 - ⚠**投入前に必ず `git status --porcelain` を空にする**（計器の生成時刻1行の差分で Codex が起動を拒否した実績）。
-- **投入コマンド**＝`codex exec -C "C:/Users/zerom/source/WixossReact" -c model_reasoning_effort="high" -o <report> - < <指示書> > <log> 2>&1`。⚠**既定は `model_reasoning_effort = "low"` なので `-c` の指定は必須**。⚠**`-c sandbox_mode=…` は "danger" 文字列で分類器に弾かれるので付けない**。詳細は [CODEX_GUIDE.md](./CODEX_GUIDE.md)。
+- **投入コマンド**＝`codex exec -C "C:/Users/zerom/source/WixossReact" -c model_reasoning_effort="high" -o <report> - < <指示書> > <log> 2>&1`。⚠**既定は `model_reasoning_effort = "low"` なので `-c` の指定は必須**。⚠**`-c sandbox_mode=…` は "danger" 文字列で分類器に弾かれるので付けない**。詳細は [CODEX_GUIDE.md](./guides/CODEX_GUIDE.md)。
 - 🆕🔑**「測る」工程を委譲するときは、共通ローダを先に自分で書いて渡す**（2026-09-08・S-2 全数実測）＝
-  `tmp_s2_lib.mjs`（`docs/_effect_srctext.json` × `public/data/effects_*.json` を突き合わせる `scan(regex, predicate)`）を
+  `tmp_s2_lib.mjs`（`docs/generated/_effect_srctext.json` × `public/data/effects_*.json` を突き合わせる `scan(regex, predicate)`）を
   指示書と一緒に置いたら、**codex 2本ともデータの在処を探すターンを使わずに測定へ入った**。
   🔑**委譲の原価は「codex のトークン」ではなく「codex が探索に使うターン」**＝**入口を固定できる工程は必ず道具を先に渡す。**
 - 🆕🔑**2アカウント並列は成立する**（2026-09-08 再確認）＝`CODEX_HOME` が別なら認証も別。
@@ -2621,7 +2621,7 @@ payload キー22種を `decompileEffects.ts` に配線した回で、**4件が�
 
 > 🆕**2026-09-07 に PLAN §5.0 から移した**＝PLAN 側にはバッチごとの triage 結果が
 > 「日記」として積み上がり、**表が7つに割れて実装キューが読めなくなっていた**。
-> **数字（残数）は PLAN、判定の履歴は [PLAN_DETAIL.md](./PLAN_DETAIL.md)、再利用できる知識はここ。**
+> **数字（残数）は PLAN、判定の履歴は [PLAN_DETAIL.md](./history/PLAN_DETAIL.md)、再利用できる知識はここ。**
 
 #### 周期を守る理由（全掃引を先にやってはいけない4つ・**この節を消さないこと**）
 
@@ -2658,7 +2658,7 @@ payload キー22種を `decompileEffects.ts` に配線した回で、**4件が�
   engine の既定は**逆に無条件**（`triggerCollect.ts:81`）＝**過剰発火**だった。**向きは engine を読むまで決まらない。**
 - 🔑**FP は1つの型に集中する**＝第211 の FP 8件のうち **4件が規則12（`mandatory:true` なのに原文は「してもよい」）**
   だけで説明できた。⇒ **偽陽性を1件ずつ直さず、規則へ還元して同型をまとめて黙らせる**（O-C）。
-  ⚠**規則を足したら「何を還元したか」を [PLAN_DETAIL.md](./PLAN_DETAIL.md) の triage 履歴に1行書く**（規則番号だけでは
+  ⚠**規則を足したら「何を還元したか」を [PLAN_DETAIL.md](./history/PLAN_DETAIL.md) の triage 履歴に1行書く**（規則番号だけでは
   次に読む人がどの偽陽性を潰したのか分からない）。⚠**O-C は `O-A` の副産物であって在庫ではない**＝
   **単独では着手できない**（`O-A` に新しい findings が入って初めて動く）。
 - 🔑**計器が指す場所と finding が一致することがある**＝`WX15-001-E1` は `census:wiring` の

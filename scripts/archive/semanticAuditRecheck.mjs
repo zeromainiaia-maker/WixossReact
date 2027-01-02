@@ -35,8 +35,8 @@ const MIN = Number(argv.find(a => /^\d+$/.test(a)) ?? 7);
 
 // 逆翻訳（1効果1行）
 const dec = new Map();
-for (const f of fs.readdirSync(path.join(ROOT, 'docs')).filter(n => /^decompile_sheet\d+\.txt$/.test(n))) {
-  for (const line of fs.readFileSync(path.join(ROOT, 'docs', f), 'utf-8').split('\n')) {
+for (const f of fs.readdirSync(path.join(ROOT, 'docs/decompile')).filter(n => /^decompile_sheet\d+\.txt$/.test(n))) {
+  for (const line of fs.readFileSync(path.join(ROOT, 'docs/decompile', f), 'utf-8').split('\n')) {
     const m = line.match(/^  ([A-Za-z0-9][A-Za-z0-9._-]*): (.*)$/);
     if (m && !dec.has(m[1])) dec.set(m[1], m[2]);
   }

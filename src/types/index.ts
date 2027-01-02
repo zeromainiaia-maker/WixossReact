@@ -3016,7 +3016,7 @@ export interface BattleStateRow {
   /**
    * 🆕**盤面の通し番号**（2026-09-23「何手目に戻る」）＝**DB のトリガーが更新のたびに +1 する**
    * （ログだけの更新では進まない）。同じ番号の行が `battle_snapshots` に写っている。
-   * ⚠**SQL（`docs/SQL_REWIND.md`）を流す前は列が無い**＝`undefined` で来る（機能は自動で隠れる）。
+   * ⚠**SQL（`docs/sql/SQL_REWIND.md`）を流す前は列が無い**＝`undefined` で来る（機能は自動で隠れる）。
    */
   move_no?: number;
   /** 🆕**「手を戻す」の申請**（相手の同意を取るための共有スロット）。判定は `screens/battle/rewind.ts`。 */

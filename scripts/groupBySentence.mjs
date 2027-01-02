@@ -7,20 +7,20 @@
  * 効果本体のキー化: マーカー【…】・タイミング(…)・コスト〈…〉・先頭の「：」を除去し、
  * カード名《…》・種族＜…＞・数字をマスクする(= 効果の「型」だけ残す)。
  *
- * 出力: docs/grouped_sentence_<sheet>.txt （人間が開いて使う／コンテキストには載せない）
+ * 出力: docs/decompile/grouped_sentence_<sheet>.txt （人間が開いて使う／コンテキストには載せない）
  * 使い方: node scripts/groupBySentence.mjs [入力decompile] [出力txt]
  */
 import { readFileSync, writeFileSync, readdirSync } from 'fs';
 import { join } from 'path';
 
-const arg1 = process.argv[2] ?? 'docs/decompile_sheet1.txt';
-// --all: docs/decompile_sheet*.txt を全シート結合して横断分析（系統が弾をまたいでも束ねる）
+const arg1 = process.argv[2] ?? 'docs/decompile/decompile_sheet1.txt';
+// --all: docs/decompile/decompile_sheet*.txt を全シート結合して横断分析（系統が弾をまたいでも束ねる）
 const allMode = arg1 === '--all';
-const inPath = allMode ? 'docs/decompile_sheet*.txt(全シート)' : arg1;
-const outPath = process.argv[3] ?? (allMode ? 'docs/grouped_sentence_all.txt' : 'docs/grouped_sentence_sheet1.txt');
+const inPath = allMode ? 'docs/decompile/decompile_sheet*.txt(全シート)' : arg1;
+const outPath = process.argv[3] ?? (allMode ? 'docs/decompile/grouped_sentence_all.txt' : 'docs/decompile/grouped_sentence_sheet1.txt');
 const text = allMode
-  ? readdirSync('docs').filter(f => /^decompile_sheet\d+\.txt$/.test(f))
-      .map(f => readFileSync(join('docs', f), 'utf-8')).join('\n')
+  ? readdirSync('docs/decompile').filter(f => /^decompile_sheet\d+\.txt$/.test(f))
+      .map(f => readFileSync(join('docs/decompile', f), 'utf-8')).join('\n')
   : readFileSync(arg1, 'utf-8');
 
 // UTF-16 混入検出（PowerShell の > で decompile シートを書くと UTF-16LE になり下流が静かに壊れる）

@@ -11,7 +11,7 @@
  *   npx tsx scripts/decompileEffects.ts WX12-024 WX20-055      # 指定カード
  *   npx tsx scripts/decompileEffects.ts --manual               # manualEffects 登録カードのみ
  *   npx tsx scripts/decompileEffects.ts --grep ゲート          # 原文に語を含むカード
- *   npx tsx scripts/decompileEffects.ts --sheets               # 全シートを docs/decompile_sheet<N>.txt へ直接書き出し
+ *   npx tsx scripts/decompileEffects.ts --sheets               # 全シートを docs/decompile/decompile_sheet<N>.txt へ直接書き出し
  *     （UTF-8 でファイル直書き＝シェルの > を使わない。PowerShell の > が UTF-16 を書いて
  *       下流の genReviewRepr/groupSimilar/groupBySentence を壊す事故を構造的に防ぐ。
  *       下流までまとめて回すなら npm run regen）
@@ -76,7 +76,7 @@ for (const f of ['effects_WX.json', 'effects_WXDi.json', 'effects_WX24_26.json',
 // ── STUBS.md から STUB id → 説明 マップを構築（逆翻訳で id ではなく説明文を出すため）──
 const stubDescMap = new Map<string, string>();
 {
-  const p = join(root, 'docs/STUBS.md');
+  const p = join(root, 'docs/generated/STUBS.md');
   if (existsSync(p)) {
     for (const line of readFileSync(p, 'utf-8').split('\n')) {
       // 表の行: | `STUB_ID` | 件数 | カード数 | 代表カード | 説明 |
@@ -123,7 +123,7 @@ let currentEffectIsContinuous = false;
 // 原文の該当付与文へ期間句（ターン終了時まで／次の相手のターン終了時まで）があれば注記を復元する。
 // 原文をカードの「。／改行」区切り文に分け、付与を表すアンカー（例：【ダブルクラッシュ】…得る、能力を失い）を含む文に
 // 限って期間句を探すため、同カードの別効果の期間句を誤って流用しない（文スコープ＋本文/バーストスコープ）。engine/JSON 不変。
-// 母集団＝docs/_duration_lead_population.txt（抽出 scripts/archive/extractDurationLeadPopulation.mjs）。
+// 母集団＝docs/archive/_duration_lead_population.txt（抽出 scripts/archive/extractDurationLeadPopulation.mjs）。
 function restoreLeadDuration(anchor: RegExp): string {
   const scope = currentEffectText || currentCardText;
   for (const sent of scope.split(/[。\n]/)) {
@@ -7817,13 +7817,13 @@ function sheetTargets(n: string): string[] {
 
 const args = process.argv.slice(2);
 
-// --sheets: 全シートを docs/decompile_sheet<N>.txt へ UTF-8 直書き（シェルのリダイレクト不要）
+// --sheets: 全シートを docs/decompile/decompile_sheet<N>.txt へ UTF-8 直書き（シェルのリダイレクト不要）
 if (args[0] === '--sheets') {
   const nums = legacySheetNumbers().map(String);
   for (const n of nums) {
     const t = sheetTargets(n);
-    writeFileSync(join(root, 'docs', `decompile_sheet${n}.txt`), renderCards(t), 'utf-8');
-    console.log(`docs/decompile_sheet${n}.txt … ${t.length}枚`);
+    writeFileSync(join(root, 'docs', 'decompile', `decompile_sheet${n}.txt`), renderCards(t), 'utf-8');
+    console.log(`docs/decompile/decompile_sheet${n}.txt … ${t.length}枚`);
   }
   console.log(`全${nums.length}シート再生成（UTF-8直書き）。下流は npm run regen が一括で回す。`);
   process.exit(0);

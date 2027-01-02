@@ -26,24 +26,25 @@ WixossカードゲームのReactクローン実装。
 - `npm run golden` — DSLアクション型＋C1トリガー収集の結果を assert（現状 123/123 PASS）
 - `npm run fuzz` — 乱択 自己対戦ファズ＝進化盤面で効果連鎖し相互作用/複製バグ検出（現状 全0・シード再現可）
 - `npm run census` — 語彙センサス＝過剰効果/幻覚の両方向計器（高シグナル1872ベースライン・超過で exit 1）。消化は `npm run census:clusters`（文型クラスタ表）→parser規則→`npm run build:effects`→`node scripts/heldReview.mjs` 一括採用（手順は PLAN.md §5c・§4「次の一手」）
-- **`npm run census:timing`** — **timing 語彙センサス（2026-07-12新設）＝「【自】なのに timing 判定が全て外れて `ON_PLAY`（＝場に出たとき）へフォールバックした効果」**を原文トリガー句でクラスタリング（`docs/_timing_census.txt`）。**engine に収集関数があるのに parser がその timing を生成していない穴**を炙り出す計器＝上位クラスタは parser に regex 1本足すだけで直ることが多い（PLAN §3 Opusタスク16）。ゲートではない（exit 0）
+- **`npm run census:timing`** — **timing 語彙センサス（2026-07-12新設）＝「【自】なのに timing 判定が全て外れて `ON_PLAY`（＝場に出たとき）へフォールバックした効果」**を原文トリガー句でクラスタリング（`docs/generated/_timing_census.txt`）。**engine に収集関数があるのに parser がその timing を生成していない穴**を炙り出す計器＝上位クラスタは parser に regex 1本足すだけで直ることが多い（PLAN §3 Opusタスク16）。ゲートではない（exit 0）
 - **engine / BattleScreen / decompiler を触ったら（C・D・Stage2）上記 smoke・golden・fuzz を必ず回す**（数秒）。バグを golden に1件足してから直すと回帰を防げる。
 - **CI（`.github/workflows/ci.yml`）が push/PR(master) で typecheck・lint・golden・smoke・fuzz を自動実行**＝回し忘れても素通りしない。ローカルで先に回して緑にしてから push する。
 
 ## ドキュメント配置ルール
 - **メモ・ノート・引き継ぎ（HANDOFF）・調査記録などの .md は必ず `docs/` にまとめる**。プロジェクトルートに散らばせない。
 - ルート直下に置いてよいのは定位置が規約で決まっているものだけ：`AGENTS.md` / `README.md` / `.github/pull_request_template.md`
+- 🆕🔴**`docs/` はフォルダ分け（2027-01-03・案内は `docs/README.md`）**＝直下は `PLAN`・`LESSONS`・`DESIGN`・`RULES`・`BUGFIXES` だけ。`lists/`（ユーザーが手で書く正本）・`cpu/`・`cards/`・`guides/`（手順書）・`sql/`・`history/`（過去の記録）・`archive/`（更新しない）・`generated/`（計器の出力）・`decompile/`（逆翻訳）。新しいファイルは直下に足さず、このどれかへ入れる。
 - 現状の `docs/` の主要ファイル：
   - **`PLAN.md` — 開発計画の唯一の正（旧 P1_PLAN.md/ROADMAP.md/TODO.md を2026-07-03に統合）。全体像・DoD・3人バトン式の現在地・フェーズ別残作業をすべて1本に集約。§4「現在地とバトン」に次の一手。cold startはまずこれ。§4 進捗サマリは**直近1件だけ**を置く入れ替え式（運用ルールは §4 冒頭）**
-  - **`PLAN_PROGRESS.md` — PLAN §4 から追い出した過去のセッション要約の倉庫（新しい順）。作業ごとに PLAN §4 の旧要約をここの先頭へ移す**
-  - **`PLAN_DETAIL.md` — PLAN から追い出した消化済みバッチ・完了項目の詳細台帳（2026-07-07新設）。完了項目の詳細はここへ移し、PLAN には1行✅サマリだけ残す（PLAN を「生きている worklist」だけに保つ）**
+  - **`history/PLAN_PROGRESS.md` — PLAN §4 から追い出した過去のセッション要約の倉庫（新しい順）。作業ごとに PLAN §4 の旧要約をここの先頭へ移す**
+  - **`history/PLAN_DETAIL.md` — PLAN から追い出した消化済みバッチ・完了項目の詳細台帳（2026-07-07新設）。完了項目の詳細はここへ移し、PLAN には1行✅サマリだけ残す（PLAN を「生きている worklist」だけに保つ）**
   - **`DESIGN.md` — 設計方針・開発ルール（まずこれを読む）**
   - **`BUGFIXES.md` — バグ修正記録（新しいものを上に追記）**
-  - **`BEHAVIOR_AUDIT.md` — 挙動トレース監査（原文照合の主軸・§5c census文型バッチと並行の主作業）。engine実行結果（盤面差分＋ログ）を原文と目視照合。LLM不使用・決定論**
-  - `SEMANTIC_AUDIT.md` — （旧・主軸から外した）LLM意味比較。補完的発見器として継続利用（worklistは PLAN.md §6.2）
-  - `STUBS.md` — 全STUBの一覧と実装状況（`node scripts/genStubsMd.mjs` で再生成。手編集しない）
-  - `TokenCallers.md` — トークン↔呼び出し元の対応表
-  - `effects-json-guide.md` — effects JSONの表現語彙・ガイド
+  - **`guides/BEHAVIOR_AUDIT.md` — 挙動トレース監査（原文照合の主軸・§5c census文型バッチと並行の主作業）。engine実行結果（盤面差分＋ログ）を原文と目視照合。LLM不使用・決定論**
+  - `guides/SEMANTIC_AUDIT.md` — （旧・主軸から外した）LLM意味比較。補完的発見器として継続利用（worklistは PLAN.md §6.2）
+  - `generated/STUBS.md` — 全STUBの一覧と実装状況（`node scripts/genStubsMd.mjs` で再生成。手編集しない）
+  - `cards/TokenCallers.md` — トークン↔呼び出し元の対応表
+  - `guides/effects-json-guide.md` — effects JSONの表現語彙・ガイド
 - 引き継ぎ（HANDOFF）は廃止。残作業・設計判断は `PLAN.md`、修正記録は `BUGFIXES.md` に集約する。
 
 ## 定型ワークフローはスキルで（2026-07-07新設）

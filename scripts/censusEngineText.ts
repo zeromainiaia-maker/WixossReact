@@ -1,5 +1,5 @@
 // engine 全文 regex センサス（§5.3 `O-60`・2026-08-26新設）
-//   実行: npx tsx scripts/censusEngineText.ts            （明細 docs/_census_enginetext.txt）
+//   実行: npx tsx scripts/censusEngineText.ts            （明細 docs/generated/_census_enginetext.txt）
 //         npx tsx scripts/censusEngineText.ts --id X[,Y,…] （1〜N ハンドラの完全内訳＝原文と regex の当たり外れ）
 //
 // ねらい＝**engine が「カード全文（EffectText / BurstText）」を regex で読んで意味を決めている箇所**を
@@ -559,9 +559,9 @@ for (const h of ranked) {
 out += `\n## B群（他カードの属性判定＝正当寄り）\n`;
 for (const r of rows.filter(x => x.cls === 'OTHER_CARD')) out += `  ${r.file}:${r.line} <${r.handler}> ${r.snippet}\n`;
 
-writeFileSync(join(root, 'docs/_census_enginetext.txt'), out, 'utf-8');
+writeFileSync(join(root, 'docs/generated/_census_enginetext.txt'), out, 'utf-8');
 
-console.log(`[census:enginetext] A🔴 SELF_TEXT ${nSelf}行 / ${handlers.size}ハンドラ・B ${nOther}行・C ${nComment}行（明細 docs/_census_enginetext.txt）`);
+console.log(`[census:enginetext] A🔴 SELF_TEXT ${nSelf}行 / ${handlers.size}ハンドラ・B ${nOther}行・C ${nComment}行（明細 docs/generated/_census_enginetext.txt）`);
 console.log(`[census:enginetext] ID門→宣言元原文の較正規則: ${gateSelectedSelfRows.length}行に命中`);
 for (const r of gateSelectedSelfRows) console.log(`  ${r.file}:${r.line} <= ${r.ids.join('|')}`);
 console.log(`[census:enginetext] 行単位 miss 規則: ${rowMeasures.length}行 / 門つき ${rowMeasures.filter(r => r.row.gates.size > 0).length}行 / live ${rowMeasures.filter(r => r.cards.length > 0).length}行に適用`);

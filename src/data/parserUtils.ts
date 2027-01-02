@@ -101,7 +101,7 @@ export function toHalf(s: string): string {
  *   `《…（…）…》` は4名・**参照8効果**で、**8効果すべて**が欠落＝live の `cardName` が
  *   `"鰐渕アカリ"`／`"プリンセス・ジール"` になっていた。`matchesFilter` は `includes` の部分一致なので
  *   **括弧違いの別カード（`鰐渕アカリ`＝`WXDi-CP02-098`／`プリンセス・ジール(サークルオブライフ)`）にも当たる**。
- * 🔴**`docs/_effect_srctext.json` にも同じ欠落が出ていた**＝原文コーパス照合（PLAN §2.6 ②）の死角だった。
+ * 🔴**`docs/generated/_effect_srctext.json` にも同じ欠落が出ていた**＝原文コーパス照合（PLAN §2.6 ②）の死角だった。
  *
  * ⚠**カード名の括弧は効果文が全角 `（）`・Name 列が半角 `()`**（Name 列の全角は実測 0 / 半角 56）。
  *   照合できるよう `normalizeCardNameParens` で半角へ寄せる。

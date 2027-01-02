@@ -4,10 +4,10 @@
 > **Claude が指示書を書く前に必ず最初に読む**運用ドキュメント。
 > 内容はすべて**実セッションで起きた事故と、対策として効果が確認された指示**に基づく。一般論は書かない。
 >
-> **過去の実績表・事故の全文・起動法の変遷は [CODEX_LOG.md](./CODEX_LOG.md) に分離した。**
+> **過去の実績表・事故の全文・起動法の変遷は [CODEX_LOG.md](../history/CODEX_LOG.md) に分離した。**
 > ここは「**次のバッチを投げるために読むもの**」だけを置く。**新しい知見が出たら §5 か §8 に追記し、古くなった記録は LOG へ移す。**
 
-関連：作業計画は [PLAN.md](./PLAN.md)、修正記録は [BUGFIXES.md](./BUGFIXES.md)。
+関連：作業計画は [PLAN.md](../PLAN.md)、修正記録は [BUGFIXES.md](../BUGFIXES.md)。
 
 ---
 
@@ -31,7 +31,7 @@
 `[projects.'c:\users\zerom\wixossreact']` が `trust_level = "trusted"` になっている先。
 ⚠**2026-08-27 に書かれた `C:/Users/zerom/source/WixossReact` は現在は存在しない**（`ls` で不在を確認済み・
 config にも `source` を含む projects エントリは無い）。**この行は3回書き換わっている。**
-⚠**投入のたびに `-C` のパスを実測で確認する**（この行は過去に2回書き換わっている＝[CODEX_LOG.md](./CODEX_LOG.md) §B）。
+⚠**投入のたびに `-C` のパスを実測で確認する**（この行は過去に2回書き換わっている＝[CODEX_LOG.md](../history/CODEX_LOG.md) §B）。
 
 ```bash
 CODEX_HOME=/c/Users/zerom/.codex-work codex exec -C "C:/Users/zerom/WixossReact" -c model_reasoning_effort="high" -o "<scratchpad>/codex_bNN_last.md" - < "<scratchpad>/codex_bNN.md" > "<scratchpad>/codex_bNN.log" 2>&1
@@ -80,7 +80,7 @@ CODEX_HOME=/c/Users/zerom/.codex-work codex exec -C "C:/Users/zerom/WixossReact"
 `HEAD` を使うと自分のコミットと比較して**差分ゼロに見える**。
 
 > 🔴 **2026-08-26 続き675 実測＝自動コミットフックは復活している。** codex の完走とほぼ同時に
-> `auto: docs/BUGFIXES.md, docs/_census_stubs.txt, … (+13)` というコミットが**16ファイルを勝手に確定した**
+> `auto: docs/BUGFIXES.md, docs/generated/_census_stubs.txt, … (+13)` というコミットが**16ファイルを勝手に確定した**
 > （`e6490075c`・codex 終了の1分後）。**未検証の作業がコミット済みで着地する**ので、
 > **検証は必ず `git show <投入前の baseline SHA>:path` と比較する**（`HEAD` は自分のコミットになっている）。
 > ⚠**「作業ツリーが汚れているか」で codex の変更を追ってはいけない**＝フックが先に掃除してしまい `git status` は空に見える。
@@ -100,8 +100,8 @@ CODEX_HOME=/c/Users/zerom/.codex-work codex exec -C "C:/Users/zerom/WixossReact"
 **PLAN の残件数は3回連続で古かった**（続き207・209・211）。必ず数え直す。
 
 ```bash
-npm run build:effects          # docs/_partial_report.txt を再生成
-head -8 docs/_partial_report.txt
+npm run build:effects          # docs/generated/_partial_report.txt を再生成
+head -8 docs/generated/_partial_report.txt
 npm run census:timing          # timing 系なら
 ```
 
@@ -159,7 +159,7 @@ node scripts/groupSimilar.mjs --all   # 同型★
 
 ## 禁止事項
 - commit も push もしない
-- docs/PLAN.md と docs/PLAN_PROGRESS.md を編集しない（＝簿記をしない）。BUGFIXES.md への追記は可
+- docs/PLAN.md と docs/history/PLAN_PROGRESS.md を編集しない（＝簿記をしない）。BUGFIXES.md への追記は可
 - スコープ外に手を出さない
 - 「全部直した」ことを優先しない。確実に正しい分だけ採用する方が価値が高い
 
@@ -189,14 +189,14 @@ node scripts/groupSimilar.mjs --all   # 同型★
 **そのまま流用してよい。** 指示書の「⚠️ ガードレール」節へ、該当するものを番号ごと貼る。
 
 - **`#` は既存 ID**＝BUGFIXES.md 等から `§5-5` の形で多数参照されている。**採番は絶対に変えない**（並べ替えは可）。
-- **「なぜ入っているか」の全文は [CODEX_LOG.md §C](./CODEX_LOG.md)**。右列は出典アンカーだけ。⚠**理由を消すと、次に誰かが「意味が分からないから」と外す。**
+- **「なぜ入っているか」の全文は [CODEX_LOG.md §C](../history/CODEX_LOG.md)**。右列は出典アンカーだけ。⚠**理由を消すと、次に誰かが「意味が分からないから」と外す。**
 
 ### A. 母集団の数え方（指示書を書く前 ＝ §3-3 / §3-4 の具体形）
 
 | # | ガードレール | 事故 |
 |---|---|---|
 | 3-3′ | **母集団は「JSON にその語彙があるか」ではなく『engine の消費地点まで見て』数える**＝その形を先に食う慣例エンコードが無いかを executor の分岐で確かめる | 続き603＝998効果と記録されていたが実害は29。969 は慣例エンコードが既に守っていた |
-| 3-3″ | **母集団は `docs/_effect_srctext.json` ではなく CSV 原文（`public/data/CardData_Sheet*.csv`）で数える**。srctext は parser 前処理後＝「括弧が落ちる」系のバグは既に消えている | 続き604＝括弧脱落が srctext 8件・CSV 97件で1桁違った |
+| 3-3″ | **母集団は `docs/generated/_effect_srctext.json` ではなく CSV 原文（`public/data/CardData_Sheet*.csv`）で数える**。srctext は parser 前処理後＝「括弧が落ちる」系のバグは既に消えている | 続き604＝括弧脱落が srctext 8件・CSV 97件で1桁違った |
 | 3-3‴ | **キーワード文字列を「完全一致」で数えない**＝前方一致（`kw === name` または `kw.startsWith(name + ":")`）で数える。既に正しい形／旧形式が「未対応」に見える | 続き604・605＝2バッチ連続で同じミス。どちらも Codex が実コードで訂正 |
 | 3-3⁗ | **「その機構は無い」と決めつける前に timing 別・軸別の類似フィールドを全部探す**。同じ限定が timing ごとに別名で実装されていることがある。⚠**見つけたら fail 方向（open/closed）まで確認する** | 続き607＝`*SourceStory` が4本あり、落ち方が3種類で直し方も別だった |
 | 3-3⁵ | **原文の「括弧内ルール説明」を能力として数えない** | 続き610＝指示書の「33能力」が実測31（Codex が訂正） |
@@ -320,7 +320,7 @@ node scripts/groupSimilar.mjs --all        # 同型★0
 node -e "…全 effects_*.json を <baseline> と比較して変更カードを列挙…"
 
 # 3. held バケットの集合/枚数 diff
-git show <baseline>:docs/_held_review.txt > $TEMP/h.txt
+git show <baseline>:docs/generated/_held_review.txt > $TEMP/h.txt
 #    バケット別枚数を比較。新規増があれば中身を確認
 
 # 4. lint の増減（ベースラインの warning 数と比較）
@@ -359,7 +359,7 @@ SKIP_BUILD=0 node scripts/verifyBattleDrive.mjs <シナリオID>
 
 ## 8. Codex の傾向（投げる前に思い出すこと）
 
-**過去バッチの実績表は [CODEX_LOG.md §A](./CODEX_LOG.md) に全件ある**（64バッチ）。ここは**直近9バッチ**と、そこから読み取れる傾向だけ。
+**過去バッチの実績表は [CODEX_LOG.md §A](../history/CODEX_LOG.md) に全件ある**（64バッチ）。ここは**直近9バッチ**と、そこから読み取れる傾向だけ。
 
 | 続き | タスク | 採用/対象 | golden | census | Codex の申告品質 |
 |---|---|---|---|---|---|
@@ -377,9 +377,9 @@ SKIP_BUILD=0 node scripts/verifyBattleDrive.mjs <シナリオID>
 
 | 213 | legacy catch-all STUB 2本（`TRADE_BANISH_SELF_SIGNI` / `TARGET_AND_DISCARD_HAND`）の残14効果 | 8/9（A9据置・B群5件は調査のみ） | 3592→3601 | 0維持 | **差し戻し0・是正1（検証側の追加採用）。** ⭐**申告と実体のズレ0**＝per-effect diff 8件・legacy STUB 14→6・B群と A9 の `JSON.stringify` 完全一致まで全部一致。⭐**据置が的確**＝`WX25-CP1-092-E1`（対象数比例のエナ支払い）を「現行 `OptionalCostSpec` で表せない」と実コードで示し、固定 count 化（＝過少請求）をしなかった。⭐**スコープ外波及を自分で2回止めた**（fresh diff で検出）。🔴**弱点＝スコープを守るためにカード名を regex へ焼き込んだ**＝`《幻水　コノハケロ》` を直書きして兄弟 `WXK05-072-E2` を除外した（§5-5c / 5c′ 違反）。**除外された兄弟は同じ文型で、しかも直すべき同型**（live は `OPTIONAL_COST{costText}` の生文字列止まり＝engine は読まず**コストが無料**）。⇒ 検証側が一般化して追加採用（live 8→9効果・golden +1・反転確認済み）。🔑**指示書に「§5-11（一般化しない）」と「§5-5c（カード固有の本文を埋め込まない）」を両方書くと、Codex は前者を優先してカード名を焼き込む。**⇒ **次からは「スコープ外へ波及したら、その効果も原文照合してバッチに入れてよい（＝5c′ の道 (a)）」と明記する。**⭐**Claude 側の投入前実測が2バッチ分の無駄を防いだ**＝当初有力だった「アイコン修飾の filter 配線漏れ」は**別綴り**（`hasIcon:"ライズ"` / `keyword:'レイヤー'`）を数えると miss 34→4・10→7・4→1 に潰れ、しかも `hasTrapAbility` は消費地点が1本だけの死フラグだった（→§5 `3-3‴`／`3-4‴` の再発）。 |
 
-| 215 | triage 済み実装キュー（一点物の集合・A群8／B群3／C群3） | 8/8（A群は全採用。B群3・C群3は未着手のまま停止） | 3605→3607（検証側 +2） | 0維持 | 🔴**`.codex-work` の利用上限で停止**＝**A群8効果の実装を完了した直後**、golden もゲートも `-o` も書けずに exit 1（落ち方②）。**破棄せず引き継いで検証以降を Claude が完走**（memory の codex-fallback-order どおり）。⭐**実装の質は高い**＝per-effect diff 8件ちょうど、C群3効果と B群3効果は `JSON.stringify` 完全一致、**新しく使った2キー（`targetsTriggerSource` / `handOrEnergy`）とも受け皿が実在**（検証側が `execAddToField:3987` と `effectExecutor.ts:7678`/`:10963` で追認）。⭐**指示書の訂正2件をそのまま守った**（`hasTrapAbility` を使わず `hasIcon:'トラップ'`／`hasRiseIcon` を1効果だけ）。🔴**検証で是正1件＝逆翻訳の描画漏れ**＝`WX13-019-E1` の `triggerFilter.excludeResona` が**逆翻訳に1文字も出ない**（`ON_OPP_LIFE_CRASHED`×`any_ally` のラベル生成が `filterJa` を通さず色とクラスだけを手組み）。**第214の `levelLtOwnLrig` と同型**＝**新しい限定を足したら逆翻訳に出るかを必ず確かめる**（§5-14 の後半に明記済みだが、`triggerFilter` 側は盲点だった）。⇒ **次からは指示書の不変条件に「採用した限定が `docs/decompile_sheet*.txt` に文字列として現れること」を入れる**（今回入れていたが `filterJa` を通さない手組みラベルは検出できなかった）。⚠**Claude 側の学び**＝投入前実測で **`O-271` が11日前に実装済み**と判明（索引の消し忘れ）。**§3-1 は自分が数日前に書いた索引にも効く。** |
-| 256 | §5.3 索引A `O-299` 残18＝離場置換「代わりに」の全件 triage ＋ 既存軸への配線 | 2/2（(b) だけ実装。(a) 8 は据置＋golden 固定、(c) 8 は理由つき見送り） | 3918→3922（検証側 +1） | 1維持 | **完走・差し戻し0・是正2。** ⭐**指示書を「件数ではなく triage 表」に振ったのが効いた**＝「実装が0件でもこの表だけで価値がある」と書いたら、18件すべてに **engine の消費地点（file:line）付きの (a)/(b)/(c) 判定**が返り、**残8が「全部ひとつの機構待ち（バトル経路にしか無い置換処理の持ち上げ）」に収束**した＝次バッチの設計がそのまま出た。⭐**カード番号の焼き込みを自分から撤去した**＝`repairSemanticBatch247` の effectId 専用 `isUp` パッチを消し、`アップ状態の` を読む文型規則へ一般化（§5-5c）。⭐**申告と実体のズレ0**（per-effect diff ちょうど4件・held 9→2・ratchet 較正なし）。⭐**golden が §5-21 の対照つき**（victim をダウン↔アップ／下敷き1枚↔2枚に戻す往復）で、**(a) の2件にも回帰トリップワイヤを張った**。🔴**是正2件＝どちらも「engine は正しいが逆翻訳が嘘をつく」型**（報告項目6 は「0件」だった）＝①**足したばかりの `minUnderCards` が逆翻訳から丸ごと落ちていた**（「下にカードが3枚以上ある」が出ない）②`BANISH_SUBSTITUTE{powerReduction}` が「がバニッシュされる場合」と**原文より狭く**出ていた。🔑**第214／第215と3回連続で同じ弱点**＝**新しい限定を足したら逆翻訳に出るかを確かめる**。⇒ **指示書に書くだけでは足りない**（今回も書いてあった）＝**「payload に足したキー名を1つずつ挙げ、`docs/decompile_sheet*.txt` から grep した結果を報告に貼れ」**まで具体化する。 |
-| 257 | §5.3 索引A `O-300`＝`GRANT_LRIG_ABILITY` が原文の対象レベル資格を落とす（**既定 `~/.codex` へ投入**） | 8/8（(b) は全採用。(a) 12 は理由つき据置・(c) 0） | 3923→3925 | 1維持 | **完走・差し戻し0・是正0**（本表で初）。⭐🔥**3回連続で外していた §5-14 を初めて満たした**＝報告の必須項目を「確認せよ」から**「足したキー名 → `docs/decompile_sheet*.txt` から grep した実際の行を貼れ」**に変えたところ、**8件すべての実行が提出され1件も落ちなかった**。⇒ **一般形＝「確認せよ」は守られない。「証拠を提出せよ」は守られる。** ⭐**Claude の受け皿ヒントを1件訂正**＝指示書が挙げた `LRIG_LEVEL{allFieldLrigs:true}` は `execUtils.ts:2710` で**`.every()`＝全ルリグが満たす判定であって存在判定ではない**と実コードで示し、使わなかった。⭐**文書化済みの決定に従った**＝`eq 3` ではなく `gte 3` は `manualEffects.ts` に理由つきで先に書かれていた。⭐**`src/engine/` を1行も触らず `effectParser.ts` 23行で閉じた**＝既存 `condition` / `LRIG_LEVEL` / `canUseArtsCondition` への配線のみ。per-effect diff ちょうど8件・held 2→1・ratchet 較正なし。⭐**自主申告1件**＝`WX24-P3-005-E1` の付与期限を原文どおりへ訂正。⭐**共有 POOL を進めるテスト追加を自分で検出して直した**（`withSavedCursor`）。🔑**Claude 側の学び**＝**登録票の stale が3点**（行番号／真因の切り口／母集団の実効）。**特に「対象を選ばない」という真因の切り口が誤り**で、実害は「対象のフィルタが落ちる」側だけだった＝**訂正して投げなければ「対象選択 UI を作る」方向に丸ごと外れていた。** |
+| 215 | triage 済み実装キュー（一点物の集合・A群8／B群3／C群3） | 8/8（A群は全採用。B群3・C群3は未着手のまま停止） | 3605→3607（検証側 +2） | 0維持 | 🔴**`.codex-work` の利用上限で停止**＝**A群8効果の実装を完了した直後**、golden もゲートも `-o` も書けずに exit 1（落ち方②）。**破棄せず引き継いで検証以降を Claude が完走**（memory の codex-fallback-order どおり）。⭐**実装の質は高い**＝per-effect diff 8件ちょうど、C群3効果と B群3効果は `JSON.stringify` 完全一致、**新しく使った2キー（`targetsTriggerSource` / `handOrEnergy`）とも受け皿が実在**（検証側が `execAddToField:3987` と `effectExecutor.ts:7678`/`:10963` で追認）。⭐**指示書の訂正2件をそのまま守った**（`hasTrapAbility` を使わず `hasIcon:'トラップ'`／`hasRiseIcon` を1効果だけ）。🔴**検証で是正1件＝逆翻訳の描画漏れ**＝`WX13-019-E1` の `triggerFilter.excludeResona` が**逆翻訳に1文字も出ない**（`ON_OPP_LIFE_CRASHED`×`any_ally` のラベル生成が `filterJa` を通さず色とクラスだけを手組み）。**第214の `levelLtOwnLrig` と同型**＝**新しい限定を足したら逆翻訳に出るかを必ず確かめる**（§5-14 の後半に明記済みだが、`triggerFilter` 側は盲点だった）。⇒ **次からは指示書の不変条件に「採用した限定が `docs/decompile/decompile_sheet*.txt` に文字列として現れること」を入れる**（今回入れていたが `filterJa` を通さない手組みラベルは検出できなかった）。⚠**Claude 側の学び**＝投入前実測で **`O-271` が11日前に実装済み**と判明（索引の消し忘れ）。**§3-1 は自分が数日前に書いた索引にも効く。** |
+| 256 | §5.3 索引A `O-299` 残18＝離場置換「代わりに」の全件 triage ＋ 既存軸への配線 | 2/2（(b) だけ実装。(a) 8 は据置＋golden 固定、(c) 8 は理由つき見送り） | 3918→3922（検証側 +1） | 1維持 | **完走・差し戻し0・是正2。** ⭐**指示書を「件数ではなく triage 表」に振ったのが効いた**＝「実装が0件でもこの表だけで価値がある」と書いたら、18件すべてに **engine の消費地点（file:line）付きの (a)/(b)/(c) 判定**が返り、**残8が「全部ひとつの機構待ち（バトル経路にしか無い置換処理の持ち上げ）」に収束**した＝次バッチの設計がそのまま出た。⭐**カード番号の焼き込みを自分から撤去した**＝`repairSemanticBatch247` の effectId 専用 `isUp` パッチを消し、`アップ状態の` を読む文型規則へ一般化（§5-5c）。⭐**申告と実体のズレ0**（per-effect diff ちょうど4件・held 9→2・ratchet 較正なし）。⭐**golden が §5-21 の対照つき**（victim をダウン↔アップ／下敷き1枚↔2枚に戻す往復）で、**(a) の2件にも回帰トリップワイヤを張った**。🔴**是正2件＝どちらも「engine は正しいが逆翻訳が嘘をつく」型**（報告項目6 は「0件」だった）＝①**足したばかりの `minUnderCards` が逆翻訳から丸ごと落ちていた**（「下にカードが3枚以上ある」が出ない）②`BANISH_SUBSTITUTE{powerReduction}` が「がバニッシュされる場合」と**原文より狭く**出ていた。🔑**第214／第215と3回連続で同じ弱点**＝**新しい限定を足したら逆翻訳に出るかを確かめる**。⇒ **指示書に書くだけでは足りない**（今回も書いてあった）＝**「payload に足したキー名を1つずつ挙げ、`docs/decompile/decompile_sheet*.txt` から grep した結果を報告に貼れ」**まで具体化する。 |
+| 257 | §5.3 索引A `O-300`＝`GRANT_LRIG_ABILITY` が原文の対象レベル資格を落とす（**既定 `~/.codex` へ投入**） | 8/8（(b) は全採用。(a) 12 は理由つき据置・(c) 0） | 3923→3925 | 1維持 | **完走・差し戻し0・是正0**（本表で初）。⭐🔥**3回連続で外していた §5-14 を初めて満たした**＝報告の必須項目を「確認せよ」から**「足したキー名 → `docs/decompile/decompile_sheet*.txt` から grep した実際の行を貼れ」**に変えたところ、**8件すべての実行が提出され1件も落ちなかった**。⇒ **一般形＝「確認せよ」は守られない。「証拠を提出せよ」は守られる。** ⭐**Claude の受け皿ヒントを1件訂正**＝指示書が挙げた `LRIG_LEVEL{allFieldLrigs:true}` は `execUtils.ts:2710` で**`.every()`＝全ルリグが満たす判定であって存在判定ではない**と実コードで示し、使わなかった。⭐**文書化済みの決定に従った**＝`eq 3` ではなく `gte 3` は `manualEffects.ts` に理由つきで先に書かれていた。⭐**`src/engine/` を1行も触らず `effectParser.ts` 23行で閉じた**＝既存 `condition` / `LRIG_LEVEL` / `canUseArtsCondition` への配線のみ。per-effect diff ちょうど8件・held 2→1・ratchet 較正なし。⭐**自主申告1件**＝`WX24-P3-005-E1` の付与期限を原文どおりへ訂正。⭐**共有 POOL を進めるテスト追加を自分で検出して直した**（`withSavedCursor`）。🔑**Claude 側の学び**＝**登録票の stale が3点**（行番号／真因の切り口／母集団の実効）。**特に「対象を選ばない」という真因の切り口が誤り**で、実害は「対象のフィルタが落ちる」側だけだった＝**訂正して投げなければ「対象選択 UI を作る」方向に丸ごと外れていた。** |
 
 ### 読み取れる傾向
 
