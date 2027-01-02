@@ -152,6 +152,37 @@ function grantUsable(e: CardEffect, me: PlayerState): boolean {
   return !(cost.down_self && me.field.lrig_down);
 }
 
+/**
+ * 🆕2027-01-02（CP-26）＝**このゲームの間ずっと続く得**（「このゲームの間、あなたは以下の能力を得る」・【リミットアッパー】）の点。
+ * 🔴旧＝能力の形（`game_granted_effects`）で持つものしか数えず、プレイヤーの印（`game_*`）で持つものは0点＝
+ *   コスト0の《スター・ダスト》《ブリザード・ウィング》《一体分身》《マルチ・エンハンス》を一度も使わなかった。
+ * 毎ターン入るものは、このあと2ターンぶんで数える。⚠印を足したらここにも足す。
+ */
+const GAME_TURNS = 2;
+function gameBoonValue(me: PlayerState, policy: CpuPolicy): number {
+  const { hand, energy } = policy.boardWeights;
+  let v = 0;
+  if (me.game_energy_phase_draw) v += hand * GAME_TURNS;
+  if (me.game_main_draw) v += hand * GAME_TURNS;
+  if (me.game_grow_draw) v += hand;
+  if (me.game_turn_end_trash_to_hand) v += hand * GAME_TURNS * me.game_turn_end_trash_to_hand.count;
+  v += (me.game_energy_phase_charge ?? 0) * energy * GAME_TURNS + (me.game_first_grow_energy_charge ?? 0) * energy;
+  v += (me.game_hand_size_bonus ?? 0) * 250;
+  // 守り＝【ガード】の代わりの払い方・手札の【ガード】をバリアに替える【起】。
+  if (me.game_guard_barrier_act) v += 2000;
+  if (me.game_guard_alt_energy_and_guard_card) v += 1500;
+  if (me.game_guard_alt_hand) v += 1000;
+  // 相手の【ガード】に追加の支払いが要る。
+  if (me.game_opp_guard_extra_colorless || me.game_opp_extra_guard_hand_or_colorless) v += 1500;
+  // リミット・色の自由。
+  // 【リミットアッパー】は「ついで」に付く札が多い＝これだけを目当てに1回きりの札を使わない点にする（報告 26dac03b）。
+  if (me.limit_upper_token) v += 300;
+  v += (me.game_grow_phase_limit_plus ?? 0) * 1000 + Math.max(0, me.game_lrig_limit_bonus ?? 0) * 1000;
+  if (me.game_energy_all_multi_ena) v += 1500;
+  if (me.game_assist_grow_under_lrig_sub) v += 800;
+  return v;
+}
+
 function promisesValue(me: PlayerState, c: UnseenCtx, policy: CpuPolicy, active: boolean): number {
   let v = 0;
   for (const d of me.delayed_triggers ?? []) v += actionValue(d.effect, policy) * 0.4;
@@ -186,6 +217,7 @@ function promisesValue(me: PlayerState, c: UnseenCtx, policy: CpuPolicy, active:
     v += g.kind === 'power' ? Math.max(-4000, Math.min(4000, g.delta * 0.3)) : 1500;
   v += ((me.field_keyword_grants_next_turn?.length ?? 0) + (me.field_keyword_grants_next_opp_turn?.length ?? 0)) * 1500;
   v += (me.turn_end_draw_count ?? 0) * policy.boardWeights.hand * 0.8;
+  if (policy.gameBoonValue > 0) v += gameBoonValue(me, policy) * policy.gameBoonValue;
   return v;
 }
 

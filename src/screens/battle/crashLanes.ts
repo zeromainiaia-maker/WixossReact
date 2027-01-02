@@ -7,6 +7,7 @@ import { getLrigAttackCrashState } from './lrigCrash';
 import { getSigniAttackKeywordState } from './signiAttackKeywords';
 import { centerLrigAttackBlock } from './lrigAttackGate';
 import { signiAttackBanCost } from './signiAttackBan';
+import { openSideAttackZone } from './nonFrontAttack';
 
 /**
  * 🆕2026-12-14（ユーザー指摘「CPU が【アサシン】や【ダブルクラッシュ】の有用性を理解していない」）＝
@@ -20,8 +21,8 @@ import { signiAttackBanCost } from './signiAttackBan';
 export interface CrashLane {
   /** 割る枚数（0＝割らない）。【ダブルクラッシュ】2・【トリプルクラッシュ】3。 */
   count: number;
-  /** どう通るか＝正面が空／【アサシン】で正面を無視／バトルに勝って【ランサー】。 */
-  via: 'open' | 'assassin' | 'lancer' | null;
+  /** どう通るか＝正面が空／【アサシン】で正面を無視／バトルに勝って【ランサー】／正面以外の空いたゾーンへアタックしてダメージ（《驚天動地》）。 */
+  via: 'open' | 'assassin' | 'lancer' | 'side' | null;
 }
 
 export interface CrashLaneCtx {
@@ -33,6 +34,8 @@ export interface CrashLaneCtx {
   powers?: Map<string, number>;
   /** 【常】で「アタックできない」シグニを0枚と数えるか（`attackBannedSignis`・省略＝数える／`CpuPolicy.attackLimitAware` が 0 のとき false）。 */
   attackBans?: boolean;
+  /** 🆕2027-01-02＝正面以外の空いたゾーンへのアタックで通るダメージ（《驚天動地》）を数えるか（省略＝数える）。 */
+  sideAttacks?: boolean;
 }
 
 const ATTACK_BAN_RE = /"actionId":"ATTACK(?:_SIGNI_SELF)?"|CANT_ATTACK|BLOCK_FRONT_SIGNI_ATTACK/;
@@ -93,20 +96,23 @@ export function crashLanesOf(me: PlayerState, them: PlayerState, ctx: CrashLaneC
   const may = mayHaveAttackKeyword(me, ctx);
   const banned = attackBannedSignis(me, them, ctx);
   const powers = ctx.powers ?? new Map<string, number>();
-  const cont = may && ctx.effectsMap
+  // 【側面アタック】は場の【常】で渡ることが多い（《パスカル》＝＜英知＞3体）＝《驚天動地》のターンは収集する。
+  const cont = (may || (ctx.sideAttacks !== false && me.side_attack_empty_zone_damage_class !== undefined)) && ctx.effectsMap
     ? collectContinuousGrantedKeywords(me, them, true, ctx.effectsMap, ctx.cardMap, ctx.powers) : {};
   return [0, 1, 2].map((zi): CrashLane => {
     const mine = topOf(me, zi);
     if (!mine || banned.has(mine)) return { count: 0, via: null };
     const front = topOf(them, 2 - zi);
-    if (!may) return front ? { count: 0, via: null } : { count: 1, via: 'open' };
+    const sideOpen = !!front && ctx.sideAttacks !== false && me.side_attack_empty_zone_damage_class !== undefined && !!ctx.effectsMap
+      && openSideAttackZone(zi, mine, { my: me, op: them, effectsMap: ctx.effectsMap, cardMap: ctx.cardMap, grantedKeywords: cont[mine] }) !== undefined;
+    if (!may) return !front ? { count: 1, via: 'open' } : sideOpen ? { count: 1, via: 'side' } : { count: 0, via: null };
     const kw = getSigniAttackKeywordState(mine, me, them, ctx.cardMap, powers, cont[mine] ?? [], front ?? null,
       ctx.effectsMap ? { effectsMap: ctx.effectsMap, isAttackerTurn: true } : undefined);
     const n = kw.isTripleCrush ? 3 : kw.isDoubleCrush ? 2 : 1;
     if (!front) return { count: n, via: 'open' };
     if (kw.isAssassin) return { count: n, via: 'assassin' };
     if ((kw.isLancer || kw.isSLancer) && ctx.powerOf(mine) >= ctx.powerOf(front)) return { count: n, via: 'lancer' };
-    return { count: 0, via: null };
+    return sideOpen ? { count: n, via: 'side' } : { count: 0, via: null };
   });
 }
 

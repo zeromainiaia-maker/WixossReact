@@ -280,7 +280,7 @@ import { lrigActivateCostOf, useCostIncreases, useCostOf } from '../src/screens/
 import { createHeadlessMatch, mirrorSeats } from '../src/screens/battle/controller/headlessMatch';
 import { withCostDiscardTriggers } from '../src/screens/battle/costDiscardTriggers';
 import { ENA_MULTI_CARDS, isEnaAllMultiGrant, isEnaMultiStripEffect, resolveEnaMulti } from '../src/engine/enaMulti';
-import { additionalAttackZones, nonFrontAttackZones } from '../src/screens/battle/nonFrontAttack';
+import { additionalAttackZones, nonFrontAttackZones, offeredNonFrontZones, pickCpuAttackGeometry } from '../src/screens/battle/nonFrontAttack';
 import { withEnergyAddedTriggers } from '../src/screens/battle/controller/energyAddedCommit';
 import { arrivedIdentityMaps } from '../src/engine/nameRuleImmunity';
 import { performSigniAttack as performSigniAttackGolden } from '../src/screens/battle/controller/performSigniAttack';
@@ -117431,6 +117431,66 @@ test('CP-37 残り①：基本レベルの変更・カードの入れ替わり�
   const raised = { attack_phase_level_overrides: { [`${V37}#y`]: 5 } }, opp1 = mk37({}, { signi: [[`${V37}#y`], null, null] });
   ok(evaluateBoard(mk37(raised), opp1, cp37()) > evaluateBoard(mk37(), opp1, cp37()), '🔴上限を超えて失うシグニを数えない');
   ok(evaluateBoard({ ...opp1, ...raised }, mk37(), cp37()) < evaluateBoard(opp1, mk37(), cp37()), '🔴自分のシグニを上限の外にしても損と見ない');
+});
+
+test('CP-26：このゲームの間ずっと続く得（毎ターンのドロー・リミットアッパー・ガードの代わりの払い方）を0点と見ない', () => {
+  const foe = mk37({}, { signi: [['WD01-012#x'], null, null] });
+  const gain = (num: string, p: CpuPolicy) => {
+    const e = effectsMap.get(num)!.find(x => x.effectType === 'ACTIVATED')!, me = mk37(), l = cp37(true, p), r = simulateEffect(e, num, me, foe, l);
+    ok(r, `前提崩れ＝${e.effectId} が解けない`);
+    return evaluateBoard(r!.cpu, r!.opp, l) - evaluateBoard(me, foe, l);
+  };
+  for (const num of ['WX25-P2-001', 'WX25-P2-005', 'WX25-P2-007', 'WX26-P2-047']) {
+    ok(gain(num, DEFAULT_CPU_POLICY) > 0, `🔴${num} を使っても得が無いと見る＝コスト0でも使わない`);
+    eq(gain(num, resolveCpuPolicy('legacy-v1124')), 0, `反転：旧は ${num} が0点`);
+  }
+  // 相手が持つときは自分の損。
+  ok(evaluateBoard(mk37(), { ...foe, game_energy_phase_draw: true }, cp37()) < evaluateBoard(mk37(), foe, cp37()), '🔴相手の得を損と見ない');
+});
+
+test('CP-08：《アーク・オーラ》の何度もアタックするルリグと、《驚天動地》の隣の空いたゾーンへのダメージを数える', () => {
+  const old = resolveCpuPolicy('legacy-v1124');
+  const score = (me: PlayerState, foe: PlayerState, p: CpuPolicy, phase: TurnPhase = 'MAIN') => evaluateBoard(me, foe, { ...cp37(true, p), turnPhase: phase });
+  const use = (num: string, me: PlayerState, foe: PlayerState, p: CpuPolicy) => {
+    const r = simulateEffect(effectsMap.get(num)!.find(x => x.effectType === 'ACTIVATED')!, num, me, foe, { ...cp37(true, p), turnPhase: 'MAIN' });
+    ok(r, `前提崩れ＝${num} が解けない`);
+    return score(r!.cpu, r!.opp, p) - score(me, foe, p);
+  };
+  // 相手のライフ2・正面は全部ふさがっている・自分のシグニ3体＝ルリグが4回殴れれば勝ち。
+  const wall = [0, 1, 2].map(i => [`WX01-053#w${i}`]);
+  const foe = mk37({ life_cloth: ['WD01-012#l0', 'WD01-012#l1'] }, { signi: wall });
+  const me = mk37({}, { signi: [0, 1, 2].map(i => [`WD01-013#m${i}`]) });
+  ok(use('WX01-028', me, foe, DEFAULT_CPU_POLICY) >= DEFAULT_CPU_POLICY.lethalValue * 0.4, '🔴《アーク・オーラ》で決着できるのに数えない');
+  ok(use('WX01-028', me, foe, old) < DEFAULT_CPU_POLICY.lethalValue * 0.4, '反転：旧は1回しか数えない');
+  ok(use('WX01-028', mk37({}, { signi: [[`WD01-013#m0`], null, null] }), mk37({ life_cloth: Array.from({ length: 5 }, (_, i) => `WD01-012#l${i}`) }, { signi: wall }), DEFAULT_CPU_POLICY)
+    < DEFAULT_CPU_POLICY.lethalValue * 0.4, '足りないときは決着と数えない');
+  // 使ったあと＝ルリグのアタック中（ライフ3・シグニ3体）に「1体をトラッシュしてアップ」を選ぶ。
+  const aura = (effectsMap.get('WX01-028')![0].action as unknown as { abilities: CardEffect[] }).abilities;
+  const mid = (bodies: number, down: boolean) => { const b = mk37({ pending_lrig_attack: true, lrig_granted_auto_effects: aura }, { signi: [0, 1, 2].map(i => i < bodies ? [`WD01-013#m${i}`] : null) }); return { ...b, field: { ...b.field, lrig_down: down } } as PlayerState; };
+  const life = (n: number) => mk37({ life_cloth: Array.from({ length: n }, (_, i) => `WD01-012#l${i}`) }, { signi: wall });
+  const chain = (n: number, p: CpuPolicy) => score(mid(2, false), life(n), p, 'ATTACK_LRIG') - score(mid(3, true), life(n), p, 'ATTACK_LRIG');
+  ok(chain(3, DEFAULT_CPU_POLICY) > DEFAULT_CPU_POLICY.lethalValue * 0.3, '🔴続けて殴れば勝てるのに、シグニをトラッシュしてアップするのを断る');
+  ok(chain(3, old) < DEFAULT_CPU_POLICY.lethalValue * 0.3, '反転：旧は決着と見ない');
+  ok(chain(4, DEFAULT_CPU_POLICY) < DEFAULT_CPU_POLICY.lethalValue * 0.3, '1回足りないなら決着と数えない');
+  // 《ノーベル》の正面にだけ相手がいて、ほかは空き。
+  const NOBEL = 'WX15-037', front = mk37({}, { signi: [null, ['WX01-053#f'], null] });
+  const nobel = mk37({ side_attack_empty_zone_damage_class: '英知' }, { signi: [null, [`${NOBEL}`], null] });
+  const g = (st: PlayerState, op: PlayerState) => ({ my: st, op, effectsMap, cardMap: cardMap as Map<string, CardData> });
+  const lane = (st: PlayerState, op: PlayerState, sideAttacks = true) => crashLanesOf(st, op, { cardMap: cardMap as Map<string, CardData>, effectsMap, powerOf: () => 5000, sideAttacks })[1];
+  ok(nonFrontAttackZones(1, `${NOBEL}`, g(nobel, front)).length > 0, '前提崩れ＝《ノーベル》は正面以外にアタックできる');
+  eq(lane(nobel, front).via, 'side', '🔴隣の空いたゾーンから通るダメージを数えない');
+  eq(lane(nobel, front, false).count, 0, '反転：旧は0');
+  eq(lane({ ...nobel, side_attack_empty_zone_damage_class: undefined }, front).count, 0, '《驚天動地》を使っていなければ通らない');
+  const pick = (st: PlayerState, op: PlayerState) => pickCpuAttackGeometry(1, `${NOBEL}`, { ...g(st, op), crashes: 0, attackerPower: 5000, powerOf: () => 15000 });
+  ok([0, 2].includes(pick(nobel, front).targetOpZone ?? -1), '🔴採点だけで、実際のアタック先に選ばない');
+  // 《パスカル》＝＜英知＞3体で得る【側面アタック】（場の【常】で渡る）。
+  const PASCAL = 'WX15-094', trio = mk37({ side_attack_empty_zone_damage_class: '英知' }, { signi: [['WX15-056'], [PASCAL], ['WX15-055']] });
+  eq(lane(trio, front).via, 'side', '🔴渡された【側面アタック】を見ていない');
+  // 公式FAQ `WX16-021`＝消えているシグニゾーンにはアタックできない（人間のボタンも同じ）。
+  const erased = { ...front, signi_zone_blocks: [0, 2].map(zone => ({ zone, erased: true })) } as PlayerState;
+  eq(lane(nobel, erased).count, 0, '🔴消えているゾーンからダメージが通ると数える');
+  eq(offeredNonFrontZones([0, 2], `${NOBEL}`, g(nobel, erased)).length, 0, '🔴消えているゾーンへのアタックをボタンに出す');
+  eq(offeredNonFrontZones([0, 2], `${NOBEL}`, g(nobel, front)).length, 2, '空いたゾーンは出す');
 });
 
 test('CP-37 残り③：相手の手札・ライフクロスの入れ替えと、引いて捨てる取り替えに点が付く（見えた札だけ）', () => {

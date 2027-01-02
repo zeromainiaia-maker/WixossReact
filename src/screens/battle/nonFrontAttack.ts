@@ -1,6 +1,7 @@
 import { checkActiveCondition } from '../../engine/effectEngine';
 import { acAll } from '../../engine/effectConditions';
 import { sideAttackEmptyZoneDealsDamage } from './sideAttackDamage';
+import { isSigniZoneErased } from './signiZoneBlock';
 import type { CardData, PlayerState } from '../../types';
 import type { CardEffect, StubAction } from '../../types/effects';
 
@@ -54,10 +55,20 @@ export function additionalAttackZones(zone: number, attackerNum: string, c: NonF
 
 /** ボタンに出すゾーン（シグニがいる／空でもダメージになる `WX16-021`）。空のゾーンへのアタックは何も起こらないので出さない。 */
 export const offeredNonFrontZones = (zones: readonly number[], attackerNum: string, c: NonFrontAttackCtx): number[] =>
-  zones.filter(z => !!c.op.field.signi[z]?.length || sideAttackEmptyZoneDealsDamage(c.my, attackerNum, c.cardMap));
+  zones.filter(z => !!c.op.field.signi[z]?.length || (sideAttackEmptyZoneDealsDamage(c.my, attackerNum, c.cardMap) && !isSigniZoneErased(c.op, z)));
 
 /**
- * CPU の行き先＝正面で割れるなら正面。割れないなら、勝てる相手のうち一番パワーの高いシグニがいるゾーン（同じなら正面）。
+ * 🆕2027-01-02（CP-08）＝《驚天動地》で**ダメージが通る、正面以外の空いたゾーン**（正面の代わり・正面に加えて、のどちらでも）。無ければ `undefined`。
+ * ⚠消えているシグニゾーンにはアタックできない（公式FAQ `WX16-021`）。
+ */
+export function openSideAttackZone(zone: number, attackerNum: string, c: NonFrontAttackCtx): number | undefined {
+  if (!sideAttackEmptyZoneDealsDamage(c.my, attackerNum, c.cardMap)) return undefined;
+  return [...nonFrontAttackZones(zone, attackerNum, c), ...additionalAttackZones(zone, attackerNum, c).zones]
+    .find(z => !c.op.field.signi[z]?.length && !isSigniZoneErased(c.op, z));
+}
+
+/**
+ * CPU の行き先＝正面で割れるなら正面。割れないなら、空いたゾーンからダメージが通るならそこ（《驚天動地》）。それも無ければ、勝てる相手のうち一番パワーの高いシグニがいるゾーン（同じなら正面）。
  * 追加で1つ選べるなら、勝てる相手のうち一番パワーの高い隣。
  */
 export function pickCpuAttackGeometry(zone: number, attackerNum: string, c: NonFrontAttackCtx & {
@@ -70,6 +81,9 @@ export function pickCpuAttackGeometry(zone: number, attackerNum: string, c: NonF
   };
   const best = (zs: number[]): number | undefined => zs.filter(z => beatable(z) >= 0).sort((a, b) => beatable(b) - beatable(a))[0];
   const add = additionalAttackZones(zone, attackerNum, c);
+  const open = c.op.field.signi[2 - zone]?.length && c.crashes <= 0 ? openSideAttackZone(zone, attackerNum, c) : undefined;
+  if (open !== undefined && add.kind === 'optional') return { extraOpZone: open };
+  if (open !== undefined && add.kind === null) return { targetOpZone: open };
   if (add.kind === 'optional') { const x = best(add.zones); return x === undefined ? {} : { extraOpZone: x }; }
   if (c.crashes > 0) return {};
   const t = best(nonFrontAttackZones(zone, attackerNum, c));

@@ -8,7 +8,7 @@ import { effectivePowerOf } from './cpuBoardEval';
 import { pickCpuAttackGeometry } from './nonFrontAttack';
 import type { CardEffect, EffectCost } from '../../types/effects';
 import {
-  calcContinuousBlockedActions, calcFieldPowers, isBattleBanishImmune, collectForcePlaceFrontZones,
+  calcContinuousBlockedActions, calcFieldPowers, collectContinuousGrantedKeywords, isBattleBanishImmune, collectForcePlaceFrontZones,
   collectGrowCostReductions, collectGrowPayOptions, growPayCandidateHandIndices,
 } from '../../engine/effectEngine';
 import { addVirusJust, banishDestination, beatSigniCostCount, getCardNum, cardOf, getRiseRequirement, payBeatSigniCost, removeFromField } from '../../engine/execUtils';
@@ -1397,6 +1397,8 @@ function simAttack(ctx: CpuMoveCtx, zone: number, id: string): CpuSimBoard | nul
   const defendPow = front ? calcFieldPowers(opp, cpu, false, ctx.effectsMap, ctx.cardMap, 'ATTACK_SIGNI') : undefined;
   const target = !attackPow || !defendPow ? undefined : pickCpuAttackGeometry(zone, id, {
     my: cpu, op: opp, effectsMap: ctx.effectsMap, cardMap: ctx.cardMap, crashes: 0,
+    ...(cpu.side_attack_empty_zone_damage_class !== undefined
+      ? { grantedKeywords: collectContinuousGrantedKeywords(cpu, opp, true, ctx.effectsMap, ctx.cardMap, attackPow)[id] } : {}),
     attackerPower: effectivePowerOf(id, attackPow, ctx.cardMap), powerOf: n => effectivePowerOf(n, defendPow, ctx.cardMap),
   }).targetOpZone;
   const facing = target === undefined ? front : opp.field.signi[target]?.at(-1);
@@ -1412,7 +1414,7 @@ function simAttack(ctx: CpuMoveCtx, zone: number, id: string): CpuSimBoard | nul
     return { cpu, opp: hit, risk: crushes ? lifeCrushRisk(opp, ctx.cardMap, policyOf(ctx)) : 0, won: !crushes };
   }
   // 正面にシグニがいても割れる（【アサシン】・勝てる【ランサー】）＝実戦と同じ `crashLanesOf`。
-  if (keywordCrash && keywordCrash.count > 0 && target === undefined) {
+  if (keywordCrash && keywordCrash.count > 0 && (target === undefined || keywordCrash.via === 'side')) {
     const crushes = opp.life_cloth.length > 0;
     let hit = keywordCrash.via === 'lancer' ? banishDestination(removeFromField(facing, opp), cpu, facing, { cardMap: ctx.cardMap }).state : opp;
     for (let i = 0; i < keywordCrash.count; i++) hit = simCrushLife(hit);

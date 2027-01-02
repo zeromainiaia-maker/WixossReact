@@ -1830,7 +1830,7 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
       const top = (cpuSt.field.signi[zi] ?? []).at(-1);
       return !top ? {} : pickCpuAttackGeometry(zi, top, {
         my: cpuSt, op: huSt, effectsMap, cardMap: battleCardMap, grantedKeywords: cpuGrantedKw[top],
-        crashes: cpuAttackCrashes[zi].count, attackerPower: effectivePowerOf(top, cpuAttackPowers, battleCardMap),
+        crashes: cpuAttackCrashes[zi].via === 'side' ? 0 : cpuAttackCrashes[zi].count, attackerPower: effectivePowerOf(top, cpuAttackPowers, battleCardMap),
         powerOf: n => effectivePowerOf(n, cpuDefenderPowers, battleCardMap),
       });
     };

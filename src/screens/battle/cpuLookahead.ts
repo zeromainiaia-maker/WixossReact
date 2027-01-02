@@ -214,6 +214,29 @@ function lrigReattacks(st: PlayerState, effectsOf: (id: string) => readonly Card
     && usedCount(st.actions_done, e) === 0);
 }
 
+/**
+ * 🆕2027-01-02（CP-08）＝**シグニをトラッシュに置いてルリグをアップする能力**（《アーク・オーラ》《ＰＲ-461》＝1体・`WXK11-052`＝2体）で、あと何回アタックできるか。
+ * 🔴旧＝1回としか数えず、アークオーラ軸が《アーク・オーラ》を一度も使わなかった。トラッシュに置くシグニは先にアタックできる（ルリグのアタックはそのあと）。
+ */
+function lrigReattacksBySacrifice(st: PlayerState, effectsOf: (id: string) => readonly CardEffect[]): number {
+  const top = st.field.lrig.at(-1);
+  if (!top) return 0;
+  type Step = { type?: string; target?: { type?: string; owner?: string; count?: unknown } };
+  let best = 0;
+  for (const e of [...effectsOf(top), ...lrigStoreEffects(st)]) {
+    if (e.effectType !== 'AUTO' || !e.timing?.includes('ON_ATTACK_LRIG') || (e.triggerScope ?? 'self') !== 'self' || acAll(e) || e.cost) continue;
+    if (e.action.type !== 'CHOOSE') continue;
+    for (const c of (e.action as unknown as { choices: { action?: { type?: string; steps?: Step[] } }[] }).choices) {
+      const [cost, up] = c.action?.type === 'SEQUENCE' && c.action.steps?.length === 2 ? c.action.steps : [];
+      if (cost?.type !== 'TRASH' || cost.target?.type !== 'SIGNI' || cost.target.owner !== 'self' || typeof cost.target.count !== 'number') continue;
+      if (up?.type !== 'UP' || up.target?.type !== 'LRIG' || up.target.owner !== 'self') continue;
+      const bodies = st.field.signi.filter(z => z?.length).length;
+      best = Math.max(best, e.usageLimit === 'once_per_turn' ? Math.min(1, Math.floor(bodies / cost.target.count)) : Math.floor(bodies / cost.target.count));
+    }
+  }
+  return best;
+}
+
 const STEP_CAP = 40;
 
 /**
@@ -329,6 +352,7 @@ export function crashCtxOf(ctx: LookaheadCtx, powers: Map<string, number> | unde
   return {
     cardMap: ctx.cardMap, effectsMap: ctx.effectsMap, effectsOf: ctx.effectsOf, powers,
     attackBans: (ctx.policy ?? DEFAULT_CPU_POLICY).attackLimitAware > 0,
+    sideAttacks: (ctx.policy ?? DEFAULT_CPU_POLICY).extraAttackPaths > 0,
     powerOf: id => scoringPowerOf(id, ctx, powers),
   };
 }
@@ -375,7 +399,7 @@ function afterPendingAttack(cpu0: PlayerState, opp0: PlayerState, ctx: Lookahead
     && !(ctx.effectsMap && isBattleBanishImmune(facing, cpu, opp, false, ctx.effectsMap, ctx.cardMap, 'ATTACK_SIGNI'))) {
     cpu = banishDestination(removeFromField(facing, cpu), opp, facing, { cardMap: ctx.cardMap }).state;
   }
-  const n = opp0.no_damage_current_signi_attack ? 0 : lane?.count ?? 0;
+  const n = opp0.no_damage_current_signi_attack || lane?.via === 'side' ? 0 : lane?.count ?? 0;
   if (n > 0) {
     const crashed = cpu.life_cloth.slice(-n);
     cpu = { ...cpu, life_cloth: cpu.life_cloth.slice(0, cpu.life_cloth.length - crashed.length), energy: [...cpu.energy, ...crashed] };
@@ -685,7 +709,8 @@ export function evaluateBoard(cpu0: PlayerState, opp0: PlayerState, ctx0: Lookah
       const n = cpuLanes ? lrigCrashCount(me, them, cctx) : 1;
       // 🆕2026-12-19（報告 e8e0792d）＝アタック時に自分をアップするルリグは2回殴れる（`lrigReattack`）。
       const times = (ctx.policy ?? DEFAULT_CPU_POLICY).lrigReattack > 0
-        ? 1 + Number(lrigReattacks(me, ctx.effectsOf)) + ((ctx.policy ?? DEFAULT_CPU_POLICY).lrigUpValue > 0 ? signiLrigReattacks(me, ctx.effectsOf) : 0) : 1;
+        ? 1 + Number(lrigReattacks(me, ctx.effectsOf)) + ((ctx.policy ?? DEFAULT_CPU_POLICY).lrigUpValue > 0 ? signiLrigReattacks(me, ctx.effectsOf) : 0)
+          + ((ctx.policy ?? DEFAULT_CPU_POLICY).extraAttackPaths > 0 ? lrigReattacksBySacrifice(me, ctx.effectsOf) : 0) : 1;
       for (let i = 0; i < times; i++) { total += 1; crashes.push(n); }
     }
     return { lancerLanes, total, crashes, signiCrashes };
@@ -889,9 +914,13 @@ export function evaluateBoard(cpu0: PlayerState, opp0: PlayerState, ctx0: Lookah
   // 🆕2026-12-28（報告 c14bea4c の隣）＝**ルリグアタックステップでもルリグがアップしていればもう1回殴れる**（`lrigUpValue`）。
   //   🔴旧＝アタック前の場面でしか数えず、「アタックしたとき〜してもよい。そうした場合、ルリグをアップする」（《大盾　アキレウス》ほか）を
   //     コストを払う損だけと見て必ず断っていた。
+  // 🆕2027-01-02（CP-08）＝**いま解決中のアタック＋もう1回＋シグニをトラッシュして続けるぶん**で決着できるなら、ライフが残っていても決着と同じに数える。
+  //   🔴旧＝ライフ3の相手に《アーク・オーラ》を使い、シグニ3体で4回殴れるのに「1体をトラッシュしてアップ」を毎回断った。
+  const chainLethal = pol.extraAttackPaths > 0 && cpuActive && ctx.turnPhase === 'ATTACK_LRIG' && lrigReattacksBySacrifice(cpu, ctx.effectsOf) > 0
+    && crashesAreLethal(Array.from({ length: Number(!!cpu.pending_lrig_attack) + 1 + lrigReattacksBySacrifice(cpu, ctx.effectsOf) }, () => lrigCrashCount(cpu, opp, cctx)), opp.life_cloth.length);
   const lrigAgain = pol.lrigUpValue > 0 && cpuActive && !noAttack && ctx.turnPhase === 'ATTACK_LRIG' && cpu.field.lrig.length > 0 && !riding(cpu)
     && centerLrigAttackBlock(cpu) === null
-    ? pol.lrigUpValue * (opp.life_cloth.length === 0 ? pol.lethalValue * guardedHalf
+    ? pol.lrigUpValue * (opp.life_cloth.length === 0 || chainLethal ? pol.lethalValue * guardedHalf
       : opp.hand.length > 0 ? 0.5 * (W.life - W.energy) + 0.5 * W.hand : W.life - W.energy)
     : 0;
   const rideLoss = pol.lrigAttackReady <= 0 && pol.driveTriggers > 0 && preAttackNow && riding(cpu) && !cpu.field.lrig_down && !cpu.field.lrig_frozen
