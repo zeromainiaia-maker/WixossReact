@@ -65,7 +65,7 @@ WIXOSS の対戦アプリ（React）。フォルダの説明は `README.md`、�
 - 🔴**ルート直下・`scripts/` 直下・`docs/` 直下・`src/screens/battle/` 直下に新しいファイルを足さない**＝`README.md` と `docs/README.md` の分け方に従ってフォルダへ入れる。
 - BattleScreen の新しい窓・補助関数は `src/screens/battle/` の下へ（本体に足さない）。
 - 使い捨てのスクリプト・出力は `scratch/` の中（git 管理外）。使い終わった道具で記録に残すものは `scripts/archive/`。
-- メモ・調査記録は `docs/` の下。修正の記録は `docs/BUGFIXES.md` の先頭。PLAN に経緯は書かない。
+- メモ・調査記録は `docs/` の下。修正の記録は `docs/BUGFIXES.md` の先頭（今月分だけ・過去分は `docs/history/bugfixes/<年-月>.md`）。PLAN に経緯は書かない。
 - 🔴`docs/lists/` はユーザーが手で書く正本＝機械で上書きしない。レガシー・キーの CPU デッキを組むときは、先に `deck_building_guide.txt` と `lrig_classes.txt` を読む。
 
 ## DB と認証情報

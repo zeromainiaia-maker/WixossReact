@@ -8,7 +8,7 @@
 | [LESSONS.md](./LESSONS.md) | 教訓集（着手前に読む） |
 | [DESIGN.md](./DESIGN.md) | 設計方針・開発ルール |
 | [RULES.md](./RULES.md) | ゲームのルール台帳 |
-| [BUGFIXES.md](./BUGFIXES.md) | 修正の記録（新しいものが上） |
+| [BUGFIXES.md](./BUGFIXES.md) | 修正の記録（新しいものが上・今月分だけ。過去分は `history/bugfixes/<年-月>.md`） |
 
 | フォルダ | 中身 | 手で直すか |
 |---|---|---|
