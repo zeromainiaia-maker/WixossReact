@@ -384,7 +384,7 @@ import { MERGED_CARD_NUMS, MERGED_CARD_NUMS_SQL_2026_10_23, migrateMergedCardNum
 import { artChoicesOf, buildArtVariantIndex, defaultArtNum, isSameNameToken, withArt } from '../src/utils/cardArtVariants';
 import artRepresentatives from '../src/data/artRepresentatives.json';
 import { cardImageFileName } from '../src/utils/cardImageUrl';
-import { buildTokenIndex } from '../src/utils/cardTokens';
+import { buildTokenIndex, deckTokensOf } from '../src/utils/cardTokens';
 import { listAssistGrowCandidates } from '../src/screens/battle/assistGrow';
 import { pickCpuResonaSelection, pickCpuResonaZone } from '../src/screens/battle/cpuSummon';
 import { planRiseSummon } from '../src/screens/battle/riseSummon';
@@ -96763,6 +96763,15 @@ test('2026-12-02 使うトークン（utils/cardTokens.ts）＝原文の名前�
   for (const c of [...packs, ...tokens]) idx.tokensOf(c).forEach(t => used.add(t.CardNum));
   const unused = tokens.filter(t => !used.has(t.CardNum) && !backs.has(t.CardNum)).map(t => t.CardNum);
   eq(unused.join(','), '', '🔴どのカードからも引けないトークンがある（原文の書き方が新しい？）');
+  // 2027-01-03＝デッキのカードが使うトークン（デッキ内容・対戦のルリグデッキの下）
+  const ofDeck = (...deck: string[]) => deckTokensOf(deck, n => packs.find(c => c.CardNum === n), c => (c ? idx.tokensOf(c) : [])).map(t => t.CardNum).join(',');
+  eq(ofDeck('WX17-005', 'WX17-005', 'WX19-002', 'WX01-001'), 'WXDi-P07-TK01-A', '🔴同じトークンが重複する・使わないカードから出る');
+  eq(ofDeck('WXDi-P16-009'), 'WXDi-P16-TK01,WX24-P1-TK2A', '🔴トークンが使うトークン（インビンシブル・ストーリー→ルリグバリア）が出ない');
+  eq(nums('WX25-CP1-066').includes('-TKR'), true, '前提：雷ちゃんのカードは絆も持つ');
+  eq(ofDeck('WX25-CP1-066'), 'WX25-CP1-TK1A', '🔴絆のトークンが出る／ブルアカのクラフトまで消えた');
+  const all = ofDeck(...packs.map(c => c.CardNum)).split(',');
+  eq(all.filter(n => /-TKR/.test(n)).join(','), '', '🔴絆のトークンが出る');
+  eq(all.length, tokens.filter(t => !/-TKR/.test(t.CardNum) && !backs.has(t.CardNum)).length, '🔴絆と両面の裏以外で出ないトークンがある');
 });
 
 test('2026-12-02 カード画像のファイル名（utils/cardImageUrl.ts）＝ImageKit が記号を _ に置き換えて保存するのに合わせる', () => {

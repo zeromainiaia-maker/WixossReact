@@ -21,6 +21,7 @@ import { findPaths, locate, numOf, shapeIssues } from './rowInvariants';
 import { migrateMergedCardNums } from '../utils/mergedCardNums';
 import { contrast } from './uiChecks';
 import { SCENES } from './scenes';
+import { setTokenCatalog } from '../utils/cardTokens';
 import { applyActionButtonSize, readBattleSettings } from '../utils/battleSettings';
 
 applyActionButtonSize(readBattleSettings());   // 起動時の `main.tsx` と同じ
@@ -32,7 +33,7 @@ interface MatchOpts { decks: [Record<string, unknown>, Record<string, unknown>];
 export const HOST = 'ui-host', GUEST = 'ui-guest', ROOM = 'ui-room';
 export const rng = (seed: number) => () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 
-export interface Shared { __db: FakeDb; __cards: CardData[]; __variants: CardData[]; __opts: MatchOpts; __left: string[] }
+export interface Shared { __db: FakeDb; __cards: CardData[]; __variants: CardData[]; __tokens: CardData[]; __opts: MatchOpts; __left: string[] }
 const shared = () => window.parent as unknown as Shared;
 
 // ── 席（iframe の中）＝本物の対戦画面を1つ置くだけ ──────────────────────────
@@ -61,6 +62,8 @@ export function runSeat(side: 'host' | 'guest') {
   prepareSeat(side);
   const id = side === 'host' ? HOST : GUEST;
   document.body.innerHTML = '<div id="seat"></div>';
+  const tokens = new Set(shared().__tokens ?? []);
+  setTokenCatalog(shared().__cards.filter(c => !tokens.has(c)), [...tokens]);   // 本番は App が設定する
   createRoot(document.getElementById('seat')!).render(
     <BattleScreen user={{ id, email: `${id}@example.invalid`, user_metadata: {} } as unknown as User} roomId={ROOM}
       myDeckId={side === 'host' ? 'deck0' : 'deck1'} cards={shared().__cards} variantCards={shared().__variants}
@@ -75,7 +78,8 @@ export async function loadCards() {
   const rows = (t: string | null) => (t ? Papa.parse<CardData>(t, { header: true, skipEmptyLines: true }).data : [])
     .map(r => ({ ...r, ImgURL: cardImageUrl(import.meta.env.VITE_CARD_IMAGE_BASE, r.CardNum), effects: eff[r.CardNum] ?? [] }));
   const s = window as unknown as Shared;
-  s.__cards = [...packs.flatMap(rows), ...rows(tokens)];
+  s.__tokens = rows(tokens);
+  s.__cards = [...packs.flatMap(rows), ...s.__tokens];
   s.__variants = rows(variants);
 }
 

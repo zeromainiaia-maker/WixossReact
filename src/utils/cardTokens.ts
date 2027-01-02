@@ -64,6 +64,30 @@ export function buildTokenIndex(packCards: readonly CardData[], tokenCards: read
   return { tokensOf };
 }
 
+/** 絆のトークン（生徒の名前のトークン）。数が多く、どの生徒と絆を結ぶかは対戦で決まる。 */
+const isBondToken = (t: CardData) => /-TKR\d/.test(t.CardNum);
+
+/**
+ * 🆕2027-01-03（ユーザー要望）＝**デッキのカードが使うトークン**（デッキ内容・対戦のルリグデッキの下に並べる）。
+ * 渡した順に引いて重複を除く。トークンが使うトークン（《インビンシブル・ストーリー》→【ルリグバリア】）も入れる。
+ * ⚠ブルアカの**絆のトークンは出さない**（ユーザー指定）。ブルアカでも《雷ちゃん》などのクラフトは出す。
+ */
+export function deckTokensOf(
+  cardNums: readonly string[], cardOf: (num: string) => CardData | undefined,
+  tokensOf: (card: CardData | undefined) => readonly CardData[] = tokensUsedBy,
+): CardData[] {
+  const out = new Map<string, CardData>();
+  const visit = (card: CardData | undefined) => {
+    for (const t of tokensOf(card)) {
+      if (isBondToken(t) || out.has(t.CardNum)) continue;
+      out.set(t.CardNum, t);
+      visit(t);
+    }
+  };
+  for (const n of new Set(cardNums)) visit(cardOf(n));
+  return [...out.values()];
+}
+
 // ── 画面のどこからでも引けるように（対戦の拡大表示は全カードを持っていない）。App.tsx が読み込み後に1回だけ設定する。
 let catalog: TokenIndex | null = null;
 export function setTokenCatalog(packCards: readonly CardData[], tokenCards: readonly CardData[]): void {

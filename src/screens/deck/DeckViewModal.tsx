@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import type { CardData, Deck } from '../../types';
 import { CardModal } from '../../components/BoardComponents';
 import { getGridImgUrl, isLandscapeCard } from './cardListStyles';
+import { deckTokensOf } from '../../utils/cardTokens';
 import { deckSummary, mainDeckSections, sortLrigEntries } from './deckDisplayOrder';
 
 /** デッキの中身を見るだけの窓（並びはデッキ編集画面と同じ・カードを押すと拡大）。 */
@@ -12,6 +13,7 @@ export function DeckViewModal({ deck, cards, onClose }: { deck: Deck; cards: Car
     const { lbYes, lbNo } = mainDeckSections(deck.mainDeck, cardMap);
     return [
       { key: 'lrig', title: 'ルリグデッキ', entries: sortLrigEntries(deckSummary(deck.lrigDeck), cardMap) },
+      { key: 'tokens', title: '使うトークン', entries: deckTokensOf([...deck.lrigDeck, ...deck.mainDeck], n => cardMap.get(n)).map((t): [string, number] => [t.CardNum, 1]) },
       { key: 'lb', title: 'メインデッキ（ライフバーストあり）', entries: lbYes },
       { key: 'nolb', title: 'メインデッキ（ライフバーストなし）', entries: lbNo },
     ].filter(s => s.entries.length > 0);
@@ -29,7 +31,7 @@ export function DeckViewModal({ deck, cards, onClose }: { deck: Deck; cards: Car
           <div style={{ overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 12, minHeight: 0 }}>
             {sections.map(s => (
               <section key={s.key} data-testid={`deck-view-${s.key}`}>
-                <p style={{ margin: '0 0 6px', color: '#bbb', fontSize: 12 }}>{s.title}　{s.entries.reduce((n, [, c]) => n + c, 0)}枚</p>
+                <p style={{ margin: '0 0 6px', color: '#bbb', fontSize: 12 }}>{s.title}　{s.entries.reduce((n, [, c]) => n + c, 0)}{s.key === 'tokens' ? '種' : '枚'}</p>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(72px, 1fr))', gap: 6 }}>
                   {s.entries.map(([num, count]) => {
                     const card = cardMap.get(num);
@@ -40,7 +42,7 @@ export function DeckViewModal({ deck, cards, onClose }: { deck: Deck; cards: Car
                         <img src={card ? getGridImgUrl(card.ImgURL, 104, wide) : '/ErrerCard.webp'} alt={card?.CardName ?? num} loading="lazy"
                           style={{ width: '100%', aspectRatio: wide ? '7 / 5' : '5 / 7', objectFit: 'cover', borderRadius: 4, display: 'block' }}
                           onError={e => { const img = e.target as HTMLImageElement; if (!img.src.endsWith('/ErrerCard.webp')) img.src = '/ErrerCard.webp'; }} />
-                        <span style={{ position: 'absolute', right: 2, bottom: 2, padding: '2px 6px', borderRadius: 4, backgroundColor: 'rgba(0,0,0,0.85)', color: '#fff', fontSize: 12, fontWeight: 'bold', lineHeight: 1.3 }}>×{count}</span>
+                        {s.key !== 'tokens' && <span style={{ position: 'absolute', right: 2, bottom: 2, padding: '2px 6px', borderRadius: 4, backgroundColor: 'rgba(0,0,0,0.85)', color: '#fff', fontSize: 12, fontWeight: 'bold', lineHeight: 1.3 }}>×{count}</span>}
                       </button>
                     );
                   })}

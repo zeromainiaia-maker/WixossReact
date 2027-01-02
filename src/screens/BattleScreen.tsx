@@ -135,6 +135,8 @@ import {useCutin} from './battle/hooks/useCutin';
 import {useEffectInteraction} from './battle/hooks/useEffectInteraction';
 import {useRemoveZone, useGuardResponses, useEndDiscard} from './battle/hooks/useMiscBattleUI';
 import {useBattleSession, DECK_DATA_COLUMNS} from './battle/hooks/useBattleSession';
+import {deckTokensOf} from '../utils/cardTokens';
+import {withArt} from '../utils/cardArtVariants';
 import {useBattleLog} from './battle/hooks/useBattleLog';
 import {useGameStartSetup, useSigniSummonFlow} from './battle/hooks/useSetupFlow';
 import {normalizeBattleRow, useBattleSync} from './battle/hooks/useBattleSync';
@@ -931,6 +933,14 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
   // §5.7 `S-2`＝CPU デッキの作戦データ（キーカード・優先して出す札・コンボ）。CPU の選択で強さに足し引きする。
   const cpuPlan = useMemo(() => normalizeCpuDeckPlan(cpuDeckData?.cpu_plan), [cpuDeckData]);
   // 🆕2026-12-07＝バグ報告に載せる CPU の山と作戦データ（CPU が実際に使っている `cpuPlan` をそのまま＝あとで同じ判断を考え直せる）。
+  // 🆕2027-01-03（ユーザー要望）＝自分のデッキが使うトークン（ルリグデッキの一覧の下）。
+  //   絵柄は自分のデッキの指定から引く（`cards` は同じ札だと相手の絵柄が勝つ）。
+  const myDeckTokens = useMemo(() => {
+    if (!myDeckData) return [];
+    const byNum = new Map(cards.map(c => [c.CardNum, c] as const));
+    return deckTokensOf([...myDeckData.lrig_deck, ...myDeckData.main_deck], n => byNum.get(n))
+      .map(t => withArt(t, myDeckData.art_overrides?.[t.CardNum]));
+  }, [myDeckData, cards]);
   const cpuReportDeck = useMemo(() => (isCpuBattle && cpuDeckData ? {
     name: cpuDeckData.name, lrigDeck: cpuDeckData.lrig_deck, mainDeck: cpuDeckData.main_deck,
     roles: lrigRolesOfRow(cpuDeckData), plan: cpuPlan,
@@ -4743,7 +4753,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
 
         {/* 自分の盤面 */}
         <div style={{ border: C.borderSelf, borderRadius: 6, padding: '4px 6px', backgroundColor: C.bgSelf }}>
-          <PlayerField state={my} cards={battleCards} isMe={true} getSigniZoneActions={getMySigniZoneActions} getLrigDeckCardActions={getMyLrigDeckCardActions} getLrigFieldActions={getMyLrigFieldActions} getKeyPieceActions={getKeyPieceActions} getAssistLActions={() => getAssistActions('l')} getAssistRActions={() => getAssistActions('r')} getFreeZoneActions={getMyFreeZoneActions} getTrashCardActions={getMyTrashCardActions} getEnergyCardActions={getMyEnergyCardActions} closeZoneSignal={closeZoneSignal} effectivePowers={effectivePowers} dynamicKeywords={dynamicKeywords.my} fieldMarks={fieldMarks?.my} abilityMarks={abilityMarks?.my} zoneBlockMarks={zoneBlockMarks?.my} zoneEffectMarks={zoneEffectMarks?.my} />
+          <PlayerField state={my} cards={battleCards} isMe={true} deckTokens={myDeckTokens} getSigniZoneActions={getMySigniZoneActions} getLrigDeckCardActions={getMyLrigDeckCardActions} getLrigFieldActions={getMyLrigFieldActions} getKeyPieceActions={getKeyPieceActions} getAssistLActions={() => getAssistActions('l')} getAssistRActions={() => getAssistActions('r')} getFreeZoneActions={getMyFreeZoneActions} getTrashCardActions={getMyTrashCardActions} getEnergyCardActions={getMyEnergyCardActions} closeZoneSignal={closeZoneSignal} effectivePowers={effectivePowers} dynamicKeywords={dynamicKeywords.my} fieldMarks={fieldMarks?.my} abilityMarks={abilityMarks?.my} zoneBlockMarks={zoneBlockMarks?.my} zoneEffectMarks={zoneEffectMarks?.my} />
           <HandCards cardNums={my.hand} cards={battleCards} getCardActions={getMyHandCardActions} />
         </div>
         </BoardCardMapContext.Provider>

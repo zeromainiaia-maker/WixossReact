@@ -39,7 +39,7 @@ import { fetchListOrder, sortByListOrder } from '../data/listOrder';
 import { artChoicesOf, buildArtVariantIndex, defaultArtNum, withArt } from '../utils/cardArtVariants';
 import { ArtVariantStrip } from './deck/ArtVariantStrip';
 import { TokenStrip } from './deck/TokenStrip';
-import { tokensUsedBy } from '../utils/cardTokens';
+import { deckTokensOf, tokensUsedBy } from '../utils/cardTokens';
 
 interface Props {
   deck: Deck;
@@ -391,6 +391,48 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
       )
       : entries.map(([num, count]) => renderDeckRow(num, count, from));
 
+  // 🆕2027-01-03（ユーザー要望）＝デッキのカードが使うトークン（ルリグデッキの下）。絵柄はカードと同じくこのデッキの絵柄。
+  const deckTokens = deckTokensOf([...current.lrigDeck, ...current.mainDeck], n => cardMap.get(n));
+  const tokenImage = (tk: CardData, width: string, height: string | undefined, size: number) => {
+    const shown = withArt(tk, current.artOverrides?.[tk.CardNum]);
+    const wide = isLandscapeCard(shown);
+    return (
+      <img src={getGridImgUrl(shown.ImgURL, size, wide)} alt={tk.CardName} title={`${tk.CardName}（${tk.CardNum}）`} loading="lazy"
+        style={{ width, height, aspectRatio: height ? undefined : wide ? '7 / 5' : '5 / 7', objectFit: 'cover', borderRadius: height ? '4px' : '6px', display: 'block', backgroundColor: '#22202c' }}
+        onError={e => { const img = e.target as HTMLImageElement; if (!img.src.endsWith('/ErrerCard.webp')) img.src = '/ErrerCard.webp'; }} />
+    );
+  };
+  const renderDeckTokens = () => cardLayout.layout === 'grid'
+    ? (
+      <div style={{ display: 'grid', gridTemplateColumns: `repeat(auto-fill, minmax(${cardLayout.gridSize}px, 1fr))`, gap: '10px 8px', padding: '6px 4px' }}>
+        {deckTokens.map(tk => (
+          <div key={tk.CardNum} data-testid={`deck-token-${tk.CardNum}`} onClick={() => setExpandedTokenCardNum(tk.CardNum)}
+            style={{ gridColumn: isLandscapeCard(withArt(tk, current.artOverrides?.[tk.CardNum])) ? 'span 2' : undefined, minWidth: 0, cursor: 'pointer' }}>
+            {tokenImage(tk, '100%', undefined, cardLayout.gridSize)}
+            <div style={{ fontSize: '9px', color: '#888', lineHeight: 1.2, marginTop: '3px', textAlign: 'center', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{shownCardNum(tk.CardNum)}</div>
+          </div>
+        ))}
+      </div>
+    )
+    : deckTokens.map(tk => (
+      <div key={tk.CardNum} data-testid={`deck-token-${tk.CardNum}`} onClick={() => setExpandedTokenCardNum(tk.CardNum)}
+        style={{ display: 'flex', alignItems: 'flex-start', gap: '8px', padding: '8px 10px', borderBottom: '1px solid rgba(0,0,0,0.07)', backgroundColor: getCardBg(tk.Color), borderRadius: '6px', marginBottom: '3px', cursor: 'pointer' }}>
+        <div style={{ flexShrink: 0, width: '44px', display: 'flex', flexDirection: 'column', gap: '3px' }}>
+          {tokenImage(tk, '44px', '62px', 104)}
+          {!preview && artChoicesOf(tk, artVariantIndex).length > 1 && (
+            <button data-testid={`deck-token-art-${tk.CardNum}`} onClick={e => { e.stopPropagation(); setVariantPickerFor({ cardNum: tk.CardNum, from: 'token' }); }}
+              style={{ width: '100%', border: 'none', borderRadius: '3px', backgroundColor: current.artOverrides?.[tk.CardNum] ? '#2266cc' : '#5533aa', color: '#fff', fontSize: '10px', padding: '3px 0', cursor: 'pointer', fontWeight: 'bold' }}
+            >{current.artOverrides?.[tk.CardNum] ? '絵柄★' : '絵柄'}</button>
+          )}
+        </div>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <p style={{ fontSize: '13px', color: '#111', fontWeight: '500', margin: '0 0 2px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{tk.CardName}</p>
+          <p style={{ fontSize: '10px', color: '#555', margin: 0 }}>{[shownCardNum(tk.CardNum), tk.Type, tk.Level && tk.Level !== '-' ? `Lv.${tk.Level}` : '', tk.Color].filter(x => x && x !== '-').join(' / ')}</p>
+          {tk.EffectText && tk.EffectText !== '-' && <p style={effectTextStyle}><span style={effectLabelStyle}>通常</span>{tk.EffectText}</p>}
+        </div>
+      </div>
+    ));
+
   const expandedCard = expandedCardNum ? cardMap.get(expandedCardNum) : null;
   // 拡大表示用の画像：artOverridesがあればvariant画像を使用
   const expandedDisplayImgUrl = expandedCardNum
@@ -513,6 +555,12 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
                   {lrigSetupProblem && <div style={{ fontSize: '11px', fontWeight: 'normal', marginTop: '2px' }}>⚠ {DECK_LRIG_SETUP_PROBLEM_JA[lrigSetupProblem]}（対戦に出せません）</div>}
                 </div>
                 {renderDeckEntries(sortedLrigEntries, 'lrig')}
+                {deckTokens.length > 0 && (
+                  <div data-testid="deck-tokens" style={{ marginTop: '10px' }}>
+                    <div style={sectionHeaderStyle('#fff3d6', '#6a4a00')}>使うトークン ({deckTokens.length}種)</div>
+                    {renderDeckTokens()}
+                  </div>
+                )}
               </>
             )}
           </div>
@@ -958,6 +1006,7 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
                 <div><CardFurigana card={card} /><p style={{ fontSize: '14px', fontWeight: 'bold', textAlign: 'center', color: '#fff', margin: 0 }}>{card.CardName}</p></div>
                 {hasLB && <span style={{ fontSize: '10px', backgroundColor: '#e05c00', color: '#fff', borderRadius: '4px', padding: '2px 6px', fontWeight: 'bold' }}>LB</span>}
               </div>
+              {!preview && <ArtVariantStrip choices={artChoicesOf(tkBase, artVariantIndex)} selectedNum={current.artOverrides?.[tkBase.CardNum] ?? defaultArtNum(tkBase.CardNum)} onSelect={num => switchVariant(tkBase.CardNum, num)} label="このデッキで使う絵柄" />}
               <p style={{ fontSize: '11px', color: '#aaa', textAlign: 'center', margin: 0 }}>{card.CardNum} / {card.Type} / {card.Color}{card.Level ? ` / Lv.${card.Level}` : ''}</p>
               {card.CardClass && <p style={{ fontSize: '11px', color: '#888', textAlign: 'center', margin: 0 }}>{card.CardClass}</p>}
               {card.EffectText && card.EffectText !== '-' && (

@@ -1157,7 +1157,9 @@ export function Stat({ label, value, color = C.statDefault, onClick, testId, glo
 }
 
 // ─── ZoneCardModal: ゾーンのカード一覧 ──────────────────────────────
-export function ZoneCardModal({ title, cardNums, cards, onClose, getCardActions, abilityMarks, excluded }: {
+export function ZoneCardModal({ title, cardNums, cards, onClose, getCardActions, abilityMarks, excluded, tokens }: {
+  /** 🆕2027-01-03＝デッキのカードが使うトークン＝ルリグデッキの一覧の下に並べる（見るだけ・絵柄は自分のデッキのもの）。 */
+  tokens?: CardData[];
   /** ゲームから除外されたカード＝区切り線の下に並べる（トラッシュとルリグトラッシュの一覧が渡す・分け方は `exclusionPileOf`・操作は無い）。 */
   excluded?: string[];
   title: string;
@@ -1209,6 +1211,21 @@ export function ZoneCardModal({ title, cardNums, cards, onClose, getCardActions,
             ))}
           </div>
         )}
+        {!!tokens?.length && (
+          <div data-testid="deck-tokens" style={{ marginTop: 18, paddingTop: 10, borderTop: '2px solid #a8842c' }}>
+            <p style={{ color: C.textSub, fontWeight: 'bold', fontSize: 14, margin: '0 0 8px' }}>
+              使うトークン
+              <span style={{ color: C.textUiFaint, fontSize: 12, fontWeight: 'normal', marginLeft: 8 }}>{tokens.length}種</span>
+            </p>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+              {tokens.map(t => (
+                <div key={t.CardNum} data-testid={`deck-token-${t.CardNum}`} onClick={e => e.stopPropagation()} onTouchEnd={e => e.stopPropagation()}>
+                  <CardSlot cardNum={t.CardNum} cards={tokens} width={62} height={87} />
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
         {excluded && (
           <div data-testid="excluded-zone" style={{ marginTop: 18, paddingTop: 10, borderTop: '2px solid #8a3f8a' }}>
             <p style={{ color: C.textSub, fontWeight: 'bold', fontSize: 14, margin: '0 0 8px' }}>
@@ -1236,8 +1253,10 @@ export function ZoneCardModal({ title, cardNums, cards, onClose, getCardActions,
 }
 
 // ─── プレイヤー盤面 ──────────────────────────────────────────────────
-export function PlayerField({ state, cards, isMe, getSigniZoneActions, getLrigDeckCardActions, getLrigFieldActions, getKeyPieceActions, getAssistLActions, getAssistRActions, getFreeZoneActions, getTrashCardActions, getLrigTrashCardActions, getEnergyCardActions, closeZoneSignal, effectivePowers, dynamicKeywords, fieldMarks, abilityMarks, zoneBlockMarks, zoneEffectMarks, revealLrigDeck, flipped = false }: {
+export function PlayerField({ state, cards, isMe, deckTokens, getSigniZoneActions, getLrigDeckCardActions, getLrigFieldActions, getKeyPieceActions, getAssistLActions, getAssistRActions, getFreeZoneActions, getTrashCardActions, getLrigTrashCardActions, getEnergyCardActions, closeZoneSignal, effectivePowers, dynamicKeywords, fieldMarks, abilityMarks, zoneBlockMarks, zoneEffectMarks, revealLrigDeck, flipped = false }: {
   state: PlayerState; cards: CardData[]; isMe: boolean;
+  /** 🆕2027-01-03＝自分のデッキのカードが使うトークン（ルリグデッキの一覧の下に出す）。 */
+  deckTokens?: CardData[];
   getSigniZoneActions?: (rawZoneIdx: number) => CardAction[];
   getLrigDeckCardActions?: (cardNum: string) => CardAction[];
   getLrigFieldActions?: () => CardAction[];
@@ -1588,6 +1607,7 @@ export function PlayerField({ state, cards, isMe, getSigniZoneActions, getLrigDe
           cardNums={zoneModal.isLrigDeck ? state.lrig_deck : zoneModal.cardNums}
           cards={cards}
           onClose={() => setZoneModal(null)}
+          tokens={zoneModal.isLrigDeck ? deckTokens : undefined}
           excluded={zoneModal.isTrash ? excludedIn.trash : zoneModal.isLrigTrash ? excludedIn.lrig_trash : undefined}
           abilityMarks={['エナゾーン', 'トラッシュ', 'ルリグトラッシュ'].includes(zoneModal.title) ? abilityMarks : undefined}
           getCardActions={

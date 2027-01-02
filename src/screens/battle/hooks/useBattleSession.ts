@@ -3,7 +3,7 @@
 import { useDomainState } from './useDomainState';
 
 /** `decks` の行のうち対戦で使う列（最初に場に出すルリグの指定を含む＝`utils/deckLrigSetup.ts`）。 */
-export const DECK_DATA_COLUMNS = 'name, main_deck, lrig_deck, center_lrig, assist_lrig_l, assist_lrig_r, deck_format, cpu_plan';
+export const DECK_DATA_COLUMNS = 'name, main_deck, lrig_deck, center_lrig, assist_lrig_l, assist_lrig_r, deck_format, cpu_plan, art_overrides';
 type DeckData = {
   /** 🆕2026-12-07＝デッキ名（バグ報告に載せる CPU の山の名前）。 */
   name?: string;
@@ -13,6 +13,8 @@ type DeckData = {
   deck_format?: string | null;
   /** §5.7 `S-2`＝CPU デッキの作戦データ（`normalizeCpuDeckPlan` で読む）。 */
   cpu_plan?: unknown;
+  /** 選んだ絵柄（使うトークンの表示に使う）。 */
+  art_overrides?: Record<string, string> | null;
 } | null;
 
 export interface BattleSessionState {
