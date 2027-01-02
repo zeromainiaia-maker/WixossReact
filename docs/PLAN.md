@@ -1,7 +1,7 @@
 
 > **ここに置くのは「現在地・手順・ルール・生きている worklist（残数と一行）」だけ。** 経緯・教訓・日付つきの実績は書かない
 > （経緯＝[BUGFIXES.md](./BUGFIXES.md)／登録票と消化済み項目＝[PLAN_DETAIL.md](./history/PLAN_DETAIL.md)／過去の §1＝[PLAN_PROGRESS.md](./history/PLAN_PROGRESS.md)／教訓＝[LESSONS.md](./LESSONS.md)・[DRIVE_TRAPS.md](./guides/DRIVE_TRAPS.md)）。
-> **節番号・索引の文字・`O-nn`／`V-nn` は住所**＝他ファイルから参照されるので詰めない・再利用しない。
+> **節番号・索引の文字・`O-nn`／`V-nn` は住所**＝他ファイルから参照されるので詰めない・再利用しない（欠番＝§2.3・§5.5・§5.6.0〜§5.6.2b・§5.7.3）。
 
 ---
 
@@ -9,7 +9,7 @@
 
 > **運用**＝直近1件だけを置く入れ替え式。作業したら ①この要約を [PLAN_PROGRESS.md](./history/PLAN_PROGRESS.md) の先頭へ移す ②今回の要約へ書き換える。
 
-**直近＝2027-01-03＝デッキのカードが使うトークンを、デッキ内容と対戦のルリグデッキの下に出した（v1.132・ユーザー要望）**＝次は、ユーザーの指示待ち（`WXEX` ほかの試作デッキを登録するか）。経緯は [BUGFIXES.md](./BUGFIXES.md)。
+**直近＝2027-01-03＝フォルダと文書を整理した（`docs/`・`scripts/`・`src/screens/battle/` の分類、作業ファイルの `scratch/` への集約、`CLAUDE.md` と本書の短縮・ユーザー要望）**＝次は、ユーザーの指示待ち（`WXEX` ほかの試作デッキを登録するか）。経緯は [BUGFIXES.md](./BUGFIXES.md)。
 
 | 軸 | いまの値 |
 |---|---|
@@ -61,8 +61,6 @@
 - ④までと判定した回はそれで完了＝判定した理由を BUGFIXES に1行書く。
 - 1巡のスコープの目安＝速いレーン10件／遅いレーン15〜20効果。
 
-### 2.3 （§2.2 へ統合済み）
-
 ### 2.4 作業中にバグを見つけたとき
 
 **その場で直すのが既定。** 登録して先送りしてよいのは ①新しい機構が要る（§5.3 に `O-nn`）②母集団が別（§5 の該当節へ1行）のときだけ。
@@ -82,14 +80,13 @@ node C:/Users/zerom/.claude-shared/notify-mail.mjs --check                      
 - **本文**＝①終わったこと・終わっていないこと ②次の選択肢（推奨） ③判断が要る点 ④commit SHA と push 済みか。実装した回は加えて真因／ゲートと3計器＋在庫／実機シナリオと反転確認／登録した `O-nn`。監査ラウンド中は5行以内。
 - ⚠宛先 `MAIL_TO` は書き換えない／`notify-mail.mjs` に `process.exit()` を足さない／`--body-file` に `$TMPDIR` を使わない／`notify.env` をリポジトリへコピーしない。
 
-### 2.6 監査ラウンド・委譲バッチの軽量運用
+### 2.6 監査ラウンドの軽量運用
 
 - 🔑**LLM は「まだ知らない型」を見つけるためだけに使い、型の全数は grep／census／機械走査で取る。**
 - 🔴**止め時は残枚数ではなく「新型数」**（ラウンドごとの単位は §5.2）。
 - **findings の出口**＝①**BUG** → 直さずに §5.3 へ `O-nn`（`semantic_bug_deferred.txt` に `REGISTERED`）②**ASK**（ルール解釈に依存）→ **先に原文コーパス（`docs/generated/_effect_srctext.json`）で minimal pair を探し**、見つからなければ §5.3 索引 H ③**FP** → `file:line` か原文の実測値を書けるものだけ閉じ、読み方ルールへ還元（書けないなら FP にしない）。round6 はこれに ④**HARNESS** を加える（§5.2）。`triaged.txt` は `BUG`／`ASK`／`FP` で書き、`BUG`・`ASK` には O 番号を併記。
 - **固定費はセッション単位**＝作業中は `golden -- --only` ＋ `smoke`、full `gates` と簿記はセッション末に1回、メールは5行以内。
-- **委譲バッチ**＝1項目ごとに `BUGFIXES.md` へ追記させる。判定（triage・parser/engine 修正）は Opus、監査実行・grep 展開・手書き・ゲート・簿記は Sonnet／Codex でよい。
-- ⚠この軽量運用は監査・委譲ラウンド中だけ。`src/engine/` `src/screens/` を触る回は §2.1〜§2.5 に戻る。
+- ⚠この軽量運用は監査ラウンド中だけ。`src/engine/` `src/screens/` を触る回は §2.1〜§2.5 に戻る。
 
 ---
 
@@ -100,7 +97,7 @@ node C:/Users/zerom/.claude-shared/notify-mail.mjs --check                      
 - **型チェックは `npm run typecheck`**（plain `tsc --noEmit` は空振り）。`scripts/` は対象外＝**`scripts/` を直したら `npm run golden` を走らせるまで直ったと言わない。**
 - 🔴**一括置換は禁止**（全再生成系も、ソースの文字列置換も）＝行番号を指定した1行だけの置換にする。`git diff --stat` が想定より多い行を言ったら止まる。
 - **系統ごとの直し方**＝機構を1回確立 → 同パターンに適用 → 各カードを verify。
-- **日本語を含むスクリプトは `.mjs` ファイルに書いて `node <path>`**（Git Bash の `node -e` は文字化けする）。使い捨ては `tmp_*`。
+- **日本語を含むスクリプトは `.mjs` ファイルに書いて `node <path>`**（Git Bash の `node -e` は文字化けする）。使い捨ては `scratch/` の中。
 - **CSV の順番を維持する**。
 - **件数メトリクスを完了指標にしない**＝判断は該当カードの逆翻訳が原文と一致するか（目視／grep）で行う。
 
@@ -133,7 +130,7 @@ node C:/Users/zerom/.claude-shared/notify-mail.mjs --check                      
 - 語彙: `src/types/effects.ts` / `src/types/index.ts`
 - エンジン: `src/engine/effectExecutor.ts`・`execUtils.ts`・`effectEngine.ts`
 - UI/ルール: `src/screens/BattleScreen.tsx` ＋ `src/screens/battle/`
-- 逆翻訳器: `scripts/effects/decompileEffects.ts`、グルーピング: `scripts/group{Similar,BySentence}.mjs`
+- 逆翻訳器: `scripts/effects/decompileEffects.ts`、グルーピング: `scripts/effects/group{Similar,BySentence}.mjs`
 - 監査: `scripts/audit/behaviorAudit.ts`（`npm run audit`／`--json-out`）、`scripts/audit/semanticAuditExtract.mjs`（JSON 軸）、`scripts/audit/semanticAuditTraceExtract.mjs`（実行結果軸）
 
 ---
@@ -144,7 +141,7 @@ node C:/Users/zerom/.claude-shared/notify-mail.mjs --check                      
 
 | ファイル | 中身 | 読むタイミング |
 |---|---|---|
-| **[LESSONS.md](./LESSONS.md)** | §4.1 着手前／§4.2 実装／§4.3 計器の読み方／§4.5 live へ届ける経路／§4.6 Codex への委譲／§4.7 意味照合と triage／§4.8 監視だけしている項目 | 🔑§5 のどの項目に着手するときも先に読む |
+| **[LESSONS.md](./LESSONS.md)** | §4.1 着手前／§4.2 実装／§4.3 計器の読み方／§4.5 live へ届ける経路／§4.6 Codex への委譲（記録・もう使っていない）／§4.7 意味照合と triage／§4.8 監視だけしている項目 | 🔑§5 のどの項目に着手するときも先に読む |
 | **[DRIVE_TRAPS.md](./guides/DRIVE_TRAPS.md)** | §4.4 実機シナリオの罠（番号つき・末尾に採番） | 実機シナリオを書く／直す回だけ |
 
 ---
@@ -161,17 +158,17 @@ node C:/Users/zerom/.claude-shared/notify-mail.mjs --check                      
 | **①** | **§5.1 実機 `V-nn`** | **0** | `src/screens/` を触った回・機構を足した回の返済先 | §5.1 の表 |
 | **②** | **§5.3 機構 worklist `O-nn`** | **0** | 新しい型・評価器・engine が要るもの | §5.3 の索引 |
 | **③** | **§5.0 実装キュー** | **0** | triage で BUG と確定した未修正の効果 | `node scripts/archive/semanticAuditBugList.mjs` |
-| **④** | 🆕**§5.6 CPU 完成度 `C-nn`** | **0** | **プレイ駆動の発見器**＝CPU が撃たない機構＝未検査な向き | §5.6.2 の表 |
+| **④** | 🆕**§5.6 CPU 完成度 `C-nn`** | **0** | **プレイ駆動の発見器**＝CPU が撃たない機構＝未検査な向き | 開いている項目は無い（新しく見つけたら §5.6 に表を足す） |
 | **④b** | 🆕**§5.7 CPU の強さ `S-nn`** | **1**（`S-36`＝ユーザーの指示待ち） | 探索＋評価のゲーム AI（対戦中に LLM は呼ばない） | §5.7.1 の表 |
 | **⑤** | **§5.2 意味照合** | **round6 完了** | 監査による新しい型の発見 | `semantic_audit_round6/TYPE_LEDGER.md` |
 | **⓪** | 🆕🔥**§5.8 カード1枚ずつの照合（やり直し）** | **0**（全フォーマット完了・2026-12-24） | 原文 → JSON → engine → 画面・CPU の使用経路を1枚ずつ読む（ユーザー指示） | [CARD_REVIEW.md](./cards/CARD_REVIEW.md) |
-| **⑥** | **§5.6.2b ルール解釈の残件** | **0** | 裁定は全部済み。残りは Claude が取ってよい実装の穴 | §5.6.2b の表（全文は [RULES.md](./RULES.md) §2） |
+| **⑥** | **ルール解釈の残件** | **0** | 裁定は全部済み。新しい食い違いは台帳へ足す | [RULES.md](./RULES.md) §2 |
 | — | §5.4 構造混線 | **0** | 新しく見つけたときだけ足す | — |
 
 **取る順**＝①実機（寝かせるほど切り分けが高くつく）→ ②機構（索引の並び順）→ ③実装キュー（機構不要の候補だけ）→ ④CPU 完成度 → ④b CPU の強さ → ⑤意味照合（①〜④b が空のとき）。
-🔥**2026-12-26 現在、すぐ取れるものは無い**（④b の1件はユーザーの指示待ち）。⚠**「フラグ0＝正しい」ではない**（計器が見ていないだけ）＝
+🔥**すぐ取れるものは無い**（④b の1件はユーザーの指示待ち）。⚠**「フラグ0＝正しい」ではない**（計器が見ていないだけ）＝
   次の一手は**新しい発見器を作るか、ユーザーの設計判断**（CPU をさらに強くする方向・作戦データの入力・リリース作業）。作業中に見つけた engine/parser のバグは**その場で直す**（既定）か、新機構が要るなら §5.3 へ `O-nn` で登録する（§2 の1巡と同じ）。
-索引 H（カード原文の解釈待ち）はユーザーの判断が出るまで取らない。§5.6.2b は**裁定済み**＝残件0。
+索引 H（カード原文の解釈待ち）はユーザーの判断が出るまで取らない。
 
 ---
 
@@ -182,21 +179,11 @@ node C:/Users/zerom/.claude-shared/notify-mail.mjs --check                      
 - **per-effect の正本**＝各ラウンド dir の `triaged.txt` の `:: BUG ::` 行。finding を BUG と triage した瞬間に `semanticAuditPool.mjs` からも `census:cards` からも消えるので、**ここが唯一の追跡先**。
 - **行を消してよいのは** (a) 直して golden を張った (b) 偽陽性と確定した (c) §5.3 へ `O-nn` で登録し直した ときだけ。
 
-#### 1バッチの回し方（Codex 委譲）
+#### 1バッチの回し方
 
-```
-# ① 候補を組む（引数なしなら残数・優先度だけ）
-node scripts/archive/semanticAuditQueue.mjs --take 30 --out <scratchpad>
-#    → batch.json と batch_table.md（指示書に貼る表）
-# ② 指示書＝ scripts/archive/scratchpad/codex_batch_template.md をコピーして埋め、batch_table.md を貼る
-# ③ 投入（先に git status --porcelain を空にする）
-CODEX_HOME=/c/Users/zerom/.codex-work codex exec -C "C:/Users/zerom/WixossReact" \
-  -c model_reasoning_effort="high" -o <report> - < <指示書> > <log> 2>&1
-```
-
+- 候補を組む＝`node scripts/archive/semanticAuditQueue.mjs --take 30 --out <scratch の中>`（引数なしなら残数・優先度だけ）。
 - 候補の母集団＝`triaged.txt` の `:: BUG ::` − `semantic_bug_fixed.txt` − `semantic_bug_deferred.txt`（外部状態に依存しない）。
 - `pri=2`（機構が要ると明言）は既定で候補から外れる。
-- Codex の「実装した」を信用しない＝Claude が `git diff`／`typecheck`／`golden`／`gates` で独立検証してから採用する。
 
 #### 記録の付け方
 
@@ -214,7 +201,7 @@ CODEX_HOME=/c/Users/zerom/.codex-work codex exec -C "C:/Users/zerom/WixossReact"
 > 着手前に [DRIVE_TRAPS.md](./guides/DRIVE_TRAPS.md) を読む。`verifyBattleDrive.mjs` は**必ず明示シナリオIDで**実行する（引数なしのフルバッチはフリーズ報告あり）。
 > **FAIL の切り分け**＝(a) シナリオの腐り → その場で直す (b) engine/parser のバグ → その場で直す (c) 未実装 → §5.3 へ登録。
 
-直近の返済＝**`V-337`**（2026-12-15・カットインの支払い画面の【アンコール】切替・両方向 PASS）／**`V-336`**（2026-12-07・レガシーのレベル2シグニ確認・実機 PASS＝《芽生》で2枚同時にエナに置かれるとカーノ（`WX03-032`）の【自】が2回（+3000×2）・その間に選択画面が出ない（「このシグニ」は対象を取らない）＝`v336KarnoTwoCards`）。その前＝**`V-335`**（2026-12-05・レガシーのレベル4・5のシグニ確認・実機 PASS＝《WX19-077》がいると相手の感染状態のシグニはアップフェイズにアップせず、感染していないシグニはアップする（`v335InfectedNoUp`）・反転＝いなければ両方アップ（`v335bNoInfectedHolder`））。その前＝**`V-332`〜`V-334`**（2026-12-05・レガシーのレゾナ確認・実機 PASS＝「次のメインフェイズの間」のリミット－1はメインフェイズに入ると効きアタックフェイズで切れる（`v334MainPhaseLimit`・`O-588`）／《ユグドラ》がいると場の無色のシグニは選択なしでトラッシュ（`v332ColorlessForbidden`）／《アラクネ・パイダ》がいるとチャーム付きシグニの【起】が出ず、能力を失わせると出る（`v333CharmActBlocked`・`v333CharmActLost`））。その前＝**`V-328`〜`V-331`**（2026-12-05・実機 PASS＝`WX12-008` の上限超過は相手（CPU）が選んで3体→2体（`v328DeployCapAsk`）／体数の上限を超えたら「場に出せるシグニの数を超過」の窓で持ち主が選ぶ（`v329CountCapRule`）／キー PR-K022 を出すと PR-466 の【自】が誘発（`v330KeyPlacedTrigger`）／WX21-003 の下の WX15-002「メインフェイズ開始時」が誘発（`v331UnderLrigAuto`））。その前＝**`V-324`〜`V-327`**（2026-12-05・実機 PASS＝効果でのバニッシュでも「シグニが対戦相手のシグニをバニッシュしたとき」が誘発（`v327BanishByEffectTrigger`）／スペル解決に保護が効く／「見る」の札名を共有ログに出さない／「次のターンの間」がターン境界で有効になる。`v324SpellVsProtected`〜`v326FollowingTurnBlock`）。その前＝**`V-320`〜`V-323`**（2026-12-05・実機 PASS＝スペルカットインのアーツの【自】／スペルのモードの使用時宣言／効果で出す複合ライズ／コインの【起】の表示とコインの増減ログ。`scripts/browser/verifyBattleDrive.mjs` の `v320CutinArtsTrigger`〜`v323CoinActLabel`）。
+🏁**残0**
 **返済済み `V-nn` の一覧は [PLAN_DETAIL.md](./history/PLAN_DETAIL.md)「§5.1 返済済み `V-nn`（退避）」**（シナリオ名の正は `scripts/browser/verifyBattleDrive.mjs`）。
 
 - `src/screens/` を触った回・新しい型や機構を足した回は `V-<次番号>` で登録する。**採番は `grep -o "scenarios\.v[0-9]\+" scripts/browser/verifyBattleDrive.mjs | sort -n | tail` で実測する。**
@@ -222,13 +209,14 @@ CODEX_HOME=/c/Users/zerom/.codex-work codex exec -C "C:/Users/zerom/WixossReact"
 - **リリース前の通し対戦**＝`node scripts/browser/verifyFullMatch.mjs`（`cpu`／`pvp` 片方も可。CPU 約4分／PvP 約33分）。`src/screens/` や engine の再入経路を触ってリリースする前に1回。
 - `order` に入れたシナリオは返済後も外さない（壊れたら気づく番人）。
 
-| ID | 何を見るか | 観測点（反転まで） |
-|---|---|---|
 - 🆕**対戦モード選択・オープンマッチを触ったら `node scripts/browser/verifyOpenMatch.mjs`**（2ブラウザ・約1分。プライベートマッチの入口は下の `verifyRewind.mjs` が通る）。
 - 🆕**2人の同意が要る機構は `node scripts/browser/verifyRewind.mjs`**（`V-287`＝PvP 2ブラウザ・約3分）。
   🔑**通し対戦と分ける**＝確かめたいのは勝敗ではなく「申請 → 同意 → 盤面が戻る」なので決着まで回さない。
   プラミング（build/preview/login/セットアップ進行）は `verifyFullMatch.mjs` から **import して共有**する
   （🔴あちらの main は「直接実行したときだけ」走る＝import で対戦が始まらない）。
+
+| ID | 何を見るか | 観測点（反転まで） |
+|---|---|---|
 
 ---
 
@@ -248,7 +236,7 @@ CODEX_HOME=/c/Users/zerom/.codex-work codex exec -C "C:/Users/zerom/WixossReact"
 
 ```
 node scripts/audit/semanticAuditExtract.mjs --out <dir> --cards-file <dir>/card_order.txt --batch-size 10
-CODEX_HOME="C:/Users/zerom/.codex-work" node scripts/audit/semanticAuditRunCodex.mjs --out <dir> --batches 1,2,...
+node scripts/audit/semanticAuditRun.mjs --out <dir> --batches 1,2,...   # claude -p＝月額プランの枠を使う
 ```
 - 読み方ルールを足したらプロンプトを作り直す（`raw/` のあるバッチは再実行されない）。消化したら `audited_cards_cumulative.txt` にカード番号、`TYPE_LEDGER.md` に1行。
 - 🔴**findings をそのまま直さない**＝引き当てたら engine の受け皿を読んでから triage する。
@@ -261,7 +249,7 @@ CODEX_HOME="C:/Users/zerom/.codex-work" node scripts/audit/semanticAuditRunCodex
 > **索引（ここ）＝残数と一行だけ／登録票の全文＝[PLAN_DETAIL.md](./history/PLAN_DETAIL.md)**。🔴**ID を決めたら着手前に登録票を読む。**
 
 **使い方**
-1. 索引 **A' → A → B → G → I** の順に取る（母集団の大きい順。**I は parser 側で直すもの**）。欠番の C/D/F は閉じた枠＝再利用しない。
+1. 索引 **A' → A → B → G** の順に取る（母集団の大きい順）。**H＝ユーザーの判断待ち・I＝見つけたが直していないもの・E＝計器の掃除**。欠番の C/D/F は閉じた枠＝再利用しない。
 2. **母集団を実測し直す**（§2.1 ②）＝索引の数字は登録時点の上限値。**別名で grep し直す**（型のコメント・golden・`manualEffects.ts` まで）。
 3. **レーンを決める**（§2.0）＝索引 G は速いレーンが既定、A/B は遅いレーン。
 
@@ -290,17 +278,12 @@ CODEX_HOME="C:/Users/zerom/.codex-work" node scripts/audit/semanticAuditRunCodex
 
 🏁**残0**
 
-#### 索引 I. parser 側で直すもの
-
-🏁**残0**
-
 #### 索引 A. 母集団2桁（遅いレーン）
 
 🏁**残0**（クローズした項目の全文＝[PLAN_DETAIL.md](./history/PLAN_DETAIL.md)・[BUGFIXES.md](./BUGFIXES.md)。新規登録は下の表の書式で行を足す）
 
 | ID | 何が無いか | 母集団 | 規模 |
 |---|---|---|---|
-| — | なし（2026-12-22 時点） | — | — |
 
 #### 索引 B. 母集団 3〜8効果
 
@@ -327,20 +310,18 @@ CODEX_HOME="C:/Users/zerom/.codex-work" node scripts/audit/semanticAuditRunCodex
 
 🏁**残0**
 
-裁定済み＝`O-629`（2026-12-30 ユーザー決定＝`PR-442` は更新後の最新テキストに合わせる・RULES `R-481`）・`O-625`（2026-12-28 ユーザー決定＝使い終わったピースはゲームから除外・RULES `R-50`・v1.088）・`O-623`（2026-12-27 ユーザー決定＝【ウィルス】の増減に合わせて変わる・RULES `R-209`・v1.039）・`O-618`（2026-12-26 ユーザー決定＝場のルール処理も作る・RULES `R-47`・v1.030）・`O-609`（2026-12-23 ユーザー裁定＝エナゾーンに置く前の色・RULES `R-116`・v0.972）・`O-602`（2026-12-21・公式FAQ 2本をユーザーが提示＝対象はカットインの前に選ぶ・RULES `R-105`・`R-106`・v0.939）・`O-600`（2026-12-21 ユーザー裁定＝ゾーンを動かす効果のうち「配置」には掛ける・入れ替えと相手のシグニを動かすときは掛けない・RULES `R-102`・v0.931）・`O-590`（2026-12-14 ユーザー裁定＝手札0枚でも払える・RULES `R-85`）・`O-588`（2026-12-05 ユーザー裁定＝読みA・RULES `R-76`）・`O-587`（2026-12-05 ユーザー裁定＝RULES `R-74`）・`O-575`・`O-576`・`O-578`・`O-580`・`O-583`・`O-585`（RULES `R-62`・`R-63`・`R-64`・`R-65`・`R-70`・`R-71`＝`O-585` は 2026-12-04 ユーザー指定の参考記事が引く公式FAQで裁定・実装済み）
+裁定済みの項目の一覧＝[PLAN_DETAIL.md](./history/PLAN_DETAIL.md)「2027-01-03 整理」。
 
 #### 索引 I. 見つけたが直していないもの（作業の範囲外で見つけた疑い）
 
 🔴**作業中に見つけて、その回では直さなかったものは必ずここへ書く**（2026-12-14 ユーザー指示＝最終報告で「直していない」と言うだけで終えない）。**書き方**＝表の行の下に、項目ごとに「どこで見つけたか・何が起きているか（`file:line`）・影響するカード・まだ確かめていないこと・取り方」。直したら行を消し、全文は BUGFIXES へ。
 
-次の番号は `O-632`。`O-631`（CPU がアタックフェイズだけのレゾナを出せない）は 2027-01-02 に修正。`O-630`（場を離れて戻ったシグニに効果元の側の印が残る）は 2026-12-30 に修正＝RULES `R-482`。
+🏁**残0**
+
+次の番号は `O-632`。直した項目の一覧＝[PLAN_DETAIL.md](./history/PLAN_DETAIL.md)「2027-01-03 整理」。
 
 | ID | 内容 |
 |---|---|
-| — | （いまは無し） |
-
-
-🏁クローズ済み＝`O-626`（2026-12-28・不具合ではない＝デッキに白のシグニが残っていなかった・[BUGFIXES](./BUGFIXES.md)）／`O-619`〜`O-622`（2026-12-26・v1.030・RULES `R-192`〜`R-195`）／`O-616`・`O-617`（2026-12-26・v1.018・RULES `R-156`・`R-157`）／`O-615`（2026-12-24・v1.000＝[BUGFIXES](./BUGFIXES.md) 先頭）／`O-613`・`O-614`（2026-12-24・v0.992・RULES `R-141`）／`O-610`（2026-12-24 ユーザー裁定・v0.982・RULES `R-134`）／`O-611`・`O-612`（2026-12-23・v0.981・RULES `R-118`・`R-119`）／`O-608`（2026-12-23・v0.97・RULES `R-112`・`R-114`）／`O-606`・`O-607`（2026-12-22・v0.951・RULES `R-107`・`R-108`）／`O-605`（2026-12-22・v0.95・RULES `R-107`）／`O-604`（2026-12-22・v0.949・RULES `R-107`）／`O-603`（2026-12-21・v0.940・対戦相手のシグニを2回対象にする17効果は先に全部選ぶ。ほかの形は前の処理が後ろの候補を変えない＝順に選ぶまま。`WXEX2-54-E2` も同じ判断＝＜遊具＞の下にカードを重ねるカードが無い・RULES `R-104`）／`O-601`（2026-12-21・v0.938）／クローズ済み＝`O-591`（2026-12-21・v0.932・ユーザー指示で測り直し＝「ウサ軸」default 対 `legacy-cross` 96戦で組 6-32-10・残ライフ差 -0.02 [-0.55, +0.51]＝差は無く、前回の -0.54 は再現しない＝偶然。ウサ軸は手札上限が一度も起きずエナチャージも1戦4回ほどで `crossPairKeep` の効く場面が少ない・クロスの効果の発動は既定のほうが多い（5.0 対 3.0／戦）＝[BUGFIXES](./BUGFIXES.md) 先頭）・`O-598`・`O-599`（2026-12-21・v0.930・クラッシュを防がれても「ダメージを受けたとき」が誘発／《ギロッポン》の正面に置くのにコストが要れば払わずに別のゾーン＝[BUGFIXES](./BUGFIXES.md) 先頭）・`O-600`（同日・索引H でユーザー裁定・v0.931）・`O-595`（2026-12-16・v0.899・レベル以外の数の宣言を数字の入力に）・`O-594`（2026-12-16・v0.886・誤表記カード8枚の訂正箇所＝ユーザーが文面を提供）・`O-589`（2026-12-14・v0.853・同じ id の STUB ハンドラが2つのファイルにある7組＝[BUGFIXES](./BUGFIXES.md)「O-589」）。
 
 #### 索引 E. 計器の較正・掃除（カードの挙動は変わらない）
 
@@ -372,11 +353,7 @@ CODEX_HOME="C:/Users/zerom/.codex-work" node scripts/audit/semanticAuditRunCodex
 ### 5.4 原文照合テール（構造混線）
 
 **残0**。原文と JSON の構造がズレた効果を新しく見つけたときだけ足す（着手前に現在の逆翻訳を読み直す）。
-**測り直し方**＝`parseCardEffects` → `mergeManualEffects` を回して `parseStatus==='PARTIAL'` と `"type":"UNKNOWN"` を数える使い捨て（`tmp_*`）。
-
-### 5.5 （廃止）
-
-優先度を節の名前で表さない＝取る順は §5.3 の索引だけで表す。旧項目の移設先は [PLAN_DETAIL.md](./history/PLAN_DETAIL.md)「2026-09-12 登録：`O-348`〜`O-351`」。
+**測り直し方**＝`parseCardEffects` → `mergeManualEffects` を回して `parseStatus==='PARTIAL'` と `"type":"UNKNOWN"` を数える使い捨て（`scratch/` の中）。
 
 ---
 
@@ -385,34 +362,15 @@ CODEX_HOME="C:/Users/zerom/.codex-work" node scripts/audit/semanticAuditRunCodex
 🏁**`C-0`〜`C-13` は全クローズ**（最後＝`C-10`〜`C-13` カットイン窓＝2026-09-22 第452〜454バッチ・golden `§5.6 C-10`〜`C-13`）。
 **経緯・実測・クローズ注記は [PLAN_DETAIL.md](./history/PLAN_DETAIL.md)「§5.6 CPU 完成度（退避）」と [BUGFIXES.md](./BUGFIXES.md)。**
 
-> **2026-09-16 新設（ユーザー決定）。** §5.3 の索引が全部 残0 になり、**静的に読む計器（census／golden／smoke／fuzz／traceinv）では届かない層**だけが残った。
-> その層＝**`BattleScreen.tsx`（新設時 16,486行・2026-10-24 時点 4,459行＝分割先は `src/screens/battle/`）のオーケストレーション**（フェイズ進行・トリガー収集・スタック整列・コスト支払い・対話）。
-> `selfPlayFuzz.ts` のヘッダが自分で「**React/supabase 結合のため本ファズの対象外**」と書いている領域で、`reduceBattle` で純粋化できているのは **18 action だけ**（`supabase` 直書きが 17箇所残）。
-
-#### 5.6.0 なぜ CPU なのか（3行）
-
-🔑**残す原則は1つ**＝**人間が遊ぶと人間側の経路は全部踏まれる。踏まれないのは CPU 側の半分だけ**
-＝**CPU が撃たない機構は「相手から撃たれたとき」が一度も試されていない**＝未検査な向きのリスト。全文は [PLAN_DETAIL.md](./history/PLAN_DETAIL.md)「§5.6 CPU 完成度（退避）」。
-
-#### 5.6.1 実測した CPU の欠落（2026-09-16）
-
-🏁**全項目が `C-2`〜`C-8` で埋まった**（欠落表と根拠＝PLAN_DETAIL の同節）。
-
-#### 5.6.2 取る順
-
-🏁**残0**＝`C-0`〜`C-9` はすべてクローズ（取る順の表と各クローズ注記＝PLAN_DETAIL の同節）。
-
-#### 5.6.2b ルール解釈の裁定と残件
-
-🏁**残0**＝5件とも 2026-09-17 にユーザー裁定で決着（`R-50`／`R-48`／`R-45b`／`R-27`／`R-47`＋`R-54`）。
-**規則の台帳＝[RULES.md](./RULES.md) §2**＝新しい食い違いを見つけたらここへ足し、**純関数＋golden で固定する**（`BattleScreen.tsx` に写経しない）。
+🔑**残す原則**＝**人間が遊ぶと人間側の経路は全部踏まれる。踏まれないのは CPU 側の半分だけ**＝CPU が撃たない機構は「相手から撃たれたとき」が一度も試されていない。
+ルールの食い違いを見つけたら [RULES.md](./RULES.md) §2 へ足し、**純関数＋golden で固定する**（`BattleScreen.tsx` に写経しない）。
 
 #### 5.6.3 規律（`cpu*.ts` の既存5本と同じ＝[DESIGN.md](./DESIGN.md) §4）
 
 1. 🔴**可否の判定は書かない**＝`*Gate.ts`（`signiActivateGate` / `artsUseGate` / `spellUseGate` / `signiAttackGate` …）が唯一の権威。
    ⚠写経すると「**人間には見えないのに CPU は使える**」型の無言のズレになり、ゲートにも census にも映らない。
 2. 🔴**実行も書かない**＝人間と同じ関数（`performSigniActivated` / `handleGuardResponse` / `performSigniAttack` …）を呼ぶ。**CPU 専用の実行経路を作らない。**
-3. CPU 側が担うのは「**通った候補から1つ選ぶ**」だけ＝純関数として `src/screens/battle/cpu*.ts` に置き、**golden から import して固定する**。
+3. CPU 側が担うのは「**通った候補から1つ選ぶ**」だけ＝純関数として `src/screens/battle/cpu/` に置き、**golden から import して固定する**。
 4. 🔴**コストは allowlist**（`cpuActivate.ts` の規約）＝「CPU が支払い内訳を自動で決められるキー」だけを載せる。denylist にすると**新しいコストキーが増えたとき CPU が黙って踏み倒す**側へ倒れる。
 5. 🔴**半分だけ実装しない**＝選択経路を与えられないなら fail-closed で候補から外す（`O-147` の CPU ライズがこの形）。
 
@@ -469,11 +427,6 @@ CODEX_HOME="C:/Users/zerom/.codex-work" node scripts/audit/semanticAuditRunCodex
 
 ### 5.7 CPU の強さ（`S-nn`）＝強い CPU を作る
 
-> **2026-09-17 新設（ユーザー決定）。** §5.6 は「CPU が機構を**踏めるか**」だった（🏁`C-0`〜`C-8`）。ここからは「CPU が**強く打てるか**」。
-> ユーザーの問題意識＝①使うデッキで強い行動が変わる ②数手先まで考えたほうが強い ③パワーが低くても効果が強いカードがある ④複数カードのコンボが強い。
-> 🆕**2026-09-19 追加（ユーザー）**＝⑤**相手の盤面と自分の取れうる手段を読み、そのターンの最善を打ってほしい** ⑥**次のターンのためのリソースを残す** ⑦**サーチなど自分のデッキを把握して手段を増やす**。
-> ⇒ **§5.7.0 に第2版の決定を追記した**（ターンを `ATTACK_ARTS_OP` で2ブロックに割って探索する／到達点は「読み落としが少ない中級者」／カンニングの線引き）。
-
 #### 5.7.0 決めたこと（2026-09-17）
 
 - 🔴**対戦中に LLM を呼ばない**＝有料 API はプレイ数に比例して費用が増える／無料枠は上限・規約が変わる／ブラウザ内の小型 LLM は日本語のカード文とルール判断が弱い。
@@ -497,7 +450,7 @@ CODEX_HOME="C:/Users/zerom/.codex-work" node scripts/audit/semanticAuditRunCodex
 
 #### 5.7.1 取る順
 
-**残1**（`S-36`＝第1段は済み・続きはユーザーの指示待ち）。🏁`S-41`（CPU の判断の報告29件）は 2026-12-20 に完了（v0.917）。`S-37`（CPU観戦の報告9件の判断）・`S-38`（観戦でマリガンを見せる）は 2026-12-14 に完了（v0.856・BUGFIXES 同日）。`S-39`（CPU がクロスの相方を残す・クロスを採点とアタックに入れる）も同日完了（v0.861）。`S-40`（CPU が【アサシン】【ダブルクラッシュ】の割る枚数と使用時の任意支払いを考える）は 2026-12-15 に完了（v0.863・残りは `O-592`・`O-593`）。
+**残1**（`S-36`＝第1段は済み・続きはユーザーの指示待ち）。次の番号は `S-42`。
 🆕**CPU 対戦を見ながらのバグとりと強化は [CPU_PLAN.md](./cpu/CPU_PLAN.md)（`CP-nn`・2026-12-25〜）**＝手順・勝率・見つけたもの・次に取るものはそちらに置く。
 
 | ID | 何をするか | 出所 |
@@ -507,7 +460,6 @@ CODEX_HOME="C:/Users/zerom/.codex-work" node scripts/audit/semanticAuditRunCodex
 🔑**`S-6`＋`S-35` で「重みで CPU を強くする」線は尽きた**＝効く重みは `openLane`／`fieldPowerScale`／`artsKept`／`laneWin`／`energy` の5つに特定できたが、
   それらを振っても勝率は動かない（`S-6` 第2段・192組の75%が1勝1敗）。**次に伸ばすなら重みではなく、探索が扱える手の種類か判断の構造**（＝設計判断）。
 🔑**新しい重みを足したら、まず `npm run census:weights`**（1戦30秒）＝**argmax を動かせるか**を A/B の8分を払う前に落とせる。
-⤵🔴**`S-8`／`S-11`／`S-12`／`S-13` は `S-15`〜`S-17` へ吸収した**（2026-09-19 ユーザー決定・第2版）＝**単独では取らない**（登録票は PLAN_DETAIL に残す）。
 🔴**勝率を書くときは必ず山の名前も書く**＝`S-19`（先攻が勝てない）は engine の偏りに見えて**合成デッキ固有の性質**だった。A/B は本物のデッキで回す（`npm run selfplay:ab -- --deck-a <名> --deck-b <名>`）。
 🔴**`S-10`（評価関数）は探索より前**＝**探索は評価関数を増幅する**＝この順序は今後の項目にもそのまま効く。
 **登録票は [PLAN_DETAIL.md](./history/PLAN_DETAIL.md) の同じ ID。**
@@ -516,17 +468,12 @@ CODEX_HOME="C:/Users/zerom/.codex-work" node scripts/audit/semanticAuditRunCodex
 
 - 🔑**強さは CPU 同士の勝率で測る**（`S-9` の A/B 測定台＝席ごとのポリシー＋席を入れ替えて同じシードをもう1戦＋N戦の勝率と誤差幅）。それまでは golden で「それらしい選択」を固定し、通し対戦で回帰が無いことだけを見る。
 
-#### 5.7.3 `S-3` の見積もり（2026-09-17 実測）
-
-🏁**判断は済み**＝A（`S-4` 浅い先読み）→ C（`S-5` 対戦丸ごと）の順で、どちらもクローズ済み。
-行数・DB 書き込みの実測表と3案の比較は [PLAN_DETAIL.md](./history/PLAN_DETAIL.md)「§5.7.3 `S-3` の見積もり（退避）」。
-
 ---
 
 ### 5.8 カード1枚ずつの照合（原文 → JSON → engine → 画面・CPU）
 
 🏁**2026-12-24 に全カードを完了**（ユーザー指示 2026-12-06 開始）。新しく取り込んだカードと、バグ報告で疑いが出たカードは同じ手順で照合する。
-🔴**なぜやり直すか**＝シグニ（Lv1〜3 の1,020枚・Lv4〜5 の大半）は `behaviorAudit.ts` の実行と異常の抜き出しだけで「OK」にしていた。その結果、**コントラ**（engine の収集は正しいが、使う側＝支払い画面の一部と CPU が見ていない）と**ティンベー**（耐性は正しいが、他の札の効果が対話を挟んだあとの続きが耐性を見ていない）を見逃した（報告 `3ff05c4f`・`731eaa1a`・BUGFIXES 2026-12-06）。
+🔑**効果を実行して異常を探すだけでは見逃す**＝使う側（支払い画面・CPU・対話のあとの続き）まで読む。
 
 **1枚の手順**（台帳は [CARD_REVIEW.md](./cards/CARD_REVIEW.md)。1枚1行・**メモ欄を空にしない**＝読んだハンドラ・収集関数・経路の名前を書く）
 1. **並べる**＝`node scripts/effects/showCard.mjs <カード番号…>`（原文・CSV 列・live JSON）。
@@ -542,12 +489,6 @@ CODEX_HOME="C:/Users/zerom/.codex-work" node scripts/audit/semanticAuditRunCodex
 6. **バグを見つけたら**＝同じ形を全数で洗い（[LESSONS.md] の「同じ形を先に探す」）、直す → golden（反転確認）→ 台帳は `BUG` で BUGFIXES に記録。新しい機構が要っても先送りせず作る。ルールの解釈が要るものだけ `保留`＋索引H。
 7. **区切りごとに** `npm run gates`（`src/screens/` を触ったら実機）→ 簿記 → commit/push。
 
-**対象の順**（上から。終わったら行を消す）
-
-| 順 | 対象 | 枚数 | 状態 |
-|---|---|---|---|
-| — | なし（🏁**残0**＝レガシー・キー・ディーバの全カードとトークンが完了・2026-12-24。終わった行＝[PLAN_DETAIL.md](./history/PLAN_DETAIL.md)「§5.8 対象の順の消化済みの行（退避）」） | — | — |
-
 🏁**公式FAQの照合（2026-12-26・全番号）**＝取得 `node scripts/cards/fetchCardFaq.mjs`（続きから・公開ページの GET だけ・出力 `scratch/faq/` は git 管理外）→ 一覧 `node scripts/cards/listCardFaq.mjs <番号の頭> --unseen`（読んだ記録のある問いを省く）・1枚は `--card <番号>`。**新しいパックを取り込んだら、その番号の FAQ を読んで食い違いを直す**。「読んだ」の記録は1問ごとに `--mark` で `docs/cards/_faq_read.txt` へ付ける。2026-12-30 に全 7,833問を読み終えた（同じ日に全番号を取り直して増減0）。カードに付かない「[よくあるQ&A](https://www.takaratomy.co.jp/products/wixoss/faq/faq.php)」（67問）と「ルールの変更・追加」のお知らせも読んだ＝こちらは一覧の道具に出ない。
 
 ⚠「レガシー」の範囲＝WD・WDA・WX01〜WX22・WXEX・PR・SP（`WXDi`・`WXK`・`WX24` 以降を除く）。枚数は CSV から数え直す。
@@ -558,11 +499,10 @@ CODEX_HOME="C:/Users/zerom/.codex-work" node scripts/audit/semanticAuditRunCodex
 
 > 作業したら ①このブロックを [PLAN_DETAIL.md](./history/PLAN_DETAIL.md) の恒久指標アーカイブへ移す ②今回の値へ書き換える。
 
-- **2026-12-26 時点**（めったに出ない画面・v1.032）
-  - 📊**進捗3計器**＝Sheet1 要対応 **0 / 862**｜意味照合 段2 台帳 残 OPEN **0**｜census 高シグナル **2 / BASELINE 2**
-  - 📦**在庫**＝機構 worklist **0**｜実機 `V-nn` **0**｜実装キュー **0**｜意味照合の未監査 **4 / 6,221**（4枚とも CARD_REVIEW では照合済み）｜CPU の強さ **1**（`S-36` 指示待ち）｜リリース作業 **1**（[RELEASE.md](./guides/RELEASE.md)）
-  - 🔧**ゲート**＝`npm run gates` 全緑（golden **5434**）｜`npm run play:ui` 対人6戦・CPU 6戦とも決着まで止まりなし・`node scripts/browser/verifyFullMatch.mjs cpu` PASS
-  - 🧱**`BattleScreen.tsx`**＝**4,606行**
+- **2027-01-03 時点**（フォルダと文書の整理・v1.132）
+  - 📊**進捗3計器**・📦**在庫**＝§1 の表と同じ（変化なし）
+  - 🔧**ゲート**＝`npm run gates` 全緑（golden **5641**）｜`npm run play:ui -- --cpu` 4戦とも決着
+  - 🧱**`BattleScreen.tsx`**＝**4,811行**
 
 ---
 
@@ -579,4 +519,4 @@ CODEX_HOME="C:/Users/zerom/.codex-work" node scripts/audit/semanticAuditRunCodex
 9. **LIFE_BURST 内 `CONDITIONAL{IS_MY_TURN}`** は実害なし（常時 true＋「そうした場合」特別処理）。
 
 ---
-**関連**：[DESIGN.md](./DESIGN.md)／[PLAN_DETAIL.md](./history/PLAN_DETAIL.md)／[PLAN_PROGRESS.md](./history/PLAN_PROGRESS.md)／[BUGFIXES.md](./BUGFIXES.md)／[LESSONS.md](./LESSONS.md)／[DRIVE_TRAPS.md](./guides/DRIVE_TRAPS.md)／[BEHAVIOR_AUDIT.md](./guides/BEHAVIOR_AUDIT.md)／[SEMANTIC_AUDIT.md](./guides/SEMANTIC_AUDIT.md)／[CODEX_GUIDE.md](./guides/CODEX_GUIDE.md)／[BATTLE_CONTROLLER.md](./guides/BATTLE_CONTROLLER.md)／[effects-json-guide.md](./guides/effects-json-guide.md)／[STUBS.md](./generated/STUBS.md)
+**関連**：[DESIGN.md](./DESIGN.md)／[PLAN_DETAIL.md](./history/PLAN_DETAIL.md)／[PLAN_PROGRESS.md](./history/PLAN_PROGRESS.md)／[BUGFIXES.md](./BUGFIXES.md)／[LESSONS.md](./LESSONS.md)／[DRIVE_TRAPS.md](./guides/DRIVE_TRAPS.md)／[BEHAVIOR_AUDIT.md](./guides/BEHAVIOR_AUDIT.md)／[SEMANTIC_AUDIT.md](./guides/SEMANTIC_AUDIT.md)／[BATTLE_CONTROLLER.md](./guides/BATTLE_CONTROLLER.md)／[effects-json-guide.md](./guides/effects-json-guide.md)／[STUBS.md](./generated/STUBS.md)
