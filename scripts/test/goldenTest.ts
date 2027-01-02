@@ -122,6 +122,7 @@ import { collectOppSigniAttackResponses } from '../../src/screens/battle/attack/
 import { clearEndOfTurnDelayedTriggers, consumeBattleBanishDelayedTriggers, consumeOnceDelayedTriggers } from '../../src/screens/battle/effects/delayedTrigger';
 import { resolveNextPhaseWithSkips, resolveNextPhaseAfterAttack } from '../../src/screens/battle/attack/attackStepPhase';
 import { resolveTurnHandover } from '../../src/screens/battle/phase/turnHandover';
+import { attackPhaseEndStep } from '../../src/screens/battle/attack/attackPhaseEnd';
 import { isLrigDamagePrevented, resolveLrigDamageShield } from '../../src/screens/battle/attack/lrigDamageShield';
 import { finalizeUsedCardPlacement } from '../../src/screens/battle/play/spellPlacement';
 import { applyNextArtsCostReduction, remainingNextArtsReductions, colorlessPayableColorsOf } from '../../src/screens/battle/cost/costs';
@@ -6575,7 +6576,7 @@ test('§6.4 turn-scoped T1: PlayerState のターン限定フィールドと fun
   // 39 → 40（2026-08-27 B8 で signi_placed_origin_this_turn を追加＝ON_PLAY の**由来ゾーン限定**の解決用。
   //   `execAddToField` がゾーン選択インタラクションの前に元の領域からカードを取り除くため、
   //   盤面差分だけでは resume 後に由来が復元できない＝配置時に記録するしかない）
-  eq(convention.length, 86, '🆕86＝2026-12-26 signi_placed_without_abilities_this_turn。85＝2026-12-24 blocked_actions_this_attack_phase。PlayerState の命名規約由来フィールド数（🆕84＝2026-12-23 `signi_banished_log_this_turn`・`innocence_facedown_negated_this_turn` ほかを追加。🆕82＝2026-12-23 `WX06-033` で reveal_plus_pair_this_turn を追加。🆕80＝2026-12-14 `WDK04-001` で opp_extra_guard_from_hand_this_turn を追加。79＝2026-12-12 `WXK10-012` で lrig_signi_up_blocked_this_turn を追加。78＝2026-12-06 §5.8 `WX22-023` で double_power_minus_any_this_turn を追加。77＝2026-12-06 §5.8 `WX13-029` で signi_bounce_blocked_this_turn・signi_down_by_opp_blocked_this_turn を追加。75＝2026-12-04 §5.3 `O-586` で opp_lrig_arts_usable_this_turn を追加。74＝2026-12-04 カットインの選んだ肢の打ち消しで counterable_spell_this_turn を追加。73＝2026-12-03 §5.3 `O-572` で innocence_cont_negated_this_turn を追加。72＝2026-12-03 §5.3 `O-568` で eichi_enabled_attack_phase_this_turn を追加。71＝その前。70＝2026-11-30 §5.3 `O-549` で grow_ignore_level_this_turn を追加。69＝2026-11-27 §5.3 `O-548` で signi_extra_colors_this_turn を追加。68＝2026-10-14 §5.3 `O-543` 第3巡で effects_lost_this_turn / arts_piece_name_whitelist_this_turn / guard_alt_lose_ability_this_turn を追加。65＝2026-10-14 §5.3 `O-543` で lrig_attack_negate_immune_this_turn も追加。64＝同日 double_power_minus_infected_this_turn を追加。63＝2026-09-14 `O-372` 時点）');
+  eq(convention.length, 88, '🆕88＝2027-01-03 `WX10-026` で in_extra_turn_this_turn・attack_phase_ended_this_turn を追加。86＝2026-12-26 signi_placed_without_abilities_this_turn。85＝2026-12-24 blocked_actions_this_attack_phase。PlayerState の命名規約由来フィールド数（🆕84＝2026-12-23 `signi_banished_log_this_turn`・`innocence_facedown_negated_this_turn` ほかを追加。🆕82＝2026-12-23 `WX06-033` で reveal_plus_pair_this_turn を追加。🆕80＝2026-12-14 `WDK04-001` で opp_extra_guard_from_hand_this_turn を追加。79＝2026-12-12 `WXK10-012` で lrig_signi_up_blocked_this_turn を追加。78＝2026-12-06 §5.8 `WX22-023` で double_power_minus_any_this_turn を追加。77＝2026-12-06 §5.8 `WX13-029` で signi_bounce_blocked_this_turn・signi_down_by_opp_blocked_this_turn を追加。75＝2026-12-04 §5.3 `O-586` で opp_lrig_arts_usable_this_turn を追加。74＝2026-12-04 カットインの選んだ肢の打ち消しで counterable_spell_this_turn を追加。73＝2026-12-03 §5.3 `O-572` で innocence_cont_negated_this_turn を追加。72＝2026-12-03 §5.3 `O-568` で eichi_enabled_attack_phase_this_turn を追加。71＝その前。70＝2026-11-30 §5.3 `O-549` で grow_ignore_level_this_turn を追加。69＝2026-11-27 §5.3 `O-548` で signi_extra_colors_this_turn を追加。68＝2026-10-14 §5.3 `O-543` 第3巡で effects_lost_this_turn / arts_piece_name_whitelist_this_turn / guard_alt_lose_ability_this_turn を追加。65＝2026-10-14 §5.3 `O-543` で lrig_attack_negate_immune_this_turn も追加。64＝同日 double_power_minus_infected_this_turn を追加。63＝2026-09-14 `O-372` 時点）');
   eq(missingConvention.join('|'), '', '命名規約由来フィールドはすべて funnel に登録');
   // 8 → 10（§6.4 O-3 で abilities_removed / keyword_abilities_removed を登録）
   // 11 → 12（§6.4 O-3 で pending_extra_attack_phase_start_effects を追加）
@@ -6590,7 +6591,7 @@ test('§6.4 turn-scoped T1: PlayerState のターン限定フィールドと fun
   eq(irregular.length, 56, '命名規約外のターン限定フィールド数（🆕 56＝2026-12-30 refresh_swept_just（リフレッシュで戻した札の控え）を登録。🆕 54＝2026-12-26 abilities_gain_blocked（「能力を失い、新たに得られない」の後半）を登録。🆕 53＝2026-12-24 life_before_battle_crash（アタック・コストのクラッシュの直前のライフ枚数）を登録。🆕 52＝2026-12-23 turn_energy_all_multi_ena（「このターン、エナゾーンのカードは【マルチエナ】を得る」）を登録。🆕 51＝2026-12-22 replace_opp_power_plus（「このターン、＋される代わりに－」＝消す地点が無く永続していた）を登録。🆕 50＝2026-12-22 `O-606` で lrig_abilities_lost_cont（対戦相手の【常】によるセンタールリグの喪失の写し）を登録。49＝2026-12-21 `O-598` で damaged_no_crash（効果のダメージでクラッシュを防がれた印）を登録。48＝2026-12-21 アタック無効の窓（参考記事・公式FAQ）で negated_attacks_every（「このターン、それがアタックしたとき」＝毎回）を登録。47＝2026-12-05 `O-588` で lrig_limit_mod_main_phase（「次の…メインフェイズの間」）を登録。46＝2026-12-05 レガシーのレゾナ確認で lrig_limit_mod_until_own_main_phase_end（「次の…メインフェイズ終了時まで」＝発動時のセンタールリグに紐づくリミット修正）を登録。45＝2026-12-01 §5.3 `O-555`(l) で lrig_attack_negate_immune_attack を登録。44＝2026-12-01 §5.3 `O-555`(h) で lrig_abilities_disabled_except（「この能力以外の能力を失う」の例外＝lrig_abilities_disabled と同じ寿命）を登録。43＝2026-10-21 §5.3 `O-545` で must_attack_signi_ids（効果で選んだ個体だけの強制＝「このターン」）を登録。42＝2026-10-21 自己対戦のログで lrig_riding_signi（ドライブ状態＝「ターン終了時まで」）を登録。41＝2026-09-20 §5.6 `C-0` で activate_cost_zero_signi を登録＝旧は未登録で「ターン終了時まで」が効かず次のターン以降も残っていた。40＝2026-09-18 バグ報告で temp_power_mods / temp_level_mods / keyword_grants / granted_effects を登録。36＝2026-09-16 O-414 で pending_life_crash_replace / life_crash_replace_choice を登録。34＝同日 O-510。33＝2026-09-14 O-362）');
   // 20 → 22（§6.4 O-10 続き512 で declared_guard_restrict_level / _levels を登録＝
   //   手書きクリアが turn-end の一部経路にしか無く、宣言側と読み手が別プレイヤーなので残りうる穴だった）
-  eq(registered.length, 142, '🆕 142＝2026-12-30 refresh_swept_just。🆕 141＝2026-12-26 公式FAQの照合の3件（signi_placed_without_abilities_this_turn・left_field_attrs・abilities_gain_blocked）。🆕 138＝2026-12-24 blocked_actions_this_attack_phase。型由来と命名規約外を合わせたターン限定フィールド数（🆕 137＝2026-12-24 life_before_battle_crash。🆕 136＝2026-12-23 ♥確認の3件。🆕 133＝2026-12-23 `WX06-033` reveal_plus_pair_this_turn。🆕 132＝2026-12-22 replace_opp_power_plus。🆕 131＝2026-12-22 `O-606` lrig_abilities_lost_cont。130＝2026-12-22 keyword_grants_suspended_this_turn。129＝2026-12-21 `O-598` で damaged_no_crash。128＝2026-12-21 アタック無効の窓で negated_attacks_every。127＝2026-12-14 `WDK04-001` で opp_extra_guard_from_hand_this_turn。126＝2026-12-12 `WXK10-012` で lrig_signi_up_blocked_this_turn。125＝2026-12-06 §5.8 `WX22-023` で double_power_minus_any_this_turn。124＝2026-12-06 §5.8 `WX13-029` で2つ。122＝2026-12-05 `O-588` lrig_limit_mod_main_phase。121＝2026-12-05 lrig_limit_mod_until_own_main_phase_end。120＝2026-12-04 §5.3 `O-586` opp_lrig_arts_usable_this_turn。119＝2026-12-04 counterable_spell_this_turn。118＝2026-12-03 §5.3 `O-572` で innocence_cont_negated_this_turn を登録。117＝2026-12-03 §5.3 `O-568` で eichi_enabled_attack_phase_this_turn を登録。116＝その前。115＝2026-12-01 §5.3 `O-555`(l) で lrig_attack_negate_immune_attack を登録。114＝2026-12-01 §5.3 `O-555`(h) で lrig_abilities_disabled_except を登録。113＝2026-11-30 §5.3 `O-549` で grow_ignore_level_this_turn を登録。112＝2026-11-27 §5.3 `O-548` で signi_extra_colors_this_turn を登録。111＝2026-10-21 §5.3 `O-545` で must_attack_signi_ids を登録。110＝2026-10-21 lrig_riding_signi を登録。109＝2026-10-14 §5.3 `O-543` 第3巡で3件登録。106＝2026-10-14 §5.3 `O-543` で lrig_attack_negate_immune_this_turn も登録。105＝同日 double_power_minus_infected_this_turn を登録。104＝2026-09-20 §5.6 `C-0` で activate_cost_zero_signi を登録。103＝2026-09-18 バグ報告。99＝2026-09-16 O-414。97＝同日 O-510。96＝2026-09-14 O-372）');
+  eq(registered.length, 144, '🆕 144＝2027-01-03 in_extra_turn_this_turn・attack_phase_ended_this_turn。142＝2026-12-30 refresh_swept_just。🆕 141＝2026-12-26 公式FAQの照合の3件（signi_placed_without_abilities_this_turn・left_field_attrs・abilities_gain_blocked）。🆕 138＝2026-12-24 blocked_actions_this_attack_phase。型由来と命名規約外を合わせたターン限定フィールド数（🆕 137＝2026-12-24 life_before_battle_crash。🆕 136＝2026-12-23 ♥確認の3件。🆕 133＝2026-12-23 `WX06-033` reveal_plus_pair_this_turn。🆕 132＝2026-12-22 replace_opp_power_plus。🆕 131＝2026-12-22 `O-606` lrig_abilities_lost_cont。130＝2026-12-22 keyword_grants_suspended_this_turn。129＝2026-12-21 `O-598` で damaged_no_crash。128＝2026-12-21 アタック無効の窓で negated_attacks_every。127＝2026-12-14 `WDK04-001` で opp_extra_guard_from_hand_this_turn。126＝2026-12-12 `WXK10-012` で lrig_signi_up_blocked_this_turn。125＝2026-12-06 §5.8 `WX22-023` で double_power_minus_any_this_turn。124＝2026-12-06 §5.8 `WX13-029` で2つ。122＝2026-12-05 `O-588` lrig_limit_mod_main_phase。121＝2026-12-05 lrig_limit_mod_until_own_main_phase_end。120＝2026-12-04 §5.3 `O-586` opp_lrig_arts_usable_this_turn。119＝2026-12-04 counterable_spell_this_turn。118＝2026-12-03 §5.3 `O-572` で innocence_cont_negated_this_turn を登録。117＝2026-12-03 §5.3 `O-568` で eichi_enabled_attack_phase_this_turn を登録。116＝その前。115＝2026-12-01 §5.3 `O-555`(l) で lrig_attack_negate_immune_attack を登録。114＝2026-12-01 §5.3 `O-555`(h) で lrig_abilities_disabled_except を登録。113＝2026-11-30 §5.3 `O-549` で grow_ignore_level_this_turn を登録。112＝2026-11-27 §5.3 `O-548` で signi_extra_colors_this_turn を登録。111＝2026-10-21 §5.3 `O-545` で must_attack_signi_ids を登録。110＝2026-10-21 lrig_riding_signi を登録。109＝2026-10-14 §5.3 `O-543` 第3巡で3件登録。106＝2026-10-14 §5.3 `O-543` で lrig_attack_negate_immune_this_turn も登録。105＝同日 double_power_minus_infected_this_turn を登録。104＝2026-09-20 §5.6 `C-0` で activate_cost_zero_signi を登録。103＝2026-09-18 バグ報告。99＝2026-09-16 O-414。97＝同日 O-510。96＝2026-09-14 O-372）');
 });
 
 function tsSourceFiles(dir: string): string[] {
@@ -76470,7 +76471,7 @@ test('2026-10-23 自己対戦: ヘッドレスのルール処理は1つ書いた
   const body = hm.slice(hm.indexOf('const runRuleChecks = async'), hm.indexOf('const runCpuTurn = async'));
   ok(/await rc\(\)\.checkRefreshForcedTurnEnd\(\); if \(wrote\(\)\) return true;/.test(body), '🔴強制ターン終了を書いたあとも同じ盤面で次の処理へ進む');
   ok(/clientCtx\(\)\); if \(wrote\(\)\) return true; \}/.test(body), '🔴バトル解決を書いたあとも同じ盤面で次の処理へ進む');
-  eq((body.match(/if \(wrote\(\)\) return true;/g) ?? []).length, 7, 'ルール処理の数が変わった＝新しい処理にも「書いたら返す」を付ける');
+  eq((body.match(/if \(wrote\(\)\) return true;/g) ?? []).length, 8, 'ルール処理の数が変わった＝新しい処理にも「書いたら返す」を付ける');
 });
 
 test('2026-10-23 自己対戦: リミット超過の指紋は超過の無い盤面で消える（同じ盤面の再発で永久停止しない）', () => {
@@ -77201,6 +77202,79 @@ test('WXDi-P07-085-E1②: 得た【常】で対戦相手の効果のパワーマ
   eq(powerAfter(1, 'self'), 8000, '②: 自分の効果ではマイナスされる');
   eq(powerAfter(0, 'opponent'), 3000, '①: 耐性は付かない');
   eq(powerAfter(1, 'opponent', true), 8000, '②: 付与が切れたらマイナスされる');
+}));
+
+// 2027-01-03＝札を覚える段が打ち消しより前にあり、カットイン（`counterable_spell_this_turn`）では手札へ戻らず名前の禁止も付かなかった。
+test('WDK07-E08-E1③ カットイン: 打ち消したスペルを相手の手札へ戻し、同じ名前をこのターン禁止する', () => withSavedCursor(() => {
+  const spell = [...cardMap.values()].find(c => c.Type === 'スペル')!;
+  const go = (place: 'trash' | 'lrig_trash', marked = true) => {
+    const ctx = { ...mkCtx({}, {}, 'WDK07-E08#1'), isOwnerTurn: false };
+    if (marked) ctx.otherState = { ...ctx.otherState, counterable_spell_this_turn: { cardNum: spell.CardNum, costTotal: 1, place } } as PlayerState;
+    return run(liveChoiceAction('WDK07-E08', 'WDK07-E08-E1', 2), ctx).otherState;
+  };
+  const a = go('trash');
+  ok(a.hand.includes(spell.CardNum) && !a.trash.includes(spell.CardNum), '手札へ戻る');
+  ok(!!a.blocked_card_names?.includes(spell.CardName), '同じ名前を使えない');
+  const b = go('lrig_trash');
+  ok(!b.hand.includes(spell.CardNum) && !!b.blocked_card_names?.includes(spell.CardName), 'トラッシュに無い札は戻らないが、名前の禁止は付く');
+  ok(!go('trash', false).blocked_card_names?.length, '打ち消していなければ禁止しない');
+}));
+
+// 2027-01-03＝旧は追加ターンの**予約**（`extra_turn`）を読んでいた＝交代で消えるので追加ターン中には何も起きず、止めるのも使った側だけだった。
+test('WX10-026-E1③: 追加ターンのアタックフェイズを、どちらが使ってもターンプレイヤーについて終える', () => withSavedCursor(() => {
+  const act = liveChoiceAction('WX10-026', 'WX10-026-E1', 2);
+  const inExtra = (s: PlayerState): PlayerState => resolveTurnHandover({ ...s, extra_turn: true }, mkState({})).consumeTurnEnder({ ...s, extra_turn: true });
+  ok(inExtra(mkState({})).in_extra_turn_this_turn === true && inExtra(mkState({})).extra_turn === undefined, '予約を使って追加ターンに入った印');
+  const use = (own: PlayerState, other: PlayerState, isOwnerTurn: boolean) => run(act, { ...mkCtx({}, {}, 'WX10-026#1'), ownerState: own, otherState: other, isOwnerTurn });
+  const opp = use(mkState({}), inExtra(mkState({})), false);
+  ok(opp.otherState.attack_phase_ended_this_turn === true, '🔴相手の追加ターンで終わる');
+  ok(['ATTACK_SIGNI', 'ATTACK_LRIG'].every(x => opp.otherState.blocked_actions?.includes(x)), '相手はアタックできない');
+  ok(!opp.ownerState.attack_phase_ended_this_turn && !opp.ownerState.blocked_actions?.length, '使った側は止めない');
+  ok(use(inExtra(mkState({})), mkState({}), true).ownerState.attack_phase_ended_this_turn === true, '自分の追加ターンでも終わる');
+  const plain = use({ ...mkState({}), extra_turn: true }, mkState({}), true);
+  ok(!plain.ownerState.attack_phase_ended_this_turn && !plain.ownerState.blocked_actions?.length, '🔴予約しただけの元のターンでは何も起きない');
+
+  // 強制終了から入る追加ターンにも印が付き、そのターンが終われば消える
+  const forced = applyForcedTurnEnd({ ...mkState({}), extra_turn: true }, mkState({}));
+  ok(forced.keepTurn && forced.activeAfter.in_extra_turn_this_turn === true, '🔴強制終了で入った追加ターンにも印');
+  const after = applyForcedTurnEnd(opp.otherState, mkState({}));
+  ok(!after.activeAfter.in_extra_turn_this_turn && !after.activeAfter.attack_phase_ended_this_turn && !after.activeAfter.blocked_actions?.length, 'ターンの終わりで全部消える');
+
+  // 進み方＝最後のステップへ送る → そこから終了（追加のアタックフェイズがあればそちらへ）
+  const row = (phase: string, tp: PlayerState, extra: object = {}) => ({ host_id: 'h', guest_id: 'g', active_user_id: 'g', global_phase: 'PLAYING', turn_phase: phase,
+    host_state: opp.ownerState, guest_state: tp, effect_stack: null, pending_effect: null, pending_spell: null, ...extra }) as unknown as BattleStateRow;
+  for (const p of ['ATTACK_ARTS', 'ATTACK_ARTS_OP', 'ATTACK_SIGNI']) eq(attackPhaseEndStep(row(p, opp.otherState)), 'toLastStep', p);
+  eq(attackPhaseEndStep(row('ATTACK_LRIG', opp.otherState)), 'advance', '最後のステップ');
+  eq(attackPhaseEndStep(row('END', opp.otherState)), null, 'アタックフェイズの外');
+  eq(attackPhaseEndStep(row('ATTACK_ARTS_OP', mkState({}))), null, '印が無い');
+  eq(attackPhaseEndStep(row('ATTACK_ARTS_OP', opp.otherState, { pending_effect: {} })), null, '効果の途中では動かない');
+  const queued = { ...opp.otherState, extra_attack_phases_this_turn: [{}] } as PlayerState;
+  const nx = resolveNextPhaseAfterAttack('ATTACK_LRIG', queued);
+  const cleared = clearEndOfAttackPhaseDelayedTriggers(nx.state);
+  ok(nx.next === 'ATTACK_ARTS' && !cleared.attack_phase_ended_this_turn && !cleared.blocked_actions?.length, '追加のアタックフェイズではアタックできる');
+  eq(resolveNextPhaseAfterAttack('ATTACK_LRIG', opp.otherState).next, 'END', '通常はエンドフェイズへ');
+}));
+
+// 2027-01-03＝選択肢②を通しで固定（全選択肢の走査で盤面を作れず残った1件）。
+test('WX24-P3-066-E1②: 同じゾーンの【マジックボックス】を開いてトラッシュに置いたときだけ5000以下をバニッシュする', () => withSavedCursor(() => {
+  const src = 'WX24-P3-066', foe = findCard(c => isSigni(c) && parseInt(c.Power || '0', 10) > 2000 && parseInt(c.Power || '0', 10) <= 5000);
+  const box = findCard(c => isSigni(c) && c.CardNum !== foe && c.CardNum !== src);
+  const go = (boxes: (string | null)[], open: boolean) => {
+    const ctx = mkCtx({ signi: [src, null, null] }, { signi: [foe, null, null] }, src);
+    ctx.ownerState.field.signi_magic_boxes = boxes;
+    let r = executeEffect({ effectId: 'T', effectType: 'AUTO', duration: 'INSTANT', mandatory: true, action: liveChoiceAction(src, 'WX24-P3-066-E1', 1) } as CardEffect, ctx);
+    for (let i = 0; !r.done && i < 6; i++) {
+      const c2 = { ...ctx, ownerState: r.ownerState, otherState: r.otherState, logs: r.logs, storedTargetCards: r.storedTargetCards, lastProcessedCards: r.lastProcessedCards };
+      const p = r.pending;
+      r = p.type === 'SELECT_TARGET' ? resumeSelectTarget([p.candidates[0]], p, c2)
+        : resumeChoose((p as { options: { id: string }[] }).options[open ? 0 : 1].id, p as never, c2);
+    }
+    ok(r.done, '解決しきる');
+    return { gone: !r.otherState.field.signi[0]?.length, inTrash: r.ownerState.trash.includes(box) };
+  };
+  const a = go([box, null, null], true); ok(a.gone && a.inTrash, '開いた＝トラッシュに置いてバニッシュ');
+  const b = go([box, null, null], false); ok(!b.gone && !b.inTrash, '開かない＝何も起きない');
+  const d = go([null, box, null], true); ok(!d.gone, '別のゾーンの箱では開けない');
 }));
 
 // 🆕**第141バッチ＝`parseStoryFilter` の「先頭条件節ガード」は位置で割る**（2026-09-05）。

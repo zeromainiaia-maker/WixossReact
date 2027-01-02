@@ -13,6 +13,7 @@ import { enforceResonaZoneRule, resonaLeaveDestination } from '../../../engine/r
 import { hasBanishResist } from '../../../utils/keywords';
 import { consumeOnceDelayedTriggers } from '../effects/delayedTrigger';
 import { refreshForcesTurnEnd, refreshTurnEndDiscardCount } from '../phase/refreshTurnEnd';
+import { attackPhaseEndStep } from '../attack/attackPhaseEnd';
 import { cpuLrigLevelOf, pickCpuHandLimitDiscards } from '../cpu/cpuHandLimit';
 import { applyForcedTurnEnd } from '../phase/turnScopedState';
 import { isSelectedPowerZeroBanishRedirect } from '../battleUtils';
@@ -89,6 +90,8 @@ export interface RuleChecksUi {
    * 無ければ（ヘッドレス）CPU の捨て順で自動。
    */
   openRefreshEndDiscard?: (count: number) => void;
+  /** 2027-01-03＝自分のターンのフェイズを進める（「このアタックフェイズを終了する」）。ヘッドレスは渡さない（`cpuTurn` が進む）。 */
+  advancePhase?: () => Promise<void>;
 }
 
 export function makeRuleChecks(c: PerformCtx, p: RuleChecksUi) {
@@ -696,6 +699,20 @@ export function makeRuleChecks(c: PerformCtx, p: RuleChecksUi) {
     }
   };
 
+  /** 2027-01-03＝「このアタックフェイズを終了する」（`WX10-026`③）＝残りのステップを飛ばして出る（規則は `attackPhaseEnd.ts`）。 */
+  const checkAttackPhaseEnd = async () => {
+    if (!bs || loading) return;
+    const step = attackPhaseEndStep(bs);
+    if (step === 'advance') { if (bs.active_user_id === user.id) await p.advancePhase?.(); return; }
+    if (step !== 'toLastStep') return;
+    setLoading(true);
+    try {
+      await persist.commit(reduceBattle(bs, { type: 'SET_TURN_PHASE', phase: 'ATTACK_LRIG' }));
+    } finally {
+      setLoading(false);
+    }
+  };
+
   /**
    * 🆕2026-10-23＝**2回目のリフレッシュでのターン終了の手札調整**（選んだ手札の添字を捨てる）。
    * 規則は通常のエンドフェイズの捨て札（`confirmEndDiscard`／CPU の `cpuTurn`）と同じ＝捨てた札の
@@ -907,6 +924,6 @@ export function makeRuleChecks(c: PerformCtx, p: RuleChecksUi) {
 
   return {
     resolvePendingLrigAttack, triggerPendingCrash, checkAndBanishPowerZero, checkAndApplyContMutations,
-    checkDeferredRefreshRule, checkRefreshForcedTurnEnd, confirmRefreshEndDiscard, applyLimitExcessRule, checkLimitExcessRule, applyAcceExcessRule, applyLrigTypeClashRule,
+    checkDeferredRefreshRule, checkRefreshForcedTurnEnd, checkAttackPhaseEnd, confirmRefreshEndDiscard, applyLimitExcessRule, checkLimitExcessRule, applyAcceExcessRule, applyLrigTypeClashRule,
   };
 }

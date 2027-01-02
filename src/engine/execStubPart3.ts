@@ -4778,14 +4778,18 @@ export function execStubPart3(
       otherState: { ...ctx.otherState, signi_trigger_abilities_suppressed_this_turn: true },
     }, 'このターン、対戦相手のシグニのトリガー能力（ライフバースト以外）は発動しない'));
   }
-  // END_ATTACK_IF_EXTRA_TURN: 追加ターンならアタックフェイズを終了（ATTACK_SIGNI/LRIG封じ）
+  // END_ATTACK_IF_EXTRA_TURN: 追加ターンならアタックフェイズを終了（進め方は `attackPhaseEnd.ts`）
   // 🆕§5.3 `O-354`（2026-09-13）＝旧ラベルに生の timing 名 `ATTACK_SIGNI`/`ATTACK_LRIG` が漏れていた。
   // 表示: このターンが効果によって追加されたターンである場合、このアタックフェイズを終了する
   if (stub.id === 'END_ATTACK_IF_EXTRA_TURN') {
-    if (!ctx.ownerState.extra_turn) return done(addLog(ctx, '追加ターンでない → スキップ'));
-    const newBlockedEAIET = [...new Set([...(ctx.ownerState.blocked_actions ?? []), 'ATTACK_SIGNI', 'ATTACK_LRIG'])];
-    return done(addLog({ ...ctx, ownerState: { ...ctx.ownerState, blocked_actions: newBlockedEAIET } },
-      '追加ターン中のアタックを全封じ（アタックフェイズ終了）'));
+    // 2027-01-03＝印はターンプレイヤーにだけ付く（相手の追加ターンに使うのが本来の使い方）。
+    //   🔴旧＝追加ターンの**予約**（`extra_turn`）を使った側だけで見ていた＝追加ターン中には何も起きなかった。
+    const end = (s: PlayerState): PlayerState => ({ ...s, attack_phase_ended_this_turn: true,
+      blocked_actions: [...(s.blocked_actions ?? []), 'ATTACK_SIGNI', 'ATTACK_LRIG'],
+      blocked_actions_this_attack_phase: [...(s.blocked_actions_this_attack_phase ?? []), 'ATTACK_SIGNI', 'ATTACK_LRIG'] });
+    if (ctx.ownerState.in_extra_turn_this_turn) return done(addLog({ ...ctx, ownerState: end(ctx.ownerState) }, 'このアタックフェイズを終了する'));
+    if (ctx.otherState.in_extra_turn_this_turn) return done(addLog({ ...ctx, otherState: end(ctx.otherState) }, 'このアタックフェイズを終了する'));
+    return done(addLog(ctx, '追加ターンではないため何も起きない'));
   }
   /* ⚠id は「IF_OPP_TURN」だが**ターン判定はここでは見ない**＝§6.4 O-36（続き534）で
      「対戦相手のターンの場合、」が `CONDITIONAL{TURN_OWNER opponent}` として外側に付くようになった。 */

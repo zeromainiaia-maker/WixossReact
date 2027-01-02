@@ -3993,7 +3993,7 @@ function actionJa(a?: Action, effectType?: string): string {
     case 'GRANT_SIGNI_ABOVE_ABILITY': return a.filter?.cardName
       ? `このカードの上の《${a.filter.cardName}》は『${(a.abilities || []).map(effJa).join(' / ')}』を得る`
       : `このカードの上の${filterJa(a.filter)}シグニは『${(a.abilities || []).map(effJa).join(' / ')}』を得る`;
-    case 'NAME_BAN': return `このゲームの間、${a.targetSelf ? 'あなた' : '対戦相手'}は同名のカードを使用できない`;
+    case 'NAME_BAN': return `${a.duration === 'TURN' ? 'このターン' : 'このゲームの間'}、${a.targetSelf ? 'あなた' : '対戦相手'}は同名のカードを使用できない`;
     // 🔴主語は**効果オーナー自身**＝`effectExecutor.ts` の `BLOCK_CARD_USE` は `ctx.ownerState.blocked_card_names`
     //   へ積む（読み手は `cardNameUseBlocked`）。旧実装は「対戦相手は」と固定していたが、
     //   **live 4効果の原文はすべて「あなたは」**＝engine は正しく、**逆翻訳だけが嘘をついていた**

@@ -201,6 +201,8 @@ const CONVENTION_TURN_SCOPED_STATE = {
   signi_down_by_opp_blocked_this_turn: { boundaries: ['turn-end'], reset: undefined, reason: "WX13-029 ④: your signi are not downed by the opponent's effects this turn" },
   lrig_signi_up_blocked_this_turn: { boundaries: ['turn-end'], reset: undefined, reason: 'WXK10-012 ①: center lrig and signi do not up this turn' },
   blocked_actions_this_attack_phase: { boundaries: ['turn-end'], reset: undefined, reason: 'attack-phase-only blocked_actions ledger; normally drained by clearEndOfAttackPhaseDelayedTriggers' },
+  in_extra_turn_this_turn: { boundaries: ['turn-end'], reset: undefined, reason: 'the current turn was added by an effect; set by resolveTurnHandover after the turn-end cleanup' },
+  attack_phase_ended_this_turn: { boundaries: ['turn-end', 'consume'], reset: undefined, reason: 'this attack phase is over (WX10-026 ③); normally cleared by clearEndOfAttackPhaseDelayedTriggers' },
   keyword_grants_suspended_this_turn: { boundaries: ['turn-end'], reset: undefined, reason: 'long keyword grants lost for this turn only; clearTurnEndScopedStateRaw merges them back' },
 } as const satisfies Record<ConventionTurnScopedField, TurnScopedSpec>;
 
@@ -784,7 +786,8 @@ export function applyForcedTurnEnd(
   // 追加ターン／相手のターンスキップ＝**ターンを終えた側がもう一度ターンを行う**＝アップもその側が受ける
   //   （規則は `upPhase.ts` の `upPhaseRecipient` と同じ読み）。
   return {
-    activeAfter: startTurn(handover.consumeTurnEnder(endTurnClear(activeState)), nextState),
+    // ⚠`startTurn` も「このターン」を消す＝追加ターンの印（`in_extra_turn_this_turn`）はその後に立てる。
+    activeAfter: handover.consumeTurnEnder(startTurn(endTurnClear(activeState), nextState)),
     nextAfter: clearTurnEndScopedState(oppBase),
     keepTurn: true,
     ...(handover.log ? { log: handover.log } : {}),
@@ -1049,4 +1052,9 @@ export function clearMainPhaseScopedState(state: PlayerState): PlayerState {
 /** リフレッシュで戻した札の控えを読み終えた（`boardDiffTriggers` の収集だけが呼ぶ）。 */
 export function consumeRefreshSwept(state: PlayerState): PlayerState {
   return state.refresh_swept_just === undefined ? state : consumeField(state, 'refresh_swept_just');
+}
+
+/** 「このアタックフェイズを終了する」の印を、そのアタックフェイズの終わりで外す（`clearEndOfAttackPhaseDelayedTriggers`）。 */
+export function consumeAttackPhaseEnded(state: PlayerState): PlayerState {
+  return consumeField(state, 'attack_phase_ended_this_turn');
 }

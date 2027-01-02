@@ -38,7 +38,8 @@ export function resolveTurnHandover(turnEnder: PlayerState, opponent: PlayerStat
   if (turnEnder.extra_turn) {
     return {
       keepTurn: true,
-      consumeTurnEnder: s => ({ ...s, extra_turn: undefined }),
+      // ⚠「このターン」の後始末より**後**に適用する（先だと、立てた印がその場で消える）。
+      consumeTurnEnder: s => ({ ...s, extra_turn: undefined, in_extra_turn_this_turn: true }),
       consumeOpponent: identity,
       log: '追加ターン取得！',
     };

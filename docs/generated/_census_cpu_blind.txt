@@ -1,35 +1,34 @@
-全効果（【常】以外） 9696 ／ 盤面が変わった 8209 ／ B1 点が1点も動かない 732（デッキ採用 376枚） ／ B3 先読みで解けない 0
+全効果（【常】以外） 9696 ／ 盤面が変わった 8210 ／ B1 点が1点も動かない 509（デッキ採用 264枚） ／ B3 先読みで解けない 0
 
 B2 項目ごと： 変えた効果数 ／ その項目だけでは点が動かない効果 ／ B1 に入る効果（うちデッキ採用カード）
-  自.trash                                           1881  1681   219 (117)  例 WD07-006-E1 WD08-015-E1 SPK01-08-E1 WX08-036-E2
-  自.coins                                            121   120   115 (85)  例 WDK06-C02-E1 WDK13-004-E1 WDK14-004-E1 SPK25-02-E1
-  相.trash                                           1949  1929   109 (51)  例 WD23-023-E-E2 WX13-075-E1 WX17-063-TRAP WX24-P4-049-E2
+  自.coins                                            121   120   114 (87)  例 WDK06-C02-E1 WDK13-004-E1 WDK14-004-E1 SPK25-02-E1
+  自.trash                                           1881  1681    55 (21)  例 SPK01-08-E1 WX25-CP1-065-E2 WXDi-P04-047-E1 WXK08-079-E1
+  相.trash                                           1950  1930    42 (19)  例 WD23-023-E-E2 WX13-075-E1 WX25-CP1-065-E2 WXDi-P06-011-E1
   相.abilities_removed_info                            85    85    39 (16)  例 WX25-P2-069-E2 WXK04-026-E2 WDA-F01-09-E1 WX18-029-E2
   相.abilities_removed                                 85    51    39 (16)  例 WX25-P2-069-E2 WXK04-026-E2 WDA-F01-09-E1 WX18-029-E2
-  自.field.signi                                      674    35    27 (13)  例 WXDi-P07-065-E2 WXDi-P07-065-E3 WXK08-079-E1 WXK08-081-E1
+  自.field.signi                                      674    35    26 (12)  例 WXDi-P07-065-E2 WXDi-P07-065-E3 WXK08-079-E1 WXEX2-61-E1
   自.keyword_grants                                   227    28    21 (9)  例 WX16-026-E1 WXK03-035-E1 WX08-018-E1 WX26-P2-070-E2
-  自.hand                                            2760   103    19 (5)  例 SPDi43-21-E1 WX25-CP1-065-E2 WXDi-P04-047-E1 WX22-037-E1
+  自.hand                                            2760   103    18 (5)  例 SPDi43-21-E1 WX25-CP1-065-E2 WXDi-P04-047-E1 WX22-037-E1
   自.lrig_granted_auto_effects                         74    17    16 (5)  例 WXDi-P09-036-E1 WXDi-P12-041-E1 WX19-014-E1 WXDi-P03-016-E3
-  相.hand                                             560    14    14 (2)  例 SPDi43-21-E1 WX25-CP1-065-E2 WXDi-P05-039-E2 WXDi-CP02-074-E2
-  相.field.signi_charms                              1515  1436    13 (7)  例 WX08-080-E1 WX20-082-E1 WXEX1-75-E1 WXEX1-75-E2
+  相.hand                                             561    14    13 (2)  例 SPDi43-21-E1 WX25-CP1-065-E2 WXDi-P05-039-E2 WXDi-CP02-074-E2
   自.subscriber_count                                  19    16    12 (11)  例 WDK16-03S-E1 WDK16-02T-E1 WDK16-04S-E1 WDK16-03T-E1
   自.granted_effects                                  107    13    12 (5)  例 WX24-P3-058-E1 WXDi-P11-007-E3 WXDi-P15-055-E3 WXDi-P00-026-E1
-  自.field.signi_charms                               280   257    11 (8)  例 WXK07-076-E1 WXK07-078-E1 WX10-093-E1 WX07-033-E2
+  相.field.signi_charms                              1515  1436    10 (6)  例 WX08-080-E1 WX20-082-E1 WXEX1-75-E1 WXEX1-75-E2
   相.field.signi_virus                                 45    20    10 (7)  例 WX15-114-E1 WXDi-P07-034-E2 WXDi-P07-035-E2 WX15-112-E1
   自.attack_phase_level_overrides                      12    12    10 (6)  例 WX19-027-E3 WXK07-081-E1 WX19-065-E1 WXEX1-71-E2
-  相.energy                                          1192    12     8 (7)  例 WXDi-P06-011-E1 WX09-Re12-E1 SPDi43-18-E1 WXDi-D07-013-E1
+  自.field.signi_charms                               280   257     9 (6)  例 WXK07-076-E1 WXK07-078-E1 WX10-093-E1 WX07-033-E2
+  相.energy                                          1192    12     7 (6)  例 WXDi-P06-011-E1 WX09-Re12-E1 SPDi43-18-E1 WXDi-D07-013-E1
   自.next_spell_cost_reduction                          7     7     7 (6)  例 WXK11-035-E2 WX04-008-E1 WX10-073-E1 WX06-012-E1
   相.life_cloth                                        59    11     6 (4)  例 WD23-023-E-E2 WX13-075-E1 WXK05-040-E2 WX10-069-E1
-  相.ena_charge_actions                                 8     8     6 (5)  例 WXDi-P06-011-E1 SPDi43-18-E1 WXDi-D07-013-E1 WXDi-P14-063-E2
-  相.excluded                                          18    18     5 (3)  例 WXDi-P13-040-E2 WX08-023-E2 WXDi-P11-008-E3 WX14-021-E1
+  相.ena_charge_actions                                 8     8     5 (4)  例 WXDi-P06-011-E1 SPDi43-18-E1 WXDi-D07-013-E1 WXDi-P14-063-E2
   自.granted_effects_until_opp_turn                    29     6     5 (0)  例 WXDi-P09-053-E1 WXDi-P14-008-E2 SPDi43-05-E2 WXDi-P07-009-E1
   自.liver_tokens                                       5     5     5 (1)  例 WXDi-CP01-007-E1 WXDi-CP01-008-E1 WXDi-CP01-004-E1 WXDi-CP01-005-E2
   相.double_power_minus_targets_this_turn               5     5     5 (3)  例 WX24-P1-049-E2 WXDi-P10-009-E1 WXDi-CP02-062-E2 WX25-CP1-070-E1
+  相.excluded                                          18    18     4 (2)  例 WXDi-P13-040-E2 WX08-023-E2 WX14-021-E1 WX07-022-E1
   自.delayed_triggers                                  57     8     4 (1)  例 WX11-024-E1 WX24-P1-011-E2 WXEX2-27-E3 WX24-D5-05-E1
   自.temp_power_mods                                  214     4     4 (2)  例 WXEX2-52-E1 WX13-036-E1 WX25-P3-062-E1 WXDi-P02-079-E1
   自.temp_level_mods                                    5     4     4 (4)  例 WX16-067-E2 WXK10-084-E3 WX16-070-E1 WXK07-053-E2
   自.energy                                           981    42     3 (3)  例 WX09-Re12-E1 WXDi-P14-063-E2 WX25-P2-076-E1 WDK12-001-E1
-  自.limit_upper_token                                 16    16     3 (0)  例 WX26-P1-046-E1 WX26-P2-047-E1 WX25-CP1-034-E1 WX24-P4-036-E1
   自.life_cloth                                        93    14     3 (1)  例 WX24-P4-019-E3 WXK03-066-E1 WXDi-P08-008-E3 WD23-023-E-BURST
   自.lrig_limit_mod_until_own_energy_phase_end          9     9     3 (0)  例 WX25-P3-037-E4 WX25-P2-014-E2 WXDi-P05-025-E2 WX24-P3-001-E1
   自.field_grants_active                                9     5     3 (3)  例 WD15-007-E1 WX13-029-E1 WX05-014-E1 WD15-007-E1
@@ -56,7 +55,6 @@ B2 項目ごと： 変えた効果数 ／ その項目だけでは点が動か�
   自.card_identity_overrides_this_turn                  4     3     2 (1)  例 WX21-034-E1 WXDi-P07-041-E2 WX21-034-E1 WXDi-P07-041-E2
   自.life_crash_preventions_this_turn                   2     2     2 (1)  例 SP38-002-E1 WD13-010-E1 SP38-002-E1 WD13-010-E1
   相.signi_color_overrides                              2     2     2 (0)  例 WX25-P3-111-E1 WX25-P1-063-E2 WX25-P3-111-E1 WX25-P1-063-E2
-  自.game_no_coin_gain                                  2     2     2 (0)  例 WX26-P1-046-E1 WXDi-P07-006-E1 WX26-P1-046-E1 WXDi-P07-006-E1
   自.power0_banish_to_trash_opp_only                    2     2     2 (1)  例 WXDi-CP02-102-E2 WXDi-P10-009-E3 WXDi-CP02-102-E2 WXDi-P10-009-E3
   相.temp_level_mods                                    4     2     2 (1)  例 WXK03-006-E4 WX11-050-E1 WXK03-006-E4 WX11-050-E1
   自.suppress_signi_on_play_this_turn                   2     2     2 (1)  例 WX11-048-E1 WD14-010-E1 WX11-048-E1 WD14-010-E1
@@ -84,6 +82,7 @@ B2 項目ごと： 変えた効果数 ／ その項目だけでは点が動か�
   自.signi_attack_cancelled_by_own                      3     3     1 (0)  例 SPDi43-06-E1 SPDi43-06-E1 WXDi-P05-037-E1 WXDi-P11-055-E1
   自.blocked_card_names                                 3     3     1 (1)  例 WD23-006-E-E1 WX26-CP1-101-E1 WXK09-TK-01A-E1 WD23-006-E-E1
   自.lrig_abilities_disabled                            3     3     1 (0)  例 WXK10-007-E1 WXDi-D08-004-E1 WXK10-007-E1 WX24-P2-032-E1
+  自.game_no_coin_gain                                  2     2     1 (0)  例 WXDi-P07-006-E1 WX26-P1-046-E1 WXDi-P07-006-E1
   相.cost_modifiers                                     2     2     1 (1)  例 WX09-Re05-E1 WXK11-003-E1 WX09-Re05-E1
   自.turn_energy_all_multi_ena                          2     2     1 (0)  例 WXDi-P05-008-E3 WX24-P3-042-E1 WXDi-P05-008-E3
   相.abilities_removed_until_next_own_turn              2     2     1 (0)  例 WXK10-022-BURST WXDi-P13-043-E1 WXK10-022-BURST
@@ -103,8 +102,6 @@ B2 項目ごと： 変えた効果数 ／ その項目だけでは点が動か�
   自.banish_redirect_by_source_effect_nums              1     1     1 (0)  例 WX24-P4-050-E2 WX24-P4-050-E2
   自.banish_redirect_once_source_nums                   1     1     1 (0)  例 WX24-P4-050-E2 WX24-P4-050-E2
   相.card_class_overrides                               1     1     1 (0)  例 WX25-P1-058-E1 WX25-P1-058-E1
-  自.game_energy_all_multi_ena                          1     1     1 (0)  例 WX26-P2-047-E1 WX26-P2-047-E1
-  自.game_opp_extra_guard_hand_or_colorless             1     1     1 (0)  例 WXDi-P05-005-E1 WXDi-P05-005-E1
   自.lrig_attack_remaining                              1     1     1 (1)  例 WXK01-004-E3 WXK01-004-E3
   自.next_spell_uncounterable                           1     1     1 (1)  例 WX04-008-E1 WX04-008-E1
   自.side_attack_empty_zone_damage_class                1     1     1 (1)  例 WX16-021-E1 WX16-021-E1
@@ -115,13 +112,11 @@ B2 項目ごと： 変えた効果数 ／ その項目だけでは点が動か�
   自.signi_extra_colors_this_turn                       1     1     1 (0)  例 WX26-P2-113-E2 WX26-P2-113-E2
   自.next_grow_cost_reduction                           1     1     1 (0)  例 WXDi-P09-001-E1 WXDi-P09-001-E1
   自.on_play_chosen_signi                               1     1     1 (0)  例 WXDi-P10-052-E1 WXDi-P10-052-E1
-  自.game_main_draw                                     1     1     1 (0)  例 WXDi-P11-004-E1 WXDi-P11-004-E1
   相.lrig_signi_up_blocked_this_turn                    1     1     1 (0)  例 WXK10-012-E1 WXK10-012-E1
   自.base_level_overrides_until_next_own_turn           1     1     1 (1)  例 WXK07-032-E2 WXK07-032-E2
   自.granted_abilities_removed                          1     1     1 (0)  例 WXK11-019-E2 WXK11-019-E2
   相.arts_piece_name_whitelist_this_turn                1     1     1 (0)  例 WX26-P1-018-E2 WX26-P1-018-E2
   相.arts_piece_name_whitelist_next_turn                1     1     1 (0)  例 WX26-P1-018-E2 WX26-P1-018-E2
-  自.defeated                                           1     1     1 (0)  例 PR-422-E1 PR-422-E1
   自.field.signi_chokkin                                1     1     1 (1)  例 WX17-034-E3 WX17-034-E3
   自.trash_spells_usable_this_turn                      1     1     1 (0)  例 WX25-P1-022-E2 WX25-P1-022-E2
   相.piece_use_countered                                1     1     1 (0)  例 WXDi-P05-006-E1 WXDi-P05-006-E1
@@ -131,8 +126,6 @@ B2 項目ごと： 変えた効果数 ／ その項目だけでは点が動か�
   自.acce_choice                                        1     1     1 (1)  例 SPK01-11-E1 SPK01-11-E1
   自.suppress_center_on_play                            1     1     1 (1)  例 WX12-011-E1 WX12-011-E1
   相.lrig_deck                                          1     1     1 (0)  例 WXEX2-12-E4 WXEX2-12-E4
-  自.game_opp_guard_extra_colorless                     1     1     1 (0)  例 WX25-P2-001-E1 WX25-P2-001-E1
-  自.game_guard_barrier_act                             1     1     1 (0)  例 WX25-P2-001-E1 WX25-P2-001-E1
   自.reveal_count_plus_one_this_turn                    1     1     1 (1)  例 WX06-033-E1 WX06-033-E1
   自.next_assist_grow_mods                              1     1     1 (0)  例 WX24-P2-043-E1 WX24-P2-043-E1
   自.opp_cost_up_until_opp_turn                         1     1     1 (0)  例 WX26-P2-092-E1 WX26-P2-092-E1
@@ -141,15 +134,10 @@ B2 項目ごと： 変えた効果数 ／ その項目だけでは点が動か�
   自.assist_lrig_attack_min_level                       1     1     1 (0)  例 WX25-P1-048-E1 WX25-P1-048-E1
   自.opp_guard_extra_colorless_this_turn                1     1     1 (1)  例 WX24-D1-05-E1 WX24-D1-05-E1
   自.turn_end_facedown_all                              1     1     1 (1)  例 WXDi-P09-009-E3 WXDi-P09-009-E3
-  自.game_grow_phase_limit_plus                         1     1     1 (0)  例 WXDi-P11-010A-E1 WXDi-P11-010A-E1
   自.banish_redirect_to_hand                            1     1     1 (0)  例 WXDi-P13-045-E2 WXDi-P13-045-E2
   自.opp_lrig_arts_usable_this_turn                     1     1     1 (1)  例 PR-433-E1 PR-433-E1
-  自.prevent_refresh_until_opp_turn                     1     1     1 (0)  例 WX25-P3-028-E2 WX25-P3-028-E2
   相.innocence_cont_negated_this_turn                   1     1     1 (1)  例 WXK02-001-E3 WXK02-001-E3
-  自.game_energy_phase_draw                             1     1     1 (0)  例 WX25-P2-005-E1 WX25-P2-005-E1
-  自.game_hand_size_bonus                               1     1     1 (0)  例 WX25-P2-005-E1 WX25-P2-005-E1
   自.crash_to_trash_next_crash_only                     1     1     1 (0)  例 WX25-P3-032-E2 WX25-P3-032-E2
-  自.game_first_grow_energy_charge                      1     1     1 (0)  例 WXDi-P03-002-E1 WXDi-P03-002-E1
   自.keys_abilities_disabled                            1     1     1 (1)  例 WXK02-029-E1 WXK02-029-E1
   相.energy_colorless_ability_loss_this_turn            1     1     1 (1)  例 WXK10-008-E1 WXK10-008-E1
   自.life_burst_double_this_turn                        1     1     1 (1)  例 WD23-006-E-E1 WD23-006-E-E1
@@ -159,8 +147,6 @@ B2 項目ごと： 変えた効果数 ／ その項目だけでは点が動か�
   自.activate_cost_zero_signi                           1     1     1 (1)  例 WD08-001-E1 WD08-001-E1
   自.turn_specific_cost_reductions                      1     1     1 (1)  例 WD16-010-E1 WD16-010-E1
   自.allzone_burst_grant_this_turn                      1     1     1 (1)  例 WX12-002-E3 WX12-002-E3
-  自.game_energy_phase_charge                           1     1     1 (0)  例 WX25-P2-007-E1 WX25-P2-007-E1
-  自.game_guard_alt_energy_and_guard_card               1     1     1 (0)  例 WX25-P2-007-E1 WX25-P2-007-E1
   自.life_burst_double_next                             1     1     1 (0)  例 WXDi-P12-035-E1 WXDi-P12-035-E1
   自.lrig_limit_mod_until_own_energy_phase_end_by_source     1     1     1 (0)  例 WXDi-P13-004B-E3 WXDi-P13-004B-E3
   自.key_place_limit                                    1     1     1 (1)  例 WXK02-004-E3 WXK02-004-E3
@@ -215,7 +201,6 @@ B2 項目ごと： 変えた効果数 ／ その項目だけでは点が動か�
   相.field.check_rest                                   1     1     0 (0)  例 WXK10-045-E2
   自.guard_alt_lose_ability_this_turn                   1     1     0 (0)  例 WX26-P1-002-E1
   自.double_power_minus_infected_this_turn              1     1     0 (0)  例 WX26-P1-034-E1
-  自.game_assist_grow_under_lrig_sub                    1     1     0 (0)  例 WX26-P2-049-E1
   相.facedown_release_by_payment                        1     1     0 (0)  例 WXDi-P07-010-E2
   自.material_used_targets                              1     1     0 (0)  例 WXK09-TK-01A-E1
   自.replace_opp_power_plus                             1     1     0 (0)  例 WXK10-005-E1
@@ -234,12 +219,9 @@ B2 項目ごと： 変えた効果数 ／ その項目だけでは点が動か�
   自.game_suppress_lb                                   1     1     0 (0)  例 WXK08-028-E2
   自.leave_to_trash_windows                             1     1     0 (0)  例 WX24-P4-002-E1
   自.own_effects_cannot_negate_signi_attack_this_turn     1     1     0 (0)  例 WX24-P4-016-E3
-  自.game_guard_alt_hand                                1     1     0 (0)  例 WXDi-P06-006-E1
   相.field.lrig                                         1     1     0 (0)  例 WXK11-002-E1
 
 B1 の一覧
-WD07-006-E1	自.trash
-WD08-015-E1	自.trash
 WD15-007-E1	自.field_grants_active
 WD23-023-E-E2	相.life_cloth 相.trash
 WDK06-C02-E1	自.coins
@@ -249,30 +231,22 @@ SP38-002-E1	自.life_crash_preventions_this_turn
 SPK01-08-E1	自.trash
 SPK25-02-E1	自.coins
 SPDi43-21-E1	自.hand 相.hand
-WX08-036-E2	自.trash
 WX11-024-E1	自.delayed_triggers
 WX13-075-E1	相.life_cloth 相.trash
 WX15-114-E1	相.field.signi_virus
 WX16-009-E1	自.coins
 WX16-067-E2	自.temp_level_mods
 WX16-Re19-E2	相.pending_lrig_limit_mod
-WX17-063-E1	自.trash
-WX17-063-TRAP	相.trash
 WX19-027-E3	自.attack_phase_level_overrides
-WX21-046-E1	自.trash
 WXEX1-18-E3	自.eichi_enabled_attack_phase_this_turn
-WXEX1-60-E2	自.trash
-WXEX1-74-E2	自.trash
 WXEX2-09-E3	相.arts_name_whitelist_this_turn
 WX24-P1-011-E2	自.delayed_triggers
 WX24-P3-058-E1	自.granted_effects
-WX24-P4-049-E2	自.trash 相.trash
 WX25-P3-111-E1	相.signi_color_overrides
 WX25-CP1-065-E2	自.hand 自.trash 相.hand 相.trash
 WX26-P1-022-E1	自.effects_lost_this_turn
 WXDi-P04-047-E1	自.hand 自.trash
 WXDi-P06-011-E1	相.trash 相.energy 相.ena_charge_actions
-WXDi-P07-007-E1	相.trash
 WXDi-P07-034-E2	相.field.signi_virus
 WXDi-P07-065-E2	自.field.signi
 WXDi-P07-065-E3	自.field.signi
@@ -281,82 +255,52 @@ WXDi-P09-053-E1	自.granted_effects_until_opp_turn
 WXDi-P11-007-E3	自.granted_effects
 WXDi-P12-041-E1	自.lrig_granted_auto_effects
 WXDi-P13-040-E2	相.trash 相.excluded 相.blocked_card_names_game
-WXDi-P15-040-E2	自.trash 相.trash
-WXDi-P15-055-E2	自.trash
 WXDi-P15-055-E3	自.granted_effects
-WXDi-P16-013-E1	自.trash 相.trash
 WXDi-CP01-007-E1	自.liver_tokens
-WXK01-109-E1	自.trash
 WXK04-053-E1	自.multi_acce_unlimited_while_on_field
-WXK06-028-E1	相.trash
 WXK07-034-E1	自.deck_signi_level_override
 WXK08-019-E2	自.coins
 WXK08-079-E1	自.trash 自.field.signi
 WXK09-008-E1	自.coins
-WXK10-029-E2	自.trash
-WXK10-085-E1	自.trash
 WXK11-035-E2	自.next_spell_cost_reduction
 PR-K046-E1	相.blocked_card_names_next_turn
 WD17-002-E1	自.coins
 WDK07-E02-E1	自.coins
-WDK10-017-E1	自.trash
 WDK12-002-E1	自.coins
 SPK25-03-E1	自.coins
-SPDi44-16-E1	自.trash
 WX08-023-E2	相.trash 相.excluded
 WX08-080-E1	相.trash 相.field.signi_charms
 WX09-Re12-E1	自.trash 自.energy 相.trash 相.energy
-WX12-037-E2	自.trash 相.trash
-WX13-002-E3	自.trash
 WX16-026-E1	自.keyword_grants
 WX19-014-E1	自.lrig_granted_auto_effects
 WX20-082-E1	相.trash 相.field.signi_charms
 WX22-037-E1	自.hand 自.trash
-WXEX1-47-E1	自.trash
-WXEX1-47-E2	自.trash
 WXEX1-75-E1	相.trash 相.field.signi_charms
 WXEX1-75-E2	相.trash 相.field.signi_charms
 WXEX2-52-E1	自.temp_power_mods
 WX24-P4-050-E2	自.banish_redirect_by_source_effect_nums 自.banish_redirect_once_source_nums
 WX25-P1-058-E1	相.card_class_overrides
 WX25-P2-069-E2	相.abilities_removed 相.abilities_removed_info
-WX25-CP1-024-E1	相.trash
 WX25-CP1-094-E1	自.bonds
 WX26-P1-026-E2	自.field.free_zone
-WX26-P1-046-E1	自.coins 自.game_no_coin_gain 自.limit_upper_token
-WX26-P2-047-E1	自.game_energy_all_multi_ena 自.limit_upper_token
 WXDi-P00-026-E1	自.granted_effects
-WXDi-P01-034-E1	自.trash
-WXDi-P01-034-E2	自.trash
-WXDi-P01-080-E1	自.trash
-WXDi-P05-005-E1	自.game_opp_extra_guard_hand_or_colorless
 WXDi-P05-039-E1	相.draw_limit
 WXDi-P05-039-E2	自.hand 相.hand
 WXDi-P06-013-E2	自.trash
 WXDi-P07-035-E2	相.field.signi_virus
 WXDi-P10-071-E1	自.trash
-WXDi-P11-008-E3	相.trash 相.excluded
-WXDi-P12-084-E1	相.trash
 WXDi-P14-008-E2	自.granted_effects_until_opp_turn
 WXDi-CP01-008-E1	自.liver_tokens
-WXDi-CP01-008-E3	自.trash 相.trash
-WXDi-CP02-060-E2	自.trash
 WXDi-CP02-074-E2	自.hand 自.trash 相.hand 相.trash
-WXDi-CP02-102-E1	相.trash
 WXDi-CP02-102-E2	自.power0_banish_to_trash_opp_only
-WXK01-004-E2	自.trash
 WXK01-004-E3	自.lrig_attack_remaining
 WXK03-006-E4	相.temp_level_mods
 WXK03-035-E1	自.keyword_grants
 WXK04-026-E2	相.abilities_removed 相.abilities_removed_info
 WXK07-081-E1	自.attack_phase_level_overrides
-WXK08-081-E1	自.field.signi
 WXK09-009-E2	自.coins
 WXK09-056-E2	自.trash
-WXK10-086-E1	自.trash
 WXK11-036-E2	自.trash
-PR-206-E1	自.trash 相.trash
-WD08-006-E1	自.trash 相.trash
 WD19-002-E1	自.coins
 WDA-F01-09-E1	相.abilities_removed 相.abilities_removed_info
 WDK09-011-E1	相.trash
@@ -365,7 +309,6 @@ WDK17-004-E1	自.coins
 WX04-008-E1	自.next_spell_cost_reduction 自.next_spell_uncounterable
 WX08-018-E1	自.keyword_grants
 WX08-046-E1	相.field.signi_charms
-WX08-046-BURST	相.field.signi_charms
 WX10-073-E1	自.next_spell_cost_reduction
 WX11-048-E1	自.suppress_signi_on_play_this_turn
 WX13-029-E1	自.field_grants_active
@@ -377,21 +320,15 @@ WX19-009-E1	自.coins
 WX19-051-E2	相.abilities_removed 相.abilities_removed_info
 WX19-065-E1	自.attack_phase_level_overrides
 WX20-077-E2	自.trash 自.power0_banish_to_trash 自.double_power_minus_this_turn
-WX21-070-E1	自.trash
 WXEX2-61-E1	自.trash 自.field.signi
 WX24-P1-049-E2	相.double_power_minus_targets_this_turn
 WX24-P3-014-E2	自.facedown_lrig_zone_cards 自.pending_next_opp_attack_phase_effects
-WX25-CP1-047-E1	自.trash 相.trash
 WX25-CP1-089-E1	自.double_power_minus_sources
-WX26-CP1-094-SONG	相.trash
 WX26-P1-069-E2	相.abilities_removed 相.abilities_removed_info
 WX26-P2-070-E2	自.keyword_grants
-WXDi-D05-012-E1	自.trash
 WXDi-D09-P13-E1	相.field_grants_active
 WXDi-P00-002-E1	相.keyword_abilities_removed
-WXDi-P01-044-E1	自.trash
 WXDi-P03-074-E2	自.signi_color_overrides
-WXDi-P04-043-E2	自.trash
 WXDi-P06-045-E1	相.abilities_removed 相.abilities_removed_info
 WXDi-P08-009-E2	自.keyword_grants
 WXDi-P10-009-E1	相.double_power_minus_targets_this_turn
@@ -400,64 +337,40 @@ WXDi-P12-036-E1	自.nth_checked_burst_grant_this_turn
 WXDi-P13-035-E2	相.must_attack_signi_ids
 WXDi-P14-060-E1	相.hand 相.trash
 WXDi-P15-035-E2	相.abilities_removed 相.abilities_removed_info
-WXDi-P16-055-E2	自.trash
-WXDi-P16-083-E2	自.trash
-WXDi-CP02-097-E2	自.trash
 WXK05-040-E2	相.life_cloth 相.trash
 WXK06-006-E1	自.coins
 WXK07-076-E1	自.field.signi_charms
-WXK09-097-E1	自.trash
-WD15-001-E2	自.trash
 WD19-003-E1	自.coins
 WDA-F02-02-E1	自.coins
-WDK05-R14-E2	自.trash
 WDK16-02T-E1	自.subscriber_count
 WDK16-04S-E1	自.subscriber_count
 SPDi43-18-E1	相.trash 相.energy 相.ena_charge_actions
 WX06-012-E1	自.next_spell_cost_reduction
 WX11-049-E1	相.trash 相.field.signi_charms
-WX12-Re20-E1	自.trash
-WX14-018-E3	自.trash
 WX19-010-E1	自.coins
 WX19-052-E2	相.abilities_removed 相.abilities_removed_info
-WX20-Re14-E1	自.trash
 WXEX1-71-E2	自.attack_phase_level_overrides
 WXEX2-06-E1	自.card_class_overrides
 WX24-P1-064-E1	自.keyword_grants
 WX25-P3-037-E4	自.lrig_limit_mod_until_own_energy_phase_end
-WX25-CP1-034-E1	自.limit_upper_token
-WX24-D5-20-E1	相.trash
 WX26-P1-070-E2	相.abilities_removed 相.abilities_removed_info
 WX26-P2-113-E2	自.signi_extra_colors_this_turn
 WXDi-D07-013-E1	相.trash 相.energy 相.ena_charge_actions
-WXDi-P07-076-E3	相.trash
 WXDi-P09-001-E1	自.next_grow_cost_reduction
 WXDi-P09-033-E2	自.coins
-WXDi-P09-079-E2	自.trash
 WXDi-P10-052-E1	自.on_play_chosen_signi
-WXDi-P11-004-E1	自.game_main_draw
 WXDi-P16-056-E2	自.trash 自.field.signi
 WXDi-CP01-004-E1	自.liver_tokens
-WXDi-CP01-021-E1	自.trash
-WXDi-CP01-049-E1	自.trash
-WXK01-106-E1	自.trash
 WXK04-006-E3	自.card_class_overrides
 WXK06-007-E2	自.coins
-WXK07-031-E2	自.trash
 WXK09-021-E1	自.coins
 WXK10-012-E1	相.lrig_signi_up_blocked_this_turn
 WD18-002-E1	自.coins
 WDA-F02-04-E1	自.coins
-WDK09-013-E2	相.trash
-WDK10-013-E2	相.trash
 WDK14-002-E1	自.coins
 WDK15-002-E1	自.coins
 WDK16-03T-E1	自.subscriber_count
 SPDi43-05-E2	自.granted_effects_until_opp_turn
-WX01-033-E3	自.trash
-WX02-075-E1	自.trash
-WX08-020-E1	相.trash
-WX11-006-E1	自.trash
 WX11-050-E1	相.temp_level_mods
 WX14-076-E1	相.trash 相.field.signi_charms
 WX15-112-E1	相.field.signi_virus
@@ -467,44 +380,27 @@ WX18-017-E1	自.coins
 WX19-011-E1	自.coins
 WX19-053-E2	相.abilities_removed 相.abilities_removed_info
 WX19-067-E1	自.attack_phase_level_overrides
-WX20-037-E1	自.trash
-WX20-079-E1	自.trash
 WX22-034-E1	自.trash 自.field.signi
 WXEX1-58-E1	自.keyword_grants_until_opp_turn 自.keyword_grants_until_turn_of
 WXEX1-72-E2	相.suppress_life_burst
-WXEX2-21-E1	相.trash
-WXEX2-21-E2	自.trash
-WX24-P1-079-E2	自.trash
 WX24-P3-022-E2	自.allzone_burst_grant_until_opp_turn
-WX24-P3-084-E1	自.trash
 WX24-P4-019-E3	自.hand 自.life_cloth
 WX25-CP1-063-E2	自.hand 自.trash 相.hand 相.trash
-WX25-CP1-091-E3	相.trash
-WXDi-P00-023-E1	自.trash
 WXDi-P00-037-E2	相.trash
-WXDi-P03-061-E2	自.hand 自.trash
-WXDi-P04-016-E1	相.trash
 WXDi-P06-033-E2	相.abilities_removed 相.abilities_removed_info
-WXDi-P07-092-E1	自.trash 相.trash
 WXDi-P09-051-E1	自.power_mods_until_opp_turn
-WXDi-P15-038-E1	相.trash
-WXDi-P15-053-E3	自.trash
 WXDi-CP01-005-E2	自.liver_tokens
-WXK03-074-E1	自.trash
 WXK06-008-E1	自.coins
 WXK06-040-E1	相.trash
 WXK07-032-E2	自.base_level_overrides_until_next_own_turn
 WXK07-078-E1	自.field.signi_charms
-WXK09-067-E1	自.trash
 WXK10-083-E1	自.opp_move_immunity
 WXK11-019-E2	自.granted_abilities_removed
 WD13-010-E1	自.life_crash_preventions_this_turn
 WD18-003-E1	自.coins
 WDK16-04T-E1	自.subscriber_count
-SP27-006-E2	自.trash
 SPK25-01-E1	自.coins
 SPDi43-06-E1	自.cancel_current_signi_attack 自.signi_attack_cancelled_by_own
-WX04-093-E1	自.trash
 WX05-019-BURST	自.hand 相.field_grants_next_opp_turn
 WX08-078-E1	相.trash 相.field.signi_charms
 WX10-093-E1	自.field.signi_charms
@@ -516,39 +412,24 @@ WX15-009-E1	自.coins
 WX19-012-E1	自.coins
 WX22-035-E1	自.trash 自.field.signi
 WX24-P1-052-E1	自.keyword_grants
-WX24-P3-057-E1	自.trash
-WX24-P4-048-E2	自.trash
 WX25-P1-098-E1	自.trash
 WX25-P2-014-E2	自.lrig_limit_mod_until_own_energy_phase_end 相.pending_lrig_limit_mod
-WX25-CP1-092-E2	相.trash
 WX26-P1-018-E2	相.arts_piece_name_whitelist_this_turn 相.arts_piece_name_whitelist_next_turn
-WXDi-D05-015-E2	自.trash
-WXDi-P01-063-E1	自.trash
 WXDi-P07-006-E1	自.coins 自.game_no_coin_gain
-WXDi-P07-093-E3	自.trash
 WXDi-P08-024-E2	相.abilities_removed 相.abilities_removed_info
 WXDi-P11-006-E2	相.temp_power_mods
-WXDi-P13-053-E1	相.trash
 WXDi-P14-035-E2	自.coins
-WXDi-P14-049-E3	自.trash
 WXDi-P14-063-E2	自.energy 自.ena_charge_actions 相.energy 相.ena_charge_actions
 WXDi-P15-039-E1	相.signi_deploy_bans
 WXDi-CP01-006-E1	自.liver_tokens
 WXDi-CP02-027-E2	相.abilities_removed 相.abilities_removed_info
-WXDi-CP02-100-E2	相.trash
-WXK01-039-E2	自.trash
-WXK01-108-E1	自.trash
 WXK02-035-E2	自.trash
 WXK05-014-E2	自.coins
 WXK06-009-E1	自.coins
-WXK06-041-E2	相.trash
 WXK07-033-E1	自.attack_phase_level_overrides
 WXK08-001-E1	相.abilities_removed 相.abilities_removed_info
 WXK09-025-E2	自.coins
-WXK09-100-E1	自.trash 相.trash
 WXK10-084-E3	自.temp_level_mods
-WXK11-076-E1	自.trash
-PR-422-E1	自.defeated
 WD11-007-E1	相.temp_power_mods
 WD17-003-E1	自.coins
 WD19-009-E2	相.field.signi_virus
@@ -560,7 +441,6 @@ WDK08-Y02-E1	自.coins
 WDK08-L02-E1	自.coins
 WDK09-001-E2	相.signi_attack_bans_this_turn
 SPK25-04-E1	自.coins
-WX08-081-E1	相.field.signi_charms
 WX10-051-E1	相.signi_zone_blocks_next_turn
 WX15-014-E1	自.coins
 WX15-116-E1	相.field.signi_virus
@@ -568,15 +448,11 @@ WX17-034-E3	自.field.signi_chokkin
 WX18-007-E1	自.coins
 WX18-021-E1	自.coins
 WX19-015-E1	自.coins
-WX19-043-E1	自.trash
 WX21-034-E1	自.attack_phase_level_overrides 自.card_identity_overrides_this_turn
-WXEX1-76-E3	自.trash 相.trash
 WXEX2-81-E3	自.trash 自.field.signi
-WX24-P3-088-E1	自.trash 相.trash
 WX25-P1-022-E2	自.trash_spells_usable_this_turn
 WX25-P1-059-E2	自.keyword_grants
 WX25-P3-070-E1	相.abilities_removed 相.abilities_removed_info
-WXDi-D07-019-E1	自.trash
 WXDi-P03-016-E3	自.lrig_granted_auto_effects
 WXDi-P05-006-E1	相.piece_use_countered
 WXDi-P06-066-E1	自.next_spell_wild_cost_slot
@@ -584,20 +460,12 @@ WXDi-P07-009-E1	自.granted_effects_until_opp_turn
 WXDi-P08-028-E2	自.coins
 WXDi-P08-059-E2	相.trash 相.energy 相.ena_charge_actions
 WXDi-P10-001-E1	自.granted_effects
-WXDi-P10-028-E2	相.trash
-WXDi-P12-085-E2	自.trash
-WXDi-P14-009-E2	自.trash 相.trash
 WXDi-P15-008-E3	自.coins 自.coin_use_restriction
 WXDi-P16-047-E2	相.lrig_limit_mod_until_own_main_phase_end
 WXDi-CP02-061-E2	自.field.signi
 WXK03-007-E2	自.coins
 WXK05-017-E2	自.coins
-WXK06-030-E1	自.trash
 WXK07-021-E2	自.coins
-WXK07-082-E1	自.trash
-WXK09-057-E1	自.trash
-WXK10-073-E2	自.trash
-WD05-009-E1	自.trash 相.trash
 WDK07-E04-E1	自.coins
 WDK09-002-E1	自.coins
 WDK16-02H-E1	自.subscriber_count
@@ -605,10 +473,8 @@ SP26-002-E1	相.signi_trigger_abilities_suppressed_this_turn
 SP38-005-E1	自.attack_phase_level_overrides
 SPK01-11-E1	自.acce_choice
 SPK25-05-E1	自.coins
-WX04-021-E1	自.trash 相.trash
 WX04-038-E1	自.power0_banish_to_trash 自.double_power_minus_this_turn
 WX12-011-E1	自.suppress_center_on_play
-WX12-039-E1	自.trash 相.trash
 WX13-036-E1	自.temp_power_mods
 WX16-028-E2	自.hand 自.field.signi_traps
 WX16-070-E1	自.temp_level_mods
@@ -618,95 +484,59 @@ WX19-002-E3	自.coins
 WX19-016-E1	自.coins
 WX21-049-E1	自.card_class_overrides
 WXEX2-12-E4	相.lrig_deck 相.lrig_trash
-WX24-P3-075-E1	自.trash
 WX24-P3-089-E1	自.trash
-WX25-P2-001-E1	自.game_opp_guard_extra_colorless 自.game_guard_barrier_act
 WX25-P2-114-E1	相.trash
 WX25-P3-071-E2	相.abilities_removed 相.abilities_removed_info
-WX25-P3-099-E1	自.trash
 WX25-CP1-068-E2	自.hand 自.trash 相.hand 相.trash
 WXDi-P00-042-E1	自.trash
 WXDi-P05-025-E2	自.lrig_limit_mod_until_own_energy_phase_end
-WXDi-P05-085-E1	自.trash
-WXDi-P05-085-E2	自.trash
-WXDi-P11-082-E2	自.trash 相.trash
 WXDi-P12-058-E1	相.abilities_removed 相.abilities_removed_info
-WXDi-P14-039-E1	自.trash
 WXDi-P15-009-E3	自.coins 自.coin_use_restriction
 WXDi-P15-044-E1	自.banish_redirect_target_nums
 WXDi-CP02-062-E2	相.double_power_minus_targets_this_turn
-WXK01-057-E1	自.trash
-WXK02-039-E1	自.trash
 WXK06-031-E1	相.temp_power_mods
-WXK06-031-E2	自.trash
 WXK08-084-E1	自.field.signi
 WXK09-012-E1	自.coins
-WXK09-058-E1	自.trash
-WXK10-088-E1	自.trash
-WXK11-024-E2	自.trash
-WD07-012-E2	自.trash
 WD19-013-E1	相.field.signi_virus
 WD22-002-U-E1	自.coins
 WDK05-R04-E1	自.coins
-WDK06-C07-E1	自.trash
 WDK07-Y04-E1	自.coins
 WDK08-L04-E1	自.coins
 WDK16-03H-E1	自.subscriber_count
 SPDi43-11-E2	自.lrig_granted_auto_effects
 WX06-033-E1	自.reveal_count_plus_one_this_turn
-WX07-005-E2	自.trash
 WX07-033-E2	自.trash 自.field.signi 自.field.signi_charms 自.rule_trashed_in_effect
 WX09-018-E3	自.next_spell_cost_reduction
-WX10-067-E2	自.trash
-WX12-054-E1	自.trash
-WX13-037-E1	相.field.signi_charms
-WX13-065-E1	自.trash
 WX16-013-E1	自.coins
-WX17-022-E1	自.trash
-WX17-050-E1	自.trash
 WX18-023-E1	自.coins
-WX18-037-E1	相.trash
 WX18-065-E1	自.deck_signi_level_override
 WX19-045-E1	相.field.signi_virus
-WX20-029-E2	自.trash
-WX21-Re07-E1	自.trash
 WXEX1-08-E1	自.coins
 WXEX1-22-E2	相.trash 相.field.signi_charms
 WXEX2-13-E1	自.check_by_effect
 WXEX2-27-E3	自.delayed_triggers
 WX24-P2-043-E1	自.next_assist_grow_mods
 WX24-P4-011-E2	自.lrig_granted_auto_effects
-WX24-P4-025-E2	自.trash
 WX24-P4-039-E1	相.signi_attack_bans_this_turn
-WX25-P1-030-E1	自.trash
 WX25-P1-089-E2	自.field.signi
 WX25-CP1-083-E1	自.field.signi
 WX26-P1-063-E2	自.keyword_grants
 WX26-P1-105-E1	自.trash 自.field.signi
 WX26-P2-092-E1	自.opp_cost_up_until_opp_turn
-WXDi-D02-25-E2	自.trash
 WXDi-D08-004-E3	自.lrig_granted_auto_effects
 WXDi-D09-H07-E1	自.granted_effects
 WXDi-P00-015-E1	自.field.signi 自.field.signi_charms
 WXDi-P05-008-E3	自.turn_energy_all_multi_ena
-WXDi-P05-042-E1	自.trash
 WXDi-P06-082-E1	自.trash
 WXDi-P07-084-E1	自.trash
 WXDi-P08-030-E1	相.signi_attack_bans_this_turn 相.must_attack_signi
-WXDi-P08-046-E2	自.trash
-WXDi-P10-044-E3	自.trash
-WXDi-P10-074-E2	自.trash
-WXDi-P12-087-E1	自.trash
 WXDi-P15-073-E2	自.trash
 WXDi-CP02-077-E2	自.hand 自.trash 相.hand 相.trash
 WXK01-044-E1	自.trash
 WXK03-066-E1	自.life_cloth 自.trash
 WXK04-075-E1	自.reduce_next_on_play_cost
-WXK06-032-E2	自.trash
 WXK08-006-E1	自.subscriber_count
 WXK03-003B-E2	自.lrig_trash 自.field.lrig
-WD05-014-E1	自.trash
-PR-431-E2	自.trash
 WD22-003-U-E1	自.coins
 WD23-002-E-E1	自.coins
 WDA-F04-10-E2	自.coins
@@ -718,99 +548,71 @@ SPDi43-12-E2	自.lrig_granted_auto_effects
 WX03-024-E1	自.pending_effect_grow
 WX03-024-BURST	自.free_grow_next_turn
 WX11-057-E1	相.abilities_removed 相.abilities_removed_info
-WX12-055-E1	自.trash
 WX16-014-E1	自.coins
 WX18-024-E1	自.coins
 WX19-018-E1	自.coins
-WX19-060-E1	相.trash
 WX20-016-E1	自.coins
 WX24-P2-030-E2	自.granted_effects_until_opp_turn
 WX24-P3-063-E1	相.abilities_removed 相.abilities_removed_info
 WX25-P1-002-E1	相.abilities_removed 相.abilities_removed_info
 WX25-P1-048-E1	自.assist_lrig_attack_min_level
-WX25-P2-030-E1	相.trash
 WX25-P3-027-E2	自.allzone_burst_grant_until_opp_turn
 WX25-P3-059-E1	自.keyword_grants
 WX25-CP1-070-E1	相.double_power_minus_targets_this_turn
 WX24-D1-05-E1	自.granted_effects 自.opp_guard_extra_colorless_this_turn
 WX24-D5-05-E1	自.double_power_minus_any_this_turn 自.delayed_triggers
 WXDi-D04-004-E2	自.lrig_granted_auto_effects
-WXDi-P02-046-E1	相.trash
-WXDi-P02-089-E1	自.trash 相.trash
 WXDi-P04-067-E1	自.hand 相.hand
-WXDi-P05-043-E2	自.trash
-WXDi-P06-040-E3	相.trash
 WXDi-P09-009-E3	自.turn_end_facedown_all
 WXDi-P10-061-E1	自.hand 自.trash 相.hand 相.trash
-WXDi-P11-010A-E1	自.game_grow_phase_limit_plus
 WXDi-P12-030-E1	自.life_crash_counters
 WXDi-P12-030-E2	自.life_crash_counters
-WXDi-P12-088-E1	相.trash
 WXDi-P13-029-E1	相.pending_lrig_limit_mod
 WXDi-P13-045-E2	自.banish_redirect_to_hand
 WXDi-P16-036-E1	相.abilities_removed 相.abilities_removed_info
 WXDi-CP02-050-E1	自.lrig_granted_auto_effects
 WXDi-CP02-078-E2	自.hand 自.trash 相.hand 相.trash
 WXK03-010-E2	自.coins
-WXK03-025-E1	自.trash
-WXK03-039-E1	自.trash
 WXK07-006-E3	自.coins
 WXK07-053-E2	自.temp_level_mods
 WXK08-007-E1	自.subscriber_count
-WXK09-060-E2	相.trash
 WXK09-060-E3	自.trash 自.field.signi
-WXK09-090-E1	自.trash
 WXK10-090-E1	自.trash 自.field.signi
 PR-433-E1	自.opp_lrig_arts_usable_this_turn
 PR-477-E1	自.lrig_trash 自.field.lrig
 WD21-002-E1	自.coins
 WD23-003-E-E1	自.coins
-WD23-041-EA-E1	自.trash
 WDK04-001-E3	自.trash
-WDK06-C09-E1	自.trash 相.trash
 SPDi01-133-E1	自.trash
 SPDi43-13-E2	自.lrig_granted_auto_effects
 WX01-027-E3	自.banish_redirect
 WX10-069-E1	相.life_cloth 相.trash
 WX11-072-E2	自.next_spell_cost_reduction
-WX12-Re14-E3	相.trash
 WX15-020-E1	自.coins
 WX18-011-E1	自.coins
 WX19-019-E1	自.coins
 WX20-017-E1	相.field.signi_virus
-WX21-Re09-E2	自.trash
 WX22-042-E1	自.signi_color_overrides
 WXEX1-10-E3	相.draw_limit
 WXEX2-15-E1	自.trash 自.field.signi_traps
 WXEX2-71-E3	自.keyword_grants
-WX24-P3-064-E2	自.trash
-WX24-P4-041-E2	自.trash 相.trash
 WX24-P4-069-E1	自.hand 自.trash
 WX25-P1-063-E2	相.signi_color_overrides
 WX25-P2-060-E2	自.banish_redirect_target_nums
-WX25-P3-028-E2	自.trash 自.prevent_refresh_until_opp_turn
 WX25-CP1-057-E1	自.keyword_grants
 WX26-CP1-076-SONG	自.granted_effects
 WX26-P2-066-E2	自.banish_redirect_target_nums
 WXDi-D09-P06-E2	自.coins
 WXDi-D09-P23-E1	自.hand 自.trash 相.hand 相.trash
-WXDi-P04-082-E1	自.trash
 WXDi-P07-041-E2	自.card_identity_overrides_this_turn 自.trash 自.field.signi 自.field.signi_charms
 WXDi-P09-010-E1	自.trash
-WXDi-P10-032-E2	自.trash 相.trash
-WXDi-P16-093-E1	相.hand 相.trash
 WXDi-CP02-093-E1	相.trash
-WXDi-CP02-093-E2	相.trash
 WXDi-P11-TK05-E1	相.abilities_removed 相.abilities_removed_info
 WXK02-001-E3	相.innocence_cont_negated_this_turn
 WXK03-040-E1	自.trash
 WXK04-001-E2	相.abilities_removed 相.abilities_removed_info
-WXK05-022-E2	自.trash
 WXK06-019-E2	自.coins
-WXK07-070-E1	自.field.signi_charms
-WXK09-091-E1	自.trash
 WXK10-007-E1	自.lrig_abilities_disabled 自.abilities_removed 自.abilities_removed_info
-WXK11-027-E3	自.trash 相.trash
 WXK11-069-E2	相.trash 相.field.signi
 WD14-010-E1	自.suppress_signi_on_play_this_turn
 WD21-003-E1	自.coins
@@ -818,7 +620,6 @@ WDK01-002-E1	自.coins
 WDK03-002-E1	自.coins
 WDK17-001-E2	自.lrig_gained_types
 WX01-028-E1	自.lrig_granted_auto_effects
-WX02-070-E1	自.trash
 WX03-012-E1	自.trash
 WX04-064-E1	自.keyword_grants_until_opp_turn
 WX07-008-E1	相.abilities_removed 相.abilities_removed_info
@@ -826,37 +627,24 @@ WX07-022-E1	相.trash 相.excluded
 WX08-029-E2	自.keyword_grants
 WX10-056-E2	自.attack_phase_level_overrides
 WX15-093-E1	自.keyword_grants
-WX15-Re15-E1	自.trash
-WX17-025-E3	自.trash
-WX18-054-E2	自.trash
 WX19-020-E1	自.coins
-WX20-060-E2	相.trash 相.energy 相.ena_charge_actions
 WXEX2-30-E3	相.abilities_removed 相.abilities_removed_info
-WXEX2-44-E2	自.trash
 WX24-P2-046-E1	自.lrig_granted_auto_effects
 WX24-P4-042-E1	自.banish_redirect
 WX25-P1-004-E1	自.life_crash_counters
-WX25-P2-005-E1	自.game_energy_phase_draw 自.game_hand_size_bonus
-WX25-P2-061-E1	相.trash
 WX25-P2-089-E1	自.keyword_grants
 WX25-P2-103-E1	相.double_power_minus_targets_this_turn
 WX25-P3-032-E2	自.crash_to_trash_instead 自.crash_to_trash_next_crash_only 相.suppress_life_burst
-WX25-CP1-086-E2	相.trash
 WX26-P1-052-E1	相.signi_zone_blocks 相.signi_zone_blocks_next_turn
 WXDi-D09-P25-E1	相.abilities_removed 相.abilities_removed_info
-WXDi-P00-075-E2	自.trash
 WXDi-P02-016-E3	自.lrig_granted_auto_effects
 WXDi-P02-034-E1	相.granted_effects
-WXDi-P03-002-E1	自.game_first_grow_energy_charge
-WXDi-P05-030-E1	相.trash
 WXDi-P05-060-E1	自.field.signi
-WXDi-P07-087-E2	自.trash
 WXDi-P09-046-E1	自.field.signi
 WXDi-P15-062-E2	自.trash 自.field.signi
 WXDi-CP01-017-E2	自.opp_signi_attack_power_cap
 WXDi-CP02-052-E2	相.abilities_removed 相.abilities_removed_info
 WXK02-029-E1	自.keys_abilities_disabled
-WXK03-027-E1	自.trash
 WXK07-055-CB-E2	自.trash
 WXK08-009-E1	自.subscriber_count
 WXK08-088-E1	自.field.signi
@@ -867,58 +655,43 @@ WD20-002-E1	自.coins
 WD22-010-G-E1	自.coins
 WD23-006-E-E1	自.life_burst_double_this_turn 自.blocked_card_names
 WDA-F01-05-E1	自.coins
-WDK05-R11-E1	自.trash
 WDK17-002-E1	自.coins
 WX03-027-E1	自.pending_effect_grow
 WX03-027-BURST	自.free_grow_next_turn
 WX05-014-E1	自.field_grants_active
 WX09-Re05-E1	相.cost_modifiers
 WX14-001-E3	相.abilities_removed 相.abilities_removed_info
-WX14-030-E1	自.trash
 WX15-002-E2	自.lrig_granted_auto_effects
 WX16-047-E1	相.granted_effects
 WX16-061-E1	自.trash 自.field.signi_traps
 WX17-007-E1	自.coins
-WX17-Re05-E1	自.field.signi_charms
 WX18-041-E1	相.abilities_removed 相.abilities_removed_info
-WX20-047-CB-E2	自.trash
-WX20-075-E1	自.trash
-WX21-026-E3	自.trash
 WXEX2-17-E1	相.negated_attacks
-WXEX2-31-E3	自.trash
-WX24-P4-085-E1	自.trash 相.trash
 WX25-P1-051-E2	相.abilities_removed 相.abilities_removed_info
 WX25-P2-076-E1	自.trash 自.energy 相.trash 相.energy
 WX25-P3-062-E1	自.temp_power_mods
-WX26-CP1-092-E1	自.trash
 WX26-P2-068-E1	自.keyword_grants
 WX26-P2-082-E1	自.keyword_grants
 WXDi-P05-031-E1	自.opp_signi_attack_power_cap
-WXDi-P06-043-E1	相.trash
 WXDi-P07-073-E1	自.lrig_granted_auto_effects
 WXDi-P10-034-E1	自.pending_facedown_flips 自.field.facedown_signi
 WXDi-P14-029-E2	自.coins
 WXDi-P16-007-E1	自.double_power_minus_any_this_turn 自.banish_redirect
-WXDi-P16-053-E1	相.trash
 WXDi-P16-067-E1	自.trash 自.field.signi
 WXDi-CP02-053-E1	相.abilities_removed 相.abilities_removed_info
 WXK03-013-E2	自.coins
 WXK03-042-E1	自.field.signi 自.field.signi_charms
-WXK04-003-E2	自.trash
 WXK05-007-E2	自.coins
-WXK06-050-E1	自.trash
 WXK07-009-E1	自.coins
 WXK07-056-E1	自.deck_signi_level_override
 WXK09-001-E3	自.game_declared_signi_level_zero 自.game_declared_signi_ignore_restriction
 WXK09-035-E2	自.trash
 WD08-001-E1	自.activate_cost_zero_signi
-WD08-001-E2	自.trash
 WD16-010-E1	自.turn_specific_cost_reductions
 WD20-003-E1	自.coins
 WDK01-004-E1	自.coins
 WDK03-004-E1	自.coins
 WDK16-02S-E1	自.subscriber_count
-WX02-015-E1	自.trash
 WX10-058-E2	自.attack_phase_level_overrides
 WX10-072-E1	相.life_cloth 相.trash
 WX10-089-E1	自.field.signi_charms
@@ -931,18 +704,13 @@ WX16-020-E1	自.coins
 WX17-008-E1	自.coins
 WX17-072-E1	自.keyword_grants
 WX18-014-E1	自.coins
-WX18-028-E1	自.trash
 WX18-042-E1	相.abilities_removed 相.abilities_removed_info
 WX19-008-E1	自.coins
 WX19-064-E1	相.field.signi_virus
-WX22-031-E2	自.trash 相.trash
 WXEX1-27-E2	自.keyword_grants
 WXEX1-41-E2	自.trash
 WXEX1-55-E1	相.abilities_removed 相.abilities_removed_info
-WXEX2-74-E2	自.trash
 WX24-P1-048-E1	相.trash
-WX25-P2-007-E1	自.game_energy_phase_charge 自.game_guard_alt_energy_and_guard_card
-WX25-P2-105-E1	相.trash
 WX25-CP1-088-E1	自.granted_effects
 WX26-P1-054-E1	相.abilities_removed 相.abilities_removed_info
 WX26-P2-069-E2	相.abilities_removed 相.abilities_removed_info
@@ -953,20 +721,13 @@ WXDi-P02-079-E1	自.temp_power_mods
 WXDi-P05-063-E1	相.hand 相.trash
 WXDi-P08-008-E2	相.life_cloth
 WXDi-P08-008-E3	自.life_cloth
-WXDi-P09-077-E1	自.trash
-WXDi-P11-074-E1	相.trash
-WXDi-P11-074-E2	自.trash
 WXDi-P12-035-E1	自.life_burst_double_next
 WXDi-P14-045-E2	自.next_spell_cost_reduction
-WXDi-CP01-002-E1	相.trash
 WXDi-CP01-033-E1	自.trash
 WXDi-CP02-054-E2	自.trash 自.field.signi
-WXDi-CP02-096-E2	相.trash
 WXDi-P13-004B-E3	自.lrig_limit_mod_until_own_energy_phase_end_by_source
 WXK02-004-E3	自.key_place_limit
 WXK07-043-E1	自.keyword_grants
 WXK08-012-E2	自.coins
 WXK08-057-E1	相.abilities_removed 相.abilities_removed_info
 WXK09-096-E1	自.trash 相.trash
-WXK10-066-E1	自.trash
-WXK11-072-E1	自.trash 相.trash

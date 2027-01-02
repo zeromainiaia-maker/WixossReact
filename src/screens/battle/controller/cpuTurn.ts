@@ -1956,7 +1956,9 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
     //   ⚠**アシストルリグのアタックはまだ列挙に無い**（下の `assistLrigAttackableSlots`）＝その手は照合の対象外。
     const lrigAttackMove = listCpuMoves(cpuMoveCtx(cpuSt), 'ATTACK_LRIG', { pendingSpell: !!bs.pending_spell })
       .find(m => m.kind === 'lrigAttack');
-    if (lrigAttackMove) {
+    // 2027-01-03＝「このアタックフェイズを終了する」を受けた＝アタックせずに下の終了処理へ（`attackPhaseEnd.ts`）
+    const attackPhaseOver = !!cpuSt.attack_phase_ended_this_turn;
+    if (lrigAttackMove && !attackPhaseOver) {
       d.observeChoice?.(lrigAttackMove);
       // 対人戦と同じ共通処理（追加コスト・ON_ATTACK_LRIGトリガー収集を含む）
       const attacked = await performLrigAttack({
@@ -1971,7 +1973,7 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
     if (huSt.field.lrig_attacked || huSt.field.check) return;
     // アシストルリグのアタック（§6.4 A群・続き427）。センターの後に1体ずつ。
     // ⚠人間側のボタン生成と同じ `assistLrigAttackableSlots` を通す（軸ズレ防止）。
-    const cpuAssistSlots = assistLrigAttackableSlots(cpuSt, battleCardMap);
+    const cpuAssistSlots = attackPhaseOver ? [] : assistLrigAttackableSlots(cpuSt, battleCardMap);
     if (cpuAssistSlots.length > 0) {
       const attackedAssist = await performLrigAttack({
         attacker: cpuSt, defender: huSt,

@@ -28,6 +28,13 @@ const cutinBoard = (h: PlayerState, g: PlayerState, k: SceneKit, spell: string) 
   g.lrig_deck = ['WD13-010', 'SP26-002', 'WD21-007'].map(k.id);
 };
 
+/** 追加ターンの側（`tp`）のアーツステップに、もう一方が《ペナルティ・チャンス》③を使う。 */
+const PENALTY_TAP = /^my-lrig-dk|使用$|^③|^zone-card-0/;
+const penalty = (tp: PlayerState, other: PlayerState, k: SceneKit) => {
+  tp.in_extra_turn_this_turn = true; tp.field.signi = signi(k, () => true, 3).map(x => [x]); tp.field.lrig_down = false;
+  other.hand = signi(k); other.energy = []; other.trash = []; other.field.signi = [null, null, null]; other.lrig_deck = [k.id('WX10-026')];
+};
+
 export const SCENES: Record<string, Scene> = {
   'アタックの《無》': { window: 'AttackEnergyCostModal', phase: 'ATTACK_SIGNI', set: (h, g, k) => { open(h, g, k); h.signi_attack_bans_this_turn = ban({ unlessPayColorless: 2 }); } },
   'アタックの《無》（ルリグ）': { window: 'AttackEnergyCostModal', phase: 'ATTACK_LRIG', set: (h, g, k) => { open(h, g, k); h.signi_attack_bans_this_turn = ban({ appliesTo: 'LRIG', unlessPayColorless: 2, cardNums: [h.field.lrig.at(-1)] }); } },
@@ -70,4 +77,7 @@ export const SCENES: Record<string, Scene> = {
   // 2027-01-03＝相手のスペルで宣言したモード・対象・効果の文面が、カットインの窓に出る（応じる側は使えるアーツを3枚持つ）
   'スペルカットイン（モード）': { window: 'CutinModal', phase: 'MAIN', tap: SPELL_TAP, set: (h, g, k) => { cutinBoard(h, g, k, 'WX06-031'); } },
   'スペルカットイン（モードと対象）': { window: 'CutinModal', phase: 'MAIN', tap: SPELL_TAP, set: (h, g, k) => { cutinBoard(h, g, k, 'WX15-067'); } },
+  // 2027-01-03＝「このアタックフェイズを終了する」＝相手の追加ターンで使うと、アタックされずにエンドフェイズへ進む（ログで見る）
+  'アタックフェイズの終了（相手の追加ターン）': { window: 'EffectInteractionModal:-', phase: 'ATTACK_ARTS_OP', tap: PENALTY_TAP, set: (h, g, k) => { penalty(h, g, k); } },
+  'アタックフェイズの終了（CPU の追加ターン）': { window: 'EffectInteractionModal:-', phase: 'ATTACK_ARTS_OP', tap: PENALTY_TAP, set: (h, g, k, r) => { r.active_user_id = r.guest_id; penalty(g, h, k); } },
 };

@@ -523,6 +523,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
   const handleCutinPassRef               = useRef<(() => Promise<void>) | null>(null);
   const checkPowerZeroBanishRef          = useRef<(() => Promise<void>) | null>(null);
   const checkContMutationsRef            = useRef<(() => Promise<void>) | null>(null);
+  const checkAttackPhaseEndRef            = useRef<(() => Promise<void>) | null>(null);
   const checkRefreshTurnEndRef            = useRef<(() => Promise<void>) | null>(null);   // §5.6 `C-9` `R-28`
   const checkLimitExcessRef              = useRef<(() => Promise<void>) | null>(null);   // §5.3 `O-532`（`R-44`/`R-48`）
   const checkDeferredRefreshRef          = useRef<(() => Promise<void>) | null>(null);   // 2026-09-18 リフレッシュはすべての処理の後
@@ -1459,6 +1460,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
     //   旧＝自分の手番だけ＝CPU が効果スタックの外で2回目のリフレッシュをしてもターンが終わらなかった。
     if (bs.active_user_id !== user.id && !isCpuBattle) return;
     checkRefreshTurnEndRef.current?.();
+    checkAttackPhaseEndRef.current?.();   // 「このアタックフェイズを終了する」（`attackPhaseEnd.ts`）
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loading, bs?.effect_stack, bs?.pending_effect, bs?.pending_spell, bs?.host_state, bs?.guest_state, bs?.global_phase, bs?.active_user_id, bs?.turn_phase]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -3596,6 +3598,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
     loading, isCpuBattle, memo: ruleMemoRef.current,
     // ⚠開いている間は開き直さない（選択が白紙に戻る）。
     openRefreshEndDiscard: (n: number) => { if (pendingEndDiscard === null) openRefreshEndDiscard(n); },
+    advancePhase: async () => { await doPhaseAdvanceRef.current?.(); },
   });
   const triggerPendingCrash = async () => { await ruleChecks().triggerPendingCrash(); };
   const checkAndBanishPowerZero = async () => { await ruleChecks().checkAndBanishPowerZero(); };
@@ -3627,6 +3630,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
   doPhaseAdvanceRef.current                = doPhaseAdvance;
   checkLimitExcessRef.current              = checkLimitExcessRule;
   checkRefreshTurnEndRef.current            = checkRefreshForcedTurnEnd;
+  checkAttackPhaseEndRef.current            = async () => { await ruleChecks().checkAttackPhaseEnd(); };
   checkDeferredRefreshRef.current           = checkDeferredRefreshRule;
   triggerPendingCrashRef.current           = triggerPendingCrash;
   resolveStackNextRef.current              = resolveStackNext;

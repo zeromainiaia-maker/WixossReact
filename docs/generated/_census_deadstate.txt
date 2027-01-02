@@ -1,23 +1,23 @@
 # PlayerState の「書かれるだけで読まれない」キー（§5.3 `O-226` の一般化）
 # ⚠候補出しであって判定ではない＝動的アクセスは数えられない。1件ずつ grep で消費地点を確かめること。
 
-PlayerState のキー: 472
+PlayerState のキー: 474
 🔴 書きあり・読み 0: 0
 
 
 ## 参考：書き込みの多い順（上位40）
-  2320 読 / 134 書  energy
+  2321 読 / 134 書  energy
   2051 読 /  97 書  deck
-  2717 読 /  93 書  hand
-  2264 読 /  90 書  trash
-  5209 読 /  85 書  field
-   372 読 /  43 書  lrig_deck
+  2718 読 /  93 書  hand
+  2265 読 /  90 書  trash
+  5212 読 /  85 書  field
+   373 読 /  43 書  lrig_deck
    301 読 /  37 書  lrig_trash
     66 読 /  31 書  temp_power_mods
    174 読 /  26 書  coins
    383 読 /  23 書  actions_done
    307 読 /  21 書  life_cloth
-   136 読 /  19 書  blocked_actions
+   137 読 /  18 書  blocked_actions
     10 読 /  16 書  pending_banish_substitute
      5 読 /  14 書  banish_substitute_choice
    127 読 /  12 書  keyword_grants
@@ -26,12 +26,12 @@ PlayerState のキー: 472
     11 読 /  11 書  pending_crash_source_card_nums
      7 読 /  11 書  is_betting_this_effect
      4 読 /  11 書  cancel_current_signi_attack
-    27 読 /  10 書  pending_crashed_cards
+    28 読 /  10 書  pending_crashed_cards
      8 読 /  10 書  crash_source_card_num
     26 読 /  10 書  last_cost_trashed_cards
     14 読 /   9 書  card_class_overrides
      4 読 /   9 書  acce_just_done
-    23 読 /   9 書  pending_signi_battle
+    24 読 /   9 書  pending_signi_battle
     11 読 /   9 書  pending_banish_destination
      9 読 /   8 書  pending_crash_causes
      1 読 /   8 書  draw_limit

@@ -1,4 +1,5 @@
 import type { PlayerState } from '../../../types';
+import { consumeAttackPhaseEnded } from '../phase/turnScopedState';
 
 /**
  * Clear only effects whose lifetime is the just-resolved attack.
@@ -101,6 +102,7 @@ export function clearEndOfAttackPhaseDelayedTriggers(stateIn: PlayerState): Play
     const { blocked_actions_this_attack_phase: _ledger, ...rest } = state;
     state = { ...rest, blocked_actions: blocked };
   }
+  if (state.attack_phase_ended_this_turn) state = consumeAttackPhaseEnded(state);
   const delayed = state.delayed_triggers?.filter(dt => dt.duration !== 'THIS_ATTACK_PHASE');
   if (delayed?.length === state.delayed_triggers?.length) return state;
   return { ...state, delayed_triggers: delayed?.length ? delayed : undefined };

@@ -336,6 +336,7 @@ export function createHeadlessMatch(initial: BattleStateRow, d: HeadlessMatchDep
     if (!stackBusy && !bs.pending_spell && bs.turn_phase !== 'UP') { await rc().checkDeferredRefreshRule(); if (wrote()) return true; }
     // 🆕2026-10-23＝画面と同じく CPU（guest）の手番も見る。
     if (!stackBusy && !bs.pending_spell && bs.turn_phase !== 'UP') { await rc().checkRefreshForcedTurnEnd(); if (wrote()) return true; }
+    if (!stackBusy && !bs.pending_spell) { await rc().checkAttackPhaseEnd(); if (wrote()) return true; }
     if (!stackBusy && !bs.pending_spell) { await rc().checkLimitExcessRule(); if (wrote()) return true; }
     if (!stackBusy) { await rc().checkAndApplyContMutations(); if (wrote()) return true; }
     // ⚠バトル解決は画面も「薄いラッパ」しか持っていない（本体は `resolveSigniBattle.ts`）＝同じ1本を直接呼ぶ。

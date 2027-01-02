@@ -1089,6 +1089,10 @@ export interface PlayerState {
   lrig_name_aliases?: string[];
   // GAIN_EXTRA_TURN: 追加ターンフラグ（BattleScreen側でターン終了時にチェック）
   extra_turn?: boolean;
+  /** 2027-01-03＝**いまのターンが効果で追加されたターン**（`extra_turn` は「次に取る」予約で、追加ターンに入ると消える）。`resolveTurnHandover` が立てる。 */
+  in_extra_turn_this_turn?: boolean;
+  /** 2027-01-03＝「このアタックフェイズを終了する」（ターンプレイヤー側）。進め方は `attackPhaseEnd.ts`・アタックフェイズの終わりで消える。 */
+  attack_phase_ended_this_turn?: boolean;
   /**
    * `SKIP_NEXT_TURN`: **このプレイヤーの次のターンを丸ごと飛ばす**予約（`WD20-006-E1`・§6.4 O-3）。
    * 消費は `resolveTurnHandover`（`src/screens/battle/phase/turnHandover.ts`）1点＝ターン終了時に
