@@ -77173,6 +77173,36 @@ test('§5.3 O-60 第62: 引用能力が engine のグローバル宣言に落ち
     '③「対戦相手の効果によってダウンしない」は GRANT_PROTECTION{from:[DOWN]}');
 }));
 
+// 2027-01-03＝②は【常】用の STUB を直接実行していて、ログだけ出て相手のパワーマイナスがそのまま通っていた。
+test('WXDi-P07-085-E1②: 得た【常】で対戦相手の効果のパワーマイナスだけを受けない', () => withSavedCursor(() => {
+  const N = 'WXDi-P07-085';
+  const e = (effectsMap.get(N) ?? []).find(x => x.effectId === N + '-E1');
+  ok(!!e, 'live にある'); if (!e) return;
+  const choices = (e.action as import('../../src/types/effects').ChooseAction).choices;
+  const minus = (owner: 'self' | 'opponent') => ({ effectId: 'T-MINUS', effectType: 'AUTO', duration: 'INSTANT', mandatory: true,
+    action: { type: 'POWER_MODIFY', target: { type: 'SIGNI', owner, count: 'ALL' }, delta: -2000, duration: 'UNTIL_END_OF_TURN' } } as unknown as CardEffect);
+  const cm = new InstanceMap(cardMap) as unknown as Map<string, CardData>;
+  const powerAfter = (choice: number, by: 'self' | 'opponent', turnEnd = false) => {
+    const src = N + '#1', foe = 'WD01-013#2';
+    const c0 = { ...mkCtx({}, {}, src), ownerState: mkState({ signi: [src, null, null] }), otherState: mkState({ signi: [foe, null, null] }), cardMap: cm } as ExecCtx;
+    const used = executeEffect({ ...e, action: choices[choice].action } as CardEffect, c0);
+    ok(used.done, '選択肢は対話なしで解決する');
+    let mine = used.ownerState, other = used.otherState;
+    if (turnEnd) mine = { ...mine, granted_effects: {} };
+    const hit = executeEffect(minus(by), by === 'self'
+      ? { ...c0, ownerState: mine, otherState: other }
+      : { ...c0, ownerState: other, otherState: mine, sourceCardNum: foe });
+    if (by === 'self') { mine = hit.ownerState; other = hit.otherState; } else { other = hit.ownerState; mine = hit.otherState; }
+    const bs = { host_id: 'h', guest_id: 'g', active_user_id: 'h', turn_phase: 'MAIN', host_state: mine, guest_state: other } as unknown as BattleStateRow;
+    const em = buildAugmentedEffectsMapO550({ bs, baseEffectsMap: new InstanceMap(effectsMap), cardMap: cm, userId: 'h' });
+    return calcFieldPowers(mine, other, true, em, cm, 'MAIN').get(src);
+  };
+  eq(powerAfter(1, 'opponent'), 10000, '②: 相手の効果ではマイナスされない');
+  eq(powerAfter(1, 'self'), 8000, '②: 自分の効果ではマイナスされる');
+  eq(powerAfter(0, 'opponent'), 3000, '①: 耐性は付かない');
+  eq(powerAfter(1, 'opponent', true), 8000, '②: 付与が切れたらマイナスされる');
+}));
+
 // 🆕**第141バッチ＝`parseStoryFilter` の「先頭条件節ガード」は位置で割る**（2026-09-05）。
 // 2026-08-27 に入れたガード（`WX10-062`＝条件節のクラスが対象へ誤付着する過小実行を止めるもの）が
 // **過剰にも発火**し、held に **5枚**の退化として溜まっていた（live は正しかったので実機は無傷）。
