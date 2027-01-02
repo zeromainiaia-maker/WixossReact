@@ -260,6 +260,8 @@
 | R-484 | 「このターンが効果によって追加されたターンである場合」は**いまのターン**を見る（予約ではない・公式FAQ `WX10-026`）。「このアタックフェイズを終了する」は残りのステップを行わず、アタックフェイズ終了時の処理をしてから次へ進む | `turnHandover.ts`（`in_extra_turn_this_turn`）・`attack/attackPhaseEnd.ts` | ✅ golden・実機（v1.134） |
 | R-485 | 「ルリグがグロウしたとき」は**アシストルリグのグロウでも**誘発する（公式FAQ `WXDi-P13-047`・`WXDi-P03-002`）。「他のルリグが」はグロウした本人では誘発せず、「センタールリグが」はアシストでは誘発しない | `triggerCollect.ts`（`collectLrigGrowTriggers`）・`performAssistGrow.ts`・`growLogic.ts`（`firstGrowCharge`） | ✅ golden（v1.135） |
 | R-486 | 「対戦相手のシグニの【自】能力は発動しない」が止めるのは**シグニのアイコン【自】だけ**（【出】・【ランサー】・ライフバースト・ルリグやキーの【自】は止めない）。**場以外で発動するシグニの【自】も止める**（公式FAQ `WXDi-P13-006`・`WXDi-P16-044`） | `triggerCollect.ts`（`collectAutoBlockedSigniNums`・`effsOf`）・`effectEngine.ts`（`signiAutoBlocked`） | ✅ golden（v1.135） |
+| R-487 | 相手のスペルを使ったあと、そのスペルが置かれる先は**持ち主（相手）の領域**。自分のシグニの下・【チャーム】にした札も、場を離れたら持ち主へ。「チェックゾーンから別の領域に移動される場合、代わりに除外」は、自分を手札・場・シグニの下・【チャーム】へ動かす効果より優先する | `engine/usingCards.ts`（`takeUsingCard`・`sweepBorrowedCards`） | ✅ golden（v1.136） |
+| R-488 | 「このターン、それを使用してもよい」で許可されたスペルは、手札のスペルと同じ条件（メインフェイズ・限定条件・使用条件・使用の禁止）で使う。使うのをやめても許可は残り、その領域を離れたら消える（公式FAQ `WX25-P1-022`） | `play/grantedTrashSpell.ts`・`battleController.ts`（`settleUsePermits`） | ✅ golden・実機（v1.136） |
 
 ## 3. 別枠（カード効果側で見つかったもの）
 

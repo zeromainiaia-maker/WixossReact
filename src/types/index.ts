@@ -977,7 +977,14 @@ export interface PlayerState {
    */
   queued_effect_spell?: { card_num: string; owner: 'self' | 'opponent'; exile?: boolean;
     /** 🆕2026-12-05 §5.3 `O-581`＝使用宣言時に選んだモード（`declareQueuedSpellModes`）。窓へ載せ替えるとき `pending_spell.declared_modes` へ。 */
-    declared_modes?: string[] } | null;
+    declared_modes?: string[];
+    /** 効果で使うときに支払ったエナの色・取り除いた【ウィルス】の数（窓へ載せ替えるとき `pending_spell` の同じ欄へ）。 */
+    paid_energy_colors?: string[][];
+    pre_use_virus_removed?: number } | null;
+  /** 効果で使うカードの支払いの記録（支払いから使用までのあいだだけ・`effectUseGate.ts`）。 */
+  effect_use_paid?: { cardNum: string; colors?: string[][]; virusRemoved?: number };
+  /** 自分の場（シグニの下・【チャーム】など）に置いてある**相手の**カード。場を離れたら持ち主の領域へ返す（`usingCards.ts`）。 */
+  borrowed_cards?: string[];
   prevent_damage_windows?: { scope: 'ALL' | 'LRIG' | 'OPP_EFFECT'; expires: 'END_OF_ATTACK' | 'MY_TURN_END' | 'NEXT_TURN_START' | 'NEXT_TURN_END' | 'MY_NEXT_MAIN_PHASE'; sourcePowerGte?: number; sourcePowerLte?: number; sourceLevelLte?: number }[];
   /**
    * 「次のあなたのメインフェイズまで、このルリグの基本リミットは N になる」（`WXK01-002-E2`・§6.4 O-3）。
@@ -2695,7 +2702,7 @@ export type PendingInteractionDef =
        *   「任意コストパターン」が pay 枝にだけ帰結を畳む形で既にゲート済み（二重に剥がすと過小実行）。
        */
       /** `cardNum`＝名前の宣言（`nameDeclare`）で、その名前の画像に使うカード番号（2026-12-15）。 */
-      options: Array<{ id: string; label: string; action: EffectAction; available: boolean; costColors?: string[]; coinCost?: number; declines?: boolean; cardNum?: string;
+      options: Array<{ id: string; label: string; action: EffectAction; available: boolean; costColors?: string[]; /** このカードを効果で使うための支払い＝払ったエナの色を `effect_use_paid` に残す */ useCostFor?: string; coinCost?: number; declines?: boolean; cardNum?: string;
         /** 🆕2026-12-22＝この選択肢が指すシグニゾーン（`side`＝効果の持ち主から見て）。画面は盤面と同じ左右の並びで出す（`zoneChoiceLayout.ts`）。 */
         zone?: ChoiceZone }>;
       count: number;

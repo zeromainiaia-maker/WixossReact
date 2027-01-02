@@ -26,6 +26,7 @@ import { declaredSigniOverride, meetsRestriction, type effectiveLrigClass } from
 import { planRiseSummon } from '../play/riseSummon';
 import { hasIgnoreLrigRestriction, checkArtsUse, listBorrowedArts } from '../gate/artsUseGate';
 import { checkSpellUse } from '../gate/spellUseGate';
+import { listGrantedTrashSpells } from '../play/grantedTrashSpell';
 import { checkKeyPieceUse } from '../gate/keyPieceUseGate';
 import { listOffFieldActivatableEffects, offFieldActivateTiming, isEnergyAcceActivated } from '../gate/offFieldActivateGate';
 import { handActivateCostLabel } from '../cost/handActivateCost';
@@ -207,18 +208,21 @@ export function handCardActions(c: CardActionCtx, h: CardActionHandlers, cardNum
 
 export function opTrashCardActions(c: CardActionCtx, h: CardActionHandlers, cardNum: string): CardAction[] {
   if (effectResolving(c.bs) || awaitingOppGuard(c.op)) return [];
-  const { loading, isMyTurn, bs, my } = c;
-  const { castGrantedTrashSpell } = h;
-  if (loading || !isMyTurn) return [];
-  const phase = bs.turn_phase;
-  if (phase !== 'MAIN' && phase !== 'ATTACK_ARTS') return [];
-  const granted = (my.trash_spells_usable_this_turn ?? [])
-    .some(e => e.cardNum === cardNum && e.from === 'opponent');
-  if (!granted) return [];
+  return c.loading ? [] : grantedTrashSpellActions(c, h, cardNum, 'opponent');
+}
+
+/** 「このターン使用してもよい」で許可されたトラッシュのスペルの「使用」。使えるかは手札のスペルと同じ `checkSpellUse`。 */
+function grantedTrashSpellActions(c: CardActionCtx, h: CardActionHandlers, cardNum: string, from: 'self' | 'opponent'): CardAction[] {
+  const { isMyTurn, bs, my, op, battleCards, battleCardMap, effectsMap, myArtsPayerCtx, effectivePowers } = c;
+  const granted = listGrantedTrashSpells(my, op, battleCardMap).find(s => s.instId === cardNum && s.from === from);
+  if (!granted || !myArtsPayerCtx || !checkSpellUse({
+    card: granted.card, my, op, isMyTurn, turnPhase: bs.turn_phase, pendingSpell: !!bs.pending_spell,
+    cards: battleCards, cardMap: battleCardMap, effectsMap, payer: myArtsPayerCtx, effectivePowers,
+  }).usable) return [];
   return [{
     label: '【使用】このターン使用できる（コストを支払う）',
     color: '#ff6b35',
-    onClick: () => { void castGrantedTrashSpell(cardNum, 'opponent'); },
+    onClick: () => { void h.castGrantedTrashSpell(cardNum, from); },
   }];
 }
 
@@ -249,7 +253,7 @@ export function opLrigTrashCardActions(c: CardActionCtx, h: CardActionHandlers, 
 export function trashCardActions(c: CardActionCtx, h: CardActionHandlers, cardNum: string): CardAction[] {
   if (effectResolving(c.bs) || awaitingOppGuard(c.op)) return [];
   const { loading, isMyTurn, bs, my, op, battleCardMap, effectsMap, effectivePowers, myEnergyPayPool } = c;
-  const { castGrantedTrashSpell, openTrashActivated } = h;
+  const { openTrashActivated } = h;
   if (loading) return [];
   const actions: CardAction[] = [];
   // 《メインフェイズアイコン》＝自分の MAIN／《アタックフェイズアイコン》＝アーツステップ。
@@ -266,14 +270,7 @@ export function trashCardActions(c: CardActionCtx, h: CardActionHandlers, cardNu
   // 相手の場に宣言があれば**自分のトラッシュ起動は丸ごと使えない**。
   if (isTrashImmuneByOpponent(op, battleCardMap, effectsMap)) return actions;
   // 🆕**§5.3 `O-185`＝「このターン使用してもよい」で許可されたスペル**（【起】ではない別入口）。
-  // ⚠スペルの使用は自分のターンだけ（相手のアーツステップはこの入口の窓ではない）。
-  if (isMyTurn && (my.trash_spells_usable_this_turn ?? []).some(e => e.cardNum === cardNum && e.from === 'self')) {
-    actions.push({
-      label: '【使用】このターン使用できる（コストを支払う）',
-      color: '#ff6b35',
-      onClick: () => { void castGrantedTrashSpell(cardNum, 'self'); },
-    });
-  }
+  actions.push(...grantedTrashSpellActions(c, h, cardNum, 'self'));
   // 🆕§5.7 `S-7`＝提示の判定は CPU と同じ `listOffFieldActivatableEffects` 1本。
   for (const eff of listOffFieldActivatableEffects({
     zone: 'trash', cardNum, my, op, turnPhase: phase, isMyTurn,

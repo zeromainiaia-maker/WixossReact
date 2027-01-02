@@ -120,7 +120,7 @@ try {
   const jobs = [], per = Math.ceil(effs.length / pages.length);
   const shorts = (await Promise.all(pages.map((p, i) => p.evaluate(l => window.__shortKeys(l), effs.slice(i * per, (i + 1) * per).map(x => [x.num, x.e.effectId]))))).flat();
   for (const [xi, x] of effs.entries()) {
-    const base = { card: x.num, effectId: x.e.effectId, route: x.route, grant: x.grant, own: (src[x.e.effectId] ?? '').replace(/\n/g, '').slice(0, 45) }, c = x.e.cost ?? {}, cond = x.e.condition || x.e.resolveCondition;
+    const base = { card: x.num, effectId: x.e.effectId, route: x.route, grant: x.grant, own: (src[x.e.effectId] ?? '').replace(/\n/g, '').replace(/【[^】]*:\{.*$/, '').slice(0, 45) /* 画面は【ランサー（パワーN以下のシグニ）】と直して出す＝内部表記の手前までで照合する */ }, c = x.e.cost ?? {}, cond = x.e.condition || x.e.resolveCondition;
     const vs = ['ok', ...(x.route === 'resonaout' ? ['short:appearance'] : []), ...shorts[xi].filter(k => !(k === 'down_self' && /summon|grow/.test(x.route))).map(k => `short:${k}`), ...(cond ? ['nocond'] : []), ...(x.e.usageLimit ? ['used'] : [])];
     const cut = x.e.timing?.includes('SPELL_CUTIN'), only = cut && !x.e.timing.some(t => /MAIN|ATTACK/.test(t));
     if (cut) { for (const v of vs) jobs.push({ ...base, variant: v, seed: 1, cut: true }); if (EXTRA.some(k => c[k])) for (let s = 1; s <= XS; s++) jobs.push({ ...base, variant: 'extra', seed: s, cut: true }); }

@@ -1413,20 +1413,20 @@ export function canAffordWithOneWildCostSlot(
   enabled: boolean,
   canPay: (cost: string) => boolean,
 ): boolean {
-  if (canPay(cost)) return true;
-  if (!enabled) return false;
+  return canPay(cost) || (enabled && wildCostSlotVariants(cost).some(canPay));
+}
+
+/** 色指定のエナコスト1つを《無》に置き換えた形をすべて返す（元の形は含めない・色ごとに1つ）。 */
+export function wildCostSlotVariants(cost: string): string[] {
   const parts = parseGrowCost(cost);
-  for (const p of parts) {
-    if (p.color === '無') continue;                       // 既に任意色
-    // ⚠**既にある《無》とはまとめる**（`《無》×1《無》×1` は `parseGrowCost` が
-    //   別項として数えるので偶然動くが、表示にも使う文字列なので正準形で作る）。
-    const variantParts = parts.map(q => (q.color === p.color ? { color: q.color, count: q.count - 1 } : { ...q }));
-    const wild = variantParts.find(q => q.color === '無');
-    if (wild) wild.count += 1; else variantParts.push({ color: '無', count: 1 });
-    const variant = variantParts.filter(q => q.count > 0).map(q => `《${q.color}》×${q.count}`).join('');
-    if (canPay(variant)) return true;
-  }
-  return false;
+  return [...new Set(parts.map(p => p.color))].filter(color => color !== '無').map(color => {
+    // ⚠**既にある《無》とはまとめる**（表示にも使う文字列なので正準形で作る）。
+    let taken = false;
+    const out = parts.map(q => (!taken && q.color === color ? (taken = true, { color, count: q.count - 1 }) : { ...q }));
+    const wild = out.find(q => q.color === '無');
+    if (wild) wild.count += 1; else out.push({ color: '無', count: 1 });
+    return out.filter(q => q.count > 0).map(q => `《${q.color}》×${q.count}`).join('');
+  });
 }
 
 export function applySpecificCardCostReduction(

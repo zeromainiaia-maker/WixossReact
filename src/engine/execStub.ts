@@ -10,7 +10,7 @@ import { execStubPart3 } from './execStubPart3';
 /** 使ったカード自身を動かす処理。使用中はチェックゾーンに居るので、控えておいた行き先へ置いてから動かす。 */
 const SELF_MOVING_STUBS: ReadonlySet<string> = new Set([
   'RETURN_SELF_ARTS_TO_LRIG_DECK', 'INTERNAL_ARTS_RECYCLE_EXECUTE', 'EXILE_SELF_AFTER_USE', 'CHECK_ZONE_FLIP_FREE_GROW',
-  'PIECE_FLIP_SELF_TO_FIELD', 'RETURN_SELF_SPELL_TO_HAND', 'EXILE_FROM_CHECK_ZONE',
+  'PIECE_FLIP_SELF_TO_FIELD', 'EXILE_FROM_CHECK_ZONE',
 ]);
 function releaseSelfMover(stub: StubAction, ctx: ExecCtx): ExecCtx {
   if (!ctx.ownerState.using_cards?.length) return ctx;

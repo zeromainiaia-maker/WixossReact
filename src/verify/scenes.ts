@@ -77,6 +77,10 @@ export const SCENES: Record<string, Scene> = {
   // 2027-01-03＝相手のスペルで宣言したモード・対象・効果の文面が、カットインの窓に出る（応じる側は使えるアーツを3枚持つ）
   'スペルカットイン（モード）': { window: 'CutinModal', phase: 'MAIN', tap: SPELL_TAP, set: (h, g, k) => { cutinBoard(h, g, k, 'WX06-031'); } },
   'スペルカットイン（モードと対象）': { window: 'CutinModal', phase: 'MAIN', tap: SPELL_TAP, set: (h, g, k) => { cutinBoard(h, g, k, 'WX15-067'); } },
+  // 2027-01-03＝《ミルルン・ケミストリー》で許可された相手のトラッシュのスペルを、相手のトラッシュの一覧から使う（支払い → カットイン → 2枚引く）
+  '許可された相手のトラッシュのスペル': { window: 'EffectInteractionModal:-', phase: 'MAIN', tap: /^op(p)?-trash|^【使用】|^zone-card-0|^使用する|^pick|^決定/, set: (h, g, k) => {
+    duel(h, g, k); h.hand = []; h.trash = []; h.field.signi = [null, null, null]; h.field.lrig = [k.id('WX25-P1-022')]; h.energy = signi(k, c => c.Color === '青', 2);
+    const spell = k.id('WXDi-P15-067'); g.trash = [spell]; h.trash_spells_usable_this_turn = [{ cardNum: spell, from: 'opponent' }]; } },
   // 2027-01-03＝「このアタックフェイズを終了する」＝相手の追加ターンで使うと、アタックされずにエンドフェイズへ進む（ログで見る）
   'アタックフェイズの終了（相手の追加ターン）': { window: 'EffectInteractionModal:-', phase: 'ATTACK_ARTS_OP', tap: PENALTY_TAP, set: (h, g, k) => { penalty(h, g, k); } },
   'アタックフェイズの終了（CPU の追加ターン）': { window: 'EffectInteractionModal:-', phase: 'ATTACK_ARTS_OP', tap: PENALTY_TAP, set: (h, g, k, r) => { r.active_user_id = r.guest_id; penalty(g, h, k); } },

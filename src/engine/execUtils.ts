@@ -1,3 +1,4 @@
+import { sweepBorrowedCards } from './usingCards';
 import { isColorlessPayBanned, isEnergyPayBlocked, payableEnergy } from './energyPayLimit';
 import { probeCondition } from './routeProbe';
 import { isSigniZoneErased, openSigniZones, resolveSigniZonePlacement } from '../screens/battle/gate/signiZoneBlock';
@@ -1596,7 +1597,9 @@ export function sweepFacedownAttached(state: PlayerState): PlayerState {
 }
 
 // 両プレイヤーの場から離れた傀儡を持ち主のトラッシュへ回収する（効果/バトル解決後に呼ぶ）。
-export function sweepPuppets(a: PlayerState, b: PlayerState): { a: PlayerState; b: PlayerState } {
+// 使った相手のスペルをシグニの下・【チャーム】などにしたもの（`borrowed_cards`）も、ここで持ち主の領域へ返す。
+export function sweepPuppets(a0: PlayerState, b0: PlayerState): { a: PlayerState; b: PlayerState } {
+  const { a, b } = sweepBorrowedCards(a0, b0);
   if ((a.field.puppet_signi?.length ?? 0) === 0 && (b.field.puppet_signi?.length ?? 0) === 0) return { a, b };
   const r1 = relocateLeftPuppets(a, b); // a の場の傀儡（持ち主=b）が離場 → b.trash
   let aS = r1.fieldOwner, bS = r1.trueOwner;
@@ -5937,6 +5940,21 @@ export function finitePowerDelta(d: number): number {
   return Math.max(-POWER_INFINITY_STAND_IN, Math.min(POWER_INFINITY_STAND_IN, d));
 }
 
+/** 効果で使うカードの支払いの記録（`effect_use_paid`）。別のカードの記録なら読まない。 */
+export function effectUsePaidOf(st: PlayerState, cardNum: string): PlayerState['effect_use_paid'] {
+  return st.effect_use_paid?.cardNum === cardNum ? st.effect_use_paid : undefined;
+}
+
+/** 効果でスペルを使ったときに書く印＝手札から使ったとき（`performSpell`）と同じものを消す・立てる。 */
+function effectSpellUsedMarks(card: CardData): Partial<PlayerState> {
+  return {
+    next_spell_cost_reduction: undefined,   // 「次に使用するスペル」はこの1枚（公式FAQ `WXK11-035`）
+    next_spell_wild_cost_slot: undefined,   // 同（公式FAQ `WXDi-P06-066`＝起動能力で使ったスペルでも使い切る）
+    effect_use_paid: undefined,
+    ...(card.Story !== 'Dissona' ? { non_dissona_spell_played_this_turn: true } : {}),
+  };
+}
+
 /**
  * 🆕§5.3 `O-582`（2026-12-04）＝**効果で使うスペルをカットイン窓へ回す**（実戦の経路＝`ctx.deferEffectSpellUse` のときだけ）。
  * 公式FAQ `WX21-038`「このスペルで使用された他のスペルにも【スペルカットイン】できる」・`WX07-014`・`WX14-027`。
@@ -5963,6 +5981,7 @@ export function queueEffectSpellUse(
     energy: st.energy.filter(n => n !== spellNum),
   });
   const owner = strip(ctx.ownerState);
+  const paid = effectUsePaidOf(ctx.ownerState, spellNum);
   const other = oppOwned ? strip(ctx.otherState) : ctx.otherState;
   const colorMarks = ((card.Color || '').match(/白|赤|青|緑|黒/g) ?? []).map(c => `USE_SPELL_COLOR:${c}`);
   return {
@@ -5974,8 +5993,9 @@ export function queueEffectSpellUse(
       actions_done: [...(owner.actions_done ?? []), 'USE_SPELL', ...colorMarks],
       last_effect_used_card: spellNum,
       spell_pre_use_cost: undefined,
-      next_spell_cost_reduction: undefined,   // 「次に使用するスペル」はこの1枚（公式FAQ `WXK11-035`）
-      queued_effect_spell: { card_num: spellNum, owner: oppOwned ? 'opponent' : 'self', ...(opts.exile ? { exile: true } : {}) },
+      ...effectSpellUsedMarks(card),
+      queued_effect_spell: { card_num: spellNum, owner: oppOwned ? 'opponent' : 'self', ...(opts.exile ? { exile: true } : {}),
+        ...(paid?.colors ? { paid_energy_colors: paid.colors } : {}), ...(paid?.virusRemoved ? { pre_use_virus_removed: paid.virusRemoved } : {}) },
     },
   };
 }
@@ -6020,13 +6040,16 @@ export function recordEffectSpellUse(ctx: ExecCtx, spellNum: string, oppOwned: b
   const card = cardOf(ctx.cardMap, spellNum);
   if (card?.Type !== 'スペル') return ctx;
   const st = ctx.ownerState;
+  const paid = effectUsePaidOf(st, spellNum);
   const colorMarks = ((card.Color || '').match(/白|赤|青|緑|黒/g) ?? []).map(c => `USE_SPELL_COLOR:${c}`);
   return {
     ...ctx,
+    ...(paid?.colors ? { paidEnergyColorSets: paid.colors } : {}),
+    ...(paid?.virusRemoved ? { preUseVirusRemoved: paid.virusRemoved } : {}),
     ownerState: {
       ...st,
       actions_done: [...(st.actions_done ?? []), 'USE_SPELL', ...colorMarks],
-      next_spell_cost_reduction: undefined,
+      ...effectSpellUsedMarks(card),
       ...(oppOwned
         ? { opp_spell_used_just: [...(st.opp_spell_used_just ?? []), spellNum] }
         : { effect_spell_used_just: [...(st.effect_spell_used_just ?? []), spellNum] }),

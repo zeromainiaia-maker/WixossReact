@@ -6,6 +6,8 @@ import { cardUseEffects } from '../play/cardUseEffects';
 import { cpuCanPayArtsWithEnergyOnly, defensiveKindOf, hasBlockedAttacker, hasCpuUnsupportedAction } from './cpuArts';
 import { energyPoolCardNums } from '../cost/energyPaySource';
 import { planForbidsUse, type CpuDeckPlan } from './cpuDeckPlan';
+import { wildCostSlotVariants } from '../cost/costs';
+import type { GrantedTrashSpell } from '../play/grantedTrashSpell';
 import { type SpellUseCheck, computeSpellEffectiveCost, listCastableSpells } from '../gate/spellUseGate';
 import { scoreCardUseGain, SPELL_GAIN_MIN, type LookaheadCtx } from './cpuLookahead';
 import { cpuOptionalDiscard, cpuUseTimePays, withCpuHandDiscard, withCpuUseTimePay } from './cpuUseTimeCost';
@@ -39,6 +41,8 @@ export interface CpuSpellChoice {
   handIndex: number;
   /** 🆕2026-12-24 §5.3 `O-615`＝ルリグデッキのスペル/クラフト（フェゾーネマジック）＝`performSpell` の `fromLrigDeck`。 */
   fromLrigDeck?: true;
+  /** 「このターン使用してもよい」で許可されたトラッシュのスペル＝支払いは解決のときに聞かれる（`performSpell` を通らない）。 */
+  granted?: GrantedTrashSpell;
   check: SpellUseCheck;
   /** `performSpell` に渡すエナ pool index。 */
   costIndices: Set<number>;
@@ -112,15 +116,18 @@ export function listCpuMainSpells(p: CpuMainSpellPickInput): CpuSpellChoice[] {
     if (!cpuCanPayArtsWithEnergyOnly(acts)) continue;
     if (acts.some(e => hasCpuUnsupportedAction(e.action))) continue;
     const paidForms: CpuSpellChoice[] = [];
-    const selectFor = (cost: string) => selectEnergyIndicesForCost({
+    const selectOne = (cost: string) => selectEnergyIndicesForCost({
       poolNums, cards, costStr: cost,
       isAffordable: (selectedNums, costStr) => p.isAffordable(selectedNums, costStr),
       wholeSubstitutes: payer.wholeEnergySubstitutes,
       reserve: p.energyReserve,
     });
+    // 「次のスペルのエナコスト1つを《無》として払える」なら、そのままでは払えないときに《無》へ置き換えた形も試す。
+    const selectFor = (cost: string) => [cost, ...(actor.next_spell_wild_cost_slot ? wildCostSlotVariants(cost) : [])]
+      .reduce<Set<number> | null>((found, c) => found ?? selectOne(c), null);
     // 🆕2026-12-14（ユーザー指摘）＝使用時の任意支払い（手札を捨てる・シグニをダウンする…）で安くする形も候補にする。
     const policy = p.lookahead?.policy ?? DEFAULT_CPU_POLICY;
-    if (policy.useTimePay > 0 && p.lookahead) {
+    if (policy.useTimePay > 0 && p.lookahead && !from.granted) {
       const payable = cpuUseTimePays({
         card, my: actor, cardMap, effectsMap, baseCost: check.effectiveCost, selfHandIdx: handIndex,
         keepBonus: p.lookahead.planBonus, isSpare: num => planForbidsUse(p.plan, num), policy,
@@ -135,7 +142,7 @@ export function listCpuMainSpells(p: CpuMainSpellPickInput): CpuSpellChoice[] {
     }
     const costIndices = check.affordable ? selectFor(check.effectiveCost) : null;
     if (!costIndices) { candidates.push(...paidForms); continue; }
-    const betCoins = cpuBetCoinsFor({
+    const betCoins = from.granted ? 0 : cpuBetCoinsFor({
       cardId: from.instId, effects: acts, actor, opponent, cardMap, blockedSelf: payer.blockedSelf,
       kind: 'spell', from: from.fromLrigDeck ? 'lrig_deck' : 'hand', costCount: costIndices.size, betCostCount: costIndices.size,
       effectivePowers: p.effectivePowers, lookahead: p.lookahead,

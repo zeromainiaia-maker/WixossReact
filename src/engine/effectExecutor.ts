@@ -1,3 +1,4 @@
+import { takeUsingCard } from './usingCards';
 import { payableEnergy } from './energyPayLimit';
 import { noteEffectRun, probeCondition, probeVisit } from './routeProbe';
 import { usageIdOf, usedCount } from './usageKey';
@@ -11283,6 +11284,8 @@ function execAttachCharm(a: AttachCharmAction, ctx: ExecCtx): ExecResult {
       charmCands = ctx.sourceCardNum && (
         charmSrc.trash.includes(ctx.sourceCardNum)
         || (ctx.sourcePlacementPending && charmOwner === 'self')
+        // 効果で使ったスペル＝処理中はチェックゾーンにある（`using_cards`）。
+        || (charmOwner === 'self' && charmSrc.using_cards?.some(c => c.id === ctx.sourceCardNum))
       ) ? [ctx.sourceCardNum] : [];
     } else {
       // LOCK_OPP_TRASH_MOVE（タスク12(lxxiii)）: 【チャーム】化もトラッシュからの領域移動。
@@ -11393,6 +11396,12 @@ function execAttachCharm(a: AttachCharmAction, ctx: ExecCtx): ExecResult {
 
   // チャームカードをソースから除去
   let newCharmSrc: PlayerState = { ...charmSrc };
+  const takenCharm = charmFromLocation === 'trash' && charmOwner === 'self' ? takeUsingCard(ctx.ownerState, ctx.otherState, charmNums[0]) : null;
+  if (takenCharm) {
+    ctx = { ...ctx, ownerState: takenCharm.user, otherState: takenCharm.other };
+    if (takenCharm.exiled) return done(addLog(ctx, `${cardOf(ctx.cardMap, charmNums[0])?.CardName ?? charmNums[0]}はゲームから除外された`));
+    newCharmSrc = takenCharm.user;
+  }
   if (charmFromLocation === 'deck') {
     newCharmSrc = { ...newCharmSrc, deck: newCharmSrc.deck.slice(charmNums.length) };
   } else if (charmFromLocation === 'energy') {
@@ -16580,6 +16589,11 @@ function resumeChooseImpl(
   return result;
 }
 
+/** 効果で使うカードに支払ったエナ1枚ごとの色（手札から使うときの `paidEnergyColorsOf` と同じ表し方＝マルチエナは全5色）。 */
+function effectUsePaidColors(energyNums: string[], ctx: ExecCtx): string[][] {
+  return energyNums.map(n => enaCostColor(cardOf(ctx.cardMap, n)) === '白赤青緑黒' ? ['白', '赤', '青', '緑', '黒'] : splitColors(cardOf(ctx.cardMap, n)?.Color));
+}
+
 // OPTIONAL_COST: 任意コスト付き効果の発動/スキップ選択後の処理
 // choiceId='pay': energyNums 分のエナを支払い効果発動、'skip': スキップ
 function resumeOptionalCostImpl(
@@ -16625,6 +16639,7 @@ function resumeOptionalCostImpl(
   });
   const cur = addLog(
     { ...ctx, ownerState: markSelfMoved({ ...ctx.ownerState, energy: newEnergy, trash: newTrash, coins: newCoins,
+      ...(payOpt?.useCostFor ? { effect_use_paid: { cardNum: payOpt.useCostFor, colors: effectUsePaidColors(energyNums, ctx) } } : {}),
       ...(paidColorsOC.length ? { last_cost_energy_trash_colors: [...(ctx.ownerState.last_cost_energy_trash_colors ?? []), ...paidColorsOC] } : {}) }, energyNums) },
     `コスト支払い: ${[...(payOpt?.costColors ?? []).map(formatCostSlot), ...(coinCost > 0 ? [`《コイン》×${coinCost}`] : [])].join('')}`,
   );

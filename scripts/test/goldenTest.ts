@@ -512,6 +512,8 @@ import { signiStackView, getSigniStatusKeywords } from '../../src/components/Boa
 import { boardCardOf, isChangedCard, pagesOfCard, printedCardOf, swipePage } from '../../src/components/changedCards';
 import { recordMovedCardRefs, refreshZoneColors } from '../../src/engine/zoneColors';
 import { payOnPlayCost, type OnPlayCostSelections } from '../../src/screens/battle/cost/onPlayCostPayment';
+import { opTrashCardActions, trashCardActions } from '../../src/screens/battle/ui/cardActions';
+import { listCastableSpells as listCastableSpells2701 } from '../../src/screens/battle/gate/spellUseGate';
 import { handCardActions, signiZoneActions, type CardActionCtx, type CardActionHandlers, type FieldActionCtx, type FieldActionHandlers } from '../../src/screens/battle/ui/cardActions';
 
 // ── データ読み込み ──
@@ -79046,7 +79048,7 @@ test('§5.3 O-259 第5: 相手の（ルリグ）トラッシュから使うア�
   ok(free.includes('CAST_FROM_OPP_TRASH'), '🔴WXEX1-46-E3（コストを支払わずに）は触っていない');
   // engine＝色無視は「色スロットを全部《無》に読み替える」＝枚数は減らない
   const src = fs.readFileSync(join(root, 'src/engine/execStubPart2.ts'), 'utf8');
-  ok(src.includes('!!stub.useIgnoreCostColors)') && fs.readFileSync(join(root, 'src/engine/effectUseGate.ts'), 'utf8').includes('ignoreColors ? ignoreArtsCostColors(cost) : cost'),
+  ok(src.includes('!!stub.useIgnoreCostColors)') && fs.readFileSync(join(root, 'src/engine/effectUseGate.ts'), 'utf8').includes('ignoreColors ? ignoreArtsCostColors(wild) : wild'),
      '🔴色無視は色だけを落とす（枚数は減らさない）');
   ok(src.includes('lrig_trash: stateOtherAfterPF.lrig_trash.filter(c => c !== cnPF)'),
      '🔴使ったカードは相手のルリグトラッシュからも取り除く');
@@ -111121,7 +111123,7 @@ const heartMatch = async (me: PlayerState, them: PlayerState, fn: (ctx: import('
     pending_spell: null, pending_effect: null, effect_stack: null, winner_id: null } as unknown as BattleStateRow;
   const m = createHeadlessMatch(row, { cards: [...cardMap.values()] });
   await fn(m.ctxOf(HOST));
-  for (let i = 0; i < 40 && (m.row().effect_stack || m.row().pending_effect); i++) await m.step();
+  for (let i = 0; i < 40 && (m.row().effect_stack || m.row().pending_effect || m.row().pending_spell); i++) await m.step();
   return { row: m.row(), logs: m.logs };
 };
 const heartPlain = (level: string, over: (c: CardData) => boolean = () => true) =>
@@ -112438,7 +112440,7 @@ test('2026-12-24 「次のあなたのアタックフェイズ開始時」は1�
 
 test('2026-12-24 クラフトのスペル：使用の判定は手札のスペルと同じ・対象を使用時に宣言する', () => {
   const src = fs.readFileSync(join(root, 'src/screens/battle/ui/cardActions.ts'), 'utf8');
-  eq((src.match(/checkSpellUse\(\{/g) ?? []).length, 2, '🔴手札とルリグデッキのどちらかが判定を直書きしている');
+  eq((src.match(/checkSpellUse\(\{/g) ?? []).length, 3, '🔴手札・ルリグデッキ・許可されたトラッシュのどれかが判定を直書きしている');
   const eff = [{ effectId: 'X-E1', effectType: 'ACTIVATED', action: { type: 'BANISH', target: { type: 'SIGNI', owner: 'opponent', count: 1 } } }];
   const mkCard = (Type: string) => ({ ...cardMap.get('WXDi-P05-060')!, Type, EffectText: '対戦相手のシグニ１体を対象とし、それをバニッシュする。' });
   const decl = (Type: string) => { const e = JSON.parse(JSON.stringify(eff)) as { effectId: string; declareTargets?: unknown }[]; stampSpellTargetDeclare(mkCard(Type), e); return JSON.stringify(e[0].declareTargets); };
@@ -119183,6 +119185,137 @@ test('2027-01-03 「対戦相手のシグニの【自】能力は発動しない
   const raw = { ...trigCtx(HOST, HOST), effectsMap: em } as TrigCtx;
   eq(collectDrawTriggers(raw, HOST, blocked(field), mkState({})).entries.map(e => e.effectId).join(','), 'L-DRAW', '🔴引いたとき：ルリグの【自】まで止まる');
   eq(collectSelfEventTriggers(raw, 'ON_GUARD', blocked(field), mkState({}), 'ガード時', HOST).entries.map(e => e.effectId).join(','), 'L-GUARD', '🔴ガードしたとき：ルリグの【自】まで止まる');
+}));
+
+
+// ── 2027-01-03 相手のスペルを使う効果の監査 ──
+asyncTest('2027-01-03 相手のスペルを使う：使ったスペル自身が動く効果（除外・チャーム・シグニの下）と持ち主', async () => {
+  const LR = 'WD01-001';
+  const devil = findCard(c => c.Type === 'シグニ' && (c.CardClass ?? '').includes('悪魔') && !effectsMap.get(c.CardNum)?.length);
+  const red = findCard(c => c.Type === 'シグニ' && c.Color === '赤' && !effectsMap.get(c.CardNum)?.length);
+  const use = async (spell: string, mine: string, exile: boolean) => {
+    const S = `${spell}#gS`;
+    const me = mkState({ lrig: [`${LR}#hL`], signi: [`${mine}#h1`, null, null] }); me.hand = []; me.trash = []; me.energy = [];
+    const op = mkState({ lrig: [`${LR}#gL`], signi: [`${SIGNI}#g1`, null, null] }); op.trash = [S];
+    const r = await heartMatch(me, op, c => c.io.commit(reduceBattle(c.bs, { type: 'SET_STACK', stack: initStack(HOST, [{ id: 'x', playerId: HOST, cardNum: `${LR}#hL`, effectId: 'T', label: 't',
+      effect: { effectId: 'T', effectType: 'ACTIVATED', duration: 'INSTANT', mandatory: true, action: { type: 'STUB', id: 'CAST_FROM_OPP_TRASH', carriedCardNum: S, ...(exile ? { exileAfterUse: true } : {}) } } as unknown as CardEffect }]) } as never)));
+    const w = (s: PlayerState) => [s.trash.includes(S) && 'トラッシュ', s.excluded?.includes(S) && '除外', s.hand.includes(S) && '手札', s.field.signi_charms?.includes(S) && 'チャーム',
+      s.field.signi.some(z => z?.includes(S)) && 'シグニの下', s.field.check_rest?.includes(S) && 'チェック'].filter(Boolean).join('・') || '-';
+    return { at: `自${w(r.row.host_state)}／相${w(r.row.guest_state)}`, row: r.row, S };
+  };
+  eq((await use('PR-378', red, false)).at, '自-／相除外', '🔴選択する物語：相手のスペルとして使うと除外されない');
+  const charm = await use('WX04-103', devil, false);
+  eq(charm.at, '自チャーム／相-', '🔴エビルズ・ソウル：効果で使うと【チャーム】にできない');
+  const under = await use('WXDi-P05-060', red, false);
+  eq(under.at, '自シグニの下／相-', '前提：シグニの下に置く');
+  // 「チェックゾーンから別の領域に移動される場合、代わりにゲームから除外される」
+  eq((await use('WX04-103', devil, true)).at, '自-／相除外', '🔴除外の指定があるのに【チャーム】になった');
+  eq((await use('WXDi-P05-060', red, true)).at, '自-／相除外', '🔴除外の指定があるのにシグニの下に置いた');
+  // 場を離れたら持ち主（相手）のトラッシュへ
+  for (const [name, r] of [['チャーム', charm], ['シグニの下', under]] as const) {
+    const host = r.row.host_state;
+    const gone = removeFromField(host.field.signi[0]!.at(-1)!, host);
+    const after = { ...r.row, ...reduceBattle(r.row, { type: 'WRITE_STATE', myKey: 'host_state', myState: gone } as never) } as BattleStateRow;
+    ok(after.guest_state.trash.includes(r.S) && !after.host_state.trash.includes(r.S), `🔴${name}：場を離れた相手のカードが自分のトラッシュに置かれた`);
+    ok(!after.host_state.borrowed_cards?.length, `${name}：印が残った`);
+  }
+  // 「このスペルを手札に戻す」（WXK08-040③）＝持ち主の手札へ・二重にしない
+  const held = (place: 'trash' | 'excluded') => {
+    const c = { ...mkCtx({}, {}, 'WXK08-040#gS'), cardMap: new InstanceMap<CardData>(cardMap as Map<string, CardData>) } as ExecCtx;
+    c.ownerState = { ...c.ownerState, hand: [], field: { ...c.ownerState.field, check_rest: ['WXK08-040#gS'] }, using_cards: [{ id: 'WXK08-040#gS', place, ownerIsOpponent: true }] } as PlayerState;
+    c.otherState = { ...c.otherState, hand: [], trash: [] } as PlayerState;
+    const r = run({ type: 'STUB', id: 'RETURN_SELF_SPELL_TO_HAND' } as unknown as EffectAction, c);
+    const n = (xs?: string[]) => xs?.filter(x => x === 'WXK08-040#gS').length ?? 0;
+    return [n(r.ownerState.hand), n(r.otherState.hand), n(r.otherState.trash), n(r.otherState.excluded), n(r.ownerState.field.check_rest)].join();
+  };
+  eq(held('trash'), '0,1,0,0,0', '🔴相手のスペルが自分の手札に来た／二重になった');
+  eq(held('excluded'), '0,0,0,1,0', '🔴除外の指定より手札が優先された');
+});
+
+test('2027-01-03 効果で「コストを払って」使うとき：《無》への置き換え・使用時の任意支払い・支払った色の記録', () => withSavedCursor(() => {
+  const spellOf = (color: string) => findCard(c => c.Type === 'スペル' && new RegExp(`^《${color}》×(1|１)$`).test(c.Cost ?? '') && (c.Restriction ?? '-') === '-' && !effectsMap.get(c.CardNum)?.some(e => e.cost?.useTimeCost || e.cost?.costScaling || e.condition));
+  const enaOf = (color: string) => findCard(c => c.Type === 'シグニ' && c.Color === color && !effectsMap.get(c.CardNum)?.length);
+  const ask = (spell: string, my: Partial<PlayerState>, op: Partial<PlayerState> = {}) => {
+    const c = mkCtx({}, {}, 'WXDi-P06-066#1');
+    const ctx = { ...c, cardMap: new InstanceMap<CardData>(cardMap as Map<string, CardData>), effectsMap: new InstanceMap<CardEffect[]>(effectsMap), currentPhase: 'MAIN', isOwnerTurn: true, deferEffectSpellUse: true,
+      ownerState: { ...c.ownerState, hand: [], energy: [], trash: [], ...my }, otherState: { ...c.otherState, trash: [`${spell}#g`], ...op } } as ExecCtx;
+    const r = executeAction({ type: 'STUB', id: 'USE_SPELL_FROM_TRASH_PAYING_COST', value: 'picked', value2: 'opp_trash', carriedCardNum: `${spell}#g` } as unknown as EffectAction, ctx);
+    if (r.done || r.pending.type !== 'CHOOSE') throw new Error('支払いを聞かない');
+    const pending = r.pending;
+    return { opts: pending.options, ctx: { ...ctx, ownerState: r.ownerState, otherState: r.otherState } as ExecCtx, pending };
+  };
+  const B = spellOf('青'), red = `${enaOf('赤')}#e`;
+  ok(!ask(B, { energy: [red] }).opts.some(o => o.id !== 'skip' && o.available), '前提：青のスペルを赤のエナでは払えない');
+  // 公式FAQ WXDi-P06-066＝起動能力で使う相手のスペルにも使える・使い切る
+  const w = ask(B, { energy: [red], next_spell_wild_cost_slot: true });
+  const wild = w.opts.find(o => o.available && o.costColors?.join() === '無');
+  ok(wild, '🔴《無》として支払えない');
+  const paid = resumeOptionalCost(wild!.id, [red], w.pending, w.ctx);
+  eq(paid.ownerState.queued_effect_spell?.card_num, `${B}#g`, 'スペルを使った');
+  eq(paid.ownerState.next_spell_wild_cost_slot, undefined, '🔴使い切っていない');
+  eq(JSON.stringify(paid.ownerState.queued_effect_spell?.paid_energy_colors), '[["赤"]]', '🔴支払ったエナの色が残らない');
+  eq(paid.ownerState.non_dissona_spell_played_this_turn, true, '🔴ディソナでないスペルを使った記録が無い');
+  const skip = resumeOptionalCost('skip', [], w.pending, w.ctx);
+  eq(skip.ownerState.next_spell_wild_cost_slot, true, '使わなければ残る');
+  // 使用時の任意支払い（WX11-044＝青のスペル3枚を捨てて《青×3》減る）
+  const spells = [1, 2, 3].map(i => `${B}#h${i}`);
+  const ut = ask('WX11-044', { hand: spells });
+  const utOpt = ut.opts.filter(o => o.id !== 'skip');
+  ok(utOpt.length >= 2, `🔴手札を捨てて軽減する払い方が無い：${utOpt.map(o => o.label).join('／')}`);
+  ok((utOpt[1].costColors?.length ?? 0) < (utOpt[0].costColors?.length ?? 0), '軽減される');
+  const ena = Array.from({ length: utOpt[1].costColors?.length ?? 0 }, (_, i) => `${enaOf('青')}#e${i}`);
+  const utPaid = resumeOptionalCost(utOpt[1].id, ena, ut.pending, { ...ut.ctx, ownerState: { ...ut.ctx.ownerState, energy: ena } } as ExecCtx);
+  eq(utPaid.ownerState.hand.length, 0, '手札3枚を捨てた');
+  eq(utPaid.ownerState.turn_hand_discarded_count, 3, '捨てた記録');
+  // コストの置き換え（WX21-071）
+  const od = effectsMap.get('WX21-071')!.find(e => e.cost?.optionalDiscardCost)!.cost!.optionalDiscardCost!;
+  const odHand = od.groups.map((g, i) => `${findCard(c => c.Type === 'シグニ' && (c.Color ?? '').includes(g.color) && (c.CardClass ?? '').includes(g.story))}#h${i}`);
+  ok(ask('WX21-071', { hand: odHand }).opts.length === 3, '🔴手札を捨ててコストを置き換える払い方が無い');
+  const r35 = effectsMap.get('WX21-035')!.find(e => e.cost?.optionalDiscardCost)!.cost!.optionalDiscardCost!.groups.map((g, i) => `${findCard(c => c.Type === 'シグニ' && (c.Color ?? '').includes(g.color) && (c.CardClass ?? '').includes(g.story))}#r${i}`);
+  const red35 = computeSpellEffectiveCost({ card: cardMap.get('WX21-035')!, my: { ...mkState({}), hand: r35 }, op: mkState({}), cardMap, effectsMap, payer: buildArtsPayerCtx({ actor: mkState({}), opponent: mkState({}), isActorTurn: true, turnPhase: 'MAIN' as never, cardMap, effectsMap }), paidOptionalDiscard: true });
+  eq(parseGrowCost(red35).reduce((n, c) => n + c.count, 0), 0, '縛恋の煉獄：赤と緑の＜龍獣＞を捨てればコスト0（手札から使うとき）');
+  // 【ウィルス】（WX15-067）＝取り除くと無料・2つなら2つまで選べる
+  const vField = mkState({ signi: [SIGNI, SIGNI, null] }).field;
+  const v = ask('WX15-067', {}, { field: { ...vField, signi_virus: [1, 1, 0] } } as Partial<PlayerState>);
+  const two = v.opts.find(o => o.label.includes('ゾーン1') && o.label.includes('ゾーン2'));
+  ok(two?.available && !two.costColors, '🔴【ウィルス】を取り除いて使えない');
+  const vr = resumeOptionalCost(two!.id, [], v.pending, v.ctx);
+  eq(vr.ownerState.queued_effect_spell?.pre_use_virus_removed, 2, '🔴取り除いた数が解決に届かない');
+  eq(vr.otherState.field.signi_virus?.join(), '0,0,0', '取り除いた');
+}));
+
+test('2027-01-03 ミルルン・ケミストリー：「このターン使用してもよい」スペルは手札のスペルと同じ条件で使い、使うまで許可が残る', () => withSavedCursor(() => {
+  const free = findCard(c => c.Type === 'スペル' && (c.Restriction ?? '-') === '-' && !effectsMap.get(c.CardNum)?.some(e => e.condition || e.cost?.useTimeCost));
+  const limited = findCard(c => c.Type === 'スペル' && c.Restriction === 'ウリス限定' && !effectsMap.get(c.CardNum)?.some(e => e.condition));
+  const names = (card: string, from: 'self' | 'opponent', o: { phase?: string; blocked?: string[] } = {}) => {
+    const my = { ...mkState({ lrig: ['WX25-P1-022'] }), trash_spells_usable_this_turn: [{ cardNum: `${card}#s`, from }], ...(o.blocked ? { blocked_actions: o.blocked } : {}) } as PlayerState;
+    const op = mkState({});
+    (from === 'self' ? my : op).trash = [`${card}#s`];
+    const bs = { room_id: 'r', host_id: HOST, guest_id: GUEST, global_phase: 'PLAYING', turn_phase: o.phase ?? 'MAIN', active_user_id: HOST, pending_spell: null, host_state: my, guest_state: op } as unknown as BattleStateRow;
+    const payer = buildArtsPayerCtx({ actor: my, opponent: op, isActorTurn: true, turnPhase: (o.phase ?? 'MAIN') as never, cardMap, effectsMap });
+    const c = { loading: false, isMyTurn: true, bs, my, op, battleCards: [...cardMap.values()], battleCardMap: cardMap, effectsMap, baseEffectsMap: effectsMap, effectivePowers: new Map(),
+      myArtsPayerCtx: payer, myEnergyPayPool: [], lrigClass: 'ミルルン', currentLrigLevel: 3, fieldSigniTotal: 0, lrigLimit: 6, fieldSigniCountLimit: 3 } as unknown as CardActionCtx;
+    const acts = (from === 'self' ? trashCardActions : opTrashCardActions)(c, {} as CardActionHandlers, `${card}#s`);
+    return acts.filter(a => a.label.startsWith('【使用】')).length;
+  };
+  for (const from of ['self', 'opponent'] as const) {
+    eq(names(free, from), 1, `${from}：使える`);
+    eq(names(limited, from), 0, `🔴${from}：限定条件を無視して使える`);
+    eq(names(free, from, { blocked: ['USE_SPELL'] }), 0, `🔴${from}：「スペルを使用できない」を無視して使える`);
+    eq(names(free, from, { phase: 'ATTACK_ARTS' }), 0, `🔴${from}：アタックフェイズにスペルを使える`);
+  }
+  // 許可はトラッシュを離れたときに消える・それまでは残る
+  const permit = { ...mkState({}), trash_spells_usable_this_turn: [{ cardNum: `${free}#s`, from: 'opponent' as const }] } as PlayerState;
+  const row = { room_id: 'r', host_id: HOST, guest_id: GUEST, global_phase: 'PLAYING', turn_phase: 'MAIN', active_user_id: HOST, host_state: permit, guest_state: { ...mkState({}), trash: [`${free}#s`] } } as unknown as BattleStateRow;
+  const write = (trash: string[]) => reduceBattle(row, { type: 'WRITE_STATE', myKey: 'guest_state', myState: { ...row.guest_state, trash } } as never);
+  eq((write([`${free}#s`]).host_state ?? row.host_state).trash_spells_usable_this_turn?.length, 1, '使わなければ残る');
+  eq(write([]).host_state?.trash_spells_usable_this_turn?.length, 0, '🔴トラッシュを離れても許可が残る');
+  ok(!fs.readFileSync(join(root, 'src/screens/BattleScreen.tsx'), 'utf8').includes('O185-USE'), '🔴画面が先に許可を消している');
+  // CPU も使う候補に入れる
+  const cpu = { ...permit, trash_spells_usable_this_turn: [{ cardNum: `${free}#s`, from: 'opponent' as const }] } as PlayerState;
+  const payer = buildArtsPayerCtx({ actor: cpu, opponent: row.guest_state, isActorTurn: true, turnPhase: 'MAIN' as never, cardMap, effectsMap });
+  const list = listCastableSpells2701({ my: { ...cpu, hand: [] }, op: row.guest_state, isMyTurn: true, turnPhase: 'MAIN' as never, pendingSpell: false, cards: [...cardMap.values()], cardMap, effectsMap, payer });
+  eq(list.map(x => x.granted?.from).join(), 'opponent', '🔴CPU の候補に許可されたスペルが無い');
 }));
 
 void (async () => {

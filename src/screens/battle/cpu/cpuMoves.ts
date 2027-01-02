@@ -1717,18 +1717,22 @@ function applyCpuMoveOnly(ctx: CpuMoveCtx, move: CpuMove): CpuSimBoard | null {
     case 'spell': {
       const inst = move.choice.instId;
       const craft = !!move.choice.fromLrigDeck;
-      if (!(craft ? actor.lrig_deck : actor.hand).includes(inst)) return null;
+      const grantedFrom = move.choice.granted?.from;
+      if (!(grantedFrom === 'opponent' ? opponent.trash : grantedFrom ? actor.trash : craft ? actor.lrig_deck : actor.hand).includes(inst)) return null;
       const paid = paySpellExtras(
         withCpuBet(markUsed(payEnergy(actor, move.pool, move.choice.costIndices), inst), move.choice.betCoins ?? 0),
         move.choice, ctx.cardMap, ctx.effectsMap);
       // ⚠近似＝スペルは解決後にトラッシュへ置かれる（カットイン窓・置換は解かない）。
       const used: PlayerState = {
         ...paid,
+        // 許可されたトラッシュのスペルは、使ったあとも持ち主のトラッシュにある。
+        ...(move.choice.granted ? {}
         // 🆕`O-615`＝クラフトのスペルはルリグデッキから使い、使用後はゲームから除外される。
-        ...(craft ? { lrig_deck: paid.lrig_deck.filter(id => id !== inst), excluded: [...(paid.excluded ?? []), inst] }
+          : craft ? { lrig_deck: paid.lrig_deck.filter(id => id !== inst), excluded: [...(paid.excluded ?? []), inst] }
           : { hand: paid.hand.filter(id => id !== inst), trash: [...paid.trash, inst] }),
         // 🆕2026-12-19＝使用回数（「このターンにスペルを N 回以上」「次に使うスペル」）を本番と同じ印で数える（`performSpell`）。
         actions_done: [...(paid.actions_done ?? []), 'USE_SPELL'],
+        ...(grantedFrom ? { trash_spells_usable_this_turn: paid.trash_spells_usable_this_turn?.filter(e => e.cardNum !== inst) } : {}),
       };
       return resolveActivated(inst, used, opponent, 'MAIN');
     }
@@ -1844,7 +1848,7 @@ export function describeCpuMove(m: CpuMove): string {
     case 'lrigActivate': return `lrigActivate:${m.choice.effect.effectId}`;
     case 'offFieldActivate': return `offFieldActivate:${m.choice.effect.effectId}@${m.choice.zone}`;
     case 'arts': return `arts:${m.choice.card.CardNum}${payLabel(m.choice.useCostPayKeys)}${declareLabel(m.choice.declare)}`;
-    case 'spell': return `spell:${m.choice.card.CardNum}${payLabel(m.choice.useCostPayKeys ?? m.choice.discardIndices)}`;
+    case 'spell': return `spell:${m.choice.card.CardNum}${m.choice.granted ? `@trash:${m.choice.granted.from}` : ''}${payLabel(m.choice.useCostPayKeys ?? m.choice.discardIndices)}`;
     case 'signiAttack': return `signiAttack:${m.id}@${m.zone}${m.forced ? '!' : ''}`;
     case 'lrigAttack': return 'lrigAttack';
   }

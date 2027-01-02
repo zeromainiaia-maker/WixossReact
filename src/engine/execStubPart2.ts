@@ -1,5 +1,5 @@
 import { payableEnergy } from './energyPayLimit';
-import { holdUsingCard, idleCheckRest, releaseUsingCard } from './usingCards';
+import { holdUsingCard, idleCheckRest, releaseUsingCard, takeUsingCard } from './usingCards';
 import { isExiledAfterUse } from './resonaZone';
 import { usageIdOf, usedCount } from './usageKey';
 import { resetUsageForNewLrig } from './grantedStore';
@@ -32,7 +32,7 @@ import {
   resolveHandCardPick,
   trapIconEffectOf,
   lrigZoneTops,
-  liveEffectsOf, recordEffectSpellUse, queueEffectSpellUse, declareQueuedSpellModes, dropShadowedTargets, fieldLevelOf,
+  liveEffectsOf, recordEffectSpellUse, queueEffectSpellUse, effectUsePaidOf, declareQueuedSpellModes, dropShadowedTargets, fieldLevelOf,
  askLevelAs, isSigniOfLevel, levelChoicesOf, addVirusJust, isEffectImmuneTarget, isImmovableByEffect, showOppHand, withAbilitySource, zoneAt, clearForIdentityChange } from './execUtils';
 import { allAcceCards, charmsOnField } from '../utils/acce';
 import { lrigDeckCardsOf } from './resonaZone';
@@ -3346,9 +3346,12 @@ export function execStubPart2(
     const hostSigniNumIPSUS = String(stub.value ?? '');
     const spellNumIPSUS = ctx.sourceCardNum;
     if (!hostSigniNumIPSUS || !spellNumIPSUS) return done(addLog(ctx, 'パラメータ不足'));
-    const newTrashIPSUS = ctx.ownerState.trash.filter(n => n !== spellNumIPSUS);
+    const takenIPSUS = takeUsingCard(ctx.ownerState, ctx.otherState, spellNumIPSUS);
+    if (takenIPSUS?.exiled) return done(addLog({ ...ctx, ownerState: takenIPSUS.user, otherState: takenIPSUS.other }, `${ctx.cardMap.get(spellNumIPSUS)?.CardName ?? spellNumIPSUS}はゲームから除外された`));
+    const baseIPSUS = takenIPSUS?.user ?? ctx.ownerState;
+    const newTrashIPSUS = baseIPSUS.trash.filter(n => n !== spellNumIPSUS);
     // 🆕§5.3 `O-542`(b)＝置き先はチアゾーンのシグニでもよい。
-    const newOwnerIPSUS = placeUnderFieldSigni({ ...ctx.ownerState, trash: newTrashIPSUS }, hostSigniNumIPSUS, [spellNumIPSUS]);
+    const newOwnerIPSUS = placeUnderFieldSigni({ ...baseIPSUS, trash: newTrashIPSUS }, hostSigniNumIPSUS, [spellNumIPSUS]);
     if (!newOwnerIPSUS) return done(addLog(ctx, `ホスト${hostSigniNumIPSUS}が見つからない`));
     const placedCtxIPSUS = addLog(withAbilitySource({ ...ctx, ownerState: newOwnerIPSUS }, { cardNum: spellNumIPSUS, asSource: true,
       effectId: liveEffectsOf(ctx, spellNumIPSUS).find(e => e.effectType === 'AUTO' && e.timing?.includes('ON_PLACED_UNDER_SIGNI'))?.effectId }),
@@ -4471,7 +4474,9 @@ export function execStubPart2(
         }
       }
       // 「次に使うアーツのコストは減る」は、効果で使っても使い終わる（公式FAQ `WX10-004`＝実際に減ったかは問わない）。
-      if (cardPF.Type === 'アーツ') stateAfterPF = { ...stateAfterPF, next_arts_cost_reduction: remainingNextArtsReductions(stateAfterPF.next_arts_cost_reduction, cardPF.Color) };
+      // この使用で支払ったエナの色（無償なら0枚）＝「このアーツの使用コストで支払った」を読む札が、前に使ったカードの支払いを読まないように書き直す。
+      const paidPF = effectUsePaidOf(stateAfterPF, cnPF)?.colors ?? [];
+      if (cardPF.Type === 'アーツ') stateAfterPF = { ...stateAfterPF, effect_use_paid: undefined, last_paid_energy_colors: paidPF, last_cost_energy_trash_colors: paidPF.flat(), next_arts_cost_reduction: remainingNextArtsReductions(stateAfterPF.next_arts_cost_reduction, cardPF.Color) };
       const execCtxPF = recordEffectSpellUse({ ...newCtxPF, ownerState: stateAfterPF, otherState: stateOtherAfterPF }, cnPF, oppOwnedPF);
       // 使ったアーツは処理が終わるまでチェックゾーンに置く（対話で止まった続きは `settleUsingCards` が片付ける）。
       const [heldOwnPF, heldOppPF] = cardPF.Type === 'アーツ'

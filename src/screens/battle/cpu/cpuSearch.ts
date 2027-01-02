@@ -228,7 +228,7 @@ export function searchCpuMove(ctx: CpuMoveCtx, phase: TurnPhase, opts: CpuSearch
     // 🆕§5.7 `S-14`＝作戦データの加点は**打つ前の盤面**（`node.board`）で測る（手札・場の条件を見るため）。
     // 🆕2026-12-14（バグ報告 a24fa2ba）＝**使っても手札が減らないスペル**（使った札の代わりに引いた）に `spellCycleBonus`。
     //   🔴旧＝「1枚使って1枚引く」が差0＝同点で何もしないを選び、《噴流する知識》を最後まで使わなかった。
-    const cycle = move.kind === 'spell' && !move.choice.fromLrigDeck && after.cpu.hand.length >= node.board.cpu.hand.length
+    const cycle = move.kind === 'spell' && !move.choice.fromLrigDeck && !move.choice.granted && after.cpu.hand.length >= node.board.cpu.hand.length
       ? (ctx.lookahead?.policy ?? DEFAULT_CPU_POLICY).spellCycleBonus
         // 🆕2026-12-24（CP-01）＝引くのではなく選んで取る（サーチ・回収）なら、替えた札は使った札より良い。
         + (ctx.lookahead.effectsOf(move.choice.card.CardNum).some(picksCardToHand) ? (ctx.lookahead?.policy ?? DEFAULT_CPU_POLICY).searchSpellBonus : 0)

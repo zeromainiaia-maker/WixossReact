@@ -18,6 +18,7 @@ import type {CardEffect, TriggerOriginZone} from '../../../types/effects';
 import {calcFieldPowers, collectContinuousGrantedKeywords, calcContinuousBlockedActions, checkActiveCondition, collectInfectedNoUpZones, collectEnergyTrashSubstituteInfo, collectHandLimits, collectHandGuardIconClasses, filterIconGated} from '../../../engine/effectEngine';
 import {cardOf, evalUseCondition} from '../../../engine/effectExecutor';
 import {resolvePendingExiles} from '../../../engine/execUtils';
+import { grantedTrashSpellEntry } from '../play/grantedTrashSpell';
 import {initStack, pushToStack} from '../../../engine/effectStack';
 import {performRemove} from './performRemove';
 import {collectRuleHandDiscardTriggers as pureCollectRuleHandDiscardTriggers, collectDrawTriggers as pureCollectDrawTriggers, collectFieldTriggers as pureCollectFieldTriggers, collectTurnTriggers as pureCollectTurnTriggers, isOptionalOwnOnPlayForNormalSummon, isSigniOwnOnPlaySuppressed, liveEffectsOf, onPlayOriginMatches, wrapOptionalOnPlay} from '../../../engine/triggerCollect';
@@ -777,6 +778,13 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
       ...actorState,
       cpu_used_card_nums_this_turn: [...(actorState.cpu_used_card_nums_this_turn ?? []), choice.instId],
     };
+    // 許可されたトラッシュのスペル＝人間と同じくスタックに積む（支払いは解決のときに答える）。
+    if (choice.granted) {
+      const entry = grantedTrashSpellEntry(CPU_PLAYER_ID, choice.granted);
+      await persist.commit(reduceBattle(bs, { type: 'WRITE_STATE', myKey: 'guest_state', myState: spellActor,
+        effectStack: bs.effect_stack ? pushToStack(bs.effect_stack, [entry]) : initStack(bs.active_user_id ?? CPU_PLAYER_ID, [entry]) }));
+      return true;
+    }
     await persist.commit(reduceBattle(bs, { type: 'WRITE_STATE', myKey: 'guest_state', myState: spellActor }));
     // 🆕2026-12-05 §5.3 `O-581`（RULES `R-67`）＝モードは**使用宣言時**に選ぶ（人間の `SpellCastModal` と同じ提示＝`declareModeChoice`）。
     //   選び方は解決時の「AかB」と同じ CPU の応答（`decideCpuInteractionResponse`＝各肢を解決した盤面で比べる）。

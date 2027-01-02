@@ -6924,6 +6924,12 @@ export interface StubAction {
   effectUseEncore?: boolean;
   /** 🆕2026-12-23＝`INTERNAL_EFFECT_USE_DECLARE`（内部）＝効果で使うときに宣言した選ぶ数・ベット・アンコール。 */
   effectUseDeclare?: { choose?: number; bet?: number; encore?: boolean };
+  /**
+   * `INTERNAL_EFFECT_USE_PAY`（内部）＝効果で使うときの任意支払い（エナは選択肢の `costColors` が払う）。
+   * `useTime`＝使用時の任意支払い（`useTimeCost`）で払う枚数／`discard`＝コストを置き換える手札捨て（`optionalDiscardCost`）／
+   * `virus`＝ゾーンごとに取り除く相手の【ウィルス】の数（`WX15-067`）。
+   */
+  effectUsePay?: { useTime?: number; discard?: boolean; virus?: number[] };
   /** 同上＝アンコールで場からルリグトラッシュに置くと選んだキー。 */
   pickedKey?: string;
   /**

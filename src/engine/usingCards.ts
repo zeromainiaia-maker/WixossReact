@@ -66,6 +66,59 @@ export function releaseUsingCard(user: PlayerState, other: PlayerState, id: stri
   return mark.ownerIsOpponent ? [u, put(other)] : [put(u), other];
 }
 
+/**
+ * 使用中のカード自身を、そのカードの効果で別の場所へ動かす直前に取り上げる（使用中でなければ null）。
+ * - 「チェックゾーンから別の領域に移動される場合、代わりにゲームから除外される」（`WX14-014`・`WXDi-P06-066`）で使ったカードなら、
+ *   ここで除外して `exiled` を返す＝呼び出し側は動かさずに終わる。
+ * - 相手のカードを使っていたなら `user` に `borrowed_cards` の印を残す（持ち主の領域へ直接置くなら `ownerIsOpponent` を見る）。
+ */
+export function takeUsingCard(user: PlayerState, other: PlayerState, id: string | null | undefined):
+{ user: PlayerState; other: PlayerState; exiled: boolean; ownerIsOpponent: boolean } | null {
+  const mark = id ? user.using_cards?.find(c => c.id === id) : undefined;
+  if (!mark || !(user.field.check_rest ?? []).includes(mark.id)) return null;
+  const ownerIsOpponent = !!mark.ownerIsOpponent;
+  if (mark.place === 'excluded') {
+    const [u, o] = releaseUsingCard(user, other, mark.id);
+    return { user: u, other: o, exiled: true, ownerIsOpponent };
+  }
+  const rest = user.using_cards!.filter(c => c.id !== mark.id);
+  return {
+    user: { ...user, using_cards: rest.length > 0 ? rest : undefined, field: { ...user.field, check_rest: without(user.field.check_rest, mark.id) },
+      ...(ownerIsOpponent ? { borrowed_cards: [...(user.borrowed_cards ?? []).filter(x => x !== mark.id), mark.id] } : {}) },
+    other, exiled: false, ownerIsOpponent,
+  };
+}
+
+const OWNER_ZONES = ['trash', 'energy', 'hand', 'deck', 'life_cloth', 'excluded', 'lrig_trash'] as const;
+
+/**
+ * 相手のカード（`borrowed_cards`＝使った相手のスペルを自分のシグニの下・【チャーム】などにしたもの）が場を離れて自分の領域へ
+ * 置かれていたら、**持ち主の同じ領域**へ移す。場にある間は何もしない＝いつ呼んでもよい。
+ */
+function returnBorrowed(user: PlayerState, owner: PlayerState): Pair {
+  if (!user.borrowed_cards?.length) return [user, owner];
+  let u = user;
+  let o = owner;
+  const keep: string[] = [];
+  for (const id of user.borrowed_cards) {
+    if (OWNER_ZONES.some(z => (o[z] ?? []).includes(id))) continue;
+    const at = OWNER_ZONES.find(z => (u[z] ?? []).includes(id));
+    if (!at) { keep.push(id); continue; }
+    const top = at === 'deck' && u.deck[0] === id;
+    u = { ...u, [at]: (u[at] ?? []).filter(x => x !== id) };
+    o = { ...o, [at]: top ? [id, ...o.deck] : [...(o[at] ?? []), id] };
+  }
+  return keep.length === user.borrowed_cards.length ? [user, owner] : [{ ...u, borrowed_cards: keep.length > 0 ? keep : undefined }, o];
+}
+
+/** 両プレイヤーぶんの `returnBorrowed`。 */
+export function sweepBorrowedCards(a: PlayerState, b: PlayerState): { a: PlayerState; b: PlayerState } {
+  if (!a.borrowed_cards?.length && !b.borrowed_cards?.length) return { a, b };
+  const [a1, b1] = returnBorrowed(a, b);
+  const [b2, a2] = returnBorrowed(b1, a1);
+  return { a: a2, b: b2 };
+}
+
 /** チェックゾーンに留まっている札のうち、使用中のカードを除いたもの（ターン終了時の片付け・「チェックゾーンから」の自動選択用）。 */
 export function idleCheckRest(state: PlayerState): string[] {
   const rest = state.field.check_rest ?? [];

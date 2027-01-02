@@ -13,6 +13,7 @@ import { energyPoolCardNums } from '../cost/energyPaySource';
 import { meetsRestriction } from '../play/growLogic';
 import { condAll } from '../../../engine/effectConditions';
 import { additionalUseCostOf, additionalUseCostPayable } from '../cost/additionalUseCost';
+import { listGrantedTrashSpells, type GrantedTrashSpell } from '../play/grantedTrashSpell';
 
 /**
  * 手札スペルが**いま発動できるか**（提示の可否＋請求される実効コスト）を1か所で判定する純関数群
@@ -141,21 +142,24 @@ export function checkSpellUse(p: {
  */
 /** `skip`＝候補に出さない個体（CPU がこのターン使った札）。同じ名前の別の1枚は候補に残る。 */
 export function listCastableSpells(p: Omit<Parameters<typeof checkSpellUse>[0], 'card'>, skip?: (instId: string) => boolean): {
-  card: CardData; instId: string; handIndex: number; fromLrigDeck?: true; check: SpellUseCheck;
+  card: CardData; instId: string; handIndex: number; fromLrigDeck?: true; granted?: GrantedTrashSpell; check: SpellUseCheck;
 }[] {
   const seen = new Set<string>();
   const out: ReturnType<typeof listCastableSpells> = [];
-  const add = (instId: string, type: string, at: { handIndex: number; fromLrigDeck?: true }) => {
+  const add = (instId: string, type: string, at: { handIndex: number; fromLrigDeck?: true; granted?: GrantedTrashSpell }) => {
     if (skip?.(instId)) return;
     const cardNum = getCardNum(instId);
-    if (seen.has(cardNum)) return;
+    const seenKey = at.granted ? `${cardNum}@${at.granted.from}` : cardNum;
+    if (seen.has(seenKey)) return;
     const card = p.cardMap.get(cardNum);
     if (!card || card.Type !== type) return;
-    seen.add(cardNum);
+    seen.add(seenKey);
     const check = checkSpellUse({ ...p, card });
     if (check.usable) out.push({ card, instId, ...at, check });
   };
   p.my.hand.forEach((instId, handIndex) => add(instId, 'スペル', { handIndex }));
   p.my.lrig_deck.forEach(instId => add(instId, 'スペル/クラフト', { handIndex: -1, fromLrigDeck: true }));
+  // 「このターン使用してもよい」で許可されたトラッシュのスペル（自分・相手）。
+  for (const g of listGrantedTrashSpells(p.my, p.op, p.cardMap)) add(g.instId, 'スペル', { handIndex: -1, granted: g });
   return out;
 }

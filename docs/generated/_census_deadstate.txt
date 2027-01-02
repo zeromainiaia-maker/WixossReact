@@ -1,22 +1,22 @@
 # PlayerState の「書かれるだけで読まれない」キー（§5.3 `O-226` の一般化）
 # ⚠候補出しであって判定ではない＝動的アクセスは数えられない。1件ずつ grep で消費地点を確かめること。
 
-PlayerState のキー: 474
+PlayerState のキー: 476
 🔴 書きあり・読み 0: 0
 
 
 ## 参考：書き込みの多い順（上位40）
-  2322 読 / 134 書  energy
-  2051 読 /  97 書  deck
-  2718 読 /  93 書  hand
-  2265 読 /  90 書  trash
-  5215 読 /  85 書  field
-   373 読 /  43 書  lrig_deck
-   301 読 /  37 書  lrig_trash
+  2327 読 / 134 書  energy
+  2054 読 /  97 書  deck
+  2729 読 /  95 書  hand
+  2276 読 /  91 書  trash
+  5223 読 /  85 書  field
+   376 読 /  43 書  lrig_deck
+   304 読 /  37 書  lrig_trash
     66 読 /  31 書  temp_power_mods
    174 読 /  26 書  coins
    383 読 /  23 書  actions_done
-   307 読 /  21 書  life_cloth
+   309 読 /  22 書  life_cloth
    111 読 /  18 書  blocked_actions
     10 読 /  16 書  pending_banish_substitute
      5 読 /  14 書  banish_substitute_choice
@@ -42,7 +42,7 @@ PlayerState のキー: 474
      5 読 /   7 書  crash_cause
      3 読 /   7 書  crash_to_trash_instead
      2 読 /   7 書  turn_end_energy_trash_targets
-     4 読 /   7 書  next_spell_cost_reduction
     10 読 /   7 書  declared_spell_targets
      5 読 /   7 書  bet_coins_paid
      3 読 /   7 書  no_damage_current_signi_attack
+     1 読 /   7 書  cancel_current_lrig_attack

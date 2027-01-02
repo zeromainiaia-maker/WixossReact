@@ -1,5 +1,6 @@
 import { payableEnergy } from './energyPayLimit';
-import { applyEffectUseDeclare, askEffectUsePayment, canUseByEffect, payQueuedAdditionalCost, skipEffectUse } from './effectUseGate';
+import { applyEffectUseDeclare, applyEffectUsePay, askEffectUsePayment, canUseByEffect, payQueuedAdditionalCost, skipEffectUse } from './effectUseGate';
+import { takeUsingCard } from './usingCards';
 import { basicLrigLimit } from '../screens/battle/rules/lrigLimit';
 import { cannotLeaveFieldByEffect, isEffectImmuneTarget, isImmovableByEffect, logLooked, oppZoneMoveBlocked } from './execUtils';
 import { askRevealPlusOneStub } from './revealPlusOne';
@@ -1682,6 +1683,12 @@ export function execStubPart1(
     //   ⇒ スペルの個体をそのまま置き、その個体を裏面として扱う（`card_identity_overrides`＝《夢限 -Q-》の裏返しと同じ受け皿）。
     //   ⚠使い終わりの配置（`finalizeUsedCardPlacement`）は場に出た使用カードをトラッシュへ置かない。
     const srcPRV = ctx.sourceCardNum && getCardNum(ctx.sourceCardNum) !== revCardNum ? ctx.sourceCardNum : revCardNum;
+    // 効果で使ったスペルは、控えてある行き先（除外）が優先。相手のスペルなら借りている印を残す（場を離れたら持ち主へ）。
+    const takenPRV = takeUsingCard(ctx.ownerState, ctx.otherState, srcPRV);
+    if (takenPRV) {
+      ctx = { ...ctx, ownerState: takenPRV.user, otherState: takenPRV.other };
+      if (takenPRV.exiled) return done(addLog(ctx, `${cardOf(ctx.cardMap, srcPRV)?.CardName ?? srcPRV}はゲームから除外された`));
+    }
     // 🔴2026-12-24＝置くシグニゾーンは持ち主が選ぶ（旧＝左の空きゾーンへ自動）。
     if (srcPRV !== revCardNum && openSigniZones(ctx.ownerState, ctx.cardMap).length > 1) {
       return needsInteraction({ ...ctx, ownerState: { ...ctx.ownerState,
@@ -3810,6 +3817,9 @@ export function execStubPart1(
   }
   // INTERNAL_EFFECT_USE_DECLARE / INTERNAL_EFFECT_USE_SKIP: 効果で使うカードの宣言（選ぶ数・ベット・アンコール）／使わなかった
   if (stub.id === 'INTERNAL_EFFECT_USE_DECLARE') return applyEffectUseDeclare(stub, ctx);
+  // INTERNAL_EFFECT_USE_PAY: 効果で使うカードの、エナ以外の任意支払い（使用時に手札を捨てる・【ウィルス】を取り除くなど）
+  // 表示: （内部処理）効果で使うカードの使用時の任意支払いをする
+  if (stub.id === 'INTERNAL_EFFECT_USE_PAY') return applyEffectUsePay(stub, ctx);
   if (stub.id === 'INTERNAL_EFFECT_USE_SKIP') return skipEffectUse(stub, ctx);
   // SONG_FRAGMENT: エナゾーンから【歌のカケラ】持ちカードをトラッシュに置き、その効果を発動
   // 「このルリグはそのカードの【歌のカケラ】を使用する」= ルリグ効果として扱う

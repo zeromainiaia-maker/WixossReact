@@ -1,4 +1,4 @@
-全効果（【常】以外） 9696 ／ 盤面が変わった 8210 ／ B1 点が1点も動かない 509（デッキ採用 264枚） ／ B3 先読みで解けない 0
+全効果（【常】以外） 9696 ／ 盤面が変わった 8211 ／ B1 点が1点も動かない 510（デッキ採用 265枚） ／ B3 先読みで解けない 0
 
 B2 項目ごと： 変えた効果数 ／ その項目だけでは点が動かない効果 ／ B1 に入る効果（うちデッキ採用カード）
   自.coins                                            121   120   114 (87)  例 WDK06-C02-E1 WDK13-004-E1 WDK14-004-E1 SPK25-02-E1
@@ -29,6 +29,7 @@ B2 項目ごと： 変えた効果数 ／ その項目だけでは点が動か�
   自.temp_power_mods                                  214     4     4 (2)  例 WXEX2-52-E1 WX13-036-E1 WX25-P3-062-E1 WXDi-P02-079-E1
   自.temp_level_mods                                    5     4     4 (4)  例 WX16-067-E2 WXK10-084-E3 WX16-070-E1 WXK07-053-E2
   自.energy                                           981    42     3 (3)  例 WX09-Re12-E1 WXDi-P14-063-E2 WX25-P2-076-E1 WDK12-001-E1
+  自.non_dissona_spell_played_this_turn                16    16     3 (3)  例 WX20-077-E2 WX09-012-E2 WX14-002-E2 PR-466-E3
   自.life_cloth                                        93    14     3 (1)  例 WX24-P4-019-E3 WXK03-066-E1 WXDi-P08-008-E3 WD23-023-E-BURST
   自.lrig_limit_mod_until_own_energy_phase_end          9     9     3 (0)  例 WX25-P3-037-E4 WX25-P2-014-E2 WXDi-P05-025-E2 WX24-P3-001-E1
   自.field_grants_active                                9     5     3 (3)  例 WD15-007-E1 WX13-029-E1 WX05-014-E1 WD15-007-E1
@@ -319,7 +320,7 @@ WX18-029-BURST	自.hand 相.field_grants_next_opp_turn
 WX19-009-E1	自.coins
 WX19-051-E2	相.abilities_removed 相.abilities_removed_info
 WX19-065-E1	自.attack_phase_level_overrides
-WX20-077-E2	自.trash 自.power0_banish_to_trash 自.double_power_minus_this_turn
+WX20-077-E2	自.trash 自.non_dissona_spell_played_this_turn 自.power0_banish_to_trash 自.double_power_minus_this_turn
 WXEX2-61-E1	自.trash 自.field.signi
 WX24-P1-049-E2	相.double_power_minus_targets_this_turn
 WX24-P3-014-E2	自.facedown_lrig_zone_cards 自.pending_next_opp_attack_phase_effects
@@ -371,6 +372,7 @@ WDK14-002-E1	自.coins
 WDK15-002-E1	自.coins
 WDK16-03T-E1	自.subscriber_count
 SPDi43-05-E2	自.granted_effects_until_opp_turn
+WX09-012-E2	自.non_dissona_spell_played_this_turn
 WX11-050-E1	相.temp_level_mods
 WX14-076-E1	相.trash 相.field.signi_charms
 WX15-112-E1	相.field.signi_virus
@@ -697,7 +699,7 @@ WX10-072-E1	相.life_cloth 相.trash
 WX10-089-E1	自.field.signi_charms
 WX11-061-E1	相.abilities_removed 相.abilities_removed_info
 WX12-002-E3	自.allzone_burst_grant_this_turn
-WX14-002-E2	自.trash 自.excluded
+WX14-002-E2	自.trash 自.excluded 自.non_dissona_spell_played_this_turn
 WX15-025-E1	自.coins
 WX16-002-E2	自.coins
 WX16-020-E1	自.coins

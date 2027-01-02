@@ -1,3 +1,4 @@
+import { takeUsingCard } from './usingCards';
 import { payableEnergy } from './energyPayLimit';
 import { askEffectUsePayment, canUseByEffect, cannotUseByEffect } from './effectUseGate';
 import { isResonaType, isSigniCard } from '../utils/cardType';
@@ -1446,15 +1447,21 @@ export function execStubPart3(
   if (stub.id === 'RETURN_SELF_SPELL_TO_HAND') {
     const selfRSS = ctx.sourceCardNum;
     if (!selfRSS) return done(addLog(ctx, 'このスペルを手札に戻す：使用中のカードが特定できない'));
-    if (ctx.ownerState.hand.includes(selfRSS)) return done(ctx);
-    const newOwnerRSS: PlayerState = {
-      ...ctx.ownerState,
-      hand: [...ctx.ownerState.hand, selfRSS],
+    if (ctx.ownerState.hand.includes(selfRSS) || ctx.otherState.hand.includes(selfRSS)) return done(ctx);
+    const nameRSS = cardOf(ctx.cardMap, selfRSS)?.CardName ?? selfRSS;
+    // 効果で使ったスペルは、控えてある行き先（除外）が優先。相手のスペルなら持ち主＝相手の手札へ。
+    const takenRSS = takeUsingCard(ctx.ownerState, ctx.otherState, selfRSS);
+    const baseRSS: ExecCtx = takenRSS ? { ...ctx, ownerState: takenRSS.user, otherState: takenRSS.other } : ctx;
+    if (takenRSS?.exiled) return done(addLog(baseRSS, `${nameRSS}はゲームから除外された`));
+    const toHandRSS = (s: PlayerState): PlayerState => ({
+      ...s, hand: [...s.hand, selfRSS],
       // 既にトラッシュへ置かれていたら取り除く（解決順が変わっても二重にしない）。
-      trash: ctx.ownerState.trash.filter(n => n !== selfRSS),
-    };
-    return done(addLog({ ...ctx, ownerState: newOwnerRSS },
-      `${cardOf(ctx.cardMap, selfRSS)?.CardName ?? selfRSS}を手札に戻した`));
+      trash: s.trash.filter(n => n !== selfRSS),
+    });
+    const oppRSS = takenRSS ? takenRSS.ownerIsOpponent
+      : !ctx.sourcePlacementPending && !ctx.ownerState.trash.includes(selfRSS) && ctx.otherState.trash.includes(selfRSS);
+    return done(addLog(oppRSS ? { ...baseRSS, otherState: toHandRSS(baseRSS.otherState) } : { ...baseRSS, ownerState: toHandRSS(baseRSS.ownerState) },
+      `${nameRSS}を${oppRSS ? '持ち主（対戦相手）の' : ''}手札に戻した`));
   }
   // TURN_CARD_COST_REDUCE: このターン、指定カード名の使用コストが《無×N》減る
   // （§5.3 `O-259` 第2バッチ・`WXDi-P16-009/010/011-E3`「そのピースの使用コストは《無×1》減る」）
@@ -6028,7 +6035,14 @@ export function execStubPart3(
       const [cards, removed] = removeOneESAU(removedESAU[zone]);
       if (removed) { removedESAU = { ...removedESAU, [zone]: cards }; foundESAU = true; }
     }
-    if (!foundESAU) return done(addLog(ctx, `${nameESAU}は既に通常ゾーンにない`));
+    if (!foundESAU) {
+      // 相手のカードを使っていた（持ち主＝相手のトラッシュへ置いてある）なら、相手の除外へ。もう除外されているなら何もしない。
+      const op = ctx.otherState;
+      const atOpp = (['trash', 'lrig_trash'] as const).find(z => op[z].includes(srcESAU));
+      if (atOpp) return done(addLog({ ...ctx, otherState: { ...op, [atOpp]: op[atOpp].filter(n => n !== srcESAU), excluded: [...(op.excluded ?? []), srcESAU] } }, `${nameESAU}をゲームから除外`));
+      if ([ctx.ownerState, op].some(s => s.excluded?.includes(srcESAU))) return done(ctx);
+      return done(addLog(ctx, `${nameESAU}は既に通常ゾーンにない`));
+    }
     const newOwnerESAU: PlayerState = { ...removedESAU, excluded: [...(removedESAU.excluded ?? []), srcESAU] };
     return done(addLog({ ...ctx, ownerState: newOwnerESAU }, `${nameESAU}をゲームから除外`));
   }

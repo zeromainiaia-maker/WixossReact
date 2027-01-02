@@ -328,7 +328,7 @@ export function settleLeftPuppets(bs: BattleStateRow, patch: Partial<BattleState
   const host = ('host_state' in patch ? patch.host_state : bs.host_state) as PlayerState | undefined;
   const guest = ('guest_state' in patch ? patch.guest_state : bs.guest_state) as PlayerState | undefined;
   if (!host || !guest) return patch;
-  if (!host.field?.puppet_signi?.length && !guest.field?.puppet_signi?.length) return patch;
+  if (!host.field?.puppet_signi?.length && !guest.field?.puppet_signi?.length && !host.borrowed_cards?.length && !guest.borrowed_cards?.length) return patch;
   const swept = sweepPuppets(host, guest);
   if (swept.a === host && swept.b === guest) return patch;
   return { ...patch, host_state: swept.a, guest_state: swept.b };
@@ -354,8 +354,28 @@ export function settleEffectDefeat(bs: BattleStateRow, patch: Partial<BattleStat
 export function reduceBattle(bs: BattleStateRow, action: BattleAction): Partial<BattleStateRow> {
   // 🆕2026-10-23＝**発動中の効果欄**の記録＝全部の書き込みが通るここで前後の状態を比べる（`lingeringEffects.ts`）。
   // 🆕2026-12-23＝色の変化が適用された順番の記録（`colorChange.ts`）も、全部の書き込みが通るここで振る。
-  return annotateLingeringNotes(bs, settlePhaseWindowGrants(bs, settleArrivalUsage(bs, settleSourceTurnStart(bs, settleColorChangeSeq(bs, settleUsingCards(bs, settleQueuedEffectSpell(bs, settleParkedStack(bs, settleSpellUseTriggers(bs, settleEffectDefeat(bs, settleLeftPuppets(bs, settleDeadStack(bs, settleLeavingCharms(bs, settleLeftMarks(bs, reduceBattleRaw(bs, action)))))), action)))))))),
+  return annotateLingeringNotes(bs, settlePhaseWindowGrants(bs, settleArrivalUsage(bs, settleSourceTurnStart(bs, settleColorChangeSeq(bs, settleUsingCards(bs, settleQueuedEffectSpell(bs, settleParkedStack(bs, settleSpellUseTriggers(bs, settleUsePermits(bs, settleEffectDefeat(bs, settleLeftPuppets(bs, settleDeadStack(bs, settleLeavingCharms(bs, settleLeftMarks(bs, reduceBattleRaw(bs, action))))))), action)))))))),
     (action as { lingeringSource?: LingeringSource }).lingeringSource);
+}
+
+/**
+ * 「このターン、それを使用してもよい」の許可（`trash_spells_usable_this_turn`・`opp_lrig_arts_usable_this_turn`）は、
+ * 対象にしたカードがその領域を離れたら消える（使った・リフレッシュなど。戻ってきても別のカード）。使うのをやめただけなら残る。
+ */
+function settleUsePermits(bs: BattleStateRow, patch: Partial<BattleStateRow>): Partial<BattleStateRow> {
+  let out = patch;
+  for (const [key, oppKey] of [['host_state', 'guest_state'], ['guest_state', 'host_state']] as const) {
+    const my = out[key] ?? bs[key];
+    const op = out[oppKey] ?? bs[oppKey];
+    const spells = my?.trash_spells_usable_this_turn;
+    const arts = my?.opp_lrig_arts_usable_this_turn;
+    if (!my || !op || (!spells?.length && !arts?.length)) continue;
+    const spellsLeft = spells?.filter(e => (e.from === 'self' ? my : op).trash.includes(e.cardNum));
+    const artsLeft = arts?.filter(e => op.lrig_trash.includes(e.cardNum));
+    if (spellsLeft?.length === spells?.length && artsLeft?.length === arts?.length) continue;
+    out = { ...out, [key]: { ...my, trash_spells_usable_this_turn: spellsLeft, opp_lrig_arts_usable_this_turn: artsLeft } };
+  }
+  return out;
 }
 
 /**
@@ -465,6 +485,9 @@ function settleQueuedEffectSpell(bs: BattleStateRow, patch: Partial<BattleStateR
       pending_spell: {
         caster_id: casterId, card_num: q.card_num,
         effect_use: { owner: q.owner === 'opponent' ? 'other' : 'caster', ...(q.exile ? { exile: true } : {}) },
+        // 支払いが無ければ空＝「支払ったエナ」は0枚（公式FAQ `WX04-063`）。
+        paid_energy_colors: q.paid_energy_colors ?? [],
+        ...(q.pre_use_virus_removed ? { pre_use_virus_removed: q.pre_use_virus_removed } : {}),
         ...(q.declared_modes ? { declared_modes: [...q.declared_modes] } : {}),
         ...(stackNow ? { parked_stack: stackNow } : {}),
       },

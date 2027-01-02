@@ -144,6 +144,7 @@ import {useCpuDriver} from './battle/hooks/useCpuDriver';
 import {payOnPlayCost} from './battle/cost/onPlayCostPayment';
 import {withCostBoardTriggers, withLeaveTriggers} from './battle/cost/costBoardTriggers';
 import { applyExceedCostUsed, collectExceedCostTriggers, exceedPaidCardsOf } from './battle/cost/exceedCostTriggers';
+import { grantedTrashSpellEntry, listGrantedTrashSpells } from './battle/play/grantedTrashSpell';
 import {effectResolving, handCardActions, opTrashCardActions, opLrigTrashCardActions, trashCardActions, energyCardActions, lrigDeckCardActions, signiZoneActions, lrigFieldActions, keyPieceActions, assistActions, type CardActionCtx, type CardActionHandlers, type FieldActionCtx, type FieldActionHandlers} from './battle/ui/cardActions';
 import {makeBoardDiffCollector, type BoardDiffCollector} from './battle/controller/boardDiffTriggers';
 // 🆕§5.7 `S-5d` 第3段（2026-09-19）＝盤面の材料（カード表・効果表・有効パワー）の本体。
@@ -3231,31 +3232,20 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
    * 🔴**許可は「カードを動かさない」**（トラッシュに置いたまま）ので、**使用の入口はトラッシュのカードアクション**。
    * ⚠**印刷コストはここで請求しない**＝`USE_SPELL_FROM_TRASH_PAYING_COST`（`value:'picked'`）が
    *   色を展開して「支払う／使用しない」の CHOOSE を出す（自分のトラッシュ側と同じ関数を通す）。
-   * ⚠**許可は1回使ったら消す**＝原文は「使用してもよい」で、使ったカードはトラッシュから出ていく。
+   * ⚠使えるか（フェイズ・限定条件・使用条件・禁止）はボタンを出す側（`cardActions.ts`＝`checkSpellUse`）が見る。
+   * ⚠許可は**使ってトラッシュを離れた時点で**消える（`settleUsePermits`）＝「使用しない」を選んだら残る。
    */
   const useGrantedTrashSpell = async (cardNum: string, from: 'self' | 'opponent') => {
     if (loading) return;
     setLoading(true);
     try {
-      const entry = {
-        id: generateUUID(), playerId: user.id, cardNum, effectId: `O185-USE-${cardNum}`,
-        label: `${battleCardMap.get(cardNum)?.CardName ?? cardNum} を使用（コストを支払う）`,
-        effect: {
-          effectId: `O185-USE-${cardNum}`, effectType: 'ACTIVATED' as const, duration: 'INSTANT' as const,
-          mandatory: true, parseStatus: 'MANUAL' as const,
-          action: { type: 'STUB', id: 'USE_SPELL_FROM_TRASH_PAYING_COST', value: 'picked',
-            carriedCardNum: cardNum, ...(from === 'opponent' ? { value2: 'opp_trash' } : {}) },
-        } as unknown as import('../types/effects').CardEffect,
-      };
+      const granted = listGrantedTrashSpells(my, op, battleCardMap).find(s => s.instId === cardNum && s.from === from);
+      if (!granted) return;
+      const entry = grantedTrashSpellEntry(user.id, granted);
       const stateKey = isHost ? 'host_state' : 'guest_state';
-      const nextMy: PlayerState = {
-        ...my,
-        trash_spells_usable_this_turn: (my.trash_spells_usable_this_turn ?? [])
-          .filter(e => !(e.cardNum === cardNum && e.from === from)),
-      };
       const existing = bs.effect_stack ?? null;
       const stack = existing ? pushToStack(existing, [entry]) : initStack(bs.active_user_id ?? user.id, [entry]);
-      await actIo.commit(reduceBattle(bs, { type: 'WRITE_STATE', myKey: stateKey, myState: nextMy, effectStack: stack }));
+      await actIo.commit(reduceBattle(bs, { type: 'WRITE_STATE', myKey: stateKey, myState: my, effectStack: stack }));
     } finally {
       setLoading(false);
     }
