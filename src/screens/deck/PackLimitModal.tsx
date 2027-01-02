@@ -23,7 +23,7 @@ export function PackLimitModal({ deck, cardMap, onChange, onClose }: {
       <div data-testid="pack-limit-modal" onClick={e => e.stopPropagation()} style={{ backgroundColor: '#1a1a2e', borderRadius: 12, padding: 20, width: 'min(90vw, 420px)', maxHeight: '80vh', overflowY: 'auto', boxSizing: 'border-box', display: 'flex', flexDirection: 'column', gap: 10, border: '1px solid #444' }}>
         <h3 style={{ color: '#fff', fontSize: 15, margin: 0 }}>パック上限</h3>
         <p style={{ color: '#aaa', fontSize: 11, margin: 0, lineHeight: 1.6 }}>
-          選んだパックまでに登場したカードだけを使えるようにします。フォーマットの制限とは別に掛かります。
+          選んだパックまでに登場したカードだけを使えるようにします。フォーマットの制限とは別に掛かります。レベル0のルリグはどの上限でも使えます。
         </p>
         <PackLimitSelect value={deck.packLimit} onChange={onChange} />
         {outNames.length > 0 && (

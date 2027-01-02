@@ -461,7 +461,7 @@ export default function MatchmakingScreen({ user, decks, cards, variantCards = [
             border: `1px solid ${guestPackLimit ? '#444' : '#c2570c'}`, backgroundColor: guestPackLimit ? '#26263a' : '#c2570c', fontWeight: guestPackLimit ? 'normal' : 'bold',
           }}>{guestPackLimit ? '' : '✓ '}すべて</button>
         </div>
-        <p style={{ color: '#aaa', margin: '6px 0 0', fontSize: 12 }}>{guestPackLimit ? `${guestPackLimit}のカードだけで組んだデッキが参加できます。` : 'パックの範囲は問いません。'}</p>
+        <p style={{ color: '#aaa', margin: '6px 0 0', fontSize: 12 }}>{guestPackLimit ? `${guestPackLimit}のカードだけで組んだデッキが参加できます（レベル0のルリグは問いません）。` : 'パックの範囲は問いません。'}</p>
       </div>
       {error && <p style={{ color: '#ff4444', margin: 0 }}>{error}</p>}
       <button data-testid="open-create-go" style={{ ...primaryBtn, backgroundColor: '#c2570c' , opacity: guestFormats.length > 0 ? 1 : 0.4 }} onClick={() => handleCreateRoom(intent.kind === 'open-create')} disabled={loading || guestFormats.length === 0}>

@@ -118739,7 +118739,7 @@ test('パック上限: 区切りの読み取り・使えるカード・対戦可
   // 正本（docs/pack_limit_order.txt）と JSON が一致し、全カードが載っている
   const chk = spawnSync(process.execPath, ['scripts/genPackLimits.mjs', '--check'], { encoding: 'utf-8' });
   eq(chk.status, 0, `🔴パック上限のデータが古い／カードの漏れ: ${chk.stderr}`);
-  const within = (num: string, limit?: string) => cardWithinPackLimit({ CardNum: num }, limit);
+  const within = (num: string, limit?: string) => cardWithinPackLimit(cardMap.get(num) ?? { CardNum: num, Type: 'シグニ', Level: '1' }, limit);
   ok(within('WX05-001', 'WX05まで') && !within('WX06-001', 'WX05まで') && within('WX06-001', 'WX06まで'), '🔴区切りの前後が違う');
   ok(within('WX26-P2-001', undefined), '🔴制限なしのデッキで止めた');
   ok(!within('存在しない番号', 'WX05まで'), '表に無い番号は制限内にしない');
@@ -118750,6 +118750,14 @@ test('パック上限: 区切りの読み取り・使えるカード・対戦可
   const deck = { format: 'allstar' as const, packLimit: 'WX05まで', mainDeck: ['WX05-020', 'WX06-020', 'WX06-020'], lrigDeck: [] };
   eq(outOfPackLimitCardNums(deck, cardMap).join(), 'WX06-020,WX06-020', '制限外の数え方');
   ok(deckUnusableReasons(deck, cardMap, new Map()).some(r => r.includes('パック上限（WX05まで）') && r.includes('2枚')), '🔴制限外の入ったデッキが対戦に使える');
+  // 🆕2027-01-02（ユーザー要望）＝レベル0のルリグには適用しない（検索・追加・対戦可否・部屋のすべて）
+  const oldest = PACK_LIMITS[0], lv0 = [...cardMap.values()].filter(isStartingLrig);
+  ok(lv0.length > 50 && lv0.every(c => cardWithinPackLimit(c, oldest)), '🔴レベル0のルリグにパック上限が掛かる');
+  const late0 = lv0.find(c => c.CardNum.startsWith('WXDi-'))!, late1 = findCard(c => c.Type === 'ルリグ' && c.Level === '1' && c.CardNum.startsWith('WXDi-'));
+  ok(!within(late1, oldest), 'レベル1以上のルリグには掛かる');
+  eq(outOfPackLimitCardNums({ packLimit: oldest, mainDeck: [], lrigDeck: [late0.CardNum, late1] }, cardMap).join(), late1, '🔴レベル0のルリグを制限外に数えた');
+  eq(deckFitsPackLimit({ mainDeck: [], lrigDeck: [late0.CardNum] }, oldest, cardMap), true, '🔴レベル0のルリグのせいで部屋に入れない');
+  eq(deckAddBlockReason(late0, { format: 'allstar', packLimit: oldest, mainDeck: [], lrigDeck: [] }, cardMap, new Map()), null, '🔴レベル0のルリグを入れられない');
   // オンライン対戦の部屋＝中身で判定（制限を設定していないデッキも範囲内なら使える）
   eq(deckFitsPackLimit({ mainDeck: ['WX05-020'], lrigDeck: [] }, 'WX05まで', cardMap), true, '範囲内のデッキが部屋に入れない');
   eq(deckFitsPackLimit(deck, 'WX05まで', cardMap), false, '🔴範囲外のデッキで部屋に入れる'); eq(deckFitsPackLimit(deck, undefined, cardMap), true, '制限なしの部屋');
