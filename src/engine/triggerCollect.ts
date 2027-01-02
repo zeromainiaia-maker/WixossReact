@@ -16,7 +16,7 @@ import type { PlayerState, CardData, StackEntry, TurnPhase } from '../types';
 import type { CardEffect, Condition, GrantAcceHostAbilityAction, TargetFilter, PowerModifyAction, AddToFieldAction, StubAction, Owner, TriggerOriginZone, TriggerScope } from '../types/effects';
 import { fieldLevelOf, evalUseCondition, matchesFilter, getCardNum, cardOf, HOLOGRAPH_TOKEN_CARD, isTrashImmuneByOpponent } from './execUtils';
 import { normalizeKeywordName, keywordDisplayLabel } from '../utils/keywords';
-import { calcFieldPowers, activeKeyAbilitySources, checkActiveCondition, filterIconGated, collectLrigGrantedEffects, isAllSigniAbilityGainBlocked, collectContinuousAbilitiesRemovedSigni, isCrossZoneActive, isKizunaActive, isSigniOnPlaySuppressedByContinuous, matchesStateFilter } from './effectEngine';
+import { signiAutoBlocked, calcFieldPowers, activeKeyAbilitySources, checkActiveCondition, filterIconGated, collectLrigGrantedEffects, isAllSigniAbilityGainBlocked, collectContinuousAbilitiesRemovedSigni, isCrossZoneActive, isKizunaActive, isSigniOnPlaySuppressedByContinuous, matchesStateFilter } from './effectEngine';
 import { acceCardsAt } from '../utils/acce';
 import { fieldSigniStacks, isZoneFrozen } from './cheerZoneView';
 import { grantedStoreWatchers } from './grantedStore';
@@ -136,6 +136,8 @@ export interface TrigCtx {
   effectivePowers?: Map<string, number>;
   /** トリガー収集を止めるプレイヤーの物理ゾーンにあるシグニ instanceId。 */
   suppressedSigniTriggerNums?: ReadonlySet<string>;
+  /** 🆕2027-01-03＝「対戦相手のシグニの【自】能力は発動しない」を受けているプレイヤーの全領域の札（`collectAutoBlockedSigniNums`）。止めるのは【自】だけ（【出】は止めない）。 */
+  autoBlockedSigniNums?: ReadonlySet<string>;
   /**
    * 🆕2026-10-24＝**能力を失っているカード**（両者の `abilities_removed`）。`effsOf` がこのカードの能力を空にする
    * ＝【自】は1つも誘発しない（印刷・付与とも）。作るのは `collectAbilityRemovedNums`。
@@ -251,10 +253,11 @@ const effsOf = (ctx: TrigCtx, n: string): CardEffect[] => {
   // 🆕2026-12-06（§5.8 `WD04-009-E2`）＝自分の【常】で得ている【自】は、新たに能力を得られない間は持たない。
   const effectsG = withoutGainBlocked(effects, n, ctx.gainBlockedSigniNums);
   const suppressed = ctx.suppressedSigniTriggerNums;
-  if (!suppressed?.has(n) && !suppressed?.has(base)) return effectsG;
+  const trigBlocked = !!suppressed?.has(n) || !!suppressed?.has(base);
+  if (!trigBlocked && !ctx.autoBlockedSigniNums?.has(n)) return effectsG;
   const type = ctx.cardMap.get(base)?.Type ?? '';
   if (!type.includes('シグニ') && !type.includes('レゾナ')) return effectsG;
-  return effectsG.filter(effect => effect.effectType !== 'AUTO');
+  return effectsG.filter(effect => effect.effectType !== 'AUTO' || (!trigBlocked && !!effect.onPlayIcon));
 };
 export const triggerEffectsForCollection = effsOf;
 
@@ -331,9 +334,29 @@ export function collectAbilityRemovedNums(...states: PlayerState[]): RemovedSet 
 
 /** 抑止フラグが立つプレイヤーの物理ゾーンから、トリガー発生源になりうる instanceId を集める。 */
 export function collectSuppressedSigniTriggerNums(...states: PlayerState[]): Set<string> {
+  return allZoneNums(states.filter(s => s.signi_trigger_abilities_suppressed_this_turn));
+}
+
+/**
+ * 🆕2027-01-03＝「対戦相手のシグニの【自】能力は発動しない」（`WX26-P1-006`・`WX26-P1-030`・`WXDi-P13-006`・`WXDi-P16-044`）を受けている
+ * プレイヤーの全領域の札。公式FAQ `WXDi-P13-006`＝**場以外で発動するシグニの【自】も発動しない**。`effsOf` がシグニの【自】だけを外す。
+ * 🔴旧＝回収関数がそれぞれ `blocked_actions` を見ており、バニッシュ・離場・トラッシュ・対象になったとき ほか22の関数と画面側の回収で漏れていた。
+ */
+export function collectAutoBlockedSigniNums(
+  host: PlayerState, guest: PlayerState, hostIsTurn: boolean, cardMap: Map<string, CardData>,
+): Set<string> {
+  const pairs: [PlayerState, PlayerState, boolean][] = [[host, guest, hostIsTurn], [guest, host, !hostIsTurn]];
+  return allZoneNums(pairs.filter(([st, other, turn]) => signiAutoBlocked(st, other, turn, cardMap)).map(([st]) => st));
+}
+
+/** 【自】封じを受けているプレイヤーの**場のシグニ**か（ルリグ・キーの【自】は止まらない）。 */
+const autoBlockedAt = (state: PlayerState, num: string): boolean =>
+  !!state.blocked_actions?.includes('BLOCK_OWN_SIGNI_AUTO') && fieldSigniStacks(state).some(s => s?.includes(num));
+
+/** そのプレイヤーの物理ゾーンにある札の instanceId（ライフ・デッキ・トラッシュ・場に付いたカードまで）。 */
+function allZoneNums(states: PlayerState[]): Set<string> {
   const out = new Set<string>();
   for (const state of states) {
-    if (!state.signi_trigger_abilities_suppressed_this_turn) continue;
     const nums = [
       ...state.deck, ...state.lrig_deck, ...state.hand, ...state.life_cloth,
       ...state.trash, ...state.lrig_trash, ...state.energy, ...(state.excluded ?? []),
@@ -1346,7 +1369,10 @@ export function attackingLrigPrintedEffects(
 
 /**
  * ON_LRIG_GROW（「（センター）ルリグがグロウしたとき」）のトリガーを収集する。
- * grownOwnerId=グロウしたプレイヤー（センターグロウの実行者）。両プレイヤーの場（シグニ＋キー＋ルリグ上）から収集。
+ * grownOwnerId=グロウしたプレイヤー。両プレイヤーの場（シグニ＋キー＋センター／アシストルリグの上）から収集。
+ * 🆕2027-01-03＝`grownLrigNum`（グロウして場に出たルリグ・省略＝センターの一番上）。「ルリグがグロウしたとき」は**アシストのグロウでも誘発する**
+ *   （公式FAQ `WXDi-P13-047`・`WXDi-P03-046`・`WXDi-P05-010`）＝旧はセンターの経路しか呼んでいなかった。
+ *   「**他の**ルリグが」（`excludeSelf`）はグロウした本人では誘発せず、「**センター**ルリグが」（`centerLrigOnly`）はアシストでは誘発しない。
  *   any_ally: watcher 自分側のルリグがグロウ ／ any_opp: 対戦相手のルリグがグロウ ／ self: グロウ先自身（ON_PLAY 経路で処理）＝除外。
  * triggerCondition.turnOwner・condition・usageLimit（《ターン1回》）も評価。
  */
@@ -1355,12 +1381,16 @@ export function collectLrigGrowTriggers(
   grownOwnerId: string,
   afterGrowerState: PlayerState,
   afterOpState: PlayerState,
+  grownLrigNum: string | undefined = afterGrowerState.field.lrig?.at(-1),
 ): { entries: StackEntry[]; usedHostIds: string[]; usedGuestIds: string[] } {
   const entries: StackEntry[] = [];
   // usageLimit の消費 effectId を watcher 側で返す（呼び出し元が actions_done へ書き戻す＝他コレクタと同型）。
   // 従来は actions_done を「読む」だけで書き戻し機構が無く、《ターン1回》が実質ノーガードだった（続き132・Opusタスク12(vi-5)）。
   const usedHostIds: string[] = [];
   const usedGuestIds: string[] = [];
+  const grownIsCenter = grownLrigNum === afterGrowerState.field.lrig?.at(-1);
+  const subjectOk = (eff: CardEffect, watcherNum: string): boolean =>
+    !(eff.triggerFilter?.excludeSelf && watcherNum === grownLrigNum) && !(eff.triggerCondition?.centerLrigOnly && !grownIsCenter);
   const oppOfGrowerId = grownOwnerId === ctx.hostId ? ctx.guestId : ctx.hostId;
   for (const watcherIsGrower of [true, false]) {
     const watcherId = watcherIsGrower ? grownOwnerId : oppOfGrowerId;
@@ -1371,8 +1401,8 @@ export function collectLrigGrowTriggers(
     const watcherCardNums: string[] = [];
     for (const stack of fieldSigniStacks(watcherState)) { if (stack?.length) watcherCardNums.push(stack[stack.length - 1]); }
     watcherCardNums.push(...activeKeyAbilitySources(watcherState));
-    const lrigTop = watcherState.field.lrig?.at(-1);
-    if (lrigTop) watcherCardNums.push(lrigTop);
+    watcherCardNums.push(...[watcherState.field.lrig?.at(-1), watcherState.field.assist_lrig_l?.at(-1), watcherState.field.assist_lrig_r?.at(-1)]
+      .filter((n): n is string => !!n));
     for (const topNum of watcherCardNums) {
       for (const eff of effsOf(ctx, topNum)) {
         if (eff.effectType !== 'AUTO' || !eff.timing?.includes('ON_LRIG_GROW')) continue;
@@ -1380,10 +1410,8 @@ export function collectLrigGrowTriggers(
         if (scope === 'self') continue;
         if (scope === 'any_ally' && !watcherIsGrower) continue;
         if (scope === 'any_opp' && watcherIsGrower) continue;
-        const to = eff.triggerCondition?.turnOwner;
-        if (to === 'self' && !watcherIsTurn) continue;
-        if (to === 'opponent' && watcherIsTurn) continue;
-        if (eff.condition && !evalUseCondition(eff.condition, watcherState, otherState, ctx.cardMap, topNum, ctx.turnPhase, ctx.effectivePowers)) continue;
+        if (!subjectOk(eff, topNum)) continue;
+        if (!triggerGateOk(ctx, eff, watcherState, otherState, watcherId, topNum)) continue;
         if (!limitOk(eff)) continue;
         const cardName = cardOf(ctx.cardMap, topNum)?.CardName ?? topNum;
         entries.push({
@@ -1400,6 +1428,7 @@ export function collectLrigGrowTriggers(
     for (const { cardNum, effect } of grantedStoreWatchers(watcherState, 'ON_LRIG_GROW', watcherIsGrower ? ['any_ally', 'any'] : ['any_opp', 'any'])) {
       const to = effect.triggerCondition?.turnOwner;
       if ((to === 'self' && !watcherIsTurn) || (to === 'opponent' && watcherIsTurn)) continue;
+      if (!subjectOk(effect, cardNum)) continue;
       if (effect.condition && !evalUseCondition(effect.condition, watcherState, otherState, ctx.cardMap, cardNum, ctx.turnPhase, ctx.effectivePowers)) continue;
       if (!limitOk(effect)) continue;
       entries.push({
@@ -2694,11 +2723,10 @@ export function collectDrawTriggers(
   const isDrawerTurn = drawerId === ctx.activeUserId;
   const limitOk = mkLimitOk(drawerState.actions_done, usedOncePerTurnIds);
   const removed = collectContinuousAbilitiesRemovedSigni(drawerState, otherState, isDrawerTurn, ctx.effectsMap, ctx.cardMap, '自', ctx.turnPhase as TurnPhase | undefined);
-  const ownAutoBlocked = drawerState.blocked_actions?.includes('BLOCK_OWN_SIGNI_AUTO');
   // 🆕このターンの遅延トリガー（`WX24-P4-017-E3`「このターン、あなたがカードを1枚引くか…したとき」）。
   for (let i = 0; i < drawnCount; i++) entries.push(...collectGenericDelayedTriggers(ctx, drawerId, drawerState, 'ON_DRAW'));
   for (const topNum of ownFieldSources(drawerState)) {
-    if (ownAutoBlocked) continue;
+    if (autoBlockedAt(drawerState, topNum)) continue;
     for (const eff of survivingEffects(removed, topNum, effsOf(ctx, topNum) ?? [])) {
       if (eff.effectType !== 'AUTO' || !eff.timing?.includes('ON_DRAW')) continue;
       if ((eff.triggerScope ?? 'self') !== 'self') continue;
@@ -2761,9 +2789,8 @@ export function collectOppDrawTriggers(
   const phase = ctx.turnPhase ?? '';
   const limitOk = mkLimitOk(reactorState.actions_done, usedOncePerTurnIds);
   const removed = collectContinuousAbilitiesRemovedSigni(reactorState, drawerState, reactorIsTurn, ctx.effectsMap, ctx.cardMap, '自', ctx.turnPhase as TurnPhase | undefined);
-  const ownAutoBlocked = reactorState.blocked_actions?.includes('BLOCK_OWN_SIGNI_AUTO');
   for (const topNum of ownFieldSources(reactorState)) {
-    if (ownAutoBlocked) continue;
+    if (autoBlockedAt(reactorState, topNum)) continue;
     for (const eff of survivingEffects(removed, topNum, effsOf(ctx, topNum) ?? [])) {
       if (eff.effectType !== 'AUTO' || !eff.timing?.includes('ON_DRAW')) continue;
       if (eff.triggerScope !== 'any_opp') continue;
@@ -2813,9 +2840,8 @@ export function collectMillTriggers(
   const isControllerTurn = controllerId === ctx.activeUserId;
   const limitOk = mkLimitOk(controllerState.actions_done, usedOncePerTurnIds);
   const removed = collectContinuousAbilitiesRemovedSigni(controllerState, otherState, isControllerTurn, ctx.effectsMap, ctx.cardMap, '自', ctx.turnPhase as TurnPhase | undefined);
-  const ownAutoBlocked = controllerState.blocked_actions?.includes('BLOCK_OWN_SIGNI_AUTO');
   for (const topNum of ownFieldSources(controllerState)) {
-    if (ownAutoBlocked) continue;
+    if (autoBlockedAt(controllerState, topNum)) continue;
     for (const eff of survivingEffects(removed, topNum, effsOf(ctx, topNum) ?? [])) {
       if (eff.effectType !== 'AUTO' || !eff.timing?.includes('ON_CARD_MILLED_FROM_DECK')) continue;
       if ((eff.triggerScope ?? 'self') !== 'self') continue;
@@ -2955,9 +2981,8 @@ export function collectCharmToTrashTriggers(
   const isControllerTurn = controllerId === ctx.activeUserId;
   const limitOk = mkLimitOk(controllerState.actions_done, usedOncePerTurnIds);
   const removed = collectContinuousAbilitiesRemovedSigni(controllerState, otherState, isControllerTurn, ctx.effectsMap, ctx.cardMap, '自', ctx.turnPhase as TurnPhase | undefined);
-  const ownAutoBlocked = controllerState.blocked_actions?.includes('BLOCK_OWN_SIGNI_AUTO');
   for (const topNum of ownFieldSources(controllerState)) {
-    if (ownAutoBlocked) continue;
+    if (autoBlockedAt(controllerState, topNum)) continue;
     for (const eff of survivingEffects(removed, topNum, effsOf(ctx, topNum) ?? [])) {
       if (eff.effectType !== 'AUTO' || !eff.timing?.includes('ON_CHARM_TO_TRASH')) continue;
       const scope = eff.triggerScope ?? 'any';
@@ -3001,7 +3026,6 @@ export function collectMagicBoxFlippedTriggers(
   const isControllerTurn = controllerId === ctx.activeUserId;
   const limitOk = mkLimitOk(controllerState.actions_done, usedOncePerTurnIds);
   const removed = collectContinuousAbilitiesRemovedSigni(controllerState, otherState, isControllerTurn, ctx.effectsMap, ctx.cardMap, '自', ctx.turnPhase as TurnPhase | undefined);
-  const ownAutoBlocked = controllerState.blocked_actions?.includes('BLOCK_OWN_SIGNI_AUTO');
   const relevantFor = (scope: string): number =>
     scope === 'any_ally' ? flippedOnControllerField
     : scope === 'any_opp' ? flippedOnOppField
@@ -3016,7 +3040,7 @@ export function collectMagicBoxFlippedTriggers(
     return limitOk(eff);
   };
   for (const topNum of ownFieldSources(controllerState)) {
-    if (ownAutoBlocked) continue;
+    if (autoBlockedAt(controllerState, topNum)) continue;
     for (const eff of survivingEffects(removed, topNum, effsOf(ctx, topNum) ?? [])) {
       if (!accept(eff, topNum)) continue;
       const cardName = ctx.cardMap.get(topNum)?.CardName ?? topNum;
@@ -3246,9 +3270,8 @@ export function collectAbilityActivatedTriggers(
   const isWatcherTurn = watcherId === ctx.activeUserId;
   const limitOk = mkLimitOk(watcherState.actions_done, usedOncePerTurnIds);
   const removed = collectContinuousAbilitiesRemovedSigni(watcherState, otherState, isWatcherTurn, ctx.effectsMap, ctx.cardMap, '自', ctx.turnPhase as TurnPhase | undefined);
-  const ownAutoBlocked = watcherState.blocked_actions?.includes('BLOCK_OWN_SIGNI_AUTO');
   for (const topNum of ownFieldSources(watcherState)) {
-    if (ownAutoBlocked) continue;
+    if (autoBlockedAt(watcherState, topNum)) continue;
     for (const eff of survivingEffects(removed, topNum, effsOf(ctx, topNum) ?? [])) {
       if (eff.effectType !== 'AUTO' || !eff.timing?.includes('ON_ABILITY_ACTIVATED')) continue;
       // 自分自身の発動には反応しない（「他の能力」）。
@@ -3288,9 +3311,8 @@ export function collectCoinGainedTriggers(
   const isWatcherTurn = watcherId === ctx.activeUserId;
   const limitOk = mkLimitOk(watcherState.actions_done, usedOncePerTurnIds);
   const removed = collectContinuousAbilitiesRemovedSigni(watcherState, otherState, isWatcherTurn, ctx.effectsMap, ctx.cardMap, '自', ctx.turnPhase as TurnPhase | undefined);
-  const ownAutoBlocked = watcherState.blocked_actions?.includes('BLOCK_OWN_SIGNI_AUTO');
   for (const topNum of ownFieldSources(watcherState)) {
-    if (ownAutoBlocked) continue;
+    if (autoBlockedAt(watcherState, topNum)) continue;
     for (const eff of survivingEffects(removed, topNum, effsOf(ctx, topNum) ?? [])) {
       if (eff.effectType !== 'AUTO' || !eff.timing?.includes('ON_COIN_GAINED')) continue;
       const scope = eff.triggerScope ?? 'any';
@@ -3326,9 +3348,8 @@ export function collectAcceToTrashTriggers(
   const isControllerTurn = controllerId === ctx.activeUserId;
   const limitOk = mkLimitOk(controllerState.actions_done, usedOncePerTurnIds);
   const removed = collectContinuousAbilitiesRemovedSigni(controllerState, otherState, isControllerTurn, ctx.effectsMap, ctx.cardMap, '自', ctx.turnPhase as TurnPhase | undefined);
-  const ownAutoBlocked = controllerState.blocked_actions?.includes('BLOCK_OWN_SIGNI_AUTO');
   for (const topNum of ownFieldSources(controllerState)) {
-    if (ownAutoBlocked) continue;
+    if (autoBlockedAt(controllerState, topNum)) continue;
     for (const eff of survivingEffects(removed, topNum, effsOf(ctx, topNum) ?? [])) {
       if (eff.effectType !== 'AUTO' || !eff.timing?.includes('ON_ACCE_TO_TRASH')) continue;
       const scope = eff.triggerScope ?? 'any';
@@ -3367,11 +3388,10 @@ export function collectAttachedTriggers(
   const isControllerTurn = controllerId === ctx.activeUserId;
   const limitOk = mkLimitOk(controllerState.actions_done, usedOncePerTurnIds);
   const removed = collectContinuousAbilitiesRemovedSigni(controllerState, otherState, isControllerTurn, ctx.effectsMap, ctx.cardMap, '自', ctx.turnPhase as TurnPhase | undefined);
-  const ownAutoBlocked = controllerState.blocked_actions?.includes('BLOCK_OWN_SIGNI_AUTO');
   const totalCount = attachedHosts.reduce((s, h) => s + h.count, 0);
   const label = timing === 'ON_SOUL_ATTACHED' ? 'ソウル付与時' : 'カード付与時';
   for (const topNum of ownFieldSources(controllerState)) {
-    if (ownAutoBlocked) continue;
+    if (autoBlockedAt(controllerState, topNum)) continue;
     for (const eff of survivingEffects(removed, topNum, effsOf(ctx, topNum) ?? [])) {
       if (eff.effectType !== 'AUTO' || !eff.timing?.includes(timing)) continue;
       // scope self＝「このシグニに」＝トリガー元自身が付与先の場合のみ。それ以外は自分の場の付与すべて。
@@ -3421,9 +3441,8 @@ export function collectEnergyToTrashTriggers(
   const isControllerTurn = controllerId === ctx.activeUserId;
   const limitOk = mkLimitOk(controllerState.actions_done, usedOncePerTurnIds);
   const removed = collectContinuousAbilitiesRemovedSigni(controllerState, otherState, isControllerTurn, ctx.effectsMap, ctx.cardMap, '自', ctx.turnPhase as TurnPhase | undefined);
-  const ownAutoBlocked = controllerState.blocked_actions?.includes('BLOCK_OWN_SIGNI_AUTO');
   for (const topNum of ownFieldSources(controllerState)) {
-    if (ownAutoBlocked) continue;
+    if (autoBlockedAt(controllerState, topNum)) continue;
     for (const eff of survivingEffects(removed, topNum, effsOf(ctx, topNum) ?? [])) {
       if (eff.effectType !== 'AUTO' || !eff.timing?.includes('ON_ENERGY_TO_TRASH')) continue;
       if (!effectCauseMatches(eff, controllerId, causeOwnerId)) continue;
@@ -3495,9 +3514,8 @@ export function collectRefreshTriggers(
   const isControllerTurn = controllerId === ctx.activeUserId;
   const limitOk = mkLimitOk(controllerState.actions_done, usedOncePerTurnIds);
   const removed = collectContinuousAbilitiesRemovedSigni(controllerState, otherState, isControllerTurn, ctx.effectsMap, ctx.cardMap, '自', ctx.turnPhase as TurnPhase | undefined);
-  const ownAutoBlocked = controllerState.blocked_actions?.includes('BLOCK_OWN_SIGNI_AUTO');
   for (const topNum of ownFieldSources(controllerState)) {
-    if (ownAutoBlocked) continue;
+    if (autoBlockedAt(controllerState, topNum)) continue;
     for (const eff of survivingEffects(removed, topNum, effsOf(ctx, topNum) ?? [])) {
       if (eff.effectType !== 'AUTO' || !eff.timing?.includes('ON_REFRESH')) continue;
       if (!kizunaOk(ctx, eff, controllerState, topNum)) continue;
@@ -3605,9 +3623,8 @@ export function collectPowerDecreaseTriggers(
   const isControllerTurn = controllerId === ctx.activeUserId;
   const limitOk = mkLimitOk(controllerState.actions_done, usedOncePerTurnIds);
   const removed = collectContinuousAbilitiesRemovedSigni(controllerState, otherState, isControllerTurn, ctx.effectsMap, ctx.cardMap, '自', ctx.turnPhase as TurnPhase | undefined);
-  const ownAutoBlocked = controllerState.blocked_actions?.includes('BLOCK_OWN_SIGNI_AUTO');
   for (const topNum of ownFieldSources(controllerState)) {
-    if (ownAutoBlocked) continue;
+    if (autoBlockedAt(controllerState, topNum)) continue;
     for (const eff of survivingEffects(removed, topNum, effsOf(ctx, topNum) ?? [])) {
       if (eff.effectType !== 'AUTO' || !eff.timing?.includes('ON_OPP_POWER_DECREASED')) continue;
       if (!effectCauseMatches(eff, controllerId, causeOwnerId)) continue;
@@ -3660,9 +3677,8 @@ export function collectMoveToDeckTriggers(
   const isControllerTurn = controllerId === ctx.activeUserId;
   const limitOk = mkLimitOk(controllerState.actions_done, usedOncePerTurnIds);
   const removed = collectContinuousAbilitiesRemovedSigni(controllerState, otherState, isControllerTurn, ctx.effectsMap, ctx.cardMap, '自', ctx.turnPhase as TurnPhase | undefined);
-  const ownAutoBlocked = controllerState.blocked_actions?.includes('BLOCK_OWN_SIGNI_AUTO');
   for (const topNum of ownFieldSources(controllerState)) {
-    if (ownAutoBlocked) continue;
+    if (autoBlockedAt(controllerState, topNum)) continue;
     for (const eff of survivingEffects(removed, topNum, effsOf(ctx, topNum) ?? [])) {
       if (eff.effectType !== 'AUTO' || !eff.timing?.includes('ON_CARD_MOVED_TO_DECK')) continue;
       if ((eff.triggerScope ?? 'self') !== 'self') continue;
@@ -3713,10 +3729,10 @@ export function collectFreezeTriggers(
   for (const watcherIsHost of [true, false]) {
     const watcherId = watcherIsHost ? ctx.hostId : ctx.guestId;
     const watcherState = watcherIsHost ? hostState : guestState;
-    if (watcherState.blocked_actions?.includes('BLOCK_OWN_SIGNI_AUTO')) continue;
     const watcherIsTurn = watcherId === ctx.activeUserId;
     const usedIds = watcherIsHost ? usedHostIds : usedGuestIds;
     for (const topNum of ownFieldSources(watcherState)) {
+      if (autoBlockedAt(watcherState, topNum)) continue;
       for (const eff of (effsOf(ctx, topNum) ?? [])) {
         if (eff.effectType !== 'AUTO' || !eff.timing?.includes('ON_SIGNI_FROZEN')) continue;
         const scope = eff.triggerScope ?? 'any_opp';
@@ -3782,7 +3798,6 @@ export function collectSigniDownUpTriggers(
     const watcherId = watcherIsHost ? ctx.hostId : ctx.guestId;
     const watcherState = watcherIsHost ? hostState : guestState;
     const otherState = watcherIsHost ? guestState : hostState;
-    if (watcherState.blocked_actions?.includes('BLOCK_OWN_SIGNI_AUTO')) continue;
     const watcherIsTurn = watcherId === ctx.activeUserId;
     const usedIds = watcherIsHost ? usedHostIds : usedGuestIds;
     const sources = [
@@ -3790,6 +3805,7 @@ export function collectSigniDownUpTriggers(
       ...activeKeyAbilitySources(watcherState),
     ];
     for (const topNum of sources) {
+      if (autoBlockedAt(watcherState, topNum)) continue;
       for (const eff of effsOf(ctx, topNum)) {
         if (eff.effectType !== 'AUTO' || !eff.timing?.includes(event)) continue;
         const scope = eff.triggerScope ?? 'any_ally';
@@ -3911,11 +3927,11 @@ export function collectHandAddedTriggers(
     const otherState = watcherIsHost ? guestState : hostState;
     const usedIds = watcherIsHost ? usedHostIds : usedGuestIds;
     // ── 場の watcher（シグニ＋センタールリグ＋キー）──
-    if (!watcherState.blocked_actions?.includes('BLOCK_OWN_SIGNI_AUTO')) {
+    {
       const sources = [
         ...ownFieldSources(watcherState),
         ...activeKeyAbilitySources(watcherState),
-      ];
+      ].filter(n => !autoBlockedAt(watcherState, n));
       for (const topNum of sources) {
         for (const eff of effsOf(ctx, topNum)) {
           if (eff.triggerCondition?.movedSelf) continue; // 移動カード自身の変種は下のループで扱う
@@ -4045,10 +4061,9 @@ export function collectTrashAddedTriggers(
     const usedIds = watcherIsHost ? usedHostIds : usedGuestIds;
     const lrigTop = watcherState.field.lrig.at(-1);
     const sources: { topNum: string; eff: CardEffect; granted: boolean }[] = [];
-    if (!watcherState.blocked_actions?.includes('BLOCK_OWN_SIGNI_AUTO')) {
-      for (const topNum of [...ownFieldSources(watcherState), ...activeKeyAbilitySources(watcherState)]) {
-        for (const eff of effsOf(ctx, topNum)) sources.push({ topNum, eff, granted: false });
-      }
+    for (const topNum of [...ownFieldSources(watcherState), ...activeKeyAbilitySources(watcherState)]) {
+      if (autoBlockedAt(watcherState, topNum)) continue;
+      for (const eff of effsOf(ctx, topNum)) sources.push({ topNum, eff, granted: false });
     }
     if (lrigTop) {
       for (const w of grantedStoreWatchers(watcherState, 'ON_TRASH_CARD_ADDED', ['self', 'any_ally', 'any'])) {
@@ -4215,7 +4230,6 @@ export function collectEnergyToFieldTriggers(
     const watcherId = watcherIsHost ? ctx.hostId : ctx.guestId;
     const watcherState = watcherIsHost ? hostState : guestState;
     const otherState = watcherIsHost ? guestState : hostState;
-    if (watcherState.blocked_actions?.includes('BLOCK_OWN_SIGNI_AUTO')) continue;
     const watcherIsTurn = watcherId === ctx.activeUserId;
     const usedIds = watcherIsHost ? usedHostIds : usedGuestIds;
     const sources = [
@@ -4223,6 +4237,7 @@ export function collectEnergyToFieldTriggers(
       ...activeKeyAbilitySources(watcherState),
     ];
     for (const topNum of sources) {
+      if (autoBlockedAt(watcherState, topNum)) continue;
       for (const eff of effsOf(ctx, topNum)) {
         if (eff.effectType !== 'AUTO' || !eff.timing?.includes('ON_ENERGY_TO_FIELD')) continue;
         const to = eff.triggerCondition?.turnOwner;
@@ -4325,7 +4340,7 @@ export function collectSigniCrashTotalTriggers(
   if (!signiNum || total <= 0) return { entries, usedOncePerTurnIds };
   const isControllerTurn = controllerId === ctx.activeUserId;
   const limitOk = mkLimitOk(controllerState.actions_done, usedOncePerTurnIds);
-  if (controllerState.blocked_actions?.includes('BLOCK_OWN_SIGNI_AUTO')) return { entries, usedOncePerTurnIds };
+  if (autoBlockedAt(controllerState, signiNum)) return { entries, usedOncePerTurnIds };
   const removed = collectContinuousAbilitiesRemovedSigni(controllerState, otherState, isControllerTurn, ctx.effectsMap, ctx.cardMap, '自', ctx.turnPhase as TurnPhase | undefined);
   // 「このシグニが」＝当のシグニが場に居ることが前提（スタック頂点のみ）。
   if (!ownFieldSources(controllerState).includes(signiNum)) return { entries, usedOncePerTurnIds };
@@ -4366,9 +4381,9 @@ export function collectOppResourceLossTriggers(
   if (!byOppEffect) return { entries, usedOncePerTurnIds };
   const isControllerTurn = controllerId === ctx.activeUserId;
   const limitOk = mkLimitOk(controllerState.actions_done, usedOncePerTurnIds);
-  if (controllerState.blocked_actions?.includes('BLOCK_OWN_SIGNI_AUTO')) return { entries, usedOncePerTurnIds };
   const removed = collectContinuousAbilitiesRemovedSigni(controllerState, otherState, isControllerTurn, ctx.effectsMap, ctx.cardMap, '自', ctx.turnPhase as TurnPhase | undefined);
   for (const topNum of ownFieldSources(controllerState)) {
+    if (autoBlockedAt(controllerState, topNum)) continue;
     for (const eff of survivingEffects(removed, topNum, effsOf(ctx, topNum) ?? [])) {
       if (eff.effectType !== 'AUTO' || !eff.timing?.includes('ON_HAND_OR_ENERGY_LOST_BY_OPP')) continue;
       const minCount = eff.triggerCondition?.minCount ?? 1;
@@ -4549,7 +4564,6 @@ export function collectSelfEventTriggers(
     if (a.then && typeof a.then === 'object') return containsSelfTrashExile(a.then as CardEffect['action']);
     return false;
   };
-  if (myState.blocked_actions?.includes('BLOCK_OWN_SIGNI_AUTO')) return { entries, usedOncePerTurnIds };
   // FROZEN_LOSES_ABILITIES: 相手ルリグにこの常在があれば自分の凍結シグニのAUTOは発火しない
   const opLrigTop = opState.field.lrig.at(-1);
   const frozenLosesAbilities = opLrigTop
@@ -4564,7 +4578,7 @@ export function collectSelfEventTriggers(
   const zoneStacks = fieldSigniStacks(myState); // 🆕§5.3 `O-538` 段階4＝チアゾーンも【自】の発生源（添字3）
   for (let zi = 0; zi < zoneStacks.length; zi++) {
     const topNum = zoneStacks[zi]?.at(-1);
-    if (!topNum) continue;
+    if (!topNum || autoBlockedAt(myState, topNum)) continue;
     if (frozenLosesAbilities && (isZoneFrozen(myState, zi))) continue;
     for (const eff of survivingEffects(myAbilitiesRemovedSelf, topNum, effsOf(ctx, topNum) ?? [])) {
       if (eff.effectType !== 'AUTO' || !eff.timing?.includes(timing)) continue;
@@ -5954,7 +5968,7 @@ export function collectFieldTriggers(
       if (eff.effectType !== 'AUTO') continue;
       if (!eff.timing?.includes(event)) continue;
       if (optionalCostExilesSelfFromTrash(eff.action) !== inTrash) continue;
-      if (oppAutoBlocked) continue;
+      if (oppAutoBlocked && topNum !== opLrigTopField) continue; // シグニ限定（ルリグの【自】は止めない）
       if (frozenLosesAbilitiesOnMyLrig) {
         const zi2 = opState.field.signi.findIndex(s => s?.at(-1) === topNum);
         if (zi2 >= 0 && (isZoneFrozen(opState, zi2))) continue;
@@ -6581,11 +6595,9 @@ export function collectAllyPlayOrOppDiscardTriggers(
   const entries: StackEntry[] = [];
   const usedOncePerTurnIds: string[] = [];
   if (controllerId !== ctx.activeUserId) return { entries, usedOncePerTurnIds }; // 「あなたのターンの間」
-  if (controllerState.blocked_actions?.includes('BLOCK_OWN_SIGNI_AUTO')) return { entries, usedOncePerTurnIds };
   const limitOk = mkLimitOk(controllerState.actions_done, usedOncePerTurnIds);
-  // ⚠上の BLOCK_OWN_SIGNI_AUTO 早期 return はシグニ限定の封じだが、ここでは関数全体を止めるため
-  //   ルリグ watcher も巻き添えで止まる（該当実カード0のため既知の近似として据置）。
   for (const topNum of ownFieldSources(controllerState)) {
+    if (autoBlockedAt(controllerState, topNum)) continue;
     for (const eff of effsOf(ctx, topNum)) {
       if (eff.effectType !== 'AUTO' || !eff.timing?.includes('ON_ALLY_PLAY_OR_OPP_HAND_DISCARD')) continue;
       const filter = eff.triggerFilter;
@@ -6620,9 +6632,9 @@ export function collectMaterialUsedByPlayerTriggers(
 ): { entries: StackEntry[]; usedOncePerTurnIds: string[] } {
   const entries: StackEntry[] = [];
   const usedOncePerTurnIds: string[] = [];
-  if (userState.blocked_actions?.includes('BLOCK_OWN_SIGNI_AUTO')) return { entries, usedOncePerTurnIds };
   const limitOk = mkLimitOk(userState.actions_done, usedOncePerTurnIds);
   for (const topNum of ownFieldSources(userState)) {
+    if (autoBlockedAt(userState, topNum)) continue;
     for (const eff of effsOf(ctx, topNum)) {
       if (eff.effectType !== 'AUTO' || !eff.timing?.includes('ON_MATERIAL_USED')) continue;
       if (!eff.triggerCondition?.materialUsedByPlayer) continue;
@@ -6649,10 +6661,10 @@ export function collectMaterialUsedOnSigniTriggers(
   const entries: StackEntry[] = [];
   const usedOncePerTurnIds: string[] = [];
   if (targetNums.length === 0) return { entries, usedOncePerTurnIds };
-  if (ownerState.blocked_actions?.includes('BLOCK_OWN_SIGNI_AUTO')) return { entries, usedOncePerTurnIds };
   const limitOk = mkLimitOk(ownerState.actions_done, usedOncePerTurnIds);
   const targetSet = new Set(targetNums);
   for (const topNum of ownFieldSources(ownerState)) {
+    if (autoBlockedAt(ownerState, topNum)) continue;
     for (const eff of effsOf(ctx, topNum)) {
       if (eff.effectType !== 'AUTO' || !eff.timing?.includes('ON_MATERIAL_USED')) continue;
       if (eff.triggerCondition?.materialUsedByPlayer) continue; // materialUsedByPlayer 変種は別収集
@@ -6687,10 +6699,10 @@ export function collectBanishOppByEffectTriggers(
 ): { entries: StackEntry[]; usedOncePerTurnIds: string[] } {
   const entries: StackEntry[] = [];
   const usedOncePerTurnIds: string[] = [];
-  if (banisherOwnerState.blocked_actions?.includes('BLOCK_OWN_SIGNI_AUTO')) return { entries, usedOncePerTurnIds };
   const limitOk = mkLimitOk(banisherOwnerState.actions_done, usedOncePerTurnIds);
   const banisherCard = cardOf(ctx.cardMap, banisherCardNum);
   for (const topNum of ownFieldSources(banisherOwnerState)) {
+    if (autoBlockedAt(banisherOwnerState, topNum)) continue;
     for (const eff of effsOf(ctx, topNum)) {
       if (eff.effectType !== 'AUTO' || !eff.timing?.includes('ON_SIGNI_BANISH_OPPONENT_BY_EFFECT')) continue;
       const scope = eff.triggerScope ?? 'self';
@@ -6795,9 +6807,9 @@ export function collectLrigUnderMovedTriggers(
   const entries: StackEntry[] = [];
   const usedOncePerTurnIds: string[] = [];
   if (controllerId !== ctx.activeUserId) return { entries, usedOncePerTurnIds }; // 「あなたのターンの間」
-  if (controllerState.blocked_actions?.includes('BLOCK_OWN_SIGNI_AUTO')) return { entries, usedOncePerTurnIds };
   const limitOk = mkLimitOk(controllerState.actions_done, usedOncePerTurnIds);
   for (const topNum of ownFieldSources(controllerState)) {
+    if (autoBlockedAt(controllerState, topNum)) continue;
     for (const eff of effsOf(ctx, topNum)) {
       if (eff.effectType !== 'AUTO' || !eff.timing?.includes('ON_LRIG_UNDER_MOVED')) continue;
       if (!limitOk(eff)) continue;
@@ -6822,9 +6834,9 @@ export function collectDeckShuffledTriggers(
 ): { entries: StackEntry[]; usedOncePerTurnIds: string[] } {
   const entries: StackEntry[] = [];
   const usedOncePerTurnIds: string[] = [];
-  if (shufflerState.blocked_actions?.includes('BLOCK_OWN_SIGNI_AUTO')) return { entries, usedOncePerTurnIds };
   const limitOk = mkLimitOk(shufflerState.actions_done, usedOncePerTurnIds);
   for (const topNum of ownFieldSources(shufflerState)) {
+    if (autoBlockedAt(shufflerState, topNum)) continue;
     for (const eff of effsOf(ctx, topNum)) {
       if (eff.effectType !== 'AUTO' || !eff.timing?.includes('ON_DECK_SHUFFLED')) continue;
       if ((eff.triggerScope ?? 'self') !== 'self') continue;
@@ -6853,9 +6865,9 @@ export function collectKeywordGainedTriggers(
   const entries: StackEntry[] = [];
   const usedOncePerTurnIds: string[] = [];
   if (gains.length === 0) return { entries, usedOncePerTurnIds };
-  if (ownerState.blocked_actions?.includes('BLOCK_OWN_SIGNI_AUTO')) return { entries, usedOncePerTurnIds };
   const limitOk = mkLimitOk(ownerState.actions_done, usedOncePerTurnIds);
   for (const topNum of ownFieldSources(ownerState)) {
+    if (autoBlockedAt(ownerState, topNum)) continue;
     for (const eff of effsOf(ctx, topNum)) {
       if (eff.effectType !== 'AUTO' || !eff.timing?.includes('ON_KEYWORD_GAINED')) continue;
       for (const gain of gains) {

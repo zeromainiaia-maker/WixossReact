@@ -107891,7 +107891,7 @@ test('2026-12-14 WXK09-037: 対戦相手が宣言した色はこのシグニご�
   ok(rsb.includes('banishedOpColorToTrash = !anyRedirectBeforeColor') && rsb.includes('const banishMyColorToTrash = !anyMyRedirectBeforeColor'), '🔴バトルのバニッシュ（両側）');
   ok((src('src/screens/battle/controller/ruleChecks.ts').match(/divertRestrictedEnergyPlacements\(removed/g) ?? []).length === 2, '🔴ルール処理（パワー0・【常】のバニッシュ）');
   ok(src('src/screens/battle/phase/phaseEntry.ts').includes('divertRestrictedEnergyPlacements(beforeCharge'), '🔴エナフェイズ開始のエナチャージ');
-  ok(src('src/screens/battle/controller/performGrow.ts').includes('divertRestrictedEnergyPlacements(beforeFirstGrowCharge'), '🔴グロウ時のエナチャージ');
+  ok(src('src/screens/battle/play/growLogic.ts').includes('divertRestrictedEnergyPlacements(state, after') && ['performGrow', 'performAssistGrow'].every(f => src(`src/screens/battle/controller/${f}.ts`).includes('firstGrowCharge(newMyState')), '🔴グロウ時のエナチャージ（センター・アシスト）');
 }));
 
 test('O-609 WXK09-037: エナゾーンに置かれるカードの色は置く前の領域で見る（WX05-005 と同時・2026-12-23 ユーザー裁定）', () => withSavedCursor(() => {
@@ -119097,6 +119097,92 @@ test('スペルカットインの窓＝宣言したモード・対象・効果�
   }
   ok(n > 50, `前提：モードを選ぶスペルの肢 got=${n}`);
   eq(bad.join(','), '', '🔴モードの文が出ないスペル');
+}));
+
+
+// ── 2027-01-03 コードからのバグ調べ：グロウの誘発（アシスト・自分自身・センター限定）と、相手のシグニの【自】封じの漏れ／止めすぎ ──
+test('2027-01-03 ON_LRIG_GROW：アシストのグロウでも誘発／「他のルリグ」は自分のグロウで誘発しない／「センタールリグが」はアシストでは誘発しない', () => withSavedCursor(() => {
+  const ASSIST = 'WXDi-D01-006';
+  const cm = new InstanceMap<CardData>(cardMap);
+  const grow = (active: string, hostSigni: string | null, guestSigni: string | null, hostLrig = 'WD01-001', key?: string) => {
+    const owner = mkState({ signi: [hostSigni, null, null], lrig: [hostLrig] });
+    owner.lrig_deck = [`${ASSIST}#a1`]; owner.field.assist_lrig_l = [];
+    if (key) owner.field.key_piece = key;
+    const other = mkState({ signi: [guestSigni, null, null] });
+    const row = { room_id: 'r', host_id: HOST, guest_id: GUEST, global_phase: 'PLAYING', setup_phase: null, turn_phase: 'MAIN',
+      active_user_id: active, turn_count: 3, host_state: owner, guest_state: other, game_logs: [], first_player_id: HOST,
+      pending_spell: null, pending_effect: null, effect_stack: null, winner_id: null } as unknown as BattleStateRow;
+    const persist = createMemoryPersist(row);
+    const { io } = createHeadlessIo(persist);
+    void performAssistGrow(cardMap.get(ASSIST)!, 'l', new Set<number>(), { owner, other, ownerId: HOST, ownerKey: 'host_state', energyPayPool: [] },
+      { bs: row, trigCtx: () => makeTrigCtx({ bs: row, effectsMap, cardMap: cm, effectivePowers: new Map(), userId: HOST }), io });
+    const after = persist.current()!;
+    const s = after.effect_stack;
+    return { ids: [...(s?.queue ?? []), ...(s?.pendingTurn ?? []), ...(s?.pendingOpp ?? [])].map(e => e.effectId), after };
+  };
+  // 公式FAQ `WXDi-P13-047`「アシストルリグのグロウでも発動しますか？→はい」・`WXDi-P03-046`・`WXDi-P05-010`
+  ok(grow(HOST, 'WXDi-P03-039', null).ids.includes('WXDi-P03-039-E2'), '🔴コッコ・ルピコがアシストのグロウで誘発しない');
+  ok(grow(GUEST, null, 'WXDi-P13-047').ids.includes('WXDi-P13-047-E2'), '🔴LOVITが相手のアシストのグロウで誘発しない');
+  ok(grow(GUEST, null, 'WXDi-P03-046').ids.includes('WXDi-P03-046-E1'), '🔴Ａｃが相手のアシストのグロウで誘発しない');
+  const mus = grow(HOST, null, null, 'WXDi-P05-010');
+  ok(mus.ids.includes('WXDi-P05-010-E1'), '🔴ムジカが自分のアシストのグロウで誘発しない');
+  ok((mus.after.host_state.actions_done ?? []).includes('WXDi-P05-010-E1'), '🔴《ターン１回》の記録が残らない');
+  ok(grow(GUEST, null, null, 'WXDi-P05-010').ids.includes('WXDi-P05-010-E2'), '🔴ムジカ②が相手ターンのアシストのグロウで誘発しない');
+  ok(!grow(HOST, null, null, 'WD01-001', 'PR-K084').ids.includes('PR-K084-E2'), '🔴「あなたのセンタールリグが」がアシストのグロウで誘発した');
+  // 公式FAQ `WXDi-P03-002`「センタールリグのグロウでもアシストルリグのグロウでも発動しますか？→どちらの場合も発動します」
+  const charge = (active: string, count: number) => {
+    const owner = { ...mkState({}), deck: [SIGNI, SIGNI], game_first_grow_energy_charge: 1, lrig_grow_count_this_turn: count } as PlayerState;
+    owner.lrig_deck = [`${ASSIST}#a1`]; owner.energy = [];
+    const row = { room_id: 'r', host_id: HOST, guest_id: GUEST, global_phase: 'PLAYING', turn_phase: 'MAIN', active_user_id: active, turn_count: 3,
+      host_state: owner, guest_state: mkState({}), game_logs: [], effect_stack: null } as unknown as BattleStateRow;
+    const persist = createMemoryPersist(row);
+    void performAssistGrow(cardMap.get(ASSIST)!, 'l', new Set<number>(), { owner, other: row.guest_state, ownerId: HOST, ownerKey: 'host_state', energyPayPool: [] },
+      { bs: row, trigCtx: () => makeTrigCtx({ bs: row, effectsMap, cardMap: cm, effectivePowers: new Map(), userId: HOST }), io: createHeadlessIo(persist).io });
+    return persist.current()!.host_state.energy.length;
+  };
+  eq(charge(HOST, 0), 1, '🔴最初のグロウ（アシスト）でエナチャージしない');
+  eq(charge(HOST, 1), 0, '2回目のグロウでは起きない');
+  eq(charge(GUEST, 0), 0, '「あなたのターンの間」＝相手のターンでは起きない');
+  // センターのグロウ
+  const center = (lrig: string, key?: string) => { const st = mkState({ lrig: [lrig] }); if (key) st.field.key_piece = key;
+    return clgEntries(trigCtx(HOST, HOST), HOST, st, mkState({})).map(e => e.effectId); };
+  eq(center('WXDi-P05-010').length, 0, '🔴「あなたの他のルリグが」なのに自分自身のグロウで誘発した');
+  ok(center('WD01-001', 'PR-K084').includes('PR-K084-E2'), 'センターのグロウでは誘発する');
+  for (const [n, id] of [['PR-K084', 'PR-K084-E2'], ['WXK11-012', 'WXK11-012-E3']]) {
+    ok(effectsMap.get(n)!.find(e => e.effectId === id)!.triggerCondition?.centerLrigOnly === true, `🔴${id} にセンター限定が無い`);
+  }
+}));
+
+test('2027-01-03 「対戦相手のシグニの【自】能力は発動しない」：全部の回収で止まり、【出】・ルリグ・キーの【自】は止めない', () => withSavedCursor(() => {
+  const cm = cardMap as Map<string, CardData>;
+  const aut = (id: string, timing: string, extra: Partial<CardEffect> = {}) => ({ effectId: id, effectType: 'AUTO', timing: [timing],
+    action: { type: 'DRAW', owner: 'self', count: 1 }, duration: 'INSTANT', mandatory: true, parseStatus: 'MANUAL', ...extra }) as unknown as CardEffect;
+  const S = SIGNI, L = 'WD01-001';
+  const em = new Map<string, CardEffect[]>([
+    [S, [aut('S-BAN', 'ON_BANISH'), aut('S-PLAY', 'ON_PLAY', { onPlayIcon: true }), aut('S-PLAYAUTO', 'ON_PLAY'), aut('S-DRAW', 'ON_DRAW'), aut('S-TRASH', 'ON_TRASH')]],
+    [L, [aut('L-DRAW', 'ON_DRAW'), aut('L-GUARD', 'ON_GUARD')]],
+  ]);
+  const blocked = (st: PlayerState): PlayerState => ({ ...st, blocked_actions: ['BLOCK_OWN_SIGNI_AUTO'] });
+  const ctxOf = (host: PlayerState, guest: PlayerState) => makeTrigCtx({ bs: { host_id: HOST, guest_id: GUEST, active_user_id: GUEST, turn_phase: 'MAIN', host_state: host, guest_state: guest } as unknown as BattleStateRow,
+    effectsMap: em, cardMap: cm, effectivePowers: new Map(), userId: HOST });
+  const idsOf = (ctx: TrigCtx, n: string) => triggerEffectsForCollection(ctx, n).map(e => e.effectId).sort().join(',');
+  const field = mkState({ signi: [S, null, null], lrig: [L] });
+  eq(idsOf(ctxOf(field, mkState({})), S), 'S-BAN,S-DRAW,S-PLAY,S-PLAYAUTO,S-TRASH', '前提：封じが無ければ全部');
+  eq(idsOf(ctxOf(blocked(field), mkState({})), S), 'S-PLAY', '🔴場のシグニの【自】が残る／【出】まで止まる');
+  // 公式FAQ `WXDi-P13-006`「場以外で発動するシグニであるカードの自動能力も発動しなくなります」
+  const inTrash = mkState({ signi: [null, null, null], lrig: [L] }); inTrash.trash = [S];
+  eq(idsOf(ctxOf(blocked(inTrash), mkState({})), S), 'S-PLAY', '🔴場以外のシグニの【自】が止まらない');
+  eq(idsOf(ctxOf(blocked(field), mkState({})), L), 'L-DRAW,L-GUARD', '🔴ルリグの【自】まで止まる');
+  // ルリグが得た【常】（`WXDi-P16-044`）も同じ文＝同じ範囲
+  const decl = run(effectsMap.get('WXDi-P16-044')!.find(e => e.effectId === 'WXDi-P16-044-E2')!.action, mkCtx({ lrig: ['WXDi-P16-044'] }, {}, 'WXDi-P16-044')).ownerState;
+  eq(idsOf(ctxOf(field, decl), S), 'S-PLAY', '🔴ルリグが得た封じ：場');
+  eq(idsOf(ctxOf(inTrash, decl), S), 'S-PLAY', '🔴ルリグが得た封じ：場以外');
+  // 画面側で手で集める入口（スペル使用時・バトル時・ヘブン ほか）
+  ok(!liveAutoEffectsOf({ effectsMap: em, cardMap: cm }, S, blocked(field), mkState({}), false).some(e => e.effectId === 'S-BAN'), '🔴画面側の入口で止まらない');
+  // 回収の関数ごと打ち切っていた所＝ルリグの【自】は誘発する
+  const raw = { ...trigCtx(HOST, HOST), effectsMap: em } as TrigCtx;
+  eq(collectDrawTriggers(raw, HOST, blocked(field), mkState({})).entries.map(e => e.effectId).join(','), 'L-DRAW', '🔴引いたとき：ルリグの【自】まで止まる');
+  eq(collectSelfEventTriggers(raw, 'ON_GUARD', blocked(field), mkState({}), 'ガード時', HOST).entries.map(e => e.effectId).join(','), 'L-GUARD', '🔴ガードしたとき：ルリグの【自】まで止まる');
 }));
 
 void (async () => {

@@ -4,7 +4,8 @@ import type { CardEffect, StubAction } from '../../../types/effects';
 import { getCardNum, cardOf } from '../../../engine/effectExecutor';
 import { splitColors } from '../../../engine/execUtils';
 import { toHalfWidth } from '../battleUtils';
-import { keySlotCardNums } from '../../../engine/effectEngine';
+import { divertRestrictedEnergyPlacements, keySlotCardNums } from '../../../engine/effectEngine';
+import { recordEnergyPlacements } from '../../../engine/energyPlacement';
 import { removeKeyToLrigTrash } from '../rules/keyZone';
 
 
@@ -382,4 +383,19 @@ export function canGrowNow(my: PlayerState, blockedSelf: Set<string>): boolean {
   // 🆕2026-12-07＝グロウフェイズをスキップしている（`GROW_PHASE`）なら、そのフェイズのグロウも無い。
   if (my.blocked_actions?.includes('GROW_PHASE') || blockedSelf.has('GROW_PHASE')) return false;
   return !my.no_grow;
+}
+/**
+ * 「あなたのターンの間、あなたのルリグがグロウしたとき、それがそのターンであなたの**最初の**グロウである場合、【エナチャージN】をする」（`WXDi-P03-002`）。
+ * `state`＝グロウした後（`lrig_grow_count_this_turn` を数えたあと）。起きなければ null。
+ * 🆕2027-01-03＝センターとアシストの両方から呼ぶ（公式FAQ＝「どちらの場合も発動します」）。旧＝センターの経路にだけ直書きしてあった。
+ */
+export function firstGrowCharge(
+  state: PlayerState, op: PlayerState, isOwnerTurn: boolean, effectsMap: Map<string, CardEffect[]>, cardMap: Map<string, CardData>,
+): { state: PlayerState; log: string } | null {
+  const n = state.game_first_grow_energy_charge ?? 0;
+  if (!isOwnerTurn || n <= 0 || state.lrig_grow_count_this_turn !== 1 || state.deck.length === 0) return null;
+  const charged = state.deck.slice(0, n);
+  const after = recordEnergyPlacements({ ...state, deck: state.deck.slice(charged.length), energy: [...state.energy, ...charged] }, charged, 'rule');
+  // 相手の場の宣言色の制限で「代わりにトラッシュ」（`WXK09-037-E3`）。
+  return { state: divertRestrictedEnergyPlacements(state, after, op, effectsMap, cardMap).state, log: `このターン最初のグロウ：【エナチャージ${charged.length}】（このゲーム）` };
 }

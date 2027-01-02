@@ -24182,6 +24182,8 @@ function parseBlock(cardNum: string, block: string, index: number): CardEffect |
           extractedTriggerCondObj = { ...(extractedTriggerCondObj ?? {}), turnOwner: who === '対戦相手' ? 'opponent' : 'self' };
           return '';
         });
+        // 🆕2027-01-03＝「あなたの**センター**ルリグが」＝アシストのグロウでは誘発しない（`PR-K084`・`WXK11-012`）。
+        if (/センタールリグがグロウしたとき/.test(growScan)) extractedTriggerCondObj = { ...(extractedTriggerCondObj ?? {}), centerLrigOnly: true };
         if (/対戦相手の(?:センター)?ルリグがグロウしたとき/.test(growScan)) extractedTriggerScope = 'any_opp';
         else {
           extractedTriggerScope = 'any_ally';

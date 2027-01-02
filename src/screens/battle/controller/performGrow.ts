@@ -3,10 +3,9 @@ import { withEnergyAddedTriggers } from './energyAddedCommit';
 import type { BattleStateRow } from '../../../types';
 import { coinLedger } from '../../../engine/coinAbilityNegation';
 import { applyCoinGain, coinCapLogOf } from '../../../engine/coinGain';
-import { checkActiveCondition, collectCopiedLrigAutoEffects, collectGrowPayOptions, growPayCandidateHandIndices, divertRestrictedEnergyPlacements } from '../../../engine/effectEngine';
+import { checkActiveCondition, collectCopiedLrigAutoEffects, collectGrowPayOptions, growPayCandidateHandIndices } from '../../../engine/effectEngine';
 import { getCardNum } from '../../../engine/effectExecutor';
 import { initStack, pushToStack } from '../../../engine/effectStack';
-import { recordEnergyPlacements } from '../../../engine/energyPlacement';
 import { applyAbilityCostReduction, collectCoinGainedTriggers as pureCollectCoinGainedTriggers, collectCoinPaidTriggers as pureCollectCoinPaidTriggers, collectLrigGrowTriggers as pureCollectLrigGrowTriggers, collectOptionalNoCostOnPlayForGrow, wrapOptionalOnPlay } from '../../../engine/triggerCollect';
 import { type CardData, type PlayerState, type StackEntry } from '../../../types';
 import { type CardEffect } from '../../../types/effects';
@@ -15,7 +14,7 @@ import { type PlayerStateKey, reduceBattle } from './battleController';
 import { handDiscardHistoryRecord, parseCoinCost } from '../cost/costs';
 import { type EnergyPayEntry, buildEnergyPayPool, planEnergyPayment } from '../cost/energyPaySource';
 import { computeFieldSigniLimit } from '../gate/fieldLimit';
-import { applyGrowEffect, extractGrowCondition } from '../play/growLogic';
+import { applyGrowEffect, extractGrowCondition, firstGrowCharge } from '../play/growLogic';
 import { consumeFreeGrowThisTurn } from '../phase/turnScopedState';
 import type { PerformCtx } from './performCtx';
 import { acAll } from '../../../engine/effectConditions';
@@ -210,16 +209,11 @@ export const performGrow = async (
     //   🔴旧実装は `DEFERRED_GAIN_ABILITY_THIS_GAME_QUOTED`＝**無言 no-op** だった。
     //   ⚠**「最初のグロウ」を落とさない**＝落とすとグロウのたびにエナチャージする過大実行になる。
     let bsBeforeCharge: BattleStateRow | null = null;
-    const firstGrowEnaN = newMyState.game_first_grow_energy_charge ?? 0;
-    if (firstGrowEnaN > 0 && (newMyState.lrig_grow_count_this_turn ?? 0) === 1 && newMyState.deck.length > 0) {
-      const charged = newMyState.deck.slice(0, firstGrowEnaN);
-      // 🆕§5.3 `O-321` 第275＝台帳へ（`cause:'rule'`）。
-      const beforeFirstGrowCharge = newMyState;
-      bsBeforeCharge = { ...ctx.bs, [p.actorKey]: beforeFirstGrowCharge };
-      newMyState = recordEnergyPlacements({ ...newMyState, deck: newMyState.deck.slice(charged.length), energy: [...newMyState.energy, ...charged] }, charged, 'rule');
-      // 🆕2026-12-14（`WXK09-037-E3`）＝相手の場の宣言色の制限で「代わりにトラッシュ」。
-      newMyState = divertRestrictedEnergyPlacements(beforeFirstGrowCharge, newMyState, op, ctx.effectsMap, ctx.cardMap).state;
-      logs.push(`このターン最初のグロウ：【エナチャージ${charged.length}】（このゲーム）`);
+    const firstCharge = firstGrowCharge(newMyState, op, p.isActorTurn, ctx.effectsMap, ctx.cardMap);
+    if (firstCharge) {
+      bsBeforeCharge = { ...ctx.bs, [p.actorKey]: newMyState };
+      newMyState = firstCharge.state;
+      logs.push(firstCharge.log);
     }
     ctx.io.appendLogs(logs);
 

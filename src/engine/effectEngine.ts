@@ -1483,6 +1483,12 @@ export function gainedStubsOfLrigs(
   return lrigZoneTops(state.field).flatMap(n => (n ? gainedStubsOf(state, otherState, isOwnerTurn, n, stubId, cardMap) : []));
 }
 
+/** 「対戦相手のシグニの【自】能力は発動しない」を受けているか（プレイヤーに付いた封じ／相手のルリグが得た【常】）。 */
+export function signiAutoBlocked(state: PlayerState, otherState: PlayerState, isOwnerTurn: boolean, cardMap: Map<string, CardData>): boolean {
+  return !!state.blocked_actions?.includes('BLOCK_OWN_SIGNI_AUTO')
+    || gainedStubsOfLrigs(otherState, state, !isOwnerTurn, 'BLOCK_OPP_SIGNI_AUTO', cardMap).length > 0;
+}
+
 /**
  * そのシグニが**場レベルの能力喪失**（`FieldGrant{kind:'abilityLoss'}`）の下にあるか（§6.4 O-16）。
  * ⚠per-card の `abilities_removed` と違い、**ゾーンに紐づく**ので後からそこへ出たシグニにも効く
@@ -7926,8 +7932,9 @@ export function collectContinuousAbilitiesRemovedSigni(
   // count:1 は既存の facing 規約の対象外とし、シグニ由来の走査だけに残す。
   // 🆕2026-12-22（§5.3 `O-605`・`WXDi-P16-044-E2`）＝相手のルリグが得ている「【常】：対戦相手のシグニの【自】能力は発動しない。」。
   //   アイコン【自】の能力だけ（公式FAQ）＝種類を【自】に絞った問い合わせのときだけ答える（「能力を失った」ではない）。
-  if (abilityType === '自' && gainedStubsOfLrigs(otherState, state, !isOwnerTurn, 'BLOCK_OPP_SIGNI_AUTO', cardMap).length > 0) {
-    for (const stack of fieldSigniStacks(state)) { const t = stack?.at(-1); if (t) addLoss(removed, t, { t: Infinity, ng: true }); }
+  // 🆕2027-01-03＝プレイヤーに付いた封じ（`blocked_actions`）も同じ口で答える＝スペル使用時・バトル時・ヘブンなど画面側の回収（`liveAutoEffectsOf`）が漏れていた。
+  if (abilityType === '自' && signiAutoBlocked(state, otherState, isOwnerTurn, cardMap)) {
+    for (const stack of fieldSigniStacks(state)) { const t = stack?.at(-1); if (t) addLoss(removed, t, { t: Infinity, ng: true, kinds: ['自'] }); }
   }
 
   const otherLrigTop = centerLrigAbilitiesLost(otherState) ? undefined : otherState.field.lrig.at(-1);

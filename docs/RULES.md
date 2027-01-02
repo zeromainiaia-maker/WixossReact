@@ -258,6 +258,8 @@
 | R-482 | 一度場を離れたシグニ（裏向きになったシグニも）は**新しいシグニ**＝覚醒状態・得た能力・アタック無効などは残らない（公式FAQ `WXDi-D09-P18`・`WXDi-P05-041`） | `engine/leftFieldMarks.ts`（`removeFromField`・`reduceBattle`） | 🔴→✅（**2026-12-30**・golden） |
 | R-483 | 「そのシグニの【出】能力は発動しない」で止まるのは【出】だけ＝【ハーモニー】と「場に出たとき」の【自】は発動する（公式FAQ `WXDi-D09-P16`・`WX14-023`） | `triggerCollect.ts` `collectPlacedSelfOnPlayTriggers` | 🔴→✅（**2026-12-30**・golden） |
 | R-484 | 「このターンが効果によって追加されたターンである場合」は**いまのターン**を見る（予約ではない・公式FAQ `WX10-026`）。「このアタックフェイズを終了する」は残りのステップを行わず、アタックフェイズ終了時の処理をしてから次へ進む | `turnHandover.ts`（`in_extra_turn_this_turn`）・`attack/attackPhaseEnd.ts` | ✅ golden・実機（v1.134） |
+| R-485 | 「ルリグがグロウしたとき」は**アシストルリグのグロウでも**誘発する（公式FAQ `WXDi-P13-047`・`WXDi-P03-002`）。「他のルリグが」はグロウした本人では誘発せず、「センタールリグが」はアシストでは誘発しない | `triggerCollect.ts`（`collectLrigGrowTriggers`）・`performAssistGrow.ts`・`growLogic.ts`（`firstGrowCharge`） | ✅ golden（v1.135） |
+| R-486 | 「対戦相手のシグニの【自】能力は発動しない」が止めるのは**シグニのアイコン【自】だけ**（【出】・【ランサー】・ライフバースト・ルリグやキーの【自】は止めない）。**場以外で発動するシグニの【自】も止める**（公式FAQ `WXDi-P13-006`・`WXDi-P16-044`） | `triggerCollect.ts`（`collectAutoBlockedSigniNums`・`effsOf`）・`effectEngine.ts`（`signiAutoBlocked`） | ✅ golden（v1.135） |
 
 ## 3. 別枠（カード効果側で見つかったもの）
 

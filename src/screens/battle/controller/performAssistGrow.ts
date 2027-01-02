@@ -1,12 +1,14 @@
 import { applyCoinGain, coinCapLogOf } from '../../../engine/coinGain';
 import { getCardNum } from '../../../engine/effectExecutor';
 import { initStack, pushToStack } from '../../../engine/effectStack';
-import { collectAssistOnPlayTriggers as pureCollectAssistOnPlayTriggers, collectCoinGainedTriggers as pureCollectCoinGainedTriggers, type TrigCtx } from '../../../engine/triggerCollect';
+import { collectAssistOnPlayTriggers as pureCollectAssistOnPlayTriggers, collectCoinGainedTriggers as pureCollectCoinGainedTriggers, collectLrigGrowTriggers as pureCollectLrigGrowTriggers, type TrigCtx } from '../../../engine/triggerCollect';
 import type { BattleStateRow, CardData, PlayerState, StackEntry } from '../../../types';
 import { planEnergyPayment, type EnergyPayEntry } from '../cost/energyPaySource';
 import type { BattleIo } from './battleIo';
 import { reduceBattle } from './battleController';
 import { payAssistGrowUnderLrigSub } from '../play/assistGrow';
+import { firstGrowCharge } from '../play/growLogic';
+import { withEnergyAddedTriggers } from './energyAddedCommit';
 import { CPU_PLAYER_ID } from '../battleUtils';
 
 /**
@@ -48,7 +50,7 @@ const { bs, io } = ctx;
     // 🆕2026-12-22＝人間のアシストグロウの行（CPU は `[CPU] アシストグロウ: …`）。旧＝何も出なかった。
     if (p.ownerId !== CPU_PLAYER_ID) io.appendLogs([`${card.CardName}にグロウ（アシスト）`], { actor: p.ownerId });
     if (assistCoinCapLog) io.appendLogs([assistCoinCapLog]);
-    const newMyState: PlayerState = assistGrowPay.applyTo({
+    let newMyState: PlayerState = assistGrowPay.applyTo({
       ...my,
       lrig_deck: newLrigDeck,
       field: { ...my.field, [sideKey]: [...currentStack, instanceId] },
@@ -60,7 +62,13 @@ const { bs, io } = ctx;
       //   ⚠落とすと「このターン中は何度でもルリグタイプ無視＋コスト減」に化ける。
       next_assist_grow_mods: undefined,
       next_grow_cost_reduction: undefined, // 🆕2026-12-24＝次のグロウ1回（`WXDi-P09-001`）
+      lrig_grow_count_this_turn: (my.lrig_grow_count_this_turn ?? 0) + 1, // アシストも「そのターンの最初のグロウ」に数える（`lrig_grew_this_turn` はセンターだけ）
     });
+    // 🆕2027-01-03（公式FAQ `WXDi-P03-002`）＝最初のグロウの【エナチャージ】はアシストでも起きる。
+    const firstCharge = firstGrowCharge(newMyState, op, bs.active_user_id === p.ownerId, ctx.trigCtx().effectsMap, ctx.trigCtx().cardMap);
+    const bsBeforeCharge: BattleStateRow | null = firstCharge ? { ...bs, [p.ownerKey]: newMyState } : null;
+    if (firstCharge) { newMyState = firstCharge.state; io.appendLogs([firstCharge.log]); }
+    const withCharge = (patch: Partial<BattleStateRow>) => bsBeforeCharge ? withEnergyAddedTriggers(bsBeforeCharge, patch, ctx.trigCtx) : patch;
     const stateKey = p.ownerKey;
     // 通常手順で配置したアシストルリグの【出】を共通 collector へ載せる。
     // 任意コスト/任意発動・条件・使用制限・【出】封じを効果配置経路と同じ規則で扱う。
@@ -68,6 +76,10 @@ const { bs, io } = ctx;
       ctx.trigCtx(), instanceId, newMyState, op, p.ownerId,
     );
     const usedIds = ownerIsHost ? assistOnPlay.usedHostIds : assistOnPlay.usedGuestIds;
+    // 🆕2027-01-03＝「ルリグがグロウしたとき」はアシストのグロウでも誘発する（公式FAQ `WXDi-P13-047`）。旧＝センターの経路だけが集めていた。
+    const assistGrowTrig = pureCollectLrigGrowTriggers(ctx.trigCtx(), p.ownerId, newMyState, op, instanceId);
+    const growUsedMine = ownerIsHost ? assistGrowTrig.usedHostIds : assistGrowTrig.usedGuestIds;
+    const growUsedOpp = ownerIsHost ? assistGrowTrig.usedGuestIds : assistGrowTrig.usedHostIds;
     // ON_COIN_GAINED（§6.3 J-5）: アシストルリグ配置で Coin 欄ぶんコインを得た場合。中央 diff を通らない獲得サイト。
     // ⚠上限5のクランプ後の実増加で判定する（アシストは支払いにコインを使わないので単純差でよい）。
     const assistCoinGainActual = Math.min(5, my.coins + assistCoinGain) - my.coins;
@@ -77,20 +89,22 @@ const { bs, io } = ctx;
     const assistCoinOpp = assistCoinGainActual > 0
       ? pureCollectCoinGainedTriggers(ctx.trigCtx(), otherId, op, newMyState, 0, assistCoinGainActual)
       : { entries: [] as StackEntry[], usedOncePerTurnIds: [] as string[] };
-    const assistAllEntries = [...assistOnPlay.entries, ...assistCoinMine.entries, ...assistCoinOpp.entries];
-    const committedMyState = (usedIds.length > 0 || assistCoinMine.usedOncePerTurnIds.length > 0)
-      ? { ...newMyState, actions_done: [...(newMyState.actions_done ?? []), ...usedIds, ...assistCoinMine.usedOncePerTurnIds] }
+    const assistAllEntries = [...assistOnPlay.entries, ...assistGrowTrig.entries, ...assistCoinMine.entries, ...assistCoinOpp.entries];
+    const usedMineAll = [...usedIds, ...growUsedMine, ...assistCoinMine.usedOncePerTurnIds];
+    const usedOppAll = [...growUsedOpp, ...assistCoinOpp.usedOncePerTurnIds];
+    const committedMyState = usedMineAll.length > 0
+      ? { ...newMyState, actions_done: [...(newMyState.actions_done ?? []), ...usedMineAll] }
       : newMyState;
-    const assistOppState: PlayerState | null = assistCoinOpp.usedOncePerTurnIds.length > 0
-      ? { ...op, actions_done: [...(op.actions_done ?? []), ...assistCoinOpp.usedOncePerTurnIds] }
+    const assistOppState: PlayerState | null = usedOppAll.length > 0
+      ? { ...op, actions_done: [...(op.actions_done ?? []), ...usedOppAll] }
       : null;
     const assistOppKey = ownerIsHost ? 'guest_state' : 'host_state';
     if (assistAllEntries.length > 0) {
       const existing = bs?.effect_stack ?? null;
       const stack = existing ? pushToStack(existing, assistAllEntries) : initStack(bs?.active_user_id ?? p.ownerId, assistAllEntries);
-      await io.commit(reduceBattle(bs, { type: 'WRITE_STATE', myKey: stateKey, myState: committedMyState, effectStack: stack, opp: assistOppState ? { key: assistOppKey, state: assistOppState } : undefined }));
+      await io.commit(withCharge(reduceBattle(bs, { type: 'WRITE_STATE', myKey: stateKey, myState: committedMyState, effectStack: stack, opp: assistOppState ? { key: assistOppKey, state: assistOppState } : undefined })));
     } else {
-      await io.commit(reduceBattle(bs, { type: 'WRITE_STATE', myKey: stateKey, myState: committedMyState, opp: assistOppState ? { key: assistOppKey, state: assistOppState } : undefined }));
+      await io.commit(withCharge(reduceBattle(bs, { type: 'WRITE_STATE', myKey: stateKey, myState: committedMyState, opp: assistOppState ? { key: assistOppKey, state: assistOppState } : undefined })));
     }
   } finally {
     io.setLoading(false);

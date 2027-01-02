@@ -162,7 +162,7 @@ const CONVENTION_TURN_SCOPED_STATE = {
   // このターンにグロウしたか（§6.4 O-10 続き515）＝「このターンにグロウしていない場合」の判定材料。
   lrig_grew_this_turn: { boundaries: ['turn-end'], reset: undefined, reason: 'grow history for the current turn' },
   // 🆕**§5.3 `O-242`（2026-09-04）**＝「そのターンで最初のグロウか」の判定材料。
-  lrig_grow_count_this_turn: { boundaries: ['turn-end'], reset: undefined, reason: 'number of center grows during the current turn' },
+  lrig_grow_count_this_turn: { boundaries: ['turn-end'], reset: undefined, reason: 'number of grows (center and assist) during the current turn' },
   // CPU が能動使用した【起】の履歴は、そのターンの重複起動を止めるためだけのもの。
   cpu_activated_effect_ids_this_turn: { boundaries: ['turn-end'], reset: undefined, reason: 'CPU activated-ability history that prevents re-firing within the turn' },
   // CPU が使用したアーツ／スペルの履歴も、そのターンの選び直し（＝窓で止まる）を防ぐためだけのもの。

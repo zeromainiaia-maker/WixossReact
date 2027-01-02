@@ -7318,7 +7318,7 @@ function effJa(e: Eff): string {
     // ON_LRIG_GROW の主語（triggerScope/excludeSelf）を反映（any_opp＝対戦相手／excludeSelf＝他の）
     if (t === 'ON_LRIG_GROW') {
       s = e.triggerScope === 'any_opp' ? '対戦相手のルリグがグロウしたとき'
-        : `あなたの${e.triggerFilter?.excludeSelf ? '他の' : ''}ルリグがグロウしたとき`;
+        : `あなたの${e.triggerFilter?.excludeSelf ? '他の' : ''}${e.triggerCondition?.centerLrigOnly ? 'センター' : ''}ルリグがグロウしたとき`;
     }
     // ON_MATERIAL_USED の主語を反映（materialUsedByPlayer＝あなたが使用／any_ally＝他のシグニに／既定＝このシグニに）
     if (t === 'ON_MATERIAL_USED') {

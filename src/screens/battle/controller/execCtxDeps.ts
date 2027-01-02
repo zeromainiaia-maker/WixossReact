@@ -5,7 +5,7 @@ import type { ExecCtx } from '../../../engine/effectExecutor';
 import { collectLifeCrashPreventions } from '../../../engine/lifeCrashGate';
 import { collectGrantedFromUnderSigni, collectContinuousAbilitiesRemovedSigni } from '../../../engine/effectEngine';
 import { getCardNum } from '../../../engine/effectExecutor';
-import { collectSuppressedSigniTriggerNums, collectAbilityRemovedNums, collectGainBlockedSigniNums, collectUnderLrigAutoGrants, type TrigCtx } from '../../../engine/triggerCollect';
+import { collectAutoBlockedSigniNums, collectSuppressedSigniTriggerNums, collectAbilityRemovedNums, collectGainBlockedSigniNums, collectUnderLrigAutoGrants, type TrigCtx } from '../../../engine/triggerCollect';
 import type { BattleStateRow, CardData, PlayerState, TurnPhase } from '../../../types';
 import type { CardEffect } from '../../../types/effects';
 import { generateUUID, InstanceMap } from '../battleUtils';
@@ -34,6 +34,7 @@ export function makeTrigCtx(p: {
     turnPhase: bs.turn_phase, effectsMap: p.effectsMap, cardMap: p.cardMap,
     effectivePowers: p.effectivePowers, genId: generateUUID,
     suppressedSigniTriggerNums: collectSuppressedSigniTriggerNums(bs.host_state, bs.guest_state),
+    autoBlockedSigniNums: collectAutoBlockedSigniNums(bs.host_state, bs.guest_state, bs.active_user_id === bs.host_id, p.cardMap),
     // 🆕2026-12-06（§5.8 `WX05-019`）＝**【常】で【自】能力を失っているシグニも**（正面・凍結・チャーム・ゾーンの付与）。
     //   🔴旧＝`abilities_removed`（一過性）だけ＝`effsOf` を通る68関数のうち48関数が【常】の喪失を見ず、
     //   《ルーブル》の正面のシグニのアタック時の【自】ほかが誘発していた（自前で見ていたのは20関数だけ）。
