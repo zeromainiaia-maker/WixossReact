@@ -47,6 +47,7 @@ import { REMOVAL_TYPES, removalTargetExists } from './cpuArts';
 import { declarationScalingCost, type DeclarationScalingCost } from './cpuDeclarationCost';
 import { cardUseEffects } from './cardUseEffects';
 import { parseGrowCost } from './costs';
+import { listGrowCandidates } from './growLogic';
 import { autoConditionWeight, unmetAutoValue, type AutoCondEnv } from './cpuAutoCondition';
 import { isEichiGated, withAttackPhaseEichi } from './cpuEichi';
 import { clearTurnEndScopedState } from './turnScopedState';
@@ -1486,6 +1487,22 @@ function craftUseGains(
 }
 
 /**
+ * 🆕2027-01-02＝**次にグロウするルリグの【出】を発動したときの得**（グロウ先が無い・【出】が無ければ null）。
+ * 解決しきれない【出】は 0＝「止める理由は無い」と数える。
+ */
+function nextGrowOnPlayGain(cpu: PlayerState, opp: PlayerState, lctx: LookaheadCtx): number | null {
+  const effectsMap = { get: (id: string) => [...lctx.effectsOf(id)] } as unknown as Map<string, CardEffect[]>;
+  const growCostOf = (cost: string) => parseGrowCost(cost).reduce((n, x) => n + x.count, 0);
+  const next = listGrowCandidates({ my: cpu, cardMap: lctx.cardMap, effectsMap })
+    .find(c => growCostOf(c.GrowCost) <= cpu.energy.length);
+  const id = next && cpu.lrig_deck.find(x => cardOf(lctx.cardMap, x)?.CardNum === next.CardNum);
+  if (!next || !id) return null;
+  const grown: PlayerState = { ...cpu, energy: cpu.energy.slice(growCostOf(next.GrowCost)), lrig_deck: cpu.lrig_deck.filter(x => x !== id), field: { ...cpu.field, lrig: [...cpu.field.lrig, id] } };
+  const own = lctx.effectsOf(id).filter(e => e.effectType === 'AUTO' && e.timing?.includes('ON_PLAY') && (e.triggerScope ?? 'self') === 'self');
+  return own.length === 0 ? null : own.reduce((sum, e) => sum + (scoreEffectGain(e, id, grown, opp, lctx) ?? 0), 0);
+}
+
+/**
  * 🆕2026-10-26＝**任意のコスト（「《白》を支払ってもよい」）を、払った盤面と断った盤面で比べる**（`optionalCostLookahead`）。
  * 🔴なぜ要るか（`scripts/cpuSimDrift.ts`）＝従来は払えるなら必ず払う＝《羅星姫　ペルセデス》の【出】《白》を
  *   **チアゾーンが埋まっていて何も起きないのに払っていた**（エナ1枚の損）。
@@ -1520,6 +1537,12 @@ export function pickCpuOptionalCostByLookahead(pending: PendingInteractionDef, p
     const pay = runToDone(first, hidden, lctx, undefined, 1);
     const dec = runToDone(resumeChoose(decline.id, pending, hidden), hidden, lctx, undefined, 1);
     if (!pay || !dec) return null;
+    // 🔴2027-01-02＝「このターン、センタールリグの【出】能力は発動しない」は盤面が変わらず同点＝いつも使い、得になる【出】まで止めていた
+    //   （《花咲乱　遊月・参》→《遊月・四篝》）。次のグロウ先の【出】が損になるときだけ使う。
+    if ((lctx.policy ?? DEFAULT_CPU_POLICY).growOnPlayAware > 0 && pay.cpu.suppress_center_on_play && !dec.cpu.suppress_center_on_play) {
+      const gain = nextGrowOnPlayGain(dec.cpu, dec.opp, lctx);
+      if (gain !== null) return gain >= 0 ? decline.id : null;
+    }
     // 🆕2026-12-19（報告 9787360a）＝続きを浅く探索した点で比べる（`extend`・メインフェイズだけ渡る）。
     const score = (b: { cpu: PlayerState; opp: PlayerState }) => lctx.extend?.(b.cpu, b.opp) ?? evaluateBoard(b.cpu, b.opp, lctx);
     // 🆕2026-12-27（報告 2399a90a）＝払って得るコインは、使い道のある分だけ高く見る（`coinGainValue`）。

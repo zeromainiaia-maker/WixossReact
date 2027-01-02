@@ -1161,6 +1161,18 @@ export function makeBoardDiffCollector(deps: BoardDiffDeps): BoardDiffCollector 
           }
         }
       }
+      // 🔴2027-01-02（公式FAQ `WXEX1-20`③）＝**効果でルリグデッキからセンターの上に置いたルリグ**（「このルリグの上に置く」）も【出】が発動する。
+      //   旧＝シグニとキーの分しか無く、グロウ（`performGrow`）も通らないので、1度も発動しなかった。
+      if (meta.collectPlacedSelfOnPlay) {
+        for (const [isHostSide, before] of [[true, beforeHost], [false, beforeGuest]] as const) {
+          const mine = isHostSide ? h : g, other = isHostSide ? g : h;
+          const top = mine.field.lrig.at(-1);
+          if (!top || before.field.lrig.includes(top) || !before.lrig_deck.includes(top)) continue;
+          const r = pureCollectPlacedSelfOnPlayTriggers(mkTrigCtx(), top, mine, other, isHostSide ? bs.host_id : bs.guest_id,
+            { placedByEffect: true, sourceIsSigni: false, suppressOnPlay: mine.suppress_center_on_play === true });
+          entries.push(...r.entries); useHost(r.usedHostIds); useGuest(r.usedGuestIds);
+        }
+      }
       for (const bloomedNum of hostBloomedSE) {
         const bl = collectBloomTriggers(bloomedNum, h, g, bs.host_id);
         entries.push(...bl.entries); useHost(bl.usedHostIds); useGuest(bl.usedGuestIds);

@@ -59,7 +59,9 @@ const used = new Set<string>();
 for (const d of source) for (const n of [...d.main_deck, ...d.lrig_deck]) { const b = body(n); if (b) used.add(b.CardNum); }
 /** 対象のフォーマット（2027-01-02 ユーザー指示＝レガシーとキーだけ）。 */
 const FORMATS = new Set(arg('--formats', 'legacy,key').split(','));
-const unusedAll = cards.filter(c => [...FORMATS].some(f => FORMAT_POOLS[f as DeckFormat].some(p => pools(c)[p])) && !/-TK/.test(c.CardNum) && !notImpl.has(c.CardNum) && !used.has(c.CardNum));
+/** `--formats keylegacy`＝キー＋レガシーでだけ使える札（`WXEX`）。骨組みはキー・レガシーのデッキも使い、キー＋レガシーのデッキにする。 */
+const KL = FORMATS.has('keylegacy');
+const unusedAll = cards.filter(c => !(KL && (pools(c).key || pools(c).legacy)) && [...FORMATS].some(f => FORMAT_POOLS[f as DeckFormat].some(p => pools(c)[p])) && !/-TK/.test(c.CardNum) && !notImpl.has(c.CardNum) && !used.has(c.CardNum));
 const done = new Set(arg('--done', '').split(',').filter(Boolean).flatMap(f => fs.readFileSync(f, 'utf-8').split(/\s+/).filter(Boolean)));
 const left = new Set(unusedAll.filter(c => !done.has(c.CardNum)).map(c => c.CardNum));
 const wanted = (c: CardData) => left.has(c.CardNum);
@@ -79,11 +81,12 @@ const templates: Tpl[] = source.flatMap(row => {
   const main = row.main_deck.map(body), lrig = row.lrig_deck.map(body), center = body(row.center_lrig);
   if (main.length !== 40 || main.some(c => !c) || lrig.some(c => !c) || !center) return [];
   const M = main as CardData[], L = lrig as CardData[];
-  const fmt = effectiveDeckFormat({ format: row.deck_format ?? undefined, mainDeck: row.main_deck, lrigDeck: row.lrig_deck } as never, all as never, vi as never);
+  const own = effectiveDeckFormat({ format: row.deck_format ?? undefined, mainDeck: row.main_deck, lrigDeck: row.lrig_deck } as never, all as never, vi as never);
   const n = new Map<string, number>(); for (const c of M) if (c.Guard !== '1') for (const k of classesOf(c)) n.set(k, (n.get(k) ?? 0) + 1);
+  const fmt: DeckFormat = KL && (own === 'key' || own === 'legacy') ? 'keylegacy' : own;
   if (!FORMATS.has(fmt)) return [];
   const themes = new Set([...n].filter(x => x[1] >= 8).map(x => x[0]));
-  for (const t of split(center.CardClass)) for (const k of guide.get(`${fmt}|${t}`) ?? []) themes.add(k);
+  for (const t of split(center.CardClass)) for (const g of fmt === 'keylegacy' ? ['key', 'legacy'] : [fmt]) for (const k of guide.get(`${g}|${t}`) ?? []) themes.add(k);
   const cn = new Map<string, number>(); for (const c of M) for (const k of colorsOf(c)) cn.set(k, (cn.get(k) ?? 0) + 1);
   const ownLrigs = L.filter(c => c.Type === 'ルリグ' && sharesLrigType(c, center)), rig = L.filter(c => /ルリグ$/.test(c.Type));
   const teams = new Set(rig.map(c => c.Team ?? '-'));

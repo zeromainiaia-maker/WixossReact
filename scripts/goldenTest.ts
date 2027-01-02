@@ -118916,6 +118916,26 @@ asyncTest('2027-01-02 《ゲット・ゲート》＝支払ったエナの色の�
   eq((await run(['白', '白', '赤'])).A.hand.length, 2, '🔴同じ色は1種類と数える');
 });
 
+asyncTest('2027-01-03 WXEX1-20：ルリグデッキから上に置いたルリグの【出】が発動する（公式FAQ③）', async () => {
+  const sc = createBoardScene([...cardMap.values()], n => effectsMap.get(n));
+  const fired = (r: { logs: string[] }) => r.logs.filter(l => l.includes('創世の巫女　マユ の【出】効果')).length;
+  const put = await sc.scene({ lrig: ['WXEX1-20'], lrigDeck: ['WX05-001'] }, {}, [{ push: 'WXEX1-20-E2' }, { steps: 3 }]);
+  eq(sc.name(put.A.field.lrig.at(-1)!), '創世の巫女　マユ', '（前提）上に置いた');
+  eq(fired(put), 1, '🔴【出】の回数＝' + put.logs.join(' / '));
+  // 「センタールリグの【出】能力は発動しない」ターンは出ない
+  const off = await sc.scene({ lrig: ['WXEX1-20'], lrigDeck: ['WX05-001'], state: { suppress_center_on_play: true } }, {}, [{ push: 'WXEX1-20-E2' }, { steps: 3 }]);
+  eq(fired(off), 0, '🔴止めているのに発動した');
+});
+
+asyncTest('2027-01-03 CPU：得になる【出】を《花咲乱　遊月・参》で止めない', async () => {
+  const sc = createBoardScene([...cardMap.values()], n => effectsMap.get(n));
+  const used = async (next: string, policy: string) => (await sc.scene(
+    { lrig: ['WX12-011'], lrigDeck: [next], energy: Array(7).fill(sc.plain(1)) }, { energy: ['WD01-013', 'WD02-013', 'WD03-013'] },
+    [{ push: 'WX12-011-E1' }], { policy: CPU_POLICIES[policy as keyof typeof CPU_POLICIES] })).A.suppress_center_on_play === true;
+  ok(!await used('WXEX1-07', 'default'), '🔴《遊月・四篝》の【出】（相手のエナをトラッシュ）を止めた');
+  ok(await used('WXEX1-07', 'legacy-v1129'), '（反転確認）旧い判断では止めていた');
+});
+
 asyncTest('2027-01-02 ログ：開発用の語を出さない・付与する相手がいない耐性・同じ札の公開を2回書かない', async () => {
   const sc = createBoardScene([...cardMap.values()], n => effectsMap.get(n));
   const L3 = sc.plain(3), L1 = sc.plain(1);
