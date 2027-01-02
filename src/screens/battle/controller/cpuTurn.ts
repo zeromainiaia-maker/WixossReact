@@ -88,6 +88,7 @@ import {pickCpuKeyPiece, type CpuKeyPieceChoice} from '../cpuKeyPiece';
 import {pickCpuMainSpell, type CpuSpellChoice} from '../cpuSpell';
 import {plannedRemoveZone, searchCpuMove, type CpuSearchOpts, type CpuSearchResult} from '../cpuSearch';
 import {pickCpuOffensiveAssistGrow, pickCpuResponseAssistGrow} from '../cpuAssistGrow';
+import { pickCpuResponseResona } from '../cpuResonaResponse';
 import {cardLimitCost} from '../../../engine/signiLimitCost';
 import {type CpuMove, type CpuMoveCtx, cpuChargeDeployInfo, cpuMoveUnsearchable, cpuArtsInput, cpuDeployBudget, cpuHandSigniLevel, cpuDeployPlaceable, cpuDeployZoneOpen, cpuFieldSigniCap, cpuHandSignis, cpuKeyPieceInput, cpuLrigActivatedInput, cpuCutinInput, cpuOffFieldInput, cpuPlanDeployRoom, cpuPlanMoveStep, cpuPaySigniCostEnergy, cpuSigniActivatedInput, cpuSpellInput, cpuSummonBudget, listCpuGrows, listCpuMoves, listCpuResonas, listCpuRises} from '../cpuMoves';
 import {assistLrigAttackableSlots} from '../assistLrigAttack';
@@ -329,10 +330,10 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
     return marked;
   };
   /** CPU の召喚文脈（人間の `handleSummonSigni` が memo 値で渡すものを、CPU の盤面から同じ式で作る）。 */
-  const cpuSummonCtx = (s: PlayerState): SummonActorCtx => ({
-    ...cpuSummonBudget(cpuMoveCtx(s), s),
-    actor: s, opponent: huSt, actorId: CPU_PLAYER_ID, actorKey: 'guest_state', isActorTurn: true,
-    costOnPlay: 'skip',
+  const cpuSummonCtx = (s: PlayerState, isActorTurn = true): SummonActorCtx => ({
+    ...cpuSummonBudget(cpuMoveCtx(s), s, isActorTurn),
+    actor: s, opponent: huSt, actorId: CPU_PLAYER_ID, actorKey: 'guest_state', isActorTurn,
+    costOnPlay: cpuPolicy.onPlayCostPay > 0 ? 'wrap' : 'skip',
   });
   // 🆕§5.7 `S-15`＝候補の列挙は `cpuMoves.ts`（探索と本番で同じ道）。ここは「選んで実行する」だけ。
   const cpuMoveCtx = (actorState: PlayerState): CpuMoveCtx => ({
@@ -379,7 +380,7 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
       : listCpuResonas(cpuMoveCtx(actorState))[0]);
     if (!m) return false;
     d.observeChoice?.(m);
-    const sc = cpuSummonCtx(actorState);
+    const sc = cpuSummonCtx(actorState, m.phase !== 'ATTACK_ARTS_OP');
     appendBattleLogs([`[CPU] レゾナ: ${m.card.CardName}（ゾーン${m.zone + 1}）`]);
     await performSummonSigni(-1, m.zone, { candidate: m.candidate, selection: m.selection }, undefined, { ...sc, actor: await cpuMarkUsed(actorState, m.card.CardNum) });
     return true;
@@ -847,7 +848,7 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
       case 'spell': return tryCpuMainSpell(actorState, move.choice);
       case 'assistGrow': return tryCpuAssistGrow(actorState, phase, move);
       case 'piece': return tryCpuKeyPiece(actorState, phase, move.choice);
-      case 'resona': return phase === 'MAIN' ? tryCpuResona(actorState, move) : false;
+      case 'resona': return tryCpuResona(actorState, move);
       case 'rise': return phase === 'MAIN' ? tryCpuRise(actorState, move) : false;
       case 'remove': {
         // 🆕2026-10-25＝リムーブ（人間と同じ `performRemove`）。再入した探索が空いたゾーン／リミットへ出す札を選ぶ。
@@ -985,6 +986,9 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
   if (bs.turn_phase === 'ATTACK_ARTS_OP' && !isCpuTurnNow) {
     // ── §8／§6.4 O-1 (a): CPU が人間のアタックフェイズに応答アーツで守る ──────────
     d.observeDefense?.({ ctx: cpuMoveCtx(cpuSt) });
+    // 🆕2027-01-02（`O-631`）＝《アタックフェイズアイコン》の出現条件を持つレゾナで守る（どのアーツより効くときは先に出す）。
+    const resonaOP = pickCpuResponseResona(cpuMoveCtx(cpuSt));
+    if (resonaOP && await tryCpuResona(cpuSt, resonaOP)) return;
     if (await tryCpuUseArts(cpuSt, 'ATTACK_ARTS_OP', pickCpuResponseArts)) return;
     // 🆕2026-09-26 `S-37`＝「守り」と書いたアシストルリグを相手のアタックフェイズにグロウする。
     if (await tryCpuAssistGrow(cpuSt, 'ATTACK_ARTS_OP')) return;
@@ -1719,12 +1723,16 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
     if (winMove && await doCpuSearchedMove(cpuSt, winMove, 'ATTACK_ARTS')) return;
     const aaSearchOn = cpuPolicy.attackArtsSearch > 0 && cpuPolicy.searchWidth > 0 && cpuPolicy.searchDepth > 0;
     if (aaSearchOn) {
-      const aaMoves = (m: CpuMove) => m.kind === 'activate' || m.kind === 'lrigActivate' || m.kind === 'offFieldActivate' || m.kind === 'keyActivate';
+      const aaMoves = (m: CpuMove) => m.kind === 'activate' || m.kind === 'lrigActivate' || m.kind === 'offFieldActivate' || m.kind === 'keyActivate' || m.kind === 'resona';
       const searchedAA = searchCpuMove(cpuMoveCtx(cpuSt), 'ATTACK_ARTS', {
         width: cpuPolicy.searchWidth, depth: cpuPolicy.searchDepth, pendingSpell: false, only: aaMoves,
       });
       d.observeSearchResult?.({ phase: 'ATTACK_ARTS', result: searchedAA, ctx: cpuMoveCtx(cpuSt) });
       if (searchedAA.move && await doCpuSearchedMove(cpuSt, searchedAA.move, 'ATTACK_ARTS')) return;
+    }
+    if (!aaSearchOn) {
+      const resonaAA = listCpuResonas(cpuMoveCtx(cpuSt), 'ATTACK_ARTS')[0];
+      if (resonaAA && await tryCpuResona(cpuSt, resonaAA)) return;
     }
     if (await tryCpuUseArts(cpuSt, 'ATTACK_ARTS', pickCpuOffensiveArts)) return;
     // 🆕§5.6 `C-7`＝Timing が「アタックフェイズ」のピース（MAIN で使えなかった札）。

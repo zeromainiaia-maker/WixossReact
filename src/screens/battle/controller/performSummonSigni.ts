@@ -36,8 +36,8 @@ export interface SummonActorCtx {
   lrigLevel: number; lrigLimit: number; fieldSigniTotal: number;
   /** 「無色のカードを場に出せない」（`PLAY_COLORLESS`）。 */
   playColorlessBlocked: boolean;
-  /** コスト付き任意【出】＝人間はモーダルで問う／CPU は発動しない。 */
-  costOnPlay: 'modal' | 'skip';
+  /** コスト付き任意【出】＝人間はモーダルで問う（`modal`）／CPU は「払いますか？」の選択に包んで積む（`wrap`＝通常召喚・グロウと同じ）／`skip`＝発動しない。 */
+  costOnPlay: 'modal' | 'wrap' | 'skip';
   /** 🆕召喚モーダルを閉じる（画面のみ）。 */
   closeSummonModals?: () => void;
   /** 🆕コスト付き【出】の確認モーダルを開く（画面のみ・`costOnPlay:'modal'` のときだけ呼ばれる）。 */
@@ -372,7 +372,16 @@ export const performSummonSigni = async (
     }
 
     // コスト付き【出】効果があればモーダルで確認（DBはモーダル確定後に保存。複数あれば1効果ずつ連鎖）
-    // ⚠CPU（`costOnPlay:'skip'`）にモーダルは出せない＝コスト付き任意【出】は発動しない（CPU の既存方針）。
+    // 🔴2027-01-02＝CPU がレゾナ・ライズで出したシグニの「コスト付き任意【出】」を全部捨てていた（手札からの召喚は 2026-10-20 に直した）。
+    //   ⚠軽減を二重に引かないよう、包むのは焼き込む前の効果（`wrapOptionalOnPlay` が同じ軽減を引く）。
+    if (sc.costOnPlay === 'wrap') {
+      for (const { effectId } of ownCostOnPlay) {
+        const wrappedCost = wrapOptionalOnPlay(ownEffects.find(e => e.effectId === effectId)!, {
+          my: placed, op, cardMap: ctx.cardMap, sourceCardNum: cardNum, turnPhase: ctx.bs.turn_phase ?? 'MAIN', effectivePowers: ctx.effectivePowers,
+        });
+        if (wrappedCost) ownEntries.push({ id: generateUUID(), playerId: sc.actorId, cardNum, effectId, label: `${cardName} の任意【出】効果`, effect: wrappedCost });
+      }
+    }
     if (ownCostOnPlay.length > 0 && sc.costOnPlay === 'modal') {
       sc.openOnPlayCost?.({
         cardNum,

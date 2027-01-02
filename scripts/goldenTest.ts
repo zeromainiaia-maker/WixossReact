@@ -118811,6 +118811,34 @@ asyncTest('サーバント　#のライフバースト: CPU もトラッシュ�
   ok(none.logs.some(l => l.includes('トラッシュに対象にできるシグニが無いため')), `無いときの理由: ${none.logs.at(-1)}`);
 });
 
+asyncTest('2027-01-02 O-631 CPU：出現条件が《アタックフェイズアイコン》だけのレゾナを自分・相手のアーツステップで出す／レゾナのコスト付き任意【出】を捨てない', async () => {
+  const sc = createBoardScene([...cardMap.values()], n => effectsMap.get(n));
+  const AIYAI = 'WX10-003', SPRIDE = 'WX10-020', YUGU = ['WX11-045', 'WX11-076', 'WX10-080', 'WX11-079'];
+  const spride = (s: PlayerState) => sc.tops(s).includes(SPRIDE);
+  // ① CPU（A）のターンのアーツステップ＝空いたゾーンに出し、【出】《緑×0》でエナから1枚手札へ。
+  const own = await sc.scene(
+    { lrig: [AIYAI], lrigDeck: [SPRIDE], energy: YUGU, signi: [null, null, null] }, { signi: [null, null, null] },
+    [{ steps: 6 }], { phase: 'ATTACK_ARTS' });
+  ok(own.logs.some(l => l.includes('レゾナ: 緑参ノ遊　スプライド')), '🔴自分のアーツステップでスプライドを出さない');
+  ok(own.logs.some(l => l.includes('スプライド の任意【出】効果')), '🔴レゾナのコスト付き任意【出】を捨てた');
+  ok(own.A.hand.length >= 1, '🔴【出】でエナから手札に加えていない');
+  // ② 相手のターンのアーツステップ＝正面が空いていれば壁に出す。正面が全部埋まっていて実害が無ければ出さない。
+  const big = sc.plain(3);
+  const lrigD = await sc.scene(
+    { signi: [big, null, null] }, { lrig: [AIYAI], lrigDeck: [SPRIDE], energy: YUGU, signi: [null, null, null] },
+    [{ steps: 4 }], { phase: 'ATTACK_ARTS_OP' });
+  ok(lrigD.logs.some(l => l.includes('レゾナ: 緑参ノ遊　スプライド（ゾーン3）')), `🔴相手のアーツステップで、攻撃してくるシグニの正面に出さない（${lrigD.logs.filter(l => l.includes('レゾナ')).join()}）`);
+  const safe = await sc.scene(
+    { signi: [null, null, null] }, { lrig: [AIYAI], lrigDeck: [SPRIDE], energy: YUGU, signi: [null, null, null] },
+    [{ steps: 4 }], { phase: 'ATTACK_ARTS_OP' });
+  ok(!safe.logs.some(l => l.includes('レゾナ: 緑参ノ遊')), '🔴攻撃してくるシグニがいないのにレゾナを出した');
+  // ③ メインフェイズには出せない（出現条件の時期）。
+  const main = await sc.scene(
+    { lrig: [AIYAI], lrigDeck: [SPRIDE], energy: YUGU, signi: [null, null, null] }, { signi: [null, null, null] },
+    [{ steps: 1 }], { phase: 'MAIN' });
+  ok(!spride(main.A), '🔴メインフェイズにスプライドを出した');
+});
+
 void (async () => {
 for (const t of asyncTestQueue) {
   const t0 = performance.now(), failsBefore = fails.length;

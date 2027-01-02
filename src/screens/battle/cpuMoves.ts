@@ -117,6 +117,9 @@ export interface CpuMoveCtx {
 }
 
 /** CPU の1手。探索（`S-16`）はこれを適用して次の盤面を作る。 */
+/** レゾナを出す窓（自分のメイン／自分のアーツステップ／相手のアーツステップ）。 */
+export type CpuResonaPhase = 'MAIN' | 'ATTACK_ARTS' | 'ATTACK_ARTS_OP';
+
 export type CpuMove =
   /**
    * エナチャージ。🆕§5.7 `S-28`（2026-09-21）＝**場のシグニからも置ける**（人間は前から出来た）。
@@ -130,7 +133,7 @@ export type CpuMove =
   /** 🆕2026-10-25＝リムーブ（メインフェイズに自分のシグニを場からトラッシュへ＝ルール処理）。ポリシー `removeMoves` が 1 のときだけ列挙する。 */
   | { kind: 'remove'; zone: number; id: string }
   | { kind: 'assistGrow'; card: CardData; side: 'l' | 'r'; costIndices: Set<number>; pool: EnergyPayEntry[] }
-  | { kind: 'resona'; card: CardData; candidate: ResonaSummonCandidate; selection: ResonaPaymentSelection; zone: number }
+  | { kind: 'resona'; card: CardData; candidate: ResonaSummonCandidate; selection: ResonaPaymentSelection; zone: number; phase: CpuResonaPhase }
   | { kind: 'rise'; card: CardData; handIndex: number; zone: number; selection: RiseSelection }
   | { kind: 'piece'; choice: CpuKeyPieceChoice; pool: EnergyPayEntry[] }
   // ⚠`pool` は支払いの内訳（`costIndices`）を実際のエナへ写すのに要る（`S-16` の `applyCpuMoveSim`）＝
@@ -524,22 +527,28 @@ export function listCpuAssistGrows(
 }
 
 /** CPU の召喚文脈の材料（人間の `handleSummonSigni` が memo 値で渡すものを、CPU の盤面から同じ式で作る）。 */
-export function cpuSummonBudget(ctx: CpuMoveCtx, s: PlayerState) {
+export function cpuSummonBudget(ctx: CpuMoveCtx, s: PlayerState, isActorTurn = true) {
   const centerCard = cardOf(ctx.cardMap, s.field.lrig.at(-1) ?? '');
   const fieldTotal = fieldLimitCost(s, ctx.cardMap);
-  const blockedSelf = calcContinuousBlockedActions(s, ctx.opponent, true, ctx.effectsMap, ctx.cardMap).forSelf;
+  const blockedSelf = calcContinuousBlockedActions(s, ctx.opponent, isActorTurn, ctx.effectsMap, ctx.cardMap).forSelf;
   return {
     lrigLevel: parseInt(centerCard?.Level ?? '0') || 0,
-    lrigLimit: computeEffectiveLrigLimit(s, ctx.opponent, ctx.cardMap, ctx.effectsMap, true),
+    lrigLimit: computeEffectiveLrigLimit(s, ctx.opponent, ctx.cardMap, ctx.effectsMap, isActorTurn),
     fieldSigniTotal: fieldTotal,
     playColorlessBlocked: (s.blocked_actions ?? []).includes('PLAY_COLORLESS') || blockedSelf.has('PLAY_COLORLESS'),
   };
 }
 
-/** いま出せるレゾナを全部（ルリグデッキ順）。⚠スペル解決待ち（`pending_spell`）は `listCpuMoves` 側で見る。 */
-export function listCpuResonas(ctx: CpuMoveCtx): Extract<CpuMove, { kind: 'resona' }>[] {
+/**
+ * いま出せるレゾナを全部（ルリグデッキ順）。⚠スペル解決待ち（`pending_spell`）は `listCpuMoves` 側で見る。
+ * 🆕2027-01-02（`O-631`）＝**アタックフェイズの窓**（自分／相手のアーツステップ）でも出せる＝人間の `cardActions.ts` と同じ出現条件の時期。
+ *   🔴旧＝`MAIN` 固定＝《アタックフェイズアイコン》だけのレゾナ（スプライド・プルートほか5枚）を CPU は一度も出せなかった。
+ *   アタックフェイズでは**どの正面に立てるか**で得が変わる＝空いているゾーンを全部候補にする（選ぶのは先読み）。
+ */
+export function listCpuResonas(ctx: CpuMoveCtx, phase: CpuResonaPhase = 'MAIN'): Extract<CpuMove, { kind: 'resona' }>[] {
   const s = ctx.actor;
-  const sc = cpuSummonBudget(ctx, s);
+  const isActorTurn = phase !== 'ATTACK_ARTS_OP';
+  const sc = cpuSummonBudget(ctx, s, isActorTurn);
   const centerClass = centerClassOf(ctx, s);
   const out: Extract<CpuMove, { kind: 'resona' }>[] = [];
   for (const id of s.lrig_deck) {
@@ -547,7 +556,7 @@ export function listCpuResonas(ctx: CpuMoveCtx): Extract<CpuMove, { kind: 'reson
     if (!card || !isResonaType(card.Type) || usedThisTurn(s, card.CardNum)) continue;
     // 限定条件＝人間のルリグデッキのカードアクションと同じ（レゾナは無視の宣言を見ない）。
     if (!meetsRestriction(card.Restriction, centerClass, false)) continue;
-    const candidate = getResonaSummonCandidate(id, s, ctx.cardMap, ctx.effectsMap, 'MAIN');
+    const candidate = getResonaSummonCandidate(id, s, ctx.cardMap, ctx.effectsMap, phase === 'MAIN' ? 'MAIN' : 'ATTACK');
     if (!candidate) continue;
     const level = parseInt(card.Level ?? '0', 10) || 0;
     if (level > sc.lrigLevel) continue;
@@ -556,10 +565,9 @@ export function listCpuResonas(ctx: CpuMoveCtx): Extract<CpuMove, { kind: 'reson
     if (sc.fieldSigniTotal - paidFieldLevels(s, selection, ctx.cardMap) + signiLimitCost(card, level) > sc.lrigLimit) continue;
     // 支払いで空くゾーンを優先し、置けない理由があれば別の空きゾーンへ。
     const paidFieldCount = (selection.items ?? []).filter(i => i.zone === 'field' && i.index < 3).length;
-    const zone = [pickCpuResonaZone(s, selection), ...[0, 1, 2].filter(z => !(s.field.signi[z] ?? []).length)]
-      .find((z): z is number => z !== null && !summonZoneBlock({ my: s, op: ctx.opponent, cardNum: id, zoneIndex: z, cardMap: ctx.cardMap, effectsMap: ctx.effectsMap, isActorTurn: true, paidFieldCount }));
-    if (zone === undefined) continue;
-    out.push({ kind: 'resona', card, candidate, selection, zone });
+    const zones = [...new Set([pickCpuResonaZone(s, selection), ...[0, 1, 2].filter(z => !(s.field.signi[z] ?? []).length)])]
+      .filter((z): z is number => z !== null && !summonZoneBlock({ my: s, op: ctx.opponent, cardNum: id, zoneIndex: z, cardMap: ctx.cardMap, effectsMap: ctx.effectsMap, isActorTurn, paidFieldCount }));
+    for (const zone of phase === 'MAIN' ? zones.slice(0, 1) : zones) out.push({ kind: 'resona', card, candidate, selection, zone, phase });
   }
   return out;
 }
@@ -869,6 +877,7 @@ export function listCpuMoves(ctx: CpuMoveCtx, phase: TurnPhase, opts: { pendingS
       ...listCpuArts(artsIn, true).map(choice => ({ kind: 'arts' as const, choice, pool: artsIn.payer.energyPayPool, turnPhase: 'ATTACK_ARTS' as TurnPhase })),
       ...(opts.pendingSpell ? [] : listCpuKeyPieces(pieceIn).map(choice => ({ kind: 'piece' as const, choice, pool: pieceIn.payer.energyPayPool }))),
       ...listCpuActivateMoves(ctx, 'ATTACK_ARTS'),
+      ...(opts.pendingSpell ? [] : listCpuResonas(ctx, 'ATTACK_ARTS')),
     ];
   }
   return [];
@@ -879,7 +888,7 @@ export const CPU_MOVE_PRIORITY: Readonly<Partial<Record<TurnPhase, readonly CpuM
   ENERGY: ['energy'],
   GROW: ['grow'],
   MAIN: ['deploy', 'remove', 'assistGrow', 'resona', 'rise', 'piece', 'activate', 'lrigActivate', 'keyActivate', 'offFieldActivate', 'arts', 'spell'],
-  ATTACK_ARTS: ['arts', 'piece', 'activate', 'lrigActivate', 'keyActivate', 'offFieldActivate'],
+  ATTACK_ARTS: ['arts', 'piece', 'activate', 'lrigActivate', 'keyActivate', 'offFieldActivate', 'resona'],
   ATTACK_SIGNI: ['signiAttack'],
   ATTACK_LRIG: ['lrigAttack'],
 };
@@ -1737,11 +1746,11 @@ function applyCpuMoveOnly(ctx: CpuMoveCtx, move: CpuMove): CpuSimBoard | null {
       let opp = opponent;
       const placed = move.candidate.cardNum;
       for (const e of cpuOnPlayEffectsOf(placed, cpu, opp, ctx.lookahead)) {
-        const after = simulateEffect(e, placed, cpu, opp, lctxOf('MAIN'));
+        const after = simulateEffect(e, placed, cpu, opp, lctxOf(move.phase));
         if (!after) continue;
         cpu = after.cpu; opp = after.opp;
       }
-      return simPaidOnPlay(placed, cpu, opp, lctxOf('MAIN'));
+      return simPaidOnPlay(placed, cpu, opp, lctxOf(move.phase));
     }
     // 🆕2026-12-25（CP-25）＝**【出】を持つキー**は探索に入る＝相手の場を空にする前に出すか・除去を温存するかを比べる。
     //   🔴ピースと、【出】の無いキー（置いたときの得を盤面の点数で測れない）は扱わない＝従来の経路が使う。
