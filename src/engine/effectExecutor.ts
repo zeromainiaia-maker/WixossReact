@@ -15604,17 +15604,21 @@ function refreshPlayerIfDeckEmpty(
   cardMap: Map<string, import('../types').CardData>,
 ): { state: PlayerState; refreshed: boolean } {
   if (st.deck.length > 0 || st.trash.length === 0) return { state: st, refreshed: false };
-  const preventLifeToTrash = fieldSigniStacks(st).some(stack => {
+  return {
+    state: applyRefreshState(st, refreshLifePrevented(st, cardMap)),
+    refreshed: true,
+  };
+}
+
+/** 場の【常】で「ライフクロスがリフレッシュによってトラッシュに移動しない」か（`WXDi-P00-041`）。 */
+export function refreshLifePrevented(st: PlayerState, cardMap: Map<string, import('../types').CardData>): boolean {
+  return fieldSigniStacks(st).some(stack => {
     const top = stack?.at(-1);
     return !!top && (cardMap.get(top)?.effects ?? []).some(e =>
       e.effectType === 'CONTINUOUS'
       && e.action?.type === 'STUB'
       && (e.action as import('../types/effects').StubAction).id === 'PREVENT_LIFE_REFRESH_TRASH');
   });
-  return {
-    state: applyRefreshState(st, preventLifeToTrash),
-    refreshed: true,
-  };
 }
 
 /** 効果解決完了時（result.done）の後始末のうち、傀儡の離場回収だけ（WDK17-007）。 */

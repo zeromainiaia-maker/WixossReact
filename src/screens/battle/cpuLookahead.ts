@@ -9,14 +9,17 @@ import type { CardEffect } from '../../types/effects';
 import {
   executeEffect, resumeAllocatePower, resumeChoose, resumeLookAndReorder, resumeOpponentPayOptional, resumeOptionalCost,
   resumeRearrangeSigni, resumeRevealCards, resumeSearch, resumeSelectSigniZone, resumeSelectTarget, resumeSelectTargetPreview, resumeSelectVirusZone,
-  resumeSelectZone, type ExecCtx,
+  resumeSelectZone, applyRefreshOnDone, refreshLifePrevented, type ExecCtx,
 } from '../../engine/effectExecutor';
+import { consumeOnceDelayedTriggers } from '../../screens/battle/delayedTrigger';
+import { refreshCostsLife } from '../../engine/refresh';
+import { refreshForcesTurnEnd } from './refreshTurnEnd';
 import type { ExecResult } from '../../engine/execUtils';
 import { banishDestination, cardOf, matchesFilter, removeFromField, satisfiesSelectionConstraint } from '../../engine/execUtils';
 import { grantedEffectsOf, lrigStoreEffects } from '../../engine/grantedStore';
 import { crossSlotScore } from './cpuCrossSlot';
 import { calcFieldPowers, isBattleBanishImmune, calcContinuousBlockedActions, checkActiveCondition, collectCrossGroups, collectCrossStates, collectHandGuardIconClasses, collectHandLimits, filterIconGated } from '../../engine/effectEngine';
-import { collectPlacedSelfOnPlayTriggers, collectZoneMovedTriggers, onPlayOriginMatches } from '../../engine/triggerCollect';
+import { collectPlacedSelfOnPlayTriggers, collectRefreshTriggers, collectZoneMovedTriggers, onPlayOriginMatches } from '../../engine/triggerCollect';
 import { currentRng, mulberry32, setRng, shuffle } from '../../engine/rng';
 import { effectProtectionCtxFields, effectProtectionMaterials } from './controller/effectProtectionCtx';
 import { makeFillDeployCaps } from './controller/execCtxDeps';
@@ -651,8 +654,11 @@ export function evaluateBoard(cpu0: PlayerState, opp0: PlayerState, ctx0: Lookah
   const keywordLanes = cpuLanes && oppLanes
     ? (keywordCrashes(cpuLanes, cpu, opp, cpuActive) - keywordCrashes(oppLanes, opp, cpu, !cpuActive)) * crashKw : 0;
   // 🆕2026-12-19＝このターンにアタックフェイズが無いなら「このターンに殴れる」点は無い（`noAttackPhase`）。
-  const noAttack = cpuActive && ctx.noAttackPhase === true;
-  const attackerOpenLanes = noAttack ? 0 : cpuLanes && oppLanes
+  //   🆕2027-01-02＝ターンプレイヤーの2回目のリフレッシュでもターンが終わる（RULES R-28）＝残りのアタックは無い。
+  const refreshAware = (ctx.policy ?? DEFAULT_CPU_POLICY).refreshAware > 0;
+  const noAttack = cpuActive && (ctx.noAttackPhase === true || (refreshAware && refreshForcesTurnEnd(cpu)));
+  const oppTurnOver = !cpuActive && refreshAware && refreshForcesTurnEnd(opp);
+  const attackerOpenLanes = noAttack || oppTurnOver ? 0 : cpuLanes && oppLanes
     ? (cpuActive ? crashesNow(cpuLanes, cpu) : -crashesNow(oppLanes, opp))
     : cpuActive ? attackLanes(cpu, opp) : -attackLanes(opp, cpu);
   /**
@@ -729,7 +735,7 @@ export function evaluateBoard(cpu0: PlayerState, opp0: PlayerState, ctx0: Lookah
   // 🆕2026-12-24（CP-02）＝**守り側の致死**＝相手のアーツステップで、残りのアタックだけで負ける盤面を大きく引く（`defenseLethal`）。
   //   ルリグのアタックは、自分の手札で【ガード】できるなら通らないと数える（自分の手札だけ＝相手の手札は見ない）。
   const defenseLethal = (ctx.policy ?? DEFAULT_CPU_POLICY).defenseLethal;
-  const oppLethal = defenseLethal > 0 && !cpuActive && oppLanes && ctx.turnPhase === 'ATTACK_ARTS_OP' ? (() => {
+  const oppLethal = defenseLethal > 0 && !cpuActive && !oppTurnOver && oppLanes && ctx.turnPhase === 'ATTACK_ARTS_OP' ? (() => {
     const crashes = oppLanes.filter((_, zi) => canAttack(opp, zi)).map(l => l.count);
     // 判定は実戦と同じ `guardableHandIndices`（追加で1枚捨てる・レベル限定の禁止なども見る）。
     const canGuard = ctx.effectsMap ? guardableHandIndices({
@@ -957,6 +963,17 @@ export function evaluateBoard(cpu0: PlayerState, opp0: PlayerState, ctx0: Lookah
     return best * (now && phaseNow ? guardedHalf : (W.nextTurnLoss ?? 0) * 0.5);
   };
   const cheerAttack = pol.cheerAttack > 0 && (cpu.field.cheer || opp.field.cheer) ? (cheerAttackOf(cpu, opp) - cheerAttackOf(opp, cpu)) * pol.cheerAttack : 0;
+  /**
+   * 🆕2027-01-02（CP-08）＝**近づいているリフレッシュでライフを1枚失う見込み**（点数）。
+   *   毎ターン2枚引くので、残り2枚以下なら次のドローで切れる＝`refreshSoonValue`、1ターン遠いごとに0.7倍。
+   *   ⚠自分の山は半分で見る＝同じ重さだと、山6枚で3枚引けるのを断った（報告 7e2d30fa の golden）。実際に切れたときの損は満額で数える。
+   */
+  const refreshLoss = (st: PlayerState, share: number) => {
+    const w = refreshAware ? pol.refreshSoonValue : 0;
+    if (w <= 0 || !refreshCostsLife(st) || refreshLifePrevented(st, ctx.cardMap)) return 0;
+    // 10ターンほど先（山20枚以上）は0点。
+    return Math.round(w * share * W.life * Math.max(0, 0.7 ** Math.max(0, Math.ceil(st.deck.length / 2) - 1) - 0.05));
+  };
   return fieldValue(cpu) - fieldValue(opp)
     + traps + unseen + cheerAttack
     + levelChangeValue(cpu, opp, ctx, signiValue)
@@ -974,6 +991,7 @@ export function evaluateBoard(cpu0: PlayerState, opp0: PlayerState, ctx0: Lookah
     + (wonLanes(cpu, opp) - wonLanes(opp, cpu)) * W.laneWin
     + [0, 1, 2].filter(zi => topOf(opp, zi) !== undefined && isZoneFrozen(opp, zi)).length * W.oppFrozen
     + (cpu.life_cloth.length - opp.life_cloth.length) * W.life
+    + refreshLoss(opp, 1) - refreshLoss(cpu, 0.5)
     + (handCount(cpu, opp, cpuTurnNow) - handCount(opp, cpu, !cpuTurnNow)) * W.hand
     + (energyUnits(cpu.energy.length, pol) - energyUnits(opp.energy.length, pol)) * W.energy
     + zeroPowerEnergy
@@ -1189,7 +1207,12 @@ function runToDone(
     if (!next) return null;
     result = next;
   }
+  // 🆕2027-01-02（CP-08）＝**デッキが0枚になったらリフレッシュ**（ライフ1枚がトラッシュへ）＝実戦と同じ `applyRefreshOnDone`。
+  //   🔴旧＝デッキ0枚・ライフそのままで点を付けていた＝相手の山を切らせる得（《グレイブ・カース》）も、自分の山を切らす損も0点。
+  const refreshes = (lctx.policy ?? DEFAULT_CPU_POLICY).refreshAware > 0;
+  if (refreshes) result = applyRefreshOnDone(result, lctx.cardMap);
   let end = { cpu: result.ownerState, opp: result.otherState };
+  if (refreshes && !lctx.inLeaveTrigger) end = applyRefreshTriggersSim(base, end, lctx);
   // 🆕2026-12-29＝枚数が変わらない入れ替え（相手の手札・ライフクロス・引いて捨てる）の点（`peekSwap`）。
   if (quiet) {
     end = withQuietGain({ cpu: base.ownerState, opp: base.otherState }, end, { cardMap: lctx.cardMap, effectsOf: lctx.effectsOf, policy: lctx.policy, seen });
@@ -1201,6 +1224,37 @@ function runToDone(
   // 🆕2026-12-19（報告 cf92d815）＝この効果でドライブ状態になったシグニの【自】も解決する（`driveTriggers`）。
   return (lctx.policy ?? DEFAULT_CPU_POLICY).driveTriggers > 0 && !lctx.inLeaveTrigger && end.cpu.drive_became_just?.length
     ? applyDriveTriggersSim(base.ownerState, end, lctx) : end;
+}
+
+/**
+ * 🆕2027-01-02（CP-08）＝**この効果でリフレッシュしたときの【自】を先読みに入れる**（両者・1段まで・規則は実戦と同じ `collectRefreshTriggers`）。
+ *   例＝《簒奪の花嫁　アルフォウ》「あなたがリフレッシュしたとき、最初のリフレッシュなら対戦相手のシグニ1体をバニッシュ」。
+ */
+function applyRefreshTriggersSim(base: ExecCtx, after: { cpu: PlayerState; opp: PlayerState }, lctx: LookaheadCtx): { cpu: PlayerState; opp: PlayerState } {
+  const times = (b: PlayerState, a: PlayerState) => Math.max(0, (a.refresh_count_this_turn ?? 0) - (b.refresh_count_this_turn ?? 0));
+  const mine = times(base.ownerState, after.cpu), theirs = times(base.otherState, after.opp);
+  if (mine + theirs === 0 || !lctx.effectsMap) return after;
+  const cpuTurn = lctx.isCpuTurn ?? true;
+  const tctx = {
+    hostId: 'opp', guestId: 'cpu', meId: 'cpu', activeUserId: cpuTurn ? 'cpu' : 'opp', turnPhase: lctx.turnPhase ?? 'MAIN',
+    effectsMap: lctx.effectsMap, cardMap: lctx.cardMap, genId: () => 'sim',
+  };
+  let { cpu, opp } = after;
+  // ターンプレイヤーの【自】が先。
+  for (const side of cpuTurn ? ['cpu', 'opp'] as const : ['opp', 'cpu'] as const) {
+    const own = side === 'cpu';
+    const got = collectRefreshTriggers(tctx, side, own ? cpu : opp, own ? opp : cpu, own ? mine : theirs, own ? theirs : mine);
+    if (got.entries.length === 0) continue;
+    let me = own ? cpu : opp, them = own ? opp : cpu;
+    if (got.usedOncePerTurnIds.length) me = { ...me, actions_done: [...(me.actions_done ?? []), ...got.usedOncePerTurnIds] };
+    if (got.firedOnceDelayed) me = consumeOnceDelayedTriggers(me, 'ON_REFRESH');
+    for (const { effect, cardNum } of got.entries) {
+      const r = effect && simulateEffect(effect, cardNum, me, them, { ...lctx, isCpuTurn: own ? cpuTurn : !cpuTurn, inLeaveTrigger: true });
+      if (r) { me = r.cpu; them = r.opp; }
+    }
+    if (own) { cpu = me; opp = them; } else { opp = me; cpu = them; }
+  }
+  return { cpu, opp };
 }
 
 /** 🆕2026-09-27＝選択肢の先読みの入れ子の上限（肢の中でまた「AかB」が出たら、そこから先は従来の選び方）。 */
@@ -2015,7 +2069,8 @@ export function applyLeaveTriggersSim(
       const now = side === 'cpu' ? cpu : opp;
       if (now.field.signi.some(stk => stk?.includes(id))) continue;
       const timings = now.energy.includes(id) ? ['ON_BANISH', 'ON_LEAVE_FIELD']
-        : now.trash.includes(id) ? ['ON_TRASH', 'ON_LEAVE_FIELD'] : ['ON_LEAVE_FIELD'];
+        // リフレッシュでデッキへ戻った札も「トラッシュに置かれた」（`refresh_swept_just`・RULES R-477）。
+        : now.trash.includes(id) || (now.refresh_swept_just !== before.refresh_swept_just && now.refresh_swept_just?.trash.includes(id)) ? ['ON_TRASH', 'ON_LEAVE_FIELD'] : ['ON_LEAVE_FIELD'];
       const ownerTurn = side === 'cpu' ? cpuTurn : !cpuTurn;
       for (const e of lctx.effectsOf(id)) {
         if (e.effectType !== 'AUTO' || !(e.timing ?? []).some(t => timings.includes(t))) continue;

@@ -38,6 +38,12 @@ function consumeRefreshLifeMoveReplace(state: PlayerState): PlayerState | null {
   return null;
 }
 
+/** いまリフレッシュしたらライフクロスが1枚減るか（先読み・採点用＝盤面は変えない）。場の【常】（`PREVENT_LIFE_REFRESH_TRASH`）は呼び出し側で見る。 */
+export function refreshCostsLife(state: PlayerState): boolean {
+  return state.life_cloth.length > 0 && !state.prevent_refresh_until_opp_turn && !state.next_refresh_replaced
+    && consumeRefreshLifeMoveReplace(state) === null;
+}
+
 /**
  * リフレッシュの共通状態遷移。
  * next_refresh_replaced は通常のリフレッシュダメージを置換し、

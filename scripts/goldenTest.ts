@@ -117344,6 +117344,36 @@ const mk37 = (o: Partial<PlayerState> = {}, field: Partial<PlayerState['field']>
 };
 const OLD37 = () => CPU_POLICIES['legacy-cp37'];
 
+test('CP-08：先読みでもデッキ0枚のリフレッシュを行う＝相手の山を切らす得・自分の山を切らす損・「リフレッシュしたとき」・2回目でターン終了', () => {
+  const old = resolveCpuPolicy('legacy-v1125');
+  const n = (k: string, c: number) => Array.from({ length: c }, (_, i) => `${V37}#${k}${i}`);
+  const run = (num: string, me: PlayerState, foe: PlayerState, p: CpuPolicy) => {
+    const r = simulateEffect(effectsMap.get(num)!.find(x => x.effectType === 'ACTIVATED')!, num, me, foe, cp37(true, p))!;
+    ok(r, `前提崩れ＝${num} が解けない`);
+    return { ...r, gain: evaluateBoard(r.cpu, r.opp, cp37(true, p)) - evaluateBoard(me, foe, cp37(true, p)) };
+  };
+  const ALFOU = 'PR-205', GRAVE = 'WX08-020', MAKER = 'WX02-075'; // 相手の山10枚（黒のルリグ）／自分の山6枚
+  const me = (o: Partial<PlayerState> = {}) => mk37({ deck: n('d', 20), trash: n('t', 5), ...o }, { lrig: [`${ALFOU}#r`] });
+  const foe = (o: Partial<PlayerState> = {}) => mk37({ trash: n('u', 15), ...o }, { signi: [['WD01-012#s'], null, null] });
+  const cut = run(GRAVE, me(), foe({ deck: n('e', 8) }), DEFAULT_CPU_POLICY);
+  eq(cut.opp.life_cloth.length, 2, '🔴相手の山が切れてもライフが減らない');
+  eq(cut.opp.deck.length, 23, '🔴トラッシュが新しい山にならない');
+  ok(cut.gain > 3000, '🔴相手のライフを1枚減らす得が点に出ない');
+  eq(run(GRAVE, me(), foe({ deck: n('e', 8) }), old).opp.life_cloth.length, 3, '反転：旧はリフレッシュしない');
+  ok(run(GRAVE, me(), foe({ deck: n('e', 12) }), DEFAULT_CPU_POLICY).gain > run(GRAVE, me(), foe({ deck: n('e', 20) }), DEFAULT_CPU_POLICY).gain, '🔴次のドローで切れる山を得と見ない');
+  eq(run(GRAVE, me(), foe({ deck: n('e', 8), life_cloth: [] }), DEFAULT_CPU_POLICY).gain, 0, 'ライフ0の相手はリフレッシュで負けない（RULES R-42）');
+  ok(run(GRAVE, me(), foe({ deck: n('e', 8), next_refresh_replaced: true }), DEFAULT_CPU_POLICY).gain < 1000, 'ライフが減らないリフレッシュを得と見ない');
+  // 自分の山を切らす＝ライフ1枚の損。《アルフォウ》は最初のリフレッシュで相手のシグニをバニッシュする。
+  const own = run(MAKER, me({ deck: n('d', 6) }), foe(), DEFAULT_CPU_POLICY);
+  eq(own.cpu.life_cloth.length, 2, '🔴自分のライフが減らない');
+  ok(!own.opp.field.signi[0]?.length, '🔴「あなたがリフレッシュしたとき」を先読みしない');
+  ok(!!run(MAKER, me({ deck: n('d', 6), refresh_count_this_turn: 1 }), foe(), DEFAULT_CPU_POLICY).opp.field.signi[0]?.length, '2回目のリフレッシュではバニッシュしない');
+  // 2回目のリフレッシュ＝ターン終了＝残りのアタックを数えない（RULES R-28）。
+  const ready = (c: number) => ({ ...mk37({ refresh_count_this_turn: c }, { signi: [['WD01-012#a'], null, null] }) });
+  ok(evaluateBoard(ready(2), mk37(), cp37()) < evaluateBoard(ready(1), mk37(), cp37()), '🔴ターンが終わるのにアタックできると数える');
+  eq(evaluateBoard(ready(2), mk37(), cp37(true, old)), evaluateBoard(ready(1), mk37(), cp37(true, old)), '反転：旧は見ない');
+});
+
 test('CP-37 残り④：途中に配置し直しがある効果8件も先読みで最後まで解ける', () => {
   const ids = ['WXK10-078-E3', 'WX04-061-E2', 'WX05-046-E1', 'WXDi-P00-063-E1', 'WXK03-043-E1', 'WXK03-072-E2', 'WXDi-P05-016-E1'];
   let oldNull = 0;
