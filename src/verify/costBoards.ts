@@ -2,7 +2,7 @@
 // 1つの効果について「ちょうど払える盤面」「1つだけ足りない盤面」「使用条件を満たさない盤面」「回数を使い切った盤面」を作る。
 // ⚠どの盤面にも**条件に合わない札（おとり）**を混ぜる＝おとりで払えたら、それだけで不具合だと分かる。
 import { pairedFaceOf } from '../utils/deckBuildLimits';
-import { appearancePayment } from '../screens/battle/resonaSummon';
+import { appearancePayment } from '../screens/battle/play/resonaSummon';
 import type { AppearanceCondition } from '../types/effects';
 import type { CardData, PlayerState } from '../types';
 import type { CardEffect, Condition, EffectCost, TargetFilter } from '../types/effects';

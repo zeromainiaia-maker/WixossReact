@@ -4,7 +4,7 @@ import type { CSSProperties, ReactNode } from 'react';
 import { C } from '../../../components/BoardComponents';
 import type { CardData } from '../../../types';
 import { CardThumb } from './CardThumb';
-import { CARD_SIZE } from '../cardSizes';
+import { CARD_SIZE } from '../ui/cardSizes';
 import { btnPx } from '../../../utils/battleSettings';
 
 export function ModalTitle({ children, color = C.textSub }: { children: ReactNode; color?: string }) {

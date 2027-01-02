@@ -1,6 +1,6 @@
 # held（温存＝要レビュー）一括レビュー表（diff署名グループ・枚数順）
-# 生成: node scripts/heldReview.mjs（前提: 直前に npm run build:effects）
-# 採用: node scripts/heldReview.mjs --adopt ID1,ID2,… ／ グループごと: --adopt-sig "署名"
+# 生成: node scripts/effects/heldReview.mjs（前提: 直前に npm run build:effects）
+# 採用: node scripts/effects/heldReview.mjs --adopt ID1,ID2,… ／ グループごと: --adopt-sig "署名"
 # 各グループ先頭3枚に 原文＋leaf diff を表示＝spot-check してから署名単位で採用する
 
 ## （type増減なし＝値/構造変更） ［3枚］

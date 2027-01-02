@@ -3,11 +3,11 @@ import { createPortal } from 'react-dom';
 import { C } from '../../../components/BoardComponents';
 import type { CardData } from '../../../types';
 import { cardOf } from '../../../engine/effectExecutor';
-import type { CheerAttackTarget } from '../cheerAttack';
-import { zoneName } from '../zoneChoiceLayout';
+import type { CheerAttackTarget } from '../attack/cheerAttack';
+import { zoneName } from '../ui/zoneChoiceLayout';
 import { CardThumb } from './CardThumb';
-import { PICK_SIZE, PICK_TINT, confirmColor, pickBorder } from '../pickStyle';
-import { backdropCancel } from '../modalBackdrop';
+import { PICK_SIZE, PICK_TINT, confirmColor, pickBorder } from '../ui/pickStyle';
+import { backdropCancel } from '../ui/modalBackdrop';
 import { CancelButton, MODAL_BUTTONS, MODAL_CONFIRM } from './ModalParts';
 
 interface CheerAttackTargetModalProps {

@@ -39,7 +39,7 @@
  */
 import fs from 'fs';
 import Papa from 'papaparse';
-import { cardCsvRelPaths, cardDataIndex } from '../cardDataFiles.mjs';
+import { cardCsvRelPaths, cardDataIndex } from '../cards/cardDataFiles.mjs';
 
 const only = (() => { const i = process.argv.indexOf('--id'); return i >= 0 ? process.argv[i + 1] : null; })();
 
@@ -118,7 +118,7 @@ const P = [
 const NOT_TEXT = [
   ['O-60',  'engine のカード全文 regex',       'npm run census:enginetext が専用計器（A 130行/127ハンドラ）'],
   ['O-86',  'UI 層のコスト再パース',           '支払いのたびに原文を 30本超の regex で読み直す'],
-  ['O-93',  'manualEffects の古い shadow',     'npx tsx scripts/censusManualDrift.ts が専用計器'],
+  ['O-93',  'manualEffects の古い shadow',     'npx tsx scripts/census/censusManualDrift.ts が専用計器'],
   ['O-109', 'ON_ATTACK_SIGNI 遅延の収集漏れ',  '収集経路の問題＝原文に現れない'],
   ['O-114', 'スペル/アーツの起動が UI から不可', 'UI 経路'],
   ['O-118', 'エクシード色指定が経路依存',       'UI 経路'],

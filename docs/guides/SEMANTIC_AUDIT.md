@@ -10,14 +10,14 @@
 
 ```bash
 # ① 抽出＝サンプリングしてバッチプロンプト生成（シード付き・決定的）
-node scripts/semanticAuditExtract.mjs --out <出力dir> [--per-group 50] [--batch-size 10] [--seed 42]
-node scripts/semanticAuditExtract.mjs --out <出力dir> --cards WX01-001,WX01-002   # カード指定も可
+node scripts/audit/semanticAuditExtract.mjs --out <出力dir> [--per-group 50] [--batch-size 10] [--seed 42]
+node scripts/audit/semanticAuditExtract.mjs --out <出力dir> --cards WX01-001,WX01-002   # カード指定も可
 
 # ② 実行＝各バッチを claude -p（headless）に流し findings.jsonl に集約
-node scripts/semanticAuditRun.mjs --out <同じdir> [--model sonnet] [--batches 1,2]
+node scripts/audit/semanticAuditRun.mjs --out <同じdir> [--model sonnet] [--batches 1,2]
 
 # ③ 精査＝指摘をカードごとに原文+JSON と並べて表示（人手裏取り用）
-node scripts/semanticAuditTriage.mjs <同じdir> [cardNum...]
+node scripts/audit/semanticAuditTriage.mjs <同じdir> [cardNum...]
 ```
 
 - サンプリングは2群：**stub群**（STUB/MANUAL 含有＝逆翻訳の盲点・本命）と **clean群**（全効果 AUTO＝対照群・偽陽性率の測定用）。

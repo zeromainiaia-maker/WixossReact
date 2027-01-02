@@ -1,6 +1,6 @@
 import { payableEnergy } from './energyPayLimit';
 import { applyEffectUseDeclare, askEffectUsePayment, canUseByEffect, payQueuedAdditionalCost, skipEffectUse } from './effectUseGate';
-import { basicLrigLimit } from '../screens/battle/lrigLimit';
+import { basicLrigLimit } from '../screens/battle/rules/lrigLimit';
 import { cannotLeaveFieldByEffect, isEffectImmuneTarget, isImmovableByEffect, logLooked, oppZoneMoveBlocked } from './execUtils';
 import { askRevealPlusOneStub } from './revealPlusOne';
 import { pinProcessedLevel, recordRevealedLevels } from './deckLevels';
@@ -33,11 +33,11 @@ import { withGrantedEffect } from './grantedStore';
 import { gainedStub, keySlotCardNums, bumpStack, collectForcePlaceFrontZones, cardHasAbilityIcon } from './effectEngine';
 import { swapSigniZones } from './signiZoneMove';
 import { lrigDeckCardsOf } from './resonaZone';
-import { removeKeyToLrigTrash } from '../screens/battle/keyZone';
+import { removeKeyToLrigTrash } from '../screens/battle/rules/keyZone';
 import { allAcceCards, cloneAcceSlots } from '../utils/acce';
-import { payLrigDownCost } from '../screens/battle/lrigDownCost';
-import { matchesTrashArtsFromLrigDeckCost } from '../screens/battle/artsTrashCost';
-import { canPlaceInSigniZone, openSigniZones, payZonePlacement } from '../screens/battle/signiZoneBlock';
+import { payLrigDownCost } from '../screens/battle/cost/lrigDownCost';
+import { matchesTrashArtsFromLrigDeckCost } from '../screens/battle/cost/artsTrashCost';
+import { canPlaceInSigniZone, openSigniZones, payZonePlacement } from '../screens/battle/gate/signiZoneBlock';
 
 /** 「数字１つを宣言する」で選べる数（🆕2026-12-16＝0 を含む。シグニのレベルは 0〜5）。 */
 const DECLARABLE_NUMBERS = [0, 1, 2, 3, 4, 5];
@@ -3181,7 +3181,7 @@ export function execStubPart1(
   //   「このターン、あなたの＜英知＞のシグニがシグニのない対戦相手のシグニゾーンにアタックする場合、
   //     代わりにそのアタックではそのシグニゾーンの正面にあるかのように対戦相手にダメージを与える。」
   // ⚠クラスは**構造（`sideAttackEmptyZoneAsFront.cardClass`）から取る**＝`costText` を engine で再パースしない。
-  // 判定側は `screens/battle/sideAttackDamage.ts` に置き、**アタック先ボタン生成と解決の2箇所**から同じ関数を呼ぶ。
+  // 判定側は `screens/battle/attack/sideAttackDamage.ts` に置き、**アタック先ボタン生成と解決の2箇所**から同じ関数を呼ぶ。
   if (stub.id === 'ARTS_ATTACK_EMPTY_ZONE_AS_FRONT') {
     const clsAEZ = stub.sideAttackEmptyZoneAsFront?.cardClass ?? '';
     return done(addLog({
@@ -3424,7 +3424,7 @@ export function execStubPart1(
     return done(addLog({ ...ctx, ownerState: newOwner }, `ルリグが「${aliasNameCLNA}」名としても扱われる`));
   }
   // CONDITIONAL_ARTS_COST: 条件つきアーツ使用コスト（§5.3 `O-60` 第8バッチ・2026-08-26）。
-  // 🔑**実コストの適用はここではない**＝`screens/battle/costs.ts` の `computeArtsEffectiveCost` /
+  // 🔑**実コストの適用はここではない**＝`screens/battle/cost/costs.ts` の `computeArtsEffectiveCost` /
   //   `computeCostReplacement` が支払い時に行う。ここは**条件の成否をログに出すだけ**。
   // 🔴従来はカード全文（`EffectText`＋`BurstText`）を regex 2本で読んでいた＝①同じカードの別能力の
   //   コスト文まで拾いうる ②**この id が「コストの話が1文字も無い4文型」の catch-all**になっていて、

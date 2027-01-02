@@ -16,7 +16,7 @@
 import fs from 'fs';
 import Papa from 'papaparse';
 import { join } from 'node:path';
-import { cardDataIndex, tokenCsvPath, CARD_DATA_DIR } from '../cardDataFiles.mjs';
+import { cardDataIndex, tokenCsvPath, CARD_DATA_DIR } from '../cards/cardDataFiles.mjs';
 
 const sheetArg = (() => { const i = process.argv.indexOf('--sheet'); return i >= 0 ? process.argv[i + 1] : null; })();
 

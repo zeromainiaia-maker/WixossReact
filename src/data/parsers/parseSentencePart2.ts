@@ -1341,7 +1341,7 @@ export function parseSentencePart2(t: string): EffectAction | null {
 
   // ---- ルリグによってダメージを受けない（【常】＝期間なし）----
   // ⚠**期間つき（下の2規則）とは別の層**＝【常】は場にあるかぎり有効なので予約ではなく宣言で表す。
-  //   判定は `isLrigDamagePrevented`（`screens/battle/lrigDamageShield.ts`）＝シグニ／ルリグ／
+  //   判定は `isLrigDamagePrevented`（`screens/battle/attack/lrigDamageShield.ts`）＝シグニ／ルリグ／
   //   アシスト／キーを走査する（§6.4 O-3 続き492 で走査軸を広げた）。
   // 🆕2026-12-14＝`value:'any'`＝「対戦相手の」が無い＝**自分のルリグからのダメージも防ぐ**（`WXK03-001` の公式 FAQ）。
   if (t.match(/あなたはルリグによってダメージを受けない/)) {
@@ -1563,7 +1563,7 @@ export function parseSentencePart2(t: string): EffectAction | null {
   // ---- 引用符付き起動能力を得る（【起】...）----
   // 🆕**`DEFERRED_` へ改名した**（§5.3 `O-60` 第55バッチ・2026-09-03）＝**機構が無いことを宣言する**。
   // 🔴旧 id は engine 側に「effectEngine の CONTINUOUS 処理で対応」というコメント付きのハンドラが
-  //   あったが、`npx tsx scripts/censusStubs.ts --id GRANT_QUOTED_ACTIVATE_ABILITY` の実測で
+  //   あったが、`npx tsx scripts/census/censusStubs.ts --id GRANT_QUOTED_ACTIVATE_ABILITY` の実測で
   //   **消費地点 0＝真 no-op**（ハンドラはカード全文から引用文を切り出してログに出すだけ）だった。
   // ■要るもの＝**プレイヤーが得る【起】能力**（`GRANT_PLAYER_ABILITY` は `permanent:true` の
   //   AUTO 用ストア `game_granted_effects` で、期間つき・起動型は UI（`src/screens/`）側の提示が要る）。
@@ -2937,7 +2937,7 @@ export function parseSentencePart2(t: string): EffectAction | null {
     //   「全領域の**【ライフバースト】を持たない**カード」が対象で、原文の
     //   「**このターン、1枚目と2枚目に**チェックゾーンに**置かれた**ライフクロス」＝**そのターンの
     //   クラッシュ順**という軸を持てない。流用すると**ライフ全部が別のバーストを持つ**過大実行になる。
-    // ⚠消費側は `src/screens/battle/allZoneBurst.ts`＝実装するなら UI 層＝遅いレーン＋実機必須。
+    // ⚠消費側は `src/screens/battle/attack/allZoneBurst.ts`＝実装するなら UI 層＝遅いレーン＋実機必須。
     if (/チェックゾーンに置かれたライフクロスは【ライフバースト】「/.test(t)) {
       return { type: 'STUB', id: 'DEFERRED_GRANT_BURST_TO_NTH_CHECKED_LIFE' } as StubAction;
     }

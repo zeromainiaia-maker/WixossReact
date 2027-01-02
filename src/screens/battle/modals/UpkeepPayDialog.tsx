@@ -3,8 +3,8 @@
 import { useState } from 'react';
 import type { CardData, PlayerState } from '../../../types';
 import { C } from '../../../components/BoardComponents';
-import { confirmColor } from '../pickStyle';
-import { upkeepConditions, upkeepEnergyNeed, type UpkeepPay } from '../upkeepCost';
+import { confirmColor } from '../ui/pickStyle';
+import { upkeepConditions, upkeepEnergyNeed, type UpkeepPay } from '../cost/upkeepCost';
 import { CostCardPicker } from './CostCardPicker';
 import { ModalTitle } from './ModalParts';
 

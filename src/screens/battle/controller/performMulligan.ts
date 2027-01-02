@@ -1,7 +1,7 @@
 import type { CardData, PlayerState } from '../../../types';
-import { pickCpuMulliganIndices } from '../cpuHandLimit';
-import type { CpuPolicy } from '../cpuPolicy';
-import { applyMulligan } from '../mulligan';
+import { pickCpuMulliganIndices } from '../cpu/cpuHandLimit';
+import type { CpuPolicy } from '../cpu/cpuPolicy';
+import { applyMulligan } from '../phase/mulligan';
 
 /**
  * 🆕**CPU のマリガン（引き直し＋ライフクロス設置）**（§5.7 `S-24`・2026-09-21）。

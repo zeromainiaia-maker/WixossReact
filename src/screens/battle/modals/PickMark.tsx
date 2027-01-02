@@ -1,5 +1,5 @@
 // 選んだカードに重ねる印。色の決まりは `../pickStyle.ts`。
-import { PICK_VEIL, type PickKind } from '../pickStyle';
+import { PICK_VEIL, type PickKind } from '../ui/pickStyle';
 
 export function PickMark({ kind = 'pay', label = '✓' }: { kind?: PickKind; label?: string }) {
   return (

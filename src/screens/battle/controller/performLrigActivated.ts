@@ -1,28 +1,28 @@
 import { usageIdOf } from '../../../engine/usageKey';
-import { withCostBoardTriggers } from '../costBoardTriggers';
-import { withCostDiscardTriggers } from '../costDiscardTriggers';
+import { withCostBoardTriggers } from '../cost/costBoardTriggers';
+import { withCostDiscardTriggers } from '../cost/costDiscardTriggers';
 import { costLogLines } from '../../../engine/movedNamesLog';
 import { addVirusJust } from '../../../engine/execUtils';
 import { coinLedger } from '../../../engine/coinAbilityNegation';
-import { exileLrigFromLrigDeckCandidates } from '../artsTrashCost';
+import { exileLrigFromLrigDeckCandidates } from '../cost/artsTrashCost';
 import { initStack, pushToStack } from '../../../engine/effectStack';
 import { collectCoinPaidTriggers as pureCollectCoinPaidTriggers } from '../../../engine/triggerCollect';
 import { type PlayerState } from '../../../types';
 import { generateUUID } from '../battleUtils';
-import { type PlayerStateKey, reduceBattle } from '../controller/battleController';
-import { lrigDiscardGroups, activatedEnergyTrashPaidCount, exceedColorsSatisfied, exceedPoolOf, activatedDiscardCostRecord, handDiscardHistoryRecord, payRemoveOppVirus, payCharmTrash } from '../costs';
-import { type EnergyPayEntry, energyPickOverlaps, planEnergyPayment } from '../energyPaySource';
-import { payDeckTrashCost } from '../deckTrashCost';
-import { payFieldBanishCost } from '../fieldBanishCost';
-import { payFieldDownCost } from '../fieldDownCost';
-import { payTrapToHandCost } from '../trapToHandCost';
+import { type PlayerStateKey, reduceBattle } from './battleController';
+import { lrigDiscardGroups, activatedEnergyTrashPaidCount, exceedColorsSatisfied, exceedPoolOf, activatedDiscardCostRecord, handDiscardHistoryRecord, payRemoveOppVirus, payCharmTrash } from '../cost/costs';
+import { type EnergyPayEntry, energyPickOverlaps, planEnergyPayment } from '../cost/energyPaySource';
+import { payDeckTrashCost } from '../cost/deckTrashCost';
+import { payFieldBanishCost } from '../cost/fieldBanishCost';
+import { payFieldDownCost } from '../cost/fieldDownCost';
+import { payTrapToHandCost } from '../cost/trapToHandCost';
 import { beatSigniCostCount, payBeatSigniCost } from '../../../engine/effectExecutor';
-import { payLifeOnPlayCost } from '../lifeCost';
-import { payFieldTrashCost } from '../fieldTrashCost';
-import { effectiveCoinCost } from '../lrigActivateGate';
-import { payLrigDownCost, payLrigDownSelfCost } from '../lrigDownCost';
+import { payLifeOnPlayCost } from '../cost/lifeCost';
+import { payFieldTrashCost } from '../cost/fieldTrashCost';
+import { effectiveCoinCost } from '../gate/lrigActivateGate';
+import { payLrigDownCost, payLrigDownSelfCost } from '../cost/lrigDownCost';
 import type { PerformCtx } from './performCtx';
-import { applyExceedCostUsed, collectExceedCostTriggers } from '../exceedCostTriggers';
+import { applyExceedCostUsed, collectExceedCostTriggers } from '../cost/exceedCostTriggers';
 
 /**
  * 🆕§5.7 `S-5c` 第2段（2026-09-18）＝`BattleScreen` から**逐語で移設**し、I/O（`commit`／`appendLogs`／`setLoading`）と

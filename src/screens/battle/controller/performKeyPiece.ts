@@ -1,21 +1,21 @@
 import { getCardNum } from '../../../engine/effectExecutor';
-import { withCostBoardTriggers } from '../costBoardTriggers';
+import { withCostBoardTriggers } from '../cost/costBoardTriggers';
 import { initStack, pushToStack } from '../../../engine/effectStack';
 import { collectCoinPaidTriggers as pureCollectCoinPaidTriggers, collectHandDiscardTriggers as pureCollectHandDiscardTriggers, collectKeyPlacedTriggers } from '../../../engine/triggerCollect';
 import { type CardData, type PlayerState, type StackEntry } from '../../../types';
 import { canUseArtsCondition, CPU_PLAYER_ID, isPieceCardType } from '../battleUtils';
-import { reduceBattle } from '../controller/battleController';
-import { queueCardEffects as queueCardEffectsImpl } from '../controller/queueCardEffects';
-import { type EnergyPayEntry, planEnergyPayment } from '../energyPaySource';
-import { fieldWithKeyPlaced } from '../keyPieceUseGate';
+import { reduceBattle } from './battleController';
+import { queueCardEffects as queueCardEffectsImpl } from './queueCardEffects';
+import { type EnergyPayEntry, planEnergyPayment } from '../cost/energyPaySource';
+import { fieldWithKeyPlaced } from '../gate/keyPieceUseGate';
 import { MAYU_ENCOUNTER_A, MAYU_ENCOUNTER_B, prepareMayuEncounter } from '../mayuEncounter';
-import { canFlipGrowTo } from '../growLogic';
-import { collectPieceCutinCandidates } from '../pieceCutin';
+import { canFlipGrowTo } from '../play/growLogic';
+import { collectPieceCutinCandidates } from '../play/pieceCutin';
 import { holdUsingCard } from '../../../engine/usingCards';
 import { isExiledAfterUse } from '../../../engine/resonaZone';
 import type { PerformCtx } from './performCtx';
-import { additionalUseCostOf, payAdditionalUseCost } from '../additionalUseCost';
-import { applyExceedCostUsed, collectExceedCostTriggers, exceedPaidCardsOf } from '../exceedCostTriggers';
+import { additionalUseCostOf, payAdditionalUseCost } from '../cost/additionalUseCost';
+import { applyExceedCostUsed, collectExceedCostTriggers, exceedPaidCardsOf } from '../cost/exceedCostTriggers';
 
 /**
  * 🆕§5.7 `S-5c` 第2段（2026-09-18）＝`BattleScreen` から**逐語で移設**し、I/O と材料（`PerformCtx`）を注入にした。

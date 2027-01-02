@@ -1,4 +1,4 @@
-// 盤面データの不変条件（自己対戦の走査 `scripts/selfPlayInvariants.ts` と、画面の通し対戦 `src/verify/match.tsx` で共用）。
+// 盤面データの不変条件（自己対戦の走査 `scripts/selfplay/selfPlayInvariants.ts` と、画面の通し対戦 `src/verify/match.tsx` で共用）。
 import type { BattleStateRow, CardData, PlayerState } from '../types';
 
 export const numOf = (id: string) => id.split('#')[0];

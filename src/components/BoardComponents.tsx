@@ -7,23 +7,23 @@ import { shownCardNum } from '../utils/cardArtVariants';
 import { isZoneFrozen } from '../engine/cheerZoneView';
 import { useState, useEffect, useRef, useContext } from 'react';
 import { ActivationGlowContext, GLOW_BORDER, GLOW_SHADOW } from './glow';
-import type { GlowSpot } from '../screens/battle/activationGlow';
+import type { GlowSpot } from '../screens/battle/ui/activationGlow';
 import { createPortal } from 'react-dom';
 import type { CardData, PlayerState } from '../types';
 import { getCardNum } from '../engine/effectExecutor';
 import { HASTARLIQ_CARD } from '../engine/triggerCollect';
 import { boardCardTransform } from '../utils/boardCardRotation';
 import { normalizeAcceSlot } from '../utils/acce';
-import { facedownPeek } from '../screens/battle/facedownPeek';
+import { facedownPeek } from '../screens/battle/ui/facedownPeek';
 import { TokenStrip } from '../screens/deck/TokenStrip';
 import { tokensUsedBy } from '../utils/cardTokens';
 import { OfficialPageCorner } from './ExpandedCardFooter';
 import { CardFurigana, CardFlavor } from './CardTextParts';
-import { peekViewProps, usePeekViewOnly } from '../screens/battle/peekViewOnly';
-import { innateKeywordsOf, type AbilityMark, type FieldMarks } from '../screens/battle/fieldMarks';
-import type { ZoneBlockMark } from '../screens/battle/zoneBlockMarks';
-import type { ZoneEffectMark } from '../screens/battle/zoneEffectMarks';
-import { freeZoneTokenNums } from '../screens/battle/freeZoneTokens';
+import { peekViewProps, usePeekViewOnly } from '../screens/battle/ui/peekViewOnly';
+import { innateKeywordsOf, type AbilityMark, type FieldMarks } from '../screens/battle/ui/fieldMarks';
+import type { ZoneBlockMark } from '../screens/battle/ui/zoneBlockMarks';
+import type { ZoneEffectMark } from '../screens/battle/ui/zoneEffectMarks';
+import { freeZoneTokenNums } from '../screens/battle/ui/freeZoneTokens';
 import { useLingeringCheck } from './useLingeringCheck';
 import { useIconLabels, useIconSize } from './iconLabels';
 import { btnPx, zoomImageHeight, DEFAULT_ICON_SIZE, fitIconColumns, fitIconSize, iconRowHeight, scaleIcon, type IconLabelKey } from '../utils/battleSettings';
@@ -634,9 +634,9 @@ export interface StackedSigniSlotProps {
   isAwakened?: boolean;
   /** 印字と違うレベルになっているとき、今のレベル。 */
   levelMark?: { now: number; up: boolean };
-  /** 「配置不可」の印（`battle/zoneBlockMarks.ts`）。 */
+  /** 「配置不可」の印（`battle/ui/zoneBlockMarks.ts`）。 */
   zoneBlock?: ZoneBlockMark;
-  /** ゾーンに掛かっている効果（パワー±N・能力・アタック不可）の印（`battle/zoneEffectMarks.ts`）。 */
+  /** ゾーンに掛かっている効果（パワー±N・能力・アタック不可）の印（`battle/ui/zoneEffectMarks.ts`）。 */
   zoneEffects?: ZoneEffectMark[];
   /** 画像だけを180度回す（相手の盤面・対戦設定）。 */
   flipped?: boolean;
@@ -1272,13 +1272,13 @@ export function PlayerField({ state, cards, isMe, deckTokens, getSigniZoneAction
   closeZoneSignal?: number;
   effectivePowers?: Map<string, number>;
   dynamicKeywords?: Record<string, string[]>;
-  /** 🆕2026-12-19＝レベル・リミットの変動の印（`battle/fieldMarks.ts`）。 */
+  /** 🆕2026-12-19＝レベル・リミットの変動の印（`battle/ui/fieldMarks.ts`）。 */
   fieldMarks?: FieldMarks;
-  /** 🆕2026-12-22＝「能力消去」「能力取得」の印（`battle/fieldMarks.ts` の `collectAbilityMarks`）。 */
+  /** 🆕2026-12-22＝「能力消去」「能力取得」の印（`battle/ui/fieldMarks.ts` の `collectAbilityMarks`）。 */
   abilityMarks?: Record<string, AbilityMark>;
-  /** 🆕2026-12-27＝シグニゾーンごとの「配置不可」の印（`battle/zoneBlockMarks.ts`）。 */
+  /** 🆕2026-12-27＝シグニゾーンごとの「配置不可」の印（`battle/ui/zoneBlockMarks.ts`）。 */
   zoneBlockMarks?: (ZoneBlockMark | undefined)[];
-  /** 🆕2026-12-28＝シグニゾーンごとの、掛かっている効果の印（`battle/zoneEffectMarks.ts`）。 */
+  /** 🆕2026-12-28＝シグニゾーンごとの、掛かっている効果の印（`battle/ui/zoneEffectMarks.ts`）。 */
   zoneEffectMarks?: ZoneEffectMark[][];
   /** 🆕2026-12-02＝相手側でもルリグデッキを開ける（CPU観戦の上の席＝両者とも見てよい）。対戦では渡さない。 */
   revealLrigDeck?: boolean;
@@ -1351,7 +1351,7 @@ export function PlayerField({ state, cards, isMe, deckTokens, getSigniZoneAction
   const cheerAcceCount = cheerNum ? (normalizeAcceSlot(state.field.signi_acce?.[3])?.length ?? 0) : 0;
   // 🆕§5.3 `O-542`(b)＝チアゾーンのシグニの下のカード（公開＝シグニゾーンの重なりと同じ）。
   const cheerUnderCards = cheerNum ? (state.field.cheer_under ?? []) : [];
-  // 🆕2026-12-15＝絆・コラボライバーのトークン（見せるだけ・操作は無い＝`battle/freeZoneTokens.ts`）。
+  // 🆕2026-12-15＝絆・コラボライバーのトークン（見せるだけ・操作は無い＝`battle/ui/freeZoneTokens.ts`）。
   const tokenCards = freeZoneTokenNums(state, cards);
   // フリーゾーンとビートゾーンを合算して表示
   const allFreeCards = [...(cheerNum ? [cheerNum] : []), ...freeZoneCards, ...beatZoneCards, ...tokenCards];

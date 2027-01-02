@@ -1,23 +1,23 @@
 // グロウ選択モーダル（Phase1: グロウ先選択 → Phase2: コスト支払いカード選択）。BattleScreen.tsx から Stage 1 で抽出。
-import { payerAffordFields, payerForGrow } from '../artsUseGate';
+import { payerAffordFields, payerForGrow } from '../gate/artsUseGate';
 import { createPortal } from 'react-dom';
 import { useState } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 import type { CardData } from '../../../types';
 import { collectGrowCostReductions, collectGrowPayOptions, growPayCandidateHandIndices, growTargetSubstituteColors } from '../../../engine/effectEngine';
 import { C } from '../../../components/BoardComponents';
-import { applyGrowCostReduction, parseCoinCost, canAffordEnergyCostWithSubstitutes, isEnergyPaymentSelectionValid, parseGrowCost, isMultiEna, coinPayableFor } from '../costs';
-import { energyPoolCardNums, energyPayEntryLabel } from '../energyPaySource';
-import { extractGrowCondition, freeGrowAppliesTo, growCardPickOf, withoutGrowTarget } from '../growLogic';
+import { applyGrowCostReduction, parseCoinCost, canAffordEnergyCostWithSubstitutes, isEnergyPaymentSelectionValid, parseGrowCost, isMultiEna, coinPayableFor } from '../cost/costs';
+import { energyPoolCardNums, energyPayEntryLabel } from '../cost/energyPaySource';
+import { extractGrowCondition, freeGrowAppliesTo, growCardPickOf, withoutGrowTarget } from '../play/growLogic';
 import { CostCardPicker } from './CostCardPicker';
 import { cardOf } from '../../../engine/execUtils';
 import type { BattleModalCtx } from './types';
 import { CardThumb } from './CardThumb';
-import { confirmColor, pickCardStyle } from '../pickStyle';
+import { confirmColor, pickCardStyle } from '../ui/pickStyle';
 import { PickMark } from './PickMark';
-import { backdropCancel } from '../modalBackdrop';
+import { backdropCancel } from '../ui/modalBackdrop';
 import { CancelButton, MODAL_BUTTONS, MODAL_CONFIRM, ModalCardHead, ModalTitle } from './ModalParts';
-import { CARD_SIZE } from '../cardSizes';
+import { CARD_SIZE } from '../ui/cardSizes';
 
 interface GrowModalProps {
   ctx: BattleModalCtx;

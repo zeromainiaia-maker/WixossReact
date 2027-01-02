@@ -7,7 +7,7 @@
 // （その家族の行だけ入れ替える・families に家族を足す）。公開ページへの GET のみ・1枚 0.3秒間隔。
 import fs from 'fs';
 import Papa from 'papaparse';
-import { cardCsvPaths, variantsCsvPath } from '../cardDataFiles.mjs';
+import { cardCsvPaths, variantsCsvPath } from '../cards/cardDataFiles.mjs';
 
 const [family, src] = process.argv.slice(2);
 if (!family || !src) { console.error('使い方: node scripts/archive/fetchOfficialFormats.mjs <家族名> <番号の正規表現>'); process.exit(1); }

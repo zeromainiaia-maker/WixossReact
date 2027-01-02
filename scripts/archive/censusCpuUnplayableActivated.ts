@@ -5,8 +5,8 @@ import Papa from 'papaparse';
 import type { CardData } from '../../src/types';
 import type { CardEffect, EffectCost } from '../../src/types/effects';
 import { mergeManualEffects } from '../../src/data/manualEffects';
-import { CPU_AUTO_PAYABLE_COST_KEYS } from '../../src/screens/battle/cpuActivate';
-import { CPU_LRIG_AUTO_PAYABLE_COST_KEYS } from '../../src/screens/battle/cpuLrigActivate';
+import { CPU_AUTO_PAYABLE_COST_KEYS } from '../../src/screens/battle/cpu/cpuActivate';
+import { CPU_LRIG_AUTO_PAYABLE_COST_KEYS } from '../../src/screens/battle/cpu/cpuLrigActivate';
 
 const root = join(import.meta.dirname, '../..');
 const cardMap = new Map<string, CardData>();

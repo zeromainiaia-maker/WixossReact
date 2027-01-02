@@ -2,7 +2,7 @@
  * **宣言したシグニの上書き**（§5.3 `O-226`＝`WXK09-001-E3`
  * 「宣言したシグニの基本レベルは0になり、限定条件を無視して場に出せる」）。
  *
- * 🆕**2026-09-18（`O-534`）に `src/screens/battle/growLogic.ts` から engine へ移設した**＝
+ * 🆕**2026-09-18（`O-534`）に `src/screens/battle/play/growLogic.ts` から engine へ移設した**＝
  * **配置レベル制限（`R-48`①）を engine 側でも見るようになった**ため（engine は `src/screens/` を import できない）。
  * `growLogic.ts` は互換のためここを re-export する＝**実装は1本**。
  *

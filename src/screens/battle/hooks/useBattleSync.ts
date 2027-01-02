@@ -9,7 +9,7 @@ import type { BattleStateRow, PlayerState } from '../../../types';
 import { useOnResume } from '../../../utils/resumeSync';
 import { normalizeAcceSlots } from '../../../utils/acce';
 import { useBattlePersist } from '../controller/persist';
-import { lastCommitArrived, updatedAtKey, setupResyncDue, ownCommitResyncDue, fetchedRowIsNewer, incomingRowIsStale } from '../cpuDriver';
+import { lastCommitArrived, updatedAtKey, setupResyncDue, ownCommitResyncDue, fetchedRowIsNewer, incomingRowIsStale } from '../cpu/cpuDriver';
 
 /**
  * 🔴**DB から来た行の `signi_acce` 旧形式（素の string）をここで一度だけ配列へ正す**（タスク12(cxxxiv)）。

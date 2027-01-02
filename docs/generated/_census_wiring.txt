@@ -1,95 +1,95 @@
 ===== 被覆マトリクス（wiring census）=====
-走査効果 7714（STUB除外 2251 / MANUAL除外 736 / 原文なし 53）
+走査効果 7668（STUB除外 2516 / MANUAL除外 866 / 原文なし 58）
 
 --- 語彙キー別サマリ（miss 降順）---
   miss   has  語彙キー
-    12   527  powerRange  ※大クラスタ・action の値との取り違えに注意
-     5   280  levelRange  ※大クラスタ
-     3   120  levelExact  ※大クラスタ・レベル丁度
-     3  1298  cardClass  ※大クラスタ・対象名詞句用法のみ
-     3    30  eachDistinctLevel  ※正準形は selectionConstraint.distinct
-     3    37  excludeCardName
+    12   533  powerRange  ※大クラスタ・action の値との取り違えに注意
+     5   264  levelRange  ※大クラスタ
+     3   119  levelExact  ※大クラスタ・レベル丁度
+     3  1299  cardClass  ※大クラスタ・対象名詞句用法のみ
+     3    36  excludeCardName
+     3    28  eachDistinctLevel  ※正準形は selectionConstraint.distinct
      2    31  nonColorless
-     1   335  color  ※大クラスタ
-     1    12  powerLtSelf
+     1     9  powerLtSelf
+     1    39  triggerSubjectClass  ※トリガー主語のクラス限定
+     1   171  isUp
      1    35  hasGuard
-     0    24  crossState
+     0   335  color  ※大クラスタ
+     0    37  isFrozen
      0    27  hasCrossIcon
-     0     8  levelLtTrigger
-     0    40  triggerSubjectClass  ※トリガー主語のクラス限定
-     0    27  colorNotMatchesRef  ※センタールリグ／効果元と比較（相互差異とは別軸）
-     0    43  hasRiseIcon
+     0     3  hasAcce  ※「このシグニが〜かぎり」は isSelfAcced／「これに〜」は acceHost で別計上
+     0    23  crossState
+     0    26  colorNotMatchesRef  ※センタールリグ／効果元と比較（相互差異とは別軸）
+     0    47  hasRiseIcon
      0     4  noRiseIcon
      0    10  isSelfAcced  ※ActiveCondition/Condition 側（TargetFilter ではない）
-     0    16  acceHost  ※装着ホスト参照（hasAcce とは別キー）
-     0    31  infected
+     0    18  acceHost  ※装着ホスト参照（hasAcce とは別キー）
+     0    29  infected
      0     9  powerLteSelf
-     0     4  isDrive
-     0    14  levelParity
-     0    37  isFrozen
+     0     3  isDrive
+     0    12  levelParity
      0     3  powerLteTrigger
-     0    27  hasCharm  ※「このシグニに〜」形は isSelfCharmed／トリガー側は banishedHadCharm で配線済み扱い
+     0    26  hasCharm  ※「このシグニに〜」形は isSelfCharmed／トリガー側は banishedHadCharm で配線済み扱い
      0     7  isSelfCharmed  ※ActiveCondition/Condition 側（TargetFilter ではない）
-     0     5  isPuppet
-     0     3  hasAcce  ※「このシグニが〜かぎり」は isSelfAcced／「これに〜」は acceHost で別計上
-     0    78  noGuard
-     0   159  isUp
+     0     4  isPuppet
+     0    81  noGuard
      0    15  noAbilities
+     0     7  levelLtTrigger
      0     6  levelEqTrigger
-     0     5  excludeResona
-     0     6  eachDistinctColor  ※相互差異のみ。正準形は selectionConstraint.sharedColor
-     0     4  isDown
+     0     4  excludeResona
+     0     5  eachDistinctColor  ※相互差異のみ。正準形は selectionConstraint.sharedColor
      0     1  levelGtTrigger
+     0     3  isDown
      0     3  powerLtTrigger
      0     4  isAwakened
      0    63  isDisona
      0     1  powerGtSelf
-    34        合計
+    35        合計
 
 --- 除外：一度も配線されていない語彙（＝配線漏れではなく機構未実装／計器の誤検出）---
   levelLtSelf  miss=1 has=0
 
 --- セル別明細（miss 降順・上位のみ stdout／全量は docs/generated/_census_wiring.txt）---
-  miss=  5 has=  10  powerRange × GRANT_KEYWORD{SIGNI}  ★同入口に配線済みあり＝穴が濃い
+  miss=  5 has=  13  powerRange × GRANT_KEYWORD{SIGNI}  ★同入口に配線済みあり＝穴が濃い
   miss=  4 has=   4  powerRange × (filter無)  （同入口の配線済みは僅少＝先に用法分類を）
   miss=  3 has=   3  powerRange × POWER_SET{SIGNI}  （同入口の配線済みは僅少＝先に用法分類を）
   miss=  3 has=   0  levelExact × BLOCK_ACTION{PLAYER}  （同入口に配線済みなし＝機構未実装の可能性）
   miss=  3 has=   0  excludeCardName × (filter無)  （同入口に配線済みなし＝機構未実装の可能性）
-  miss=  2 has= 518  powerRange × SIGNI[filter]  ★★同入口に20件以上の配線済み＝穴がほぼ確実
-  miss=  2 has=   3  eachDistinctLevel × BANISH{SIGNI}  （同入口の配線済みは僅少＝先に用法分類を）
-  miss=  2 has=   4  eachDistinctLevel × SIGNI[filter]  （同入口の配線済みは僅少＝先に用法分類を）
+  miss=  2 has= 524  powerRange × SIGNI[filter]  ★★同入口に20件以上の配線済み＝穴がほぼ確実
   miss=  2 has=   0  levelRange × BLOCK_ACTION{PLAYER}  （同入口に配線済みなし＝機構未実装の可能性）
   miss=  2 has=   0  levelRange × (filter無)  （同入口に配線済みなし＝機構未実装の可能性）
-  miss=  1 has= 128  color × SIGNI[filter]  ★★同入口に20件以上の配線済み＝穴がほぼ確実
-  miss=  1 has=  19  color × BANISH{SIGNI}  ★同入口に配線済みあり＝穴が濃い
-  miss=  1 has=  45  powerRange × HAS_CARD_IN_FIELD[filter]  ★★同入口に20件以上の配線済み＝穴がほぼ確実
-  miss=  1 has=   9  powerRange × GRANT_EFFECT{SIGNI}  ★同入口に配線済みあり＝穴が濃い
+  miss=  2 has=   2  eachDistinctLevel × BANISH{SIGNI}  （同入口の配線済みは僅少＝先に用法分類を）
+  miss=  2 has=   4  eachDistinctLevel × SIGNI[filter]  （同入口の配線済みは僅少＝先に用法分類を）
+  miss=  1 has=  41  powerRange × HAS_CARD_IN_FIELD[filter]  ★★同入口に20件以上の配線済み＝穴がほぼ確実
+  miss=  1 has=  11  powerRange × GRANT_EFFECT{SIGNI}  ★同入口に配線済みあり＝穴が濃い
   miss=  1 has=   0  levelExact × GRANT_KEYWORD{LRIG}  （同入口に配線済みなし＝機構未実装の可能性）
-  miss=  1 has= 463  cardClass × SIGNI[filter]  ★★同入口に20件以上の配線済み＝穴がほぼ確実
+  miss=  1 has= 466  cardClass × SIGNI[filter]  ★★同入口に20件以上の配線済み＝穴がほぼ確実
   miss=  1 has=  49  cardClass × HAND_CARD[filter]  ★★同入口に20件以上の配線済み＝穴がほぼ確実
   miss=  1 has= 111  cardClass × BANISH{SIGNI}  ★★同入口に20件以上の配線済み＝穴がほぼ確実
-  miss=  1 has=  94  cardClass × (filter無)  ★★同入口に20件以上の配線済み＝穴がほぼ確実
-  miss=  1 has=  18  eachDistinctLevel × TRASH_CARD[filter]  ★同入口に配線済みあり＝穴が濃い
+  miss=  1 has=  96  cardClass × (filter無)  ★★同入口に20件以上の配線済み＝穴がほぼ確実
+  miss=  1 has=   6  levelRange × FREEZE{SIGNI}  ★同入口に配線済みあり＝穴が濃い
+  miss=  1 has= 138  levelRange × SIGNI[filter]  ★★同入口に20件以上の配線済み＝穴がほぼ確実
+  miss=  1 has=   6  levelRange × TRASH{HAND_CARD}  ★同入口に配線済みあり＝穴が濃い
+  miss=  1 has=   1  nonColorless × BLOCK_ACTION{PLAYER}  （同入口の配線済みは僅少＝先に用法分類を）
+  miss=  1 has=   0  nonColorless × (filter無)  （同入口に配線済みなし＝機構未実装の可能性）
+  miss=  1 has=  17  eachDistinctLevel × TRASH_CARD[filter]  ★同入口に配線済みあり＝穴が濃い
   miss=  1 has=   0  eachDistinctLevel × TRASH{SIGNI}  （同入口に配線済みなし＝機構未実装の可能性）
   miss=  1 has=   0  eachDistinctLevel × POWER_MODIFY{SIGNI}  （同入口に配線済みなし＝機構未実装の可能性）
   miss=  1 has=   1  eachDistinctLevel × TRASH{HAND_CARD}  （同入口の配線済みは僅少＝先に用法分類を）
-  miss=  1 has= 152  levelRange × SIGNI[filter]  ★★同入口に20件以上の配線済み＝穴がほぼ確実
-  miss=  1 has=   7  levelRange × TRASH{HAND_CARD}  ★同入口に配線済みあり＝穴が濃い
-  miss=  1 has=   6  levelRange × FREEZE{SIGNI}  ★同入口に配線済みあり＝穴が濃い
   miss=  1 has=   0  powerLtSelf × HAND_CARD[filter]  （同入口に配線済みなし＝機構未実装の可能性）
-  miss=  1 has=   1  nonColorless × BLOCK_ACTION{PLAYER}  （同入口の配線済みは僅少＝先に用法分類を）
-  miss=  1 has=   0  nonColorless × (filter無)  （同入口に配線済みなし＝機構未実装の可能性）
-  miss=  1 has=   0  hasGuard × BOUNCE{SIGNI}  （同入口に配線済みなし＝機構未実装の可能性）
+  miss=  1 has=   0  triggerSubjectClass × TRIGGER{(timing無)}  （同入口に配線済みなし＝機構未実装の可能性）
+  miss=  1 has= 170  isUp × SIGNI[filter]  ★★同入口に20件以上の配線済み＝穴がほぼ確実
+  miss=  1 has=   0  isUp × UP{SIGNI}  （同入口に配線済みなし＝機構未実装の可能性）
 
 ===== セル別 全明細 =====
 
-## powerRange × GRANT_KEYWORD{SIGNI}   miss=5 has=10
+## powerRange × GRANT_KEYWORD{SIGNI}   miss=5 has=13
    MISS WX10-047-E1	【常】：あなたの場にパワー50000以上のシグニがあるかぎり、あなたのシグニは【ランサー】を得る。
    MISS WX25-P1-044-E1	あなたのデッキの上からカードを５枚見る。その中から＜怪異＞のシグニを１枚まで公開し手札に加え、＜怪異＞のシグニを１枚まで場に出し、残りを好きな順番でデッキの一番下に置く。ターン終了時まで、この効果で場に出たシグニは【アサ
    MISS WX25-P2-039-E1	あなたのデッキの上からカードを５枚見る。その中から＜武勇＞のシグニを１枚まで公開し手札に加え、＜武勇＞のシグニを１枚まで場に出し、残りを好きな順番でデッキの一番下に置く。ターン終了時まで、この方法で場に出たシグニは【アサ
    MISS WX25-P2-089-E1	あなたの＜武勇＞のシグニ１体を対象とし、ターン終了時まで、それは【アサシン】を得る。（【アサシン】を持つシグニがアタックすると、正面のシグニが凍結状態でパワー8000以下の場合、バトルをせず対戦相手にダメージを与える）
    MISS WXDi-P01-002-E1	【使用条件】あなたの場に赤と緑のルリグがいるあなたのシグニを２体まで対象とし、ターン終了時まで、それらは「【常】：このシグニは、正面にパワー12000以上のシグニがあるかぎり、【アサシン】を得る。」を得る。
-   （配線済み見本: WX08-060-E1, WX10-004-E1, WX24-P1-037-E1, WX24-P1-037-E2, WX25-P1-049-E1, WX25-P1-049-E2, WX24-D2-08-E1, WXDi-D01-014-E2 …）
+   （配線済み見本: WX08-060-E1, WX10-004-E1, WX24-P1-037-E1, WX24-P1-037-E2, WX25-P1-049-E1, WX25-P1-049-E2, WX24-D2-08-E1, WX26-P1-036-E1 …）
 
 ## powerRange × (filter無)   miss=4 has=4
    MISS WX12-022-E1	【常】：このシグニはあなたの場にパワー10000以上のシグニがある場合にしか新たに場に出すことができない。
@@ -114,20 +114,10 @@
    MISS WXK08-043-E1	【出】《ビートアイコン》［４枚以下］《炎魔の悪意 サマエル》以外のシグニ１体を【ビート】にする：カードを１枚引く。
    MISS WXK10-041-E3	【出】《ビートアイコン》［４枚以下］《炎魔の不正 ベリアル》以外のシグニ１体を【ビート】にする：カードを１枚引く。
 
-## powerRange × SIGNI[filter]   miss=2 has=518
+## powerRange × SIGNI[filter]   miss=2 has=524
    MISS WX25-P2-089-E1	あなたの＜武勇＞のシグニ１体を対象とし、ターン終了時まで、それは【アサシン】を得る。（【アサシン】を持つシグニがアタックすると、正面のシグニが凍結状態でパワー8000以下の場合、バトルをせず対戦相手にダメージを与える）
    MISS WXDi-P01-002-E1	【使用条件】あなたの場に赤と緑のルリグがいるあなたのシグニを２体まで対象とし、ターン終了時まで、それらは「【常】：このシグニは、正面にパワー12000以上のシグニがあるかぎり、【アサシン】を得る。」を得る。
    （配線済み見本: WD02-006-E1, WD02-008-E1, WD02-009-E1, WD02-009-BURST, WD02-014-E1, WD02-015-E1, WD04-008-E1, WD04-009-BURST …）
-
-## eachDistinctLevel × BANISH{SIGNI}   miss=2 has=3
-   MISS WX03-015-E1	あなたのすべてのシグニを場からトラッシュに置いてもよい。この方法でそれぞれがレベルの異なるシグニが３体トラッシュに置かれた場合、対戦相手のすべてのシグニをバニッシュする。
-   MISS WX14-048-E1	以下の２つから１つを選ぶ。①対象のあなたの＜毒牙＞のシグニ１体をバニッシュする。そうした場合、あなたのトラッシュから対象のレベル１の＜毒牙＞のシグニを２枚まで場に出す。②対象のあなたの＜毒牙＞のシグニ１体をバニッシュする
-   （配線済み見本: WX14-030-E1, WXDi-P09-008-E1, WXK08-027-E1）
-
-## eachDistinctLevel × SIGNI[filter]   miss=2 has=4
-   MISS WX03-015-E1	あなたのすべてのシグニを場からトラッシュに置いてもよい。この方法でそれぞれがレベルの異なるシグニが３体トラッシュに置かれた場合、対戦相手のすべてのシグニをバニッシュする。
-   MISS WX14-048-E1	以下の２つから１つを選ぶ。①対象のあなたの＜毒牙＞のシグニ１体をバニッシュする。そうした場合、あなたのトラッシュから対象のレベル１の＜毒牙＞のシグニを２枚まで場に出す。②対象のあなたの＜毒牙＞のシグニ１体をバニッシュする
-   （配線済み見本: WX14-030-E1, WX17-003-E1, WXDi-P09-008-E1, WXK08-027-E1）
 
 ## levelRange × BLOCK_ACTION{PLAYER}   miss=2 has=0
    MISS WX01-004-E3	【起】《赤》《赤》《赤》：このターン、対戦相手はレベル２以下のシグニで【ガード】ができない。
@@ -137,28 +127,30 @@
    MISS WX17-076-E2	【自】：このカードが【アクセ】としてレベル２以下の＜調理＞のシグニに付いたとき、カードを１枚引く。
    MISS WX17-076-E3	【自】：このカードが【アクセ】としてレベル３以上の＜調理＞のシグニに付いたとき、あなたのデッキの一番上のカードをエナゾーンに置く。
 
-## color × SIGNI[filter]   miss=1 has=128
-   MISS WX02-034-BURST	：シグニ１体を対象とし、あなたのエナゾーンに赤のカードと緑のカードがある場合、それをバニッシュする。
-   （配線済み見本: WD06-003-E1, WD13-003-E2, WDA-F03-13-E1, WDK08-L09-E1, SP27-014-E1, PR-466-E1, PR-K044-E3, SPDi43-24-E1 …）
+## eachDistinctLevel × BANISH{SIGNI}   miss=2 has=2
+   MISS WX03-015-E1	あなたのすべてのシグニを場からトラッシュに置いてもよい。この方法でそれぞれがレベルの異なるシグニが３体トラッシュに置かれた場合、対戦相手のすべてのシグニをバニッシュする。
+   MISS WX14-048-E1	以下の２つから１つを選ぶ。①対象のあなたの＜毒牙＞のシグニ１体をバニッシュする。そうした場合、あなたのトラッシュから対象のレベル１の＜毒牙＞のシグニを２枚まで場に出す。②対象のあなたの＜毒牙＞のシグニ１体をバニッシュする
+   （配線済み見本: WX14-030-E1, WXDi-P09-008-E1）
 
-## color × BANISH{SIGNI}   miss=1 has=19
-   MISS WX02-034-BURST	：シグニ１体を対象とし、あなたのエナゾーンに赤のカードと緑のカードがある場合、それをバニッシュする。
-   （配線済み見本: WX01-003-E1, WX02-034-E1, WX04-006-E2, WX09-045-E1, WX09-Re09-E1, WX12-Re21-E1, WX21-016-E1, WXEX1-68-BURST …）
+## eachDistinctLevel × SIGNI[filter]   miss=2 has=4
+   MISS WX03-015-E1	あなたのすべてのシグニを場からトラッシュに置いてもよい。この方法でそれぞれがレベルの異なるシグニが３体トラッシュに置かれた場合、対戦相手のすべてのシグニをバニッシュする。
+   MISS WX14-048-E1	以下の２つから１つを選ぶ。①対象のあなたの＜毒牙＞のシグニ１体をバニッシュする。そうした場合、あなたのトラッシュから対象のレベル１の＜毒牙＞のシグニを２枚まで場に出す。②対象のあなたの＜毒牙＞のシグニ１体をバニッシュする
+   （配線済み見本: WX14-030-E1, WX17-003-E1, WX17-025-E3, WXDi-P09-008-E1）
 
-## powerRange × HAS_CARD_IN_FIELD[filter]   miss=1 has=45
+## powerRange × HAS_CARD_IN_FIELD[filter]   miss=1 has=41
    MISS WXDi-P01-002-E1	【使用条件】あなたの場に赤と緑のルリグがいるあなたのシグニを２体まで対象とし、ターン終了時まで、それらは「【常】：このシグニは、正面にパワー12000以上のシグニがあるかぎり、【アサシン】を得る。」を得る。
-   （配線済み見本: WD10-018-E1, PR-384-E2, SPDi43-31-E2, WX05-033-E1, WX06-034-E1, WX07-002-E3, WX07-012-E1, WX07-018-E1 …）
+   （配線済み見本: PR-384-E2, WD10-018-E1, WD17-009-BURST, SPDi43-31-E2, WX06-034-E1, WX07-002-E3, WX07-012-E1, WX07-018-E1 …）
 
-## powerRange × GRANT_EFFECT{SIGNI}   miss=1 has=9
+## powerRange × GRANT_EFFECT{SIGNI}   miss=1 has=11
    MISS WXDi-P01-002-E1	【使用条件】あなたの場に赤と緑のルリグがいるあなたのシグニを２体まで対象とし、ターン終了時まで、それらは「【常】：このシグニは、正面にパワー12000以上のシグニがあるかぎり、【アサシン】を得る。」を得る。
-   （配線済み見本: WX24-P1-057-E1, WX25-P2-041-E1, WX25-P3-083-E1, WX25-P3-098-E1, WXDi-P01-058-E1, WXDi-P08-061-E1, WXDi-P09-006-E1, WXDi-P12-069-E1 …）
+   （配線済み見本: WX24-P1-057-E1, WX25-P2-041-E1, WX25-P3-083-E1, WX25-P3-098-E1, WX26-P1-035-E1, WX26-P1-074-E1, WXDi-P01-058-E1, WXDi-P08-061-E1 …）
 
 ## levelExact × GRANT_KEYWORD{LRIG}   miss=1 has=0
    MISS WD15-010-E1	ターン終了時まで、あなたのセンタールリグは【ダブルクラッシュ】を得る。このターン、対戦相手はレベル１のシグニで【ガード】ができない。
 
-## cardClass × SIGNI[filter]   miss=1 has=463
+## cardClass × SIGNI[filter]   miss=1 has=466
    MISS WX21-053-E1	【自】：このカードがあなたの＜龍獣＞のシグニの効果によって手札から公開されたとき、対戦相手のパワー3000以下のシグニ１体を対象とし、それをバニッシュする。
-   （配線済み見本: WD08-006-E1, WD10-007-E1, WD14-002-E1, WD14-007-E1, WD15-002-E1, WD17-018-E1, WD18-006-E1, WD18-013-E2 …）
+   （配線済み見本: PR-K019-E1, PR-K073-E1, WD08-006-E1, WD10-007-E1, WD14-002-E1, WD14-007-E1, WD15-002-E1, WD17-018-E1 …）
 
 ## cardClass × HAND_CARD[filter]   miss=1 has=49
    MISS WX22-036-E1	【自】：このカードがあなたの＜龍獣＞のシグニの効果によって手札から公開されたとき、あなたの手札から《幻竜 ピュートン》１枚を場に出してもよい。
@@ -168,11 +160,30 @@
    MISS WX21-053-E1	【自】：このカードがあなたの＜龍獣＞のシグニの効果によって手札から公開されたとき、対戦相手のパワー3000以下のシグニ１体を対象とし、それをバニッシュする。
    （配線済み見本: WD10-007-E1, WD14-007-E1, WD17-018-E1, WD18-006-E1, WD18-018-E1, WD20-018-E1, WD21-020-E1, WDK01-020-E1 …）
 
-## cardClass × (filter無)   miss=1 has=94
+## cardClass × (filter無)   miss=1 has=96
    MISS WX21-064-E1	【自】：このカードがあなたの＜龍獣＞のシグニの効果によって手札から公開されたとき、あなたのエナゾーンにあるカードが３枚以下の場合、あなたのデッキの一番上のカードをエナゾーンに置く。
    （配線済み見本: WD18-001-E2, WD23-033-A-E2, WDK07-Y01-E2, WDK08-L01-E1, WDK08-L01-E3, WDK08-L02-E2, WDK08-L03-E2, WDK08-L04-E2 …）
 
-## eachDistinctLevel × TRASH_CARD[filter]   miss=1 has=18
+## levelRange × FREEZE{SIGNI}   miss=1 has=6
+   MISS WDK02-009-E1	【常】：あなたのレベル２以上のセンタールリグは以下の能力を得る。【起】《ターン１回》エクシード１：カードを１枚引く。対戦相手は手札を１枚捨てる。【起】《ターン１回》《アタックフェイズアイコン》エクシード２：対戦相手のシグ
+   （配線済み見本: PR-047-E1, PR-K056-E1, WX01-044-E1, WX01-079-E1, WX03-042-E1, WXK09-066-E1）
+
+## levelRange × SIGNI[filter]   miss=1 has=138
+   MISS WDK02-009-E1	【常】：あなたのレベル２以上のセンタールリグは以下の能力を得る。【起】《ターン１回》エクシード１：カードを１枚引く。対戦相手は手札を１枚捨てる。【起】《ターン１回》《アタックフェイズアイコン》エクシード２：対戦相手のシグ
+   （配線済み見本: PR-047-E1, PR-366-E2, PR-370-BURST, PR-426-E2, PR-K056-E1, PR-K064-E1, WD08-006-E1, WD09-008-E1 …）
+
+## levelRange × TRASH{HAND_CARD}   miss=1 has=6
+   MISS WDK02-009-E1	【常】：あなたのレベル２以上のセンタールリグは以下の能力を得る。【起】《ターン１回》エクシード１：カードを１枚引く。対戦相手は手札を１枚捨てる。【起】《ターン１回》《アタックフェイズアイコン》エクシード２：対戦相手のシグ
+   （配線済み見本: PR-K056-E1, PR-K064-E1, WX17-030-E3, WX24-P4-075-E1, WXDi-P04-052-E1, WXDi-P14-003-E1）
+
+## nonColorless × BLOCK_ACTION{PLAYER}   miss=1 has=1
+   MISS WXK09-037-E2	【常】：対戦相手はこのシグニの【出】能力で宣言された色を持たず無色ではない、アーツとスペルを使用できない。
+   （配線済み見本: WX20-031-E1）
+
+## nonColorless × (filter無)   miss=1 has=0
+   MISS WXK11-014-E1	【常】：グロウフェイズの間、無色ではないルリグにグロウするためのエナコストは《赤×0》になる。
+
+## eachDistinctLevel × TRASH_CARD[filter]   miss=1 has=17
    MISS WX14-048-E1	以下の２つから１つを選ぶ。①対象のあなたの＜毒牙＞のシグニ１体をバニッシュする。そうした場合、あなたのトラッシュから対象のレベル１の＜毒牙＞のシグニを２枚まで場に出す。②対象のあなたの＜毒牙＞のシグニ１体をバニッシュする
    （配線済み見本: WD23-041-EA-E1, WDK01-010-E1, WX14-030-E1, WX17-025-E3, WX19-080-E1, WX20-Re14-E1, WXEX1-47-E2, WXEX2-25-E2 …）
 
@@ -186,27 +197,18 @@
    MISS WXK03-025-E1	【自】：このシグニがアタックしたとき、あなたのデッキの下からカードを４枚トラッシュに置く。この方法でそれぞれレベルの異なるシグニ４枚がトラッシュに置かれた場合、対戦相手は手札を２枚捨てる。
    （配線済み見本: WX17-003-E1）
 
-## levelRange × SIGNI[filter]   miss=1 has=152
-   MISS WDK02-009-E1	【常】：あなたのレベル２以上のセンタールリグは以下の能力を得る。【起】《ターン１回》エクシード１：カードを１枚引く。対戦相手は手札を１枚捨てる。【起】《ターン１回》《アタックフェイズアイコン》エクシード２：対戦相手のシグ
-   （配線済み見本: WD08-006-E1, WD09-008-E1, WD11-008-E1, WD22-011-G-E1, WDA-F02-08-E1, WDK05-T11-BURST, WDK11-014-E1, WDK13-001-E2 …）
-
-## levelRange × TRASH{HAND_CARD}   miss=1 has=7
-   MISS WDK02-009-E1	【常】：あなたのレベル２以上のセンタールリグは以下の能力を得る。【起】《ターン１回》エクシード１：カードを１枚引く。対戦相手は手札を１枚捨てる。【起】《ターン１回》《アタックフェイズアイコン》エクシード２：対戦相手のシグ
-   （配線済み見本: PR-K056-E1, PR-K064-E1, WX17-030-E3, WX24-P4-075-E1, WXDi-P01-013-E1, WXDi-P04-052-E1, WXDi-P14-003-E1）
-
-## levelRange × FREEZE{SIGNI}   miss=1 has=6
-   MISS WDK02-009-E1	【常】：あなたのレベル２以上のセンタールリグは以下の能力を得る。【起】《ターン１回》エクシード１：カードを１枚引く。対戦相手は手札を１枚捨てる。【起】《ターン１回》《アタックフェイズアイコン》エクシード２：対戦相手のシグ
-   （配線済み見本: PR-047-E1, PR-K056-E1, WX01-044-E1, WX01-079-E1, WX03-042-E1, WXK09-066-E1）
-
 ## powerLtSelf × HAND_CARD[filter]   miss=1 has=0
    MISS WX16-025-E1	【自】：このシグニが場を離れたとき、あなたの手札からこのシグニよりパワーの低いシグニ１枚を場に出してもよい。
 
-## nonColorless × BLOCK_ACTION{PLAYER}   miss=1 has=1
-   MISS WXK09-037-E2	【常】：対戦相手はこのシグニの【出】能力で宣言された色を持たず無色ではない、アーツとスペルを使用できない。
-   （配線済み見本: WX20-031-E1）
+## triggerSubjectClass × TRIGGER{(timing無)}   miss=1 has=0
+   MISS WX26-P1-109-E1	【常】：あなたの＜怪異＞のシグニは「【自】：このシグニがアタックしたとき、対戦相手のシグニ１体を対象とし、ターン終了時まで、それのパワーを－1000する。」を得る。
 
-## nonColorless × (filter無)   miss=1 has=0
-   MISS WXK11-014-E1	【常】：グロウフェイズの間、無色ではないルリグにグロウするためのエナコストは《赤×0》になる。
+## isUp × SIGNI[filter]   miss=1 has=170
+   MISS WX26-P1-057-E1	【自】《ターン１回》：アタックフェイズの間、アップ状態のこのシグニが効果によってダウン状態になったとき、このシグニをアップする。
+   （配線済み見本: SPDi43-24-E1, WX11-025-E2, WXEX2-01-E2, WX24-P1-040-E2, WX24-P1-041-BURST, WX24-P1-047-BURST, WX24-P1-050-BURST, WX24-P1-057-BURST …）
+
+## isUp × UP{SIGNI}   miss=1 has=0
+   MISS WX26-P1-057-E1	【自】《ターン１回》：アタックフェイズの間、アップ状態のこのシグニが効果によってダウン状態になったとき、このシグニをアップする。
 
 ## hasGuard × BOUNCE{SIGNI}   miss=1 has=0
    MISS WXDi-P04-033-E2	【出】手札から《ガードアイコン》を持つシグニを１枚捨てる：対戦相手のレベル２以下のシグニ１体を対象とし、それを手札に戻す。

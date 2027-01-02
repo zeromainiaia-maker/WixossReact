@@ -3,10 +3,10 @@ import { getCardNum } from '../../../engine/effectExecutor';
 import { initStack, pushToStack } from '../../../engine/effectStack';
 import { collectAssistOnPlayTriggers as pureCollectAssistOnPlayTriggers, collectCoinGainedTriggers as pureCollectCoinGainedTriggers, type TrigCtx } from '../../../engine/triggerCollect';
 import type { BattleStateRow, CardData, PlayerState, StackEntry } from '../../../types';
-import { planEnergyPayment, type EnergyPayEntry } from '../energyPaySource';
+import { planEnergyPayment, type EnergyPayEntry } from '../cost/energyPaySource';
 import type { BattleIo } from './battleIo';
 import { reduceBattle } from './battleController';
-import { payAssistGrowUnderLrigSub } from '../assistGrow';
+import { payAssistGrowUnderLrigSub } from '../play/assistGrow';
 import { CPU_PLAYER_ID } from '../battleUtils';
 
 /**

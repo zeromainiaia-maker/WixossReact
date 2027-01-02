@@ -50,12 +50,12 @@ import { parseEnergyCosts } from '../data/parserUtils';
 // ⚠`gain_trap_ability` の候補判定（`hasTrapAbilityCard`）用＝`execStubPart2` と同じ経路。
 import { execStub } from './execStub';
 import { hasBanishResist, decodeShadowKeyword, encodeShadowKeyword, isKeywordAbilityRemoved, keywordDisplayLabel } from '../utils/keywords';
-import { payLrigDownCost } from '../screens/battle/lrigDownCost';
-import { choiceTextOf } from '../screens/battle/effectSourceInfo';
-import { resolveLrigDamageShield } from '../screens/battle/lrigDamageShield';
-import { damageDefenseAskOptions, effectDamageReplaceContext, effectDamageSourceOf, oppEffectDamagePrevented, resolveDamageDefense } from '../screens/battle/effectDamage';
-import { expireMissedNextReplacements, lifeCrashPayPicker } from '../screens/battle/lifeCrashReplace';
-import { effectiveLrigClass, growForbidden, meetsRestriction } from '../screens/battle/growLogic';
+import { payLrigDownCost } from '../screens/battle/cost/lrigDownCost';
+import { choiceTextOf } from '../screens/battle/ui/effectSourceInfo';
+import { resolveLrigDamageShield } from '../screens/battle/attack/lrigDamageShield';
+import { damageDefenseAskOptions, effectDamageReplaceContext, effectDamageSourceOf, oppEffectDamagePrevented, resolveDamageDefense } from '../screens/battle/attack/effectDamage';
+import { expireMissedNextReplacements, lifeCrashPayPicker } from '../screens/battle/attack/lifeCrashReplace';
+import { effectiveLrigClass, growForbidden, meetsRestriction } from '../screens/battle/play/growLogic';
 import { collectReturnableAssistLrigTops } from './assistLrig';
 import { acceCardsAt, allAcceCards, charmsOnField, clearLeavingCharms, cloneAcceSlots, normalizeAcceSlot } from '../utils/acce';
 import { withMovedCardNames } from './movedNamesLog';
@@ -64,7 +64,7 @@ import { acAll } from './effectConditions';
 import { enaMultiGrantBlocked } from './enaMulti';
 import { clearLeftFieldMarks } from './leftFieldMarks';
 import { isCraftNum, resonaLeaveDestination } from './resonaZone';
-import { canPlaceInSigniZone, isSigniZoneErased, openSigniZones, payZonePlacement } from '../screens/battle/signiZoneBlock';
+import { canPlaceInSigniZone, isSigniZoneErased, openSigniZones, payZonePlacement } from '../screens/battle/gate/signiZoneBlock';
 
 // いま**アタックを宣言していてバトル未解決**のシグニ（`pending_signi_battle` のゾーン頂点）。無ければ undefined。
 // 「対戦相手のアタックしているシグニ」の解決と、進行中アタックの無効化先の判定に使う（Opusタスク12(cx)）。
@@ -7520,7 +7520,7 @@ function applyChosenAssistLrig(action: EffectAction, cardNum: string, ctx: ExecC
  * 🆕**「そのアタックの間」だけのキーワード付与の台帳を積む**（§5.3 `O-367`・2026-09-14）。
  *
  * 🔑**実体は `keyword_grants` に置いたまま**＝キーワードの読み手（engine／UI に多数）を1つも増やさない。
- * ここに控えた分を `clearEndOfAttackEffects`（`src/screens/battle/attackDuration.ts`）が
+ * ここに控えた分を `clearEndOfAttackEffects`（`src/screens/battle/attack/attackDuration.ts`）が
  * **アタック終了時に引く**（＝`performGuardResponse` がダメージ／クラッシュ解決の**後**に呼ぶ地点）。
  *
  * ⚠**`duration` が `'END_OF_ATTACK'` 以外なら何もしない**＝既存の付与は1バイトも変わらない。
@@ -8886,7 +8886,7 @@ function execSequence(seq: SequenceAction, ctx: ExecCtx): ExecResult {
         if (stub.id === 'OPTIONAL_TRASH_ENERGY_CLASS') {
           // 🆕§5.3 `O-356`（2026-09-13）＝クラス・枚数・行き先は payload（`optionalEnergyTrash`）から読む。
           //   旧はここでアビリティ原文を regex で読んでいた（`census:enginetext` A群の最後の1行）。
-          //   値は `scripts/fillSourceTextPayloads.ts` が**同じ原文へ同じ regex**を当てて刻む＝挙動は変えない。
+          //   値は `scripts/effects/fillSourceTextPayloads.ts` が**同じ原文へ同じ regex**を当てて刻む＝挙動は変えない。
           // ⚠**payload が無ければ実行しない**（fail-closed）＝原文 regex へ戻さない。
           const oteSpec = stub.optionalEnergyTrash;
           if (!oteSpec) {
@@ -13923,7 +13923,7 @@ function execAddCraftToLrigDeck(a: import('../types/effects').AddCraftToLrigDeck
 }
 
 // SET_CARD_COST_REPLACEMENT: カード名指定の使用コスト置換をゲーム間の PlayerState へ書く（WXK03-002-E3）。
-// 実際の適用は支払い時＝`src/screens/battle/costs.ts` の `computeCostReplacement` が
+// 実際の適用は支払い時＝`src/screens/battle/cost/costs.ts` の `computeCostReplacement` が
 // `card_cost_replacements` を最優先で参照する（軽減系より前）。同名カードの再設定は後勝ちで上書き。
 function execSetCardCostReplacement(a: import('../types/effects').SetCardCostReplacementAction, ctx: ExecCtx): ExecResult {
   const s = ownerState(a.owner, ctx);
@@ -15389,7 +15389,7 @@ function executeActionInner(actionIn: EffectAction, ctx: ExecCtx): ExecResult {
     }
     case 'REPLACE_NEXT_DAMAGE_WITH_MILL': {
       // 「次にダメージを受ける場合、代わりにデッキ上N枚をトラッシュ」の予約
-      // （消費は `screens/battle/lifeCrashReplace.ts` の funnel＝crashOneLife／ルリグアタック応答の2地点）。
+      // （消費は `screens/battle/attack/lifeCrashReplace.ts` の funnel＝crashOneLife／ルリグアタック応答の2地点）。
       // ⚠**`damageSource` を落とさない**＝従来は宣言していたのに捨てており、「シグニによって」限定の札
       //   （`WX25-P1-010`）が**ルリグアタックのダメージまで置換**していた。
       const rdm = action as import('../types/effects').ReplaceNextDamageWithMillAction;

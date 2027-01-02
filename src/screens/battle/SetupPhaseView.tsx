@@ -6,15 +6,15 @@ import type { User } from '@supabase/supabase-js';
 import { supabase } from '../../supabaseClient';
 import type { BattleStateRow, CardData, PlayerState } from '../../types';
 import { C } from '../../components/BoardComponents';
-import { JANKEN_LABEL, setupWrap, primaryBtn } from './uiConstants';
+import { JANKEN_LABEL, setupWrap, primaryBtn } from './ui/uiConstants';
 import { CPU_PLAYER_ID, jankenResultMs, jankenWinner } from './battleUtils';
 import { reduceBattle } from './controller/battleController';
 import type { BattlePersist } from './controller/persist';
 import type { useBattleSession } from './hooks/useBattleSession';
 import { MulliganCard } from './MulliganCard';
 import { PickZoomHost } from './modals/CardThumb';
-import { applyMulligan } from './mulligan';
-import { cpuJankenPick } from './cpuDriver';
+import { applyMulligan } from './phase/mulligan';
+import { cpuJankenPick } from './cpu/cpuDriver';
 import { deckLrigSetupProblem, lrigRolesOfRow, DECK_LRIG_SETUP_PROBLEM_JA } from '../../utils/deckLrigSetup';
 
 export interface SetupPhaseViewProps {

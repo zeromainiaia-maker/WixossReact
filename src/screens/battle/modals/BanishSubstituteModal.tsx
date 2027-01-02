@@ -2,7 +2,7 @@
 import { createPortal } from 'react-dom';
 import { C } from '../../../components/BoardComponents';
 import type { BattleModalCtx } from './types';
-import { sourceCardCaption } from '../effectSourceInfo';
+import { sourceCardCaption } from '../ui/effectSourceInfo';
 
 interface BanishSubstituteModalProps {
   ctx: BattleModalCtx;

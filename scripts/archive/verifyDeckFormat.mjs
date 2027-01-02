@@ -7,7 +7,7 @@ import { readFileSync, mkdirSync, statSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
 const acc = JSON.parse(readFileSync('verify-accounts.json', 'utf-8')).accounts[0];
-const SHOT = 'scratchpad-verify';
+const SHOT = 'scratch/verify';
 mkdirSync(SHOT, { recursive: true });
 
 let killed = false;

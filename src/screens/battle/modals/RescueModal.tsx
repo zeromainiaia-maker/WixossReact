@@ -1,6 +1,6 @@
 // 🆕2026-12-30（ユーザー要望）＝「終了」のダイアログから開く**救済操作**。
 //   操作を選ぶ →（カード・枚数・ゾーンを選ぶ）→ 予約に追加、を繰り返し、最後に「上から順に実行」で1件ずつ盤面へ反映する（実行は `BattleScreen`）。
-//   盤面の書き換えと、相手の非公開領域を見せない決まりは `battle/rescueActions.ts`（純関数）。
+//   盤面の書き換えと、相手の非公開領域を見せない決まりは `battle/ui/rescueActions.ts`（純関数）。
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { C } from '../../../components/BoardComponents';
@@ -8,11 +8,11 @@ import { cardOf } from '../../../engine/execUtils';
 import type { CardData } from '../../../types';
 import { PEEK_UI_ATTR } from '../ChoicePeek';
 import { cardNameMatchesQuery } from '../../../utils/cardTexts';
-import { debugInstanceId } from '../debugActions';
-import { backdropCancel } from '../modalBackdrop';
-import { PICK_SIZE, confirmColor, pickCardStyle } from '../pickStyle';
-import { RESCUE_ACTIONS, previewRescuePlan, rescueActionOf, rescueChoices, rescueCreatePool, rescueFreeZones, rescueOpText, type RescueBoard, type RescueOp, type RescueSide } from '../rescueActions';
-import { CARD_SIZE } from '../cardSizes';
+import { debugInstanceId } from '../ui/debugActions';
+import { backdropCancel } from '../ui/modalBackdrop';
+import { PICK_SIZE, confirmColor, pickCardStyle } from '../ui/pickStyle';
+import { RESCUE_ACTIONS, previewRescuePlan, rescueActionOf, rescueChoices, rescueCreatePool, rescueFreeZones, rescueOpText, type RescueBoard, type RescueOp, type RescueSide } from '../ui/rescueActions';
+import { CARD_SIZE } from '../ui/cardSizes';
 import { CardThumb } from './CardThumb';
 import { CancelButton, MODAL_BUTTONS, MODAL_CONFIRM, ModalTitle } from './ModalParts';
 import { PickMark } from './PickMark';

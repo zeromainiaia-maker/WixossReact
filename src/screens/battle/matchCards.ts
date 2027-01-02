@@ -2,7 +2,7 @@ import type { CardData } from '../../types';
 
 /**
  * 🆕2026-10-21＝**1戦で使うカードの集合**（両者の山に入っているカード＋そこから辿れるカード）。
- * CPU観戦（`SpectateScreen`）・自己対戦（`scripts/headlessSelfPlay.ts`／`scripts/selfPlayInvariants.ts`）が同じ1本を呼ぶ。
+ * CPU観戦（`SpectateScreen`）・自己対戦（`scripts/selfplay/headlessSelfPlay.ts`／`scripts/selfplay/selfPlayInvariants.ts`）が同じ1本を呼ぶ。
  *
  * 🔑絞るのは性能のため（効果表を全カード分組まない）。⚠**山に無いのに盤面へ出てくるカードを落とすと「未知のカード」になる**＝
  *   🔴旧＝山のカード＋トークン（`-TK`）だけだったので、《白熱する黒白》（`PR-Di017A`）が出す裏面《REV:アンコーリング》（`PR-Di017B`）が

@@ -1,6 +1,6 @@
-import { collectAbilityMarks, collectFieldMarks } from './battle/fieldMarks';
-import { collectZoneBlockMarks } from './battle/zoneBlockMarks';
-import { collectZoneEffectMarks } from './battle/zoneEffectMarks';
+import { collectAbilityMarks, collectFieldMarks } from './battle/ui/fieldMarks';
+import { collectZoneBlockMarks } from './battle/ui/zoneBlockMarks';
+import { collectZoneEffectMarks } from './battle/ui/zoneEffectMarks';
 import { screenBottomPad } from '../utils/screenPadding';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -8,14 +8,14 @@ import { supabase } from '../supabaseClient';
 import type { BattleStateRow, CardData, Deck, GameLog } from '../types';
 import { C, CardModal, HandCards, PlayerField } from '../components/BoardComponents';
 import { ActivationGlowContext } from '../components/glow';
-import { activationGlowPlace, latestActivation } from './battle/activationGlow';
+import { activationGlowPlace, latestActivation } from './battle/ui/activationGlow';
 import { GLOW_MS } from './battle/hooks/useActivationGlow';
 import { BoardCardMapContext, printedCardOf } from '../components/changedCards';
-import { buildLogCardMatcher } from './battle/logCardLinks';
+import { buildLogCardMatcher } from './battle/log/logCardLinks';
 import { CPU_PLAYER_ID } from './battle/battleUtils';
 import { toHeadlessDeck } from './battle/controller/cpuUploadTrial';
 import { currentRng, mulberry32, random, setRng } from '../engine/rng';
-import { PHASE_LABEL } from './battle/uiConstants';
+import { PHASE_LABEL } from './battle/ui/uiConstants';
 import { createHeadlessMatch } from './battle/controller/headlessMatch';
 import { buildHeadlessRow, type HeadlessDeck } from './battle/controller/headlessSetup';
 import { buildBaseEffectsMap, buildBattleMaterials } from './battle/controller/battleMaterials';
@@ -32,14 +32,14 @@ import {
   SPECTATE_ACTIVE_KEY, SPECTATE_FRAME_KEY, clearSpectateRecording, loadSpectateRecording, saveSpectateRecording,
 } from '../utils/spectateStore';
 import { BUILD_ID } from '../version';
-import { createSpectateLogStream, spectateOpeningFrames } from './battle/spectateLog';
+import { createSpectateLogStream, spectateOpeningFrames } from './battle/log/spectateLog';
 import { cardsForMatch } from './battle/matchCards';
 
 /**
  * 🆕**CPU 観戦**（2026-09-22）＝CPU 同士の1試合を**先に丸ごと計算**し、1手ごとの盤面を記録して
  * **コマ送り・巻き戻し・自動再生**で見せる。バグ探しと CPU の強化に使う（ユーザー要望）。
  *
- * ■ 対戦の中身は自己対戦（`scripts/headlessSelfPlay.ts`）と同じ `createHeadlessMatch` ＋ `buildHeadlessRow`＝
+ * ■ 対戦の中身は自己対戦（`scripts/selfplay/headlessSelfPlay.ts`）と同じ `createHeadlessMatch` ＋ `buildHeadlessRow`＝
  *   **ここで見える試合と、自己対戦で測った試合は同じ関数から出る**（画面側に2つ目の CPU を書かない）。
  * ■ デッキの選び方は CPU対戦と同じ部品（`deck/CpuDeckPicker.tsx`）＝A（下）→ B（上）の順に選ぶ。
  * ■ 「1手」＝**ログが1行以上増えた `step()`**（ログの出ない内部の段＝整列・ルール処理の空振りは次の手へ畳む）。
@@ -68,13 +68,13 @@ interface Recording {
   nameA: string;
   nameB: string;
   seed: number;
-  /** 先攻の決め方（`random` は seed の乱数で決まる）＝再計算に要る（`scripts/replaySpectateReport.ts`）。 */
+  /** 先攻の決め方（`random` は seed の乱数で決まる）＝再計算に要る（`scripts/reports/replaySpectateReport.ts`）。 */
   firstMode?: 'random' | 'A' | 'B';
   /** 報告の `room_id`（観戦ごとの uuid＝報告を試合単位で束ねる）。 */
   sessionId: string;
   /**
    * 🆕2026-12-06（ユーザー指示「報告後にデッキ内容が変わっていてもすぐ対処できるように」）＝**計算に使った山そのもの**
-   *   （ルリグデッキ・メイン・ルリグの役割・作戦データ）。報告に載せ、`scripts/replaySpectateReport.ts` は名前ではなくこれで組み直す。
+   *   （ルリグデッキ・メイン・ルリグの役割・作戦データ）。報告に載せ、`scripts/reports/replaySpectateReport.ts` は名前ではなくこれで組み直す。
    *   ⚠旧＝名前だけを載せており、報告のあとにデッキを直すと別の試合になった（報告 `1ae8bbac` ほか5件で手数が一致しなかった）。
    */
   deckA?: SpectateDeckSnapshot;

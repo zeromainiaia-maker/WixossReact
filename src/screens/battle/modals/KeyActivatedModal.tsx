@@ -1,23 +1,23 @@
 // キーピース 起動効果モーダル（【起】コスト＝エナ＋手札捨て支払い）。BattleScreen.tsx から Stage 1 で抽出。
-import { restCostLabels } from '../costLabels';
-import { payerAffordFields } from '../artsUseGate';
+import { restCostLabels } from '../cost/costLabels';
+import { payerAffordFields } from '../gate/artsUseGate';
 import { createPortal } from 'react-dom';
 import { useState } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 import type { CardEffect } from '../../../types/effects';
 import { C } from '../../../components/BoardComponents';
-import { isEnergyPaymentSelectionValid, isMultiEna } from '../costs';
-import { energyPayEntryLabel } from '../energyPaySource';
-import { trashArtsFromLrigDeckCandidates } from '../artsTrashCost';
+import { isEnergyPaymentSelectionValid, isMultiEna } from '../cost/costs';
+import { energyPayEntryLabel } from '../cost/energyPaySource';
+import { trashArtsFromLrigDeckCandidates } from '../cost/artsTrashCost';
 import { isImmovableArtsFromLrigDeck } from '../../../engine/execUtils';
 import { cardOf } from '../../../engine/execUtils';
-import { attachedOrUnderCostCandidates } from '../attachedOrUnderCost';
-import { effectiveCoinCost } from '../lrigActivateGate';
+import { attachedOrUnderCostCandidates } from '../cost/attachedOrUnderCost';
+import { effectiveCoinCost } from '../gate/lrigActivateGate';
 import type { BattleModalCtx } from './types';
 import { CardThumb } from './CardThumb';
-import { confirmColor, pickCardStyle } from '../pickStyle';
+import { confirmColor, pickCardStyle } from '../ui/pickStyle';
 import { PickMark } from './PickMark';
-import { backdropCancel } from '../modalBackdrop';
+import { backdropCancel } from '../ui/modalBackdrop';
 import { CancelButton, MODAL_BUTTONS, MODAL_CONFIRM, ModalCardHead, ModalTitle } from './ModalParts';
 
 interface KeyActivatedModalProps {

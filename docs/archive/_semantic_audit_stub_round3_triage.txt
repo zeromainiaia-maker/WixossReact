@@ -8,8 +8,8 @@
 ## 実行体制
 
 - バッチ実行は**全てCodex CLI（`codex exec`）が担当**、Claudeは feasibility確認・障害対応・結果の精査（トリアージ）のみ（ユーザー指示）。
-- `scripts/semanticAuditExtract.mjs` に `--exclude-file`・`--groups`・`--per-group all`・`--cards-file` を追加（サンプリングでなく「残り全部」を抽出できるよう恒久化）。
-- `scripts/semanticAuditRunCodex.mjs` を新規作成（`claude -p`版ランナーと同じ `raw/batch_NN.json` 存在チェックのスキップ規約を共有・resumable）。**5連続失敗で自動停止するサーキットブレーカーを実装**（無料枠上限やログイン切れ等の恒久的ブロックを検知して安全に停止・再開できるようにするため）。
+- `scripts/audit/semanticAuditExtract.mjs` に `--exclude-file`・`--groups`・`--per-group all`・`--cards-file` を追加（サンプリングでなく「残り全部」を抽出できるよう恒久化）。
+- `scripts/audit/semanticAuditRunCodex.mjs` を新規作成（`claude -p`版ランナーと同じ `raw/batch_NN.json` 存在チェックのスキップ規約を共有・resumable）。**5連続失敗で自動停止するサーキットブレーカーを実装**（無料枠上限やログイン切れ等の恒久的ブロックを検知して安全に停止・再開できるようにするため）。
 - 実行中に無料枠上限に2回遭遇：
   - 1回目＝アカウント`karkadoll1011@gmail.com`が「usage limit」を明示するエラーで停止（`codex exec`が返す実際のエラーメッセージで確認＝`"try again at Aug 15th, 2026 1:35 AM"`）。リセットまで約1か月のため、ユーザー了承のもと別アカウント（`zeromain.iaia@gmail.com`）へ`codex logout`→`codex login`で切替。
   - 2回目＝401 Unauthorizedで5連続失敗し自動停止したが、これはクォータ枯渇ではなく**診断のため手動で`codex exec`を同時実行したことによるトークンリフレッシュの競合（一時的な事象）**と判明（直後に`codex login status`が正常復帰）。単独実行に戻したところ211バッチ完走まで無停止で完了。

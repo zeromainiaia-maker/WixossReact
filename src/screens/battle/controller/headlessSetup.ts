@@ -2,13 +2,13 @@ import { shuffle } from '../../../engine/rng';
 import type { BattleStateRow, CardData, PlayerState } from '../../../types';
 import type { DeckLrigRoles } from '../../../utils/deckLrigSetup';
 import { CPU_PLAYER_ID, assignGuestInstanceIds, assignInstanceIds } from '../battleUtils';
-import type { CpuDeckPlan } from '../cpuDeckPlan';
-import type { CpuPolicy } from '../cpuPolicy';
-import { buildLrigSetupState } from '../lrigSetup';
+import type { CpuDeckPlan } from '../cpu/cpuDeckPlan';
+import type { CpuPolicy } from '../cpu/cpuPolicy';
+import { buildLrigSetupState } from '../phase/lrigSetup';
 import { performCpuMulligan } from './performMulligan';
 
 /**
- * 🆕**ヘッドレス対戦の開始盤面**（2026-09-22・CPU 観戦画面のために `scripts/headlessSelfPlay.ts` から移設）。
+ * 🆕**ヘッドレス対戦の開始盤面**（2026-09-22・CPU 観戦画面のために `scripts/selfplay/headlessSelfPlay.ts` から移設）。
  *
  * ■ なぜ `src/` に置くか＝自己対戦（node）と**観戦画面（ブラウザ）が同じ組み立てを通る**ため。
  *   2つ目を画面側に書くと、観戦で見える対戦と自己対戦で測った対戦がズレる。

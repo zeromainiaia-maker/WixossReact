@@ -26,7 +26,7 @@ public/data/CardDatas/*.csv（カードテキスト・パック別。並びは i
 | `src/data/parsers/parseSentencePart1〜4.ts` | 文単位のパース分割 |
 | `src/data/manualEffects.ts` | パーサーで解析できないカード固有の手動定義 |
 | `src/data/parserUtils.ts` | パーサー共通ユーティリティ |
-| `scripts/buildEffectsJson.ts` | `effects_*.json` 生成（`npm run build:effects`） |
+| `scripts/effects/buildEffectsJson.ts` | `effects_*.json` 生成（`npm run build:effects`） |
 | `src/engine/effectExecutor.ts` | アクション実行・インタラクション（SELECT/SEARCH/CHOOSE）要求と継続 |
 | `src/engine/effectEngine.ts` | CONTINUOUS 効果のフィールドパワー計算（calcFieldPowers）等 |
 | `src/engine/execStub.ts` / `execStubPart1〜3.ts` | STUB アクションの実装 |
@@ -122,9 +122,9 @@ public/data/CardDatas/*.csv（カードテキスト・パック別。並びは i
 | コマンド | 内容 |
 |---|---|
 | `npm run build:effects` | `effects_*.json` を再生成（※原則禁止。上記運用注意参照） |
-| `npm run verify` | effects JSON ⇔ CSV の照合（`scripts/verifyEffects.ts`） |
+| `npm run verify` | effects JSON ⇔ CSV の照合（`scripts/effects/verifyEffects.ts`） |
 | `npm run census` | 語彙センサス＝原文修飾句×JSON対応語彙の突き合わせで**過剰効果（フィルタ脱落）**を検出（高シグナル529枚ベースライン・超過で exit 1・明細 `docs/generated/_vocab_census.txt`） |
-| `node scripts/genStubsMd.mjs` | `docs/generated/STUBS.md`（全 STUB 一覧）を再生成 |
+| `node scripts/effects/genStubsMd.mjs` | `docs/generated/STUBS.md`（全 STUB 一覧）を再生成 |
 | `npx tsc --noEmit` | 型チェック |
 | `npm run lint` | ESLint |
 

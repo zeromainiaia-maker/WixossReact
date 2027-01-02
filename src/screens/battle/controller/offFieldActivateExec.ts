@@ -1,17 +1,17 @@
 import { usageIdOf } from '../../../engine/usageKey';
-import { withCostBoardTriggers } from '../costBoardTriggers';
+import { withCostBoardTriggers } from '../cost/costBoardTriggers';
 import { costLogLines } from '../../../engine/movedNamesLog';
 import { initStack, pushToStack } from '../../../engine/effectStack';
 import { collectCoinPaidTriggers as pureCollectCoinPaidTriggers, collectHandDiscardTriggers as pureCollectHandDiscardTriggers } from '../../../engine/triggerCollect';
 import { type PlayerState, type StackEntry } from '../../../types';
 import { generateUUID } from '../battleUtils';
-import { reduceBattle } from '../controller/battleController';
-import { type EnergyPayEntry } from '../energyPaySource';
-import { type HandActivateSelections, handActivateVerbLabel, payHandActivateCost } from '../handActivateCost';
-import { payTrashActivateCost, trashActivateVerbLabel } from '../trashActivateCost';
-import { applyExceedCostUsed, collectExceedCostTriggers, exceedPaidCardsOf } from '../exceedCostTriggers';
-import { applyActivateCostZero } from '../activateCostZero';
-import { consumeActivateCostZero } from '../turnScopedState';
+import { reduceBattle } from './battleController';
+import { type EnergyPayEntry } from '../cost/energyPaySource';
+import { type HandActivateSelections, handActivateVerbLabel, payHandActivateCost } from '../cost/handActivateCost';
+import { payTrashActivateCost, trashActivateVerbLabel } from '../cost/trashActivateCost';
+import { applyExceedCostUsed, collectExceedCostTriggers, exceedPaidCardsOf } from '../cost/exceedCostTriggers';
+import { applyActivateCostZero } from '../cost/activateCostZero';
+import { consumeActivateCostZero } from '../phase/turnScopedState';
 import type { PerformCtx } from './performCtx';
 
 /** ON_COIN_PAID の usedIds（《ターン1回/2回》消化）を payer 状態の actions_done へ書き戻す（旧 `BattleScreen` の1行ヘルパ）。 */

@@ -4,20 +4,20 @@ import { createPortal } from 'react-dom';
 import { getCardNum } from '../../../engine/effectExecutor';
 import { getRiseRequirement, matchesRiseFilter, riseFieldTotal } from '../../../engine/execUtils';
 import { C } from '../../../components/BoardComponents';
-import { findSigniZoneBlock } from '../signiZoneBlock';
-import { summonZoneBlock, summonZoneBlockLabel } from '../summonZoneGate';
-import { declaredSigniOverride } from '../growLogic';
+import { findSigniZoneBlock } from '../gate/signiZoneBlock';
+import { summonZoneBlock, summonZoneBlockLabel } from '../gate/summonZoneGate';
+import { declaredSigniOverride } from '../play/growLogic';
 import { cardLimitCost, printedLimitCost, zoneLimitCost } from '../../../engine/signiLimitCost';
-import type { RiseFieldItem, RiseMaterialItem, RiseSelection } from '../riseSummon';
+import type { RiseFieldItem, RiseMaterialItem, RiseSelection } from '../play/riseSummon';
 import {
   canPayRiseField, canPayRiseMaterials, riseFieldOptions, riseMaterialOptions,
   validateRiseField, validateRiseMaterials,
-} from '../riseSummon';
-import { zoneHeading, zoneName } from '../zoneChoiceLayout';
+} from '../play/riseSummon';
+import { zoneHeading, zoneName } from '../ui/zoneChoiceLayout';
 import type { BattleModalCtx } from './types';
 import { ZoneTileRow } from './ZoneTile';
-import { PICK_TINT, pickBorder } from '../pickStyle';
-import { backdropCancel } from '../modalBackdrop';
+import { PICK_TINT, pickBorder } from '../ui/pickStyle';
+import { backdropCancel } from '../ui/modalBackdrop';
 import { CancelButton, MODAL_BUTTONS, ModalTitle } from './ModalParts';
 
 interface SigniSummonZoneModalProps {

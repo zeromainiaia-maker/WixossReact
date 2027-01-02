@@ -1,5 +1,5 @@
-import { pendingSourceEffect } from '../pendingSourceEffect';
-import { abilitySourcePatch, lingeringSourceOf, resumeSourceCtx } from '../abilitySourceOf';
+import { pendingSourceEffect } from '../effects/pendingSourceEffect';
+import { abilitySourcePatch, lingeringSourceOf, resumeSourceCtx } from '../effects/abilitySourceOf';
 /**
  * 🆕**対話の解決（`pending_effect` の resume）**（§5.7 `S-5d` 第1段・2026-09-19）。
  *
@@ -18,7 +18,7 @@ import { abilitySourcePatch, lingeringSourceOf, resumeSourceCtx } from '../abili
  * ⚠**`finalizePendingSpellPlacement` / `nextRespondPatch` も一緒に移した**＝
  *   画面のモジュール直下に置いてあったが、**呼び出しはこの7本の中だけ**（実測）。
  */
-import { declinedLogOf } from '../noEffectLog';
+import { declinedLogOf } from '../log/noEffectLog';
 import { calcFieldPowers, collectAllColorSigniForField, collectFieldSigniExtraColors, collectTreatAsClassAllZones, applyDeclaredZoneClassOverride, applyContinuousBaseLevelOverride } from '../../../engine/effectEngine';
 import { applyRefreshOnDone, resumeSelectTarget, resumeSearch, resumeChoose, resumeOptionalCost, resumeOpponentPayOptional, resumeLookAndReorder, resumeSelectZone, resumeSelectSigniZone, resumeSelectVirusZone, resumeRevealCards, resumeRearrangeSigni, resumeAllocatePower, cardOf, type ExecCtx, type ExecResult } from '../../../engine/effectExecutor';
 import { resolvePendingExiles, pendingRespondsOpponent } from '../../../engine/execUtils';
@@ -26,11 +26,11 @@ import { initStack, pushToStack, confirmTurnOrder, confirmOppOrder, isStackDone 
 import { collectTargetedTriggers as pureCollectTargetedTriggers, type TargetedOrigin } from '../../../engine/triggerCollect';
 import { collectTrapActivateTriggers as pureCollectTrapActivateTriggers, collectTrapSetTriggers as pureCollectTrapSetTriggers } from '../../../engine/triggerCollect';
 import type { EffectStack, PendingEffect, PendingInteractionDef, PlayerState, StackEntry } from '../../../types';
-import { buildRearrangeSigniArrangement } from '../rearrangeSigniUi';
-import { finalizeUsedCardPlacement } from '../spellPlacement';
+import { buildRearrangeSigniArrangement } from '../ui/rearrangeSigniUi';
+import { finalizeUsedCardPlacement } from '../play/spellPlacement';
 import { releaseUsingCard } from '../../../engine/usingCards';
-import { isSpellTargetDeclaration } from '../declaredModes';
-import { resolveTargetDodgeFlip } from '../targetDodgeFlip';
+import { isSpellTargetDeclaration } from '../ui/declaredModes';
+import { resolveTargetDodgeFlip } from '../attack/targetDodgeFlip';
 import { artsUseCollectedPatch, collectArtsUseForResolution as bdCollectArtsUse, collectOppArtsUseForResolution as bdCollectOppArtsUse, oppArtsAffectedSoFar } from './artsUseTriggers';
 import { reduceBattle } from './battleController';
 import { effectProtectionCtxFields, effectProtectionMaterials, lookingDeckCards } from './effectProtectionCtx';

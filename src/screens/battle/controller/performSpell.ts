@@ -1,21 +1,21 @@
-import { withCostDiscardTriggers } from '../costDiscardTriggers';
-import { withCostBoardTriggers } from '../costBoardTriggers';
+import { withCostDiscardTriggers } from '../cost/costDiscardTriggers';
+import { withCostBoardTriggers } from '../cost/costBoardTriggers';
 import { quotedNames } from '../../../engine/movedNamesLog';
 import { collectBlockLowCostSpellCount } from '../../../engine/effectEngine';
 import { addVirusJust } from '../../../engine/execUtils';
 import { executeAction } from '../../../engine/effectExecutor';
 import type { EffectAction } from '../../../types/effects';
-import { spellResolveEffect } from '../declaredModes';
+import { spellResolveEffect } from '../ui/declaredModes';
 import { buildSpellExecCtx, collectSpellUseTriggers } from './spellUse';
 import { collectCoinPaidTriggers as pureCollectCoinPaidTriggers } from '../../../engine/triggerCollect';
 import { type CardData, type PendingEffect, type PendingSpell, type PlayerState, type StackEntry } from '../../../types';
-import { reduceBattle } from '../controller/battleController';
-import { paidEnergyColorsOf, parseGrowCost, handDiscardHistoryRecord } from '../costs';
-import { type EnergyPayEntry, planEnergyPayment } from '../energyPaySource';
-import { isSpellUseBlockedFor } from '../spellUseGate';
-import { payUseTimeCost, resolveUseTimeCost } from '../useTimeCost';
-import { additionalUseCostOf, additionalUseCostPayable, payAdditionalUseCost } from '../additionalUseCost';
-import { applyExceedCostUsed, collectExceedCostTriggers, exceedPaidCardsOf } from '../exceedCostTriggers';
+import { reduceBattle } from './battleController';
+import { paidEnergyColorsOf, parseGrowCost, handDiscardHistoryRecord } from '../cost/costs';
+import { type EnergyPayEntry, planEnergyPayment } from '../cost/energyPaySource';
+import { isSpellUseBlockedFor } from '../gate/spellUseGate';
+import { payUseTimeCost, resolveUseTimeCost } from '../cost/useTimeCost';
+import { additionalUseCostOf, additionalUseCostPayable, payAdditionalUseCost } from '../cost/additionalUseCost';
+import { applyExceedCostUsed, collectExceedCostTriggers, exceedPaidCardsOf } from '../cost/exceedCostTriggers';
 import type { PerformCtx } from './performCtx';
 
 /**

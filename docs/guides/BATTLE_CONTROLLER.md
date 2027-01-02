@@ -36,7 +36,7 @@ handler(React) → BattleAction を組む
 |---|---|
 | `src/screens/battle/controller/persist.ts` | 永続化チョークポイント `useBattlePersist(roomId)`＝`commit(patch)` / `fetchState()` / `remove()`。battle_states への I/O を1点集約。error は `.message` を保持。 |
 | `src/screens/battle/controller/battleController.ts` | 純粋 reducer `reduceBattle(bs, action): Partial<BattleStateRow>`＋`BattleAction` union。網羅性は `never` guard で強制。現在18 action（下記）。 |
-| `scripts/goldenTest.ts` | `Stage3 reduceBattle *` で各遷移を固定。 |
+| `scripts/test/goldenTest.ts` | `Stage3 reduceBattle *` で各遷移を固定。 |
 | 🆕`src/screens/battle/controller/memoryPersist.ts` | **メモリ上の `BattlePersist`**（§5.7 `S-5a`・2026-09-18）＝DB の代わりに1行をメモリに持つ。`commit` は即反映・`updated_at` は毎回進む。ヘッドレス（`S-5`）の書き込み先。 |
 | 🆕`src/screens/battle/controller/headlessBattle.ts` | **ヘッドレスの盤面ドライバ**（§5.7 `S-5c` 第1段・2026-09-18）＝`createHeadlessBattle(row, deps)`。スタックを空になるまで同期ループで解決。⚠対話が立ったら止まる（自動応答しない）。 |
 | 🆕`src/screens/battle/controller/battleIo.ts` | **実行関数の I/O 口**（§5.7 `S-5c` 第2段・2026-09-18）＝`commit`／`appendLogs`／`setLoading` の3つだけ。画面は `screenIo`、ヘッドレスは `createHeadlessIo`。 |

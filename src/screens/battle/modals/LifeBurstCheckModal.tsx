@@ -4,11 +4,11 @@ import type { PlayerState } from '../../../types';
 import { C } from '../../../components/BoardComponents';
 import type { BattleModalCtx } from './types';
 import { CardThumb } from './CardThumb';
-import { isLifeBurstSuppressed } from '../lifeBurstSuppress';
-import { burstDeclareWaiting } from '../burstDeclare';
-import { crashedCardThatGoesFirst } from '../crashOrder';
-import { confirmColor } from '../pickStyle';
-import { CARD_SIZE } from '../cardSizes';
+import { isLifeBurstSuppressed } from '../attack/lifeBurstSuppress';
+import { burstDeclareWaiting } from '../attack/burstDeclare';
+import { crashedCardThatGoesFirst } from '../attack/crashOrder';
+import { confirmColor } from '../ui/pickStyle';
+import { CARD_SIZE } from '../ui/cardSizes';
 import { btnPx } from '../../../utils/battleSettings';
 
 interface LifeBurstCheckModalProps {

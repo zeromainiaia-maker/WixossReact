@@ -1,6 +1,6 @@
 import type { PlayerState } from '../../../types';
 import { cardOf } from '../../../engine/execUtils';
-import { closeTeamPieceCutinWindow } from '../turnScopedState';
+import { closeTeamPieceCutinWindow } from '../phase/turnScopedState';
 import { type PlayerStateKey, reduceBattle } from './battleController';
 import { queueCardEffects } from './queueCardEffects';
 import { releaseUsingCard } from '../../../engine/usingCards';

@@ -1,5 +1,5 @@
 ===== 数値ドリフト・センサス（原文の数値がカードの逆翻訳に出てこない効果） =====
-生成: npm run census:numberdrift   標本を見る: node scripts/censusNumberDrift.mjs --show 20 [--offset N]
+生成: npm run census:numberdrift   標本を見る: node scripts/census/censusNumberDrift.mjs --show 20 [--offset N]
 
 照合できた効果: 10621
 🔴原文の数値がカード全体の逆翻訳から落ちている効果: 28

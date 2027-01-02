@@ -1,7 +1,7 @@
 import type { PlayerState } from '../../types';
 import { getCardNum } from '../../engine/effectExecutor';
 import { keySlotCardNums } from '../../engine/effectEngine';
-import { removeKeyToLrigTrash } from './keyZone';
+import { removeKeyToLrigTrash } from './rules/keyZone';
 
 export const MAYU_ENCOUNTER_A = 'WXDi-P13-003A';
 export const MAYU_ENCOUNTER_B = 'WXDi-P13-003B';

@@ -1,6 +1,6 @@
 import { unionRemoved } from '../../../engine/abilityStamps';
 import { deployCountCap } from '../../../engine/deployLimit';
-import { computeEffectiveLrigLimit } from '../lrigLimit';
+import { computeEffectiveLrigLimit } from '../rules/lrigLimit';
 import type { ExecCtx } from '../../../engine/effectExecutor';
 import { collectLifeCrashPreventions } from '../../../engine/lifeCrashGate';
 import { collectGrantedFromUnderSigni, collectContinuousAbilitiesRemovedSigni } from '../../../engine/effectEngine';

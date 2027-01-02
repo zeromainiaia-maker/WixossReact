@@ -1,6 +1,6 @@
 # カードの知識帳
 
-> 生成物（`node scripts/genCardKnowledgeMd.mjs`）。元データは `src/data/cardKnowledge.json`＝Claude がカードを1枚ずつ読んで書いた解説・使いどき・相性・評価値。
+> 生成物（`node scripts/cards/genCardKnowledgeMd.mjs`）。元データは `src/data/cardKnowledge.json`＝Claude がカードを1枚ずつ読んで書いた解説・使いどき・相性・評価値。
 > 進み具合：**6615 / 6731 枚**（パック順・再録とトークンは除く）。評価値はパワー換算（バニラのシグニは素のパワーが基準）。
 
 ## WD01

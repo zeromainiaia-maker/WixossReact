@@ -1,6 +1,6 @@
 import type { CardData, PlayerState } from '../types';
 import { cardOf } from './execUtils';
-import { declaredSigniOverride } from '../screens/battle/growLogic';
+import { declaredSigniOverride } from '../screens/battle/play/growLogic';
 
 /**
  * **シグニがリミットをいくつ消費するか**（2026-12-20・ユーザー指摘 `WXEX1-33`／[RULES.md](../../docs/RULES.md) `R-91`）。

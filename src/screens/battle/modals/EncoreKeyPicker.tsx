@@ -1,6 +1,6 @@
 import type { CardData } from '../../../types';
 import { C } from '../../../components/BoardComponents';
-import { pickCardStyle } from '../pickStyle';
+import { pickCardStyle } from '../ui/pickStyle';
 import { CardThumb } from './CardThumb';
 import { PickMark } from './PickMark';
 

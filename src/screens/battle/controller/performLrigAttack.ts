@@ -1,20 +1,20 @@
-import { attackEnergyPayment } from '../attackEnergyPayment';
+import { attackEnergyPayment } from '../cost/attackEnergyPayment';
 import { centerLrigAbilitiesLost } from '../../../engine/abilityStamps';
 import { usageIdOf } from '../../../engine/usageKey';
-import { moveLrigAttackNegateImmuneToAttack } from '../turnScopedState';
+import { moveLrigAttackNegateImmuneToAttack } from '../phase/turnScopedState';
 import { collectCopiedLrigAutoEffects, collectLrigGrantedEffects, collectOppLrigAttackExtraCost } from '../../../engine/effectEngine';
 import { initStack, pushToStack } from '../../../engine/effectStack';
 import { attackingLrigPrintedEffects, collectAllyLrigAttackTriggers as pureCollectAllyLrigAttackTriggers, collectLrigAttackDefenderTriggers as pureCollectLrigAttackDefenderTriggers } from '../../../engine/triggerCollect';
 import { type PlayerState, type StackEntry } from '../../../types';
-import { type LrigAttackSlot, assistLrigAttackableSlots, lrigSlotTop, markLrigSlotDown } from '../assistLrigAttack';
-import { canPayLrigAttackFieldTrashCost, deterministicLrigAttackFieldTrashZones, payLrigAttackFieldTrashCost } from '../attackFieldTrashCost';
-import { type NegateEscapeChoice, resolveDeclaredAttackNegation } from '../attackNegation';
+import { type LrigAttackSlot, assistLrigAttackableSlots, lrigSlotTop, markLrigSlotDown } from '../attack/assistLrigAttack';
+import { canPayLrigAttackFieldTrashCost, deterministicLrigAttackFieldTrashZones, payLrigAttackFieldTrashCost } from '../cost/attackFieldTrashCost';
+import { type NegateEscapeChoice, resolveDeclaredAttackNegation } from '../attack/attackNegation';
 import { generateUUID } from '../battleUtils';
-import { reduceBattle } from '../controller/battleController';
-import { isEnergyPayBlocked } from '../energyPaySource';
-import { collectAttackingLrigGrantedAutos, consumeTriggeredGrantedAutos } from '../grantedAuto';
-import { centerLrigAttackBlock, isLrigGrantedCannotAttack } from '../lrigAttackGate';
-import { lrigAttackBanCost } from '../signiAttackBan';
+import { reduceBattle } from './battleController';
+import { isEnergyPayBlocked } from '../cost/energyPaySource';
+import { collectAttackingLrigGrantedAutos, consumeTriggeredGrantedAutos } from '../effects/grantedAuto';
+import { centerLrigAttackBlock, isLrigGrantedCannotAttack } from '../gate/lrigAttackGate';
+import { lrigAttackBanCost } from '../gate/signiAttackBan';
 import type { PerformCtx } from './performCtx';
 
 /**

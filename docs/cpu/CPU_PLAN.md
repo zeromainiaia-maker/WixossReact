@@ -8,32 +8,32 @@
 
 | # | やること | コマンド |
 |---|---|---|
-| ① | デッキを DB から書き出す（ユーザーが直したら毎回） | `node scripts/listDecks.mjs --cpu --export scratchpad-cpudecks-tama/src` |
-| ② | 対戦表を作る（レガシーの CPU デッキ全部 × テスト用タマ・両方の席） | `npx tsx scripts/cpuGauntlet.ts --prepare` |
+| ① | デッキを DB から書き出す（ユーザーが直したら毎回） | `node scripts/decks/listDecks.mjs --cpu --export scratch/cpudecks-tama/src` |
+| ② | 対戦表を作る（レガシーの CPU デッキ全部 × テスト用タマ・両方の席） | `npx tsx scripts/selfplay/cpuGauntlet.ts --prepare` |
 | ③ | 対戦する（134デッキ × 2席 × 2シード＝536戦・12並列で約30分） | 下の枠 |
-| ④ | 勝率の低い順に見る | `npx tsx scripts/cpuGauntlet.ts --score --games <games.txt> --max 0.5` |
-| ⑤ | 負けたデッキのログを読む（`--logs-out` のログには、毎ターンの開始とメイン終了に両者の盤面が入る） | `scratchpad-cpudecks-tama/logs/<A>_vs_<B>_s<シード>.txt` |
-| ⑤' | **デッキ自体が弱いと判断したら、敗因になったカードを出す**（§5） | `npx tsx scripts/cpuGauntlet.ts --why --games <games.txt> --logs <logs> --only <名前>` |
-| ⑤'' | **一度も使われない札と、その理由**を出す（③に `--use-out $D/use.jsonl` を付けて回す） | `npx tsx scripts/cpuGauntlet.ts --unused --logs logs --use use.jsonl`（引数はフォルダ内の名前） |
+| ④ | 勝率の低い順に見る | `npx tsx scripts/selfplay/cpuGauntlet.ts --score --games <games.txt> --max 0.5` |
+| ⑤ | 負けたデッキのログを読む（`--logs-out` のログには、毎ターンの開始とメイン終了に両者の盤面が入る） | `scratch/cpudecks-tama/logs/<A>_vs_<B>_s<シード>.txt` |
+| ⑤' | **デッキ自体が弱いと判断したら、敗因になったカードを出す**（§5） | `npx tsx scripts/selfplay/cpuGauntlet.ts --why --games <games.txt> --logs <logs> --only <名前>` |
+| ⑤'' | **一度も使われない札と、その理由**を出す（③に `--use-out $D/use.jsonl` を付けて回す） | `npx tsx scripts/selfplay/cpuGauntlet.ts --unused --logs logs --use use.jsonl`（引数はフォルダ内の名前） |
 | ⑤''' | **余らせたターンと、最後の守りで残したアーツの理由**を読む（⑤'' と同じ `--use-out`） | `use.surplus.jsonl`（手札4枚以上かエナ7枚以上で終えたターンの候補と点数）・`use.defense.jsonl`（ライフ・場・各アーツの点数） |
 | ⑥ | 直す → golden → **同じ組・同じシード**で全部戦わせて前後を比べる → `npm run gates` → 実機 | |
 
 ```
-D=scratchpad-cpudecks-tama
+D=scratch/cpudecks-tama
 npm run -s selfplay:inv -- --deck-dir $D --pairs-file $D/pairs.json --seeds 1,2 --jobs 12 \
   --games-out $D/games.txt --out $D/findings.jsonl --weak-out $D/weak.jsonl --logs-out $D/logs
 ```
 
 - **少数戦で「強くなった」と言わない**＝1デッキ4戦は運で動く。言えるのは全デッキ合計の前後だけ。負けたデッキだけを再戦して比べると、何も変えなくても良く見える。
 - **修正が別のデッキを弱くしていないか**は、負け越しだけでなく全デッキの合計で見る。
-- 旧挙動は `--policy legacy-cp01` などで再現できる（`src/screens/battle/cpuPolicy.ts`）。
+- 旧挙動は `--policy legacy-cp01` などで再現できる（`src/screens/battle/cpu/cpuPolicy.ts`）。
 - 計器の出力は候補。`IDLE_ATTACKER`（アタックしないシグニ）の大半は、正面が格上なので突っ込まないという正しい判断。
 
 ### 1.1 「テスト用タマ」以外とも戦わせる（バグ探し）
 
 「テスト用タマ」は効果をほとんど持たないので、相手の効果と絡む不具合は出ない。バグ探しは CPU デッキ同士で戦わせる。
 
-1. `node scripts/listDecks.mjs --cpu --export scratchpad-cpudecks-vs/src` → `node scripts/archive/cpuDeckVsPairs.mjs`（同じフォーマットの中で重複の無い対戦表を3周ぶん作る。前提のファイルはスクリプト先頭）
+1. `node scripts/decks/listDecks.mjs --cpu --export scratch/cpudecks-vs/src` → `node scripts/archive/cpuDeckVsPairs.mjs`（同じフォーマットの中で重複の無い対戦表を3周ぶん作る。前提のファイルはスクリプト先頭）
 2. `selfplay:inv` を周ごとに設定を変えて回す＝①既定の CPU ②全札を使わせる（`--policy legacy-greedy --use-all-arts --answer-fuzz 0.15 --policy-set "searchWidth=0,spellGainMin=-1000000"`）③`--mirror --resume-every 30`。183戦＝①約5分半 ②約2分半 ③は重い（54戦で約4分）
 3. 異常0件でも終わりにしない＝`node scripts/archive/cpuDeckVsSilent.mjs <logs…>` で**発動したのに何も起きない効果**を集計し、毎回無言のものを原文・盤面と突き合わせる（2026-12-25 はバグの大半がここから出た）
 4. 🔴対戦中に `src/` を直すときは写しで回す（`git archive HEAD … | tar x`）＝試合ごとにプロセスを起動し直すので、途中から新しいコードが混ざる
@@ -194,7 +194,7 @@ CP-06・CP-07 はこの後に入れ、関係する5デッキ（コンテンポ�
 ## 5. デッキ側の問題と、敗因になったカード
 
 > ユーザー要望（2026-12-25）＝デッキ自体が弱いと判断したら、敗因になったカードも見えるようにする。
-> 出し方＝`npx tsx scripts/cpuGauntlet.ts --why --games <games.txt> --logs <logsの場所> [--only 名前,名前] [--max 0.25]`。**負けた試合だけ**を数える。
+> 出し方＝`npx tsx scripts/selfplay/cpuGauntlet.ts --why --games <games.txt> --logs <logsの場所> [--only 名前,名前] [--max 0.25]`。**負けた試合だけ**を数える。
 > 「手札に残った札」は自分のメインフェイズ終了時に数える（同じ1枚が3ターン残れば3回・【ガード】は除く）。
 > ⚠数えているのは回数だけ＝「札が弱い」のか「CPU が使えていない」のかは、ログを読んで決める。
 
@@ -225,7 +225,7 @@ CP-06・CP-07 はこの後に入れ、関係する5デッキ（コンテンポ�
 - 🔑**いちばん効いたのは編成の枚数よりアーツ**＝ネクロノミコはメインだけ直した改２が 1勝5敗、同じメインでアーツを替えた改４が 9勝1敗（予選）。負けたログでは、エナが8〜10枚余ったまま使えるアーツが無かった。
   「パワー12000以上／15000以上」が条件のアーツ（《付和雷同》《雲散霧消》）は「テスト用タマ」に合う的が少なく、ほとんど使われない。
 - ⚠相手は「テスト用タマ」だけ＝ほかのデッキ相手の強さは測っていない。
-- 採用した5つは手元（git 外）の `scratchpad-cpudecks-tama/adopted/` にある。2026-12-25 に claude1 へ CPU デッキとして登録した（ユーザー了承済み・元のデッキは変えていない）。🆕2026-12-27＝この5つをカルカドールの正規の CPU デッキにした（元のデッキは削除・「改」の文字は外した＝いまの《ネクロノミコ軸》《スヴァローグ軸》《キス軸》《ヴォルカノ軸》《ヘラカブト軸》は改の中身。上の表の「元」の成績は消した旧版のもの。claude1 の写しは「改」の名前のまま）。
+- 採用した5つは手元（git 外）の `scratch/cpudecks-tama/adopted/` にある。2026-12-25 に claude1 へ CPU デッキとして登録した（ユーザー了承済み・元のデッキは変えていない）。🆕2026-12-27＝この5つをカルカドールの正規の CPU デッキにした（元のデッキは削除・「改」の文字は外した＝いまの《ネクロノミコ軸》《スヴァローグ軸》《キス軸》《ヴォルカノ軸》《ヘラカブト軸》は改の中身。上の表の「元」の成績は消した旧版のもの。claude1 の写しは「改」の名前のまま）。
 
 - **ネクロノミコ軸改４**
   - メイン＝《コードアンシエンツ　ネクロノミコ》2・《コードアンチ　ヴィマナ》4・《コードアンチ　アイアン》4・《コードアンチ　アラハバキ》4・《コードアンチ　モア》4・《コードアンチ　アショカ》4・《コードアンチ　クレイ》4・《コードアンチ　ヘンジ》4・《サーバント　Ｄ》4・《サーバント　Ｏ》4・《噴流する知識》2

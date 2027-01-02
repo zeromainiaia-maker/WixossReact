@@ -2,7 +2,7 @@
 import { createPortal } from 'react-dom';
 import { C } from '../../../components/BoardComponents';
 import { BANISH_SHIELD_PICK } from '../../../engine/effectEngine';
-import { confirmColor } from '../pickStyle';
+import { confirmColor } from '../ui/pickStyle';
 import type { BattleModalCtx } from './types';
 
 export function RuleLeaveModal(p: { ctx: BattleModalCtx; onDecide: (key: string) => void }) {

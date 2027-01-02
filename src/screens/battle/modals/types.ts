@@ -4,10 +4,10 @@ import type { User } from '@supabase/supabase-js';
 import type { BattleStateRow, PlayerState, CardData } from '../../../types';
 import type { CardEffect } from '../../../types/effects';
 import type { ActiveCostMod } from '../../../engine/effectEngine';
-import type { ResonaSummonCandidate } from '../resonaSummon';
-import type { EnergyPayEntry } from '../energyPaySource';
-import type { ArtsPayerCtx } from '../artsUseGate';
-import type { WholeEnergyCostSubstituteOption } from '../costs';
+import type { ResonaSummonCandidate } from '../play/resonaSummon';
+import type { EnergyPayEntry } from '../cost/energyPaySource';
+import type { ArtsPayerCtx } from '../gate/artsUseGate';
+import type { WholeEnergyCostSubstituteOption } from '../cost/costs';
 
 // カットイン候補（スペルカットイン/カットイン起動効果の出所つきカード）
 export interface EffectCutinCandidate {

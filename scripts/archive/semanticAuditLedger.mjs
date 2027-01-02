@@ -121,7 +121,7 @@ const tally = (keyFn, subset) => {
 export const open = rows.filter(r => !['段0除去', '✅消化', '偽陽性(段1)'].includes(r.state));
 export const actionable = open.filter(r => !r.state.startsWith('機構待ち'));
 
-// 🔴**この計器は他のスクリプトから import される**（`scripts/cardProgressCensus.mjs` の意味照合フラグ）。
+// 🔴**この計器は他のスクリプトから import される**（`scripts/census/cardProgressCensus.mjs` の意味照合フラグ）。
 //   **残 OPEN の判定は必ずここ1本に集約する**＝以前 `cardProgressCensus.mjs` は自前で `stage2_closed.txt` を
 //   読んでおり、**`EFFECTID :: <quote>` 形（488件中332件）を1件も見ていなかった**ため未消化 findings を
 //   643→948 と大幅に過大報告していた（2026-08-27 続き679 実測）。今日のバッチで直した

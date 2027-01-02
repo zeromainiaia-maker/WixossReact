@@ -11,16 +11,16 @@ import type { ExecCtx, ExecResult } from './execUtils';
 import { addLog, canPayOptionalCost, cardOf, done, evalUseCondition, getCardNum, handDiscardedMark, logCardLabel, needsInteraction } from './execUtils';
 import { keySlotCardNums, calcContinuousBlockedActions, collectBlockLowCostSpellCount } from './effectEngine';
 import { condAll } from './effectConditions';
-import { isSpellUseBlockedFor } from '../screens/battle/spellUseGate';
-import { buildArtsPayerCtx, isArtsUseBlockedFor } from '../screens/battle/artsUseGate';
-import { cardNameUseBlocked } from '../screens/battle/cardNameUseBlock';
-import { useCostOf, type UseCostInput } from '../screens/battle/useCost';
+import { isSpellUseBlockedFor } from '../screens/battle/gate/spellUseGate';
+import { buildArtsPayerCtx, isArtsUseBlockedFor } from '../screens/battle/gate/artsUseGate';
+import { cardNameUseBlocked } from '../screens/battle/gate/cardNameUseBlock';
+import { useCostOf, type UseCostInput } from '../screens/battle/cost/useCost';
 import {
   additionalUseCostCandidates, additionalUseCostOf, additionalUseCostPayable, additionalUseCostRange,
   additionalUseCostSelectionValid, cpuAdditionalUseCostPicks, payAdditionalUseCost,
-} from '../screens/battle/additionalUseCost';
-import { ignoreArtsCostColors, betOptionsOf, centerLrigUnderPoolOf, coinPayableFor, encoreCostOf, parseGrowCost } from '../screens/battle/costs';
-import { encoreHandCandidate, encorePayable, payEncoreZones } from '../screens/battle/encoreCost';
+} from '../screens/battle/cost/additionalUseCost';
+import { ignoreArtsCostColors, betOptionsOf, centerLrigUnderPoolOf, coinPayableFor, encoreCostOf, parseGrowCost } from '../screens/battle/cost/costs';
+import { encoreHandCandidate, encorePayable, payEncoreZones } from '../screens/battle/cost/encoreCost';
 
 /** 効果の持ち主（`ctx.ownerState`）が、そのスペル・アーツを効果で使えるか。 */
 export function canUseByEffect(ctx: ExecCtx, cardNum: string): boolean {

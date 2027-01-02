@@ -1,4 +1,4 @@
-import { powerZeroBeforeStack, powerZeroFingerprint } from '../powerZeroRule';
+import { powerZeroBeforeStack, powerZeroFingerprint } from '../rules/powerZeroRule';
 import { powerZeroBanishCandidates } from './resolveSigniBattle';
 import { energyAddedIo } from './energyAddedCommit';
 import { isZoneFrozen } from '../../../engine/cheerZoneView';
@@ -11,24 +11,24 @@ import { detectNewlyDowned } from '../../../engine/boardDiff';
 import { recordEnergyPlacements } from '../../../engine/energyPlacement';
 import { enforceResonaZoneRule, resonaLeaveDestination } from '../../../engine/resonaZone';
 import { hasBanishResist } from '../../../utils/keywords';
-import { consumeOnceDelayedTriggers } from '../delayedTrigger';
-import { refreshForcesTurnEnd, refreshTurnEndDiscardCount } from '../refreshTurnEnd';
-import { cpuLrigLevelOf, pickCpuHandLimitDiscards } from '../cpuHandLimit';
-import { applyForcedTurnEnd } from '../turnScopedState';
+import { consumeOnceDelayedTriggers } from '../effects/delayedTrigger';
+import { refreshForcesTurnEnd, refreshTurnEndDiscardCount } from '../phase/refreshTurnEnd';
+import { cpuLrigLevelOf, pickCpuHandLimitDiscards } from '../cpu/cpuHandLimit';
+import { applyForcedTurnEnd } from '../phase/turnScopedState';
 import { isSelectedPowerZeroBanishRedirect } from '../battleUtils';
-import { withLeaveTriggers } from '../costBoardTriggers';
-import { applyLimitExcessTrash, planLimitExcess, pickLimitExcessZone, planRestrictionLoss, limitExcessReason, isLimitSettled, settledLevelsOf, limitRuleBeforeStack } from '../limitExcess';
-import { acceExcessOf, trashExcessAcce } from '../acceExcess';
-import { lrigTypeClashOf, pickLrigTypeClashSide, trashAssistLrigs, type AssistSide } from '../lrigTypeClash';
-import { resolveLrigAttackContinuation } from '../attackNegation';
+import { withLeaveTriggers } from '../cost/costBoardTriggers';
+import { applyLimitExcessTrash, planLimitExcess, pickLimitExcessZone, planRestrictionLoss, limitExcessReason, isLimitSettled, settledLevelsOf, limitRuleBeforeStack } from '../rules/limitExcess';
+import { acceExcessOf, trashExcessAcce } from '../rules/acceExcess';
+import { lrigTypeClashOf, pickLrigTypeClashSide, trashAssistLrigs, type AssistSide } from '../attack/lrigTypeClash';
+import { resolveLrigAttackContinuation } from '../attack/attackNegation';
 import { CPU_PLAYER_ID } from '../battleUtils';
 import { reduceBattle, type PlayerStateKey } from './battleController';
-import { BANISH_DESTINATION_SHORT, battleBanishDestinationOptions, cpuPickBanishDestination } from '../battleBanishDestination';
-import { cpuPickRuleLeave } from '../ruleLeaveChoice';
+import { BANISH_DESTINATION_SHORT, battleBanishDestinationOptions, cpuPickBanishDestination } from '../attack/battleBanishDestination';
+import { cpuPickRuleLeave } from '../rules/ruleLeaveChoice';
 import type { PerformCtx } from './performCtx';
 import { attackWaitsForTriggers } from './justFlags';
 import { acAll } from '../../../engine/effectConditions';
-import { withLogActor } from '../logPerspective';
+import { withLogActor } from '../log/logPerspective';
 
 /**
  * 🆕**盤面が動くたびに回る「ルール処理」8本**（§5.7 `S-5d` 第3段・2026-09-19）。

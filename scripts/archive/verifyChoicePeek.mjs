@@ -1,6 +1,6 @@
 // 実機確認（2026-12-01・適用済み）：選択画面を閉じて盤面を見る（ChoicePeek）の実機確認。
 import { chromium } from 'playwright';
-import { buildFirst, startPreview, killTree, login, cleanupRooms, makeSeat, makeQuery, driveSetup, playOneStep, clickDeckInFolders, sleep, SHOT, accounts, DECK_NAME } from '../verifyFullMatch.mjs';
+import { buildFirst, startPreview, killTree, login, cleanupRooms, makeSeat, makeQuery, driveSetup, playOneStep, clickDeckInFolders, sleep, SHOT, accounts, DECK_NAME } from '../browser/verifyFullMatch.mjs';
 
 const fails = [];
 const check = (cond, msg) => { console.log(`   ${cond ? '✓' : '✗'} ${msg}`); if (!cond) fails.push(msg); };

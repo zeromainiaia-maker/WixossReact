@@ -4,8 +4,8 @@ import { createPortal } from 'react-dom';
 import { C } from '../../../components/BoardComponents';
 import type { BattleModalCtx } from './types';
 import { CostCardPicker } from './CostCardPicker';
-import { confirmColor } from '../pickStyle';
-import { backdropCancel } from '../modalBackdrop';
+import { confirmColor } from '../ui/pickStyle';
+import { backdropCancel } from '../ui/modalBackdrop';
 import { CancelButton, MODAL_BUTTONS, MODAL_CONFIRM, ModalTitle } from './ModalParts';
 
 export function AttackEnergyCostModal(p: {

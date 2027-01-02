@@ -52,8 +52,8 @@ import { acceCardsAt, allAcceCards, charmsOnField, leavingCharmHits, facedownCar
 import { normalizeFieldGrants } from '../utils/fieldGrants';
 import { abilityBlockTextOf } from '../data/effectParser';
 // ルリグタイプの「印刷＋追加で得た分」は growLogic 側に funnel がある（グロウ互換／使用制限と同じ1本）。
-import { activeGainedLrigTypes } from '../screens/battle/growLogic';
-import { findSigniZoneBlock } from '../screens/battle/signiZoneBlock';
+import { activeGainedLrigTypes } from '../screens/battle/play/growLogic';
+import { findSigniZoneBlock } from '../screens/battle/gate/signiZoneBlock';
 // 付与ストアの読みは1本に集約する（`granted_abilities_removed`＝「効果によって得ている能力を失う」の消費地点・§5.3 `O-130`）。
 import { distinctGrants, hasGainedAbility, grantedEffectsOf, lrigStoreEffects } from './grantedStore';
 

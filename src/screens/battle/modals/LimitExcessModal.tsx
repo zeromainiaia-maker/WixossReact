@@ -4,7 +4,7 @@
 import { createPortal } from 'react-dom';
 import { C } from '../../../components/BoardComponents';
 import type { BattleModalCtx } from './types';
-import type { LimitExcessPlan } from '../limitExcess';
+import type { LimitExcessPlan } from '../rules/limitExcess';
 import { ZoneTileRow } from './ZoneTile';
 import { ModalTitle } from './ModalParts';
 

@@ -43,17 +43,15 @@ scripts/firebase-service-account.json
 # 使い捨て調査・検証ファイル
 tmp_*
 tmp_verify/
-scripts/_dbg*.ts
-# scratchpad/ は廃止（2026-07-05整理）。使い捨ては tmp_*、記録価値があれば適用後 scripts/archive/ へ
-/scratchpad/
+scripts/**/_dbg*.ts
+# 作業フォルダ（2027-01-03＝ルート直下の scratchpad-* を1つにまとめた・中身の説明は docs/README.md）
+/scratch/
 # build:effects（収穫マージ）が毎回再生成するレポート（スナップショット・非追跡）
 docs/generated/effects_merge_report.md
 # 逆翻訳ツールの出力: ルート直下はスクラッチ（無視）。共有分は docs/ にコミットする。
 /decompile_*.txt
 # 挙動トレース監査(BEHAVIOR_AUDIT §段階3)のHTML: 11M・engine/JSON変更で再生成される派生物＝非追跡。`npm run audit:html` で各自生成。軽量な docs/generated/_behavior_queue.txt を索引としてコミット。
 docs/generated/behavior_audit/
-# ブラウザ検証ハーネスのスクショ出力（非追跡）
-/scratchpad-verify/
 # 検証用すてアカウントの認証情報（コミット禁止）
 /verify-accounts.json
 
@@ -63,19 +61,6 @@ docs/generated/behavior_audit/
 # eslint --cache の出力（gates 高速化用・毎回書き換わる作業ファイル）。node_modules/.cache/eslint/ と同じ扱い。
 .eslintcache
 docs/generated/_held_review_all.txt
-# §5.6 C-0: 取り込んだバグ報告（盤面ダンプ＝巨大・個別の対戦の記録）
-/scratchpad-reports/
-# §5.7 S-23: DB から書き出したユーザーのデッキ（本物の山で A/B を測る入力）
-/scratchpad-decks*/
-/scratchpad-cpuweak/
-/scratchpad-synth*/
-/scratchpad-swap*/
-/scratchpad-cpudecks*/
-/scratchpad-inv/
 
 # 追加カードの受け口（取り込み後は public/data/CardDatas/ へ移すので CSV は追跡しない）
 incoming-cards/**/*.csv
-# 2026-12-01 整理：参照されなくなった実験ディレクトリ・ルート直下の tmp_* の退避先（消してよい）
-/scratchpad-old/
-# 公式FAQの取得結果（scripts/fetchCardFaq.mjs）
-/scratchpad-faq/

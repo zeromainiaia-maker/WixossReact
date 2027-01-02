@@ -11148,7 +11148,7 @@ function applyConfirmedOdQueueRepairs(text: string, action: EffectAction): Effec
 
 // ── §6.4 「〈任意コスト〉てもよい。そうした場合、〈本体〉」の**任意性脱落**（続き416）──
 // 原文の「てもよい」が parser で落ち、コスト（手札を捨てる等）が **強制** になっていた系統
-// （`node scripts/_checkAllEffects.mjs` の `MANDATORY_SUSPICIOUS` 実測35カード。手札捨てが最大クラスタ）。
+// （`node scripts/effects/_checkAllEffects.mjs` の `MANDATORY_SUSPICIOUS` 実測35カード。手札捨てが最大クラスタ）。
 // engine の正準形は `SEQUENCE[STUB{OPTIONAL_COST,<spec>}, CONDITIONAL{IS_MY_TURN|PAID_ADDITIONAL_COST, …}]`
 // ＝MANUAL 多数で実証済み（effectExecutor Pattern ③/④/⑤）。
 //
@@ -25871,7 +25871,7 @@ function parseDamageReplaceCostOptions(
  *     瞬間に**自分のシグニの能力を恒久的に消す**。
  *
  * 消費地点（`census:stubs` 規約）：
- *   - `DAMAGE_REPLACE_BY_COST` → `screens/battle/lifeCrashReplace.ts`（funnel・消費は2地点）
+ *   - `DAMAGE_REPLACE_BY_COST` → `screens/battle/attack/lifeCrashReplace.ts`（funnel・消費は2地点）
  *   - `REFRESH_LIFE_MOVE_REPLACE_LOSE_ABILITY` → `engine/refresh.ts` の `applyRefreshState`
  *   - `TRASHED_CARD_TO_HAND_OR_ENERGY` → `engine/execStubPart1.ts`（既存・`WX24-P3-030-E1` と共用）
  */
@@ -26407,7 +26407,7 @@ function parseArtsEffect(card: CardData): CardEffect | null {
  * この形の先頭 `STUB OPTIONAL_COST` を落とす。落とさないと `effectExecutor` の Pattern⑤ が解決中に
  * もう一度「任意コスト：支払いますか？」を出し、**「スキップ」を選ぶと後続ステップ（＝スペル本体）が
  * 丸ごと飛ぶ**＝使用時に支払い済みのプレイヤーが本体を失う（支払わない選択でも本体は動くのが原文）。
- * 実際の支払いUIとコスト置換は `src/screens/battle/costs.ts` の `parseOptionalDiscardForCost` ＋
+ * 実際の支払いUIとコスト置換は `src/screens/battle/cost/costs.ts` の `parseOptionalDiscardForCost` ＋
  * `SpellCastModal` が担当する（タスク12(lxxxi) 残テール）。
  */
 function stripUseTimeOptionalCostStep(action: EffectAction, text: string): EffectAction {
@@ -26423,7 +26423,7 @@ function stripUseTimeOptionalCostStep(action: EffectAction, text: string): Effec
 /**
  * 「この{スペル|アーツ}を使用する際、…してもよい。そうした場合、使用コストは《X》**減る**」（タスク12(lxxxv)）の
  * **支払いステップ**を action の先頭から落とす。支払いとコスト軽減は**使用時**に
- * `src/screens/battle/useTimeCost.ts` ＋ `SpellCastModal` / `ArtsModal` が担当する。
+ * `src/screens/battle/cost/useTimeCost.ts` ＋ `SpellCastModal` / `ArtsModal` が担当する。
  *
  * 落とさないと二重取りになる＝これらの先頭ステップは engine に**実装済みで実際に払わせる**のに、
  * 軽減側（`ARTS_COST_REDUCTION_BY_EFFECT`）は no-op マーカーなので**一度も安くならない**。

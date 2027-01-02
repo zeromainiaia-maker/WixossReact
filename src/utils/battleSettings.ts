@@ -17,7 +17,7 @@ export interface BattleSettings {
   actionButtonSize: number;
   /** 🆕2026-12-22（ユーザー要望）＝デッキフォルダの中のフォーマットの並び順（必ず全フォーマットを1回ずつ含む）。 */
   formatOrder: readonly DeckFormat[];
-  /** 🆕2026-12-22（ユーザー要望）＝グロウ・場に出す・使用のログにフレーバーテキストを添える（`battle/logFlavor.ts`）。 */
+  /** 🆕2026-12-22（ユーザー要望）＝グロウ・場に出す・使用のログにフレーバーテキストを添える（`battle/log/logFlavor.ts`）。 */
   logFlavor: boolean;
   /** 🆕2026-12-27（ユーザー要望）＝使用デッキの選択に並べる「最近使用したデッキ」の数。 */
   recentDeckCount: number;

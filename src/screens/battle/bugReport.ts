@@ -4,7 +4,7 @@
 //   その報告は死ぬ**（再現できない＝golden に落とせない）。組み立てを React から切り離して
 //   golden で固定する（DESIGN §4 と同じ規律＝判定・組み立ては純関数、I/O は呼び出し側）。
 //
-// 🔴**`snapshot.row` は `battle_states` の行そのもの**にする＝`scripts/verifyBattleDrive.mjs` の
+// 🔴**`snapshot.row` は `battle_states` の行そのもの**にする＝`scripts/browser/verifyBattleDrive.mjs` の
 //   `injectScenario` が**この形をそのまま流し込める**ので、**報告がそのまま実機シナリオになる**。
 //   ⇒ キーを間引いたり別名にしたりしない（`host_state` を `my` に直す等をやると変換が1枚挟まる）。
 import type { BattleStateRow, GameLog } from '../../types';
@@ -69,7 +69,7 @@ export interface BugReportRow {
      * 🆕2026-12-07（ユーザー要望）＝**CPU 対戦の報告は CPU の山と作戦データも載せる**。
      * 🔑**なぜ要るか**＝盤面（`row`）は報告した瞬間の写しだが、**CPU の判断を決める作戦データ（`cpu_plan`）は盤面に無い**。
      *   報告のあとにデッキや作戦を直すと、同じ盤面で CPU に考え直させても**報告したときの判断かどうか確かめられない**。
-     *   ⇒ `scripts/replayCpuReport.ts` はこれを読む（無い古い報告は作戦なしで考え直す）。
+     *   ⇒ `scripts/reports/replayCpuReport.ts` はこれを読む（無い古い報告は作戦なしで考え直す）。
      */
     cpu?: { deck: CpuReportDeck };
   };
@@ -80,7 +80,7 @@ export type CpuReportDeck = HeadlessDeck & { name?: string };
 
 /**
  * 🆕2026-12-05（ユーザー要望「スタートページにバグ報告ボタン」）＝**盤面の無い画面からの報告**。
- * 🔑対戦の報告と同じ `bug_reports` に入れる（`room_id` は空・`snapshot.row` は無い）＝`scripts/fetchReports.mjs` で一緒に読める。
+ * 🔑対戦の報告と同じ `bug_reports` に入れる（`room_id` は空・`snapshot.row` は無い）＝`scripts/reports/fetchReports.mjs` で一緒に読める。
  * ⚠`snapshot.screen` で「どの画面からか」を見分ける（対戦の報告には無いキー）。
  */
 export interface ScreenBugReportRow {
@@ -125,7 +125,7 @@ export function stackLenOf(stack: BattleStateRow['effect_stack']): number {
  * 報告1件分の行を組み立てる。
  *
  * ⚠**`user_id` は入れない**＝DB 側が `default auth.uid()` で入れる（クライアントが詐称できない形）。
- * ⚠**`status` も入れない**＝既定の `'OPEN'` に任せる（消化印は `scripts/fetchReports.mjs` が書く）。
+ * ⚠**`status` も入れない**＝既定の `'OPEN'` に任せる（消化印は `scripts/reports/fetchReports.mjs` が書く）。
  */
 export function buildBugReport(args: {
   bs: BattleStateRow;

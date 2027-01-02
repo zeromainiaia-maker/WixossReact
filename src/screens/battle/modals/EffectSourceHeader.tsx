@@ -2,9 +2,9 @@
 // 判定は `../effectSourceInfo.ts`（純関数・golden で固定）。ここは描画だけ。
 import { C } from '../../../components/BoardComponents';
 import type { CardData, PendingEffect } from '../../../types';
-import { effectSourceInfo } from '../effectSourceInfo';
+import { effectSourceInfo } from '../ui/effectSourceInfo';
 import { CardThumb } from './CardThumb';
-import { CARD_SIZE } from '../cardSizes';
+import { CARD_SIZE } from '../ui/cardSizes';
 
 interface Props {
   pe: Pick<PendingEffect, 'sourcePlayerId' | 'respondPlayerId' | 'sourceCardNum' | 'effectId' | 'abilitySource'>;

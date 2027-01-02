@@ -2,7 +2,7 @@ import { readFileSync } from 'fs';
 import Papa from 'papaparse';
 import type { CardData, PlayerState } from './src/types';
 import { parseCardEffects } from './src/data/effectParser';
-import { getSigniAttackKeywordState } from './src/screens/battle/signiAttackKeywords';
+import { getSigniAttackKeywordState } from './src/screens/battle/attack/signiAttackKeywords';
 
 const cardMap = new Map<string, CardData>();
 for (let i = 1; i <= 11; i++) {

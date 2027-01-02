@@ -2,15 +2,15 @@
 import { isReadyToResolve, confirmTurnOrder, confirmOppOrder } from '../../../engine/effectStack';
 import type { BattleStateRow, CardData, PendingEffect, PlayerState } from '../../../types';
 import { hasJustFlags, processSeatJustFlags } from './justFlags';
-import { cpuPickBanishDestination } from '../battleBanishDestination';
-import { cpuPickRuleLeave, decideRuleLeave } from '../ruleLeaveChoice';
+import { cpuPickBanishDestination } from '../attack/battleBanishDestination';
+import { cpuPickRuleLeave, decideRuleLeave } from '../rules/ruleLeaveChoice';
 import { initStack } from '../../../engine/effectStack';
 import { collectEnergyPowerTriggers, type EnergyPowerSnapshot } from './energyPowerWatch';
 import { CPU_PLAYER_ID } from '../battleUtils';
-import { normalizeCpuDeckPlan, type CpuDeckPlan } from '../cpuDeckPlan';
-import { DEFAULT_CPU_POLICY, type CpuPolicy } from '../cpuPolicy';
-import { cpuShouldAct, cpuWaitingForHuman } from '../cpuDriver';
-import { decideCpuInteractionResponse, type CpuInteractionResponse } from '../cpuInteractionRespond';
+import { normalizeCpuDeckPlan, type CpuDeckPlan } from '../cpu/cpuDeckPlan';
+import { DEFAULT_CPU_POLICY, type CpuPolicy } from '../cpu/cpuPolicy';
+import { cpuShouldAct, cpuWaitingForHuman } from '../cpu/cpuDriver';
+import { decideCpuInteractionResponse, type CpuInteractionResponse } from '../cpu/cpuInteractionRespond';
 import { createHeadlessIo } from './battleIo';
 import { reduceBattle } from './battleController';
 import { buildBaseEffectsMap, buildBattleMaterials } from './battleMaterials';
@@ -39,11 +39,11 @@ import { performSummonSigni as performSummonSigniImpl } from './performSummonSig
 import { resolvePendingSigniBattleFor as resolvePendingSigniBattleForImpl } from './resolveSigniBattle';
 import { makeRuleChecks, createRuleCheckMemo, type RuleCheckMemo } from './ruleChecks';
 import { resolveStackStep, stackStepPatch } from './stackResolve';
-import { consumeLifeCrashReplaceDecision } from '../lifeCrashReplace';
-import { acceExcessOf } from '../acceExcess';
-import { lrigTypeClashOf, pickLrigTypeClashSide } from '../lrigTypeClash';
-import { planLimitExcess, pickLimitExcessZone, limitExcessNeedsChoice, limitExcessReason, limitRuleBeforeStack } from '../limitExcess';
-import { powerZeroBeforeStack } from '../powerZeroRule';
+import { consumeLifeCrashReplaceDecision } from '../attack/lifeCrashReplace';
+import { acceExcessOf } from '../rules/acceExcess';
+import { lrigTypeClashOf, pickLrigTypeClashSide } from '../attack/lrigTypeClash';
+import { planLimitExcess, pickLimitExcessZone, limitExcessNeedsChoice, limitExcessReason, limitRuleBeforeStack } from '../rules/limitExcess';
+import { powerZeroBeforeStack } from '../rules/powerZeroRule';
 
 /**
  * 🆕**ヘッドレスの対戦ループ**（§5.7 `S-5d` 第3段・2026-09-19）＝**画面なしで CPU 同士を回す**。
@@ -100,7 +100,7 @@ export interface HeadlessMatchDeps {
    *
    * 🔴**これが無いと「本物のデッキ同士」を測れない**＝作戦データ（キーカード・優先札・コンボ）は
    *   **デッキごとに違う**ので、両席で1つを共有すると**相手のデッキのキーカードを自分の判断に使う**。
-   * ⚠`policy` と同じ形（席のキー）で持つ＝A/B の席入れ替えは呼び出し側（`scripts/headlessSelfPlay.ts`）の仕事。
+   * ⚠`policy` と同じ形（席のキー）で持つ＝A/B の席入れ替えは呼び出し側（`scripts/selfplay/headlessSelfPlay.ts`）の仕事。
    */
   cpuPlans?: { host: CpuDeckPlan; guest: CpuDeckPlan };
   /**
@@ -115,23 +115,23 @@ export interface HeadlessMatchDeps {
    * 🆕§5.7 `S-9`＝**席ごとの CPU ポリシー**（省略時は両席とも既定）。
    *
    * 🔴**これが無いと勝率は「先攻有利と乱数」しか映さない**＝両席が同じ関数・同じ定数で打つので対称。
-   * ⚠**席を入れ替えてもう1戦する**のは呼び出し側（`scripts/headlessSelfPlay.ts` の A/B モード）の仕事＝
+   * ⚠**席を入れ替えてもう1戦する**のは呼び出し側（`scripts/selfplay/headlessSelfPlay.ts` の A/B モード）の仕事＝
    *   ここは「どちらの席にどのポリシーを当てるか」だけを受ける。
    */
   policy?: { host: CpuPolicy; guest: CpuPolicy };
-  /** 🆕§5.7 `S-15`＝候補列挙の観測フック（両席とも・計測専用＝`scripts/headlessSelfPlay.ts --census-moves`）。 */
+  /** 🆕§5.7 `S-15`＝候補列挙の観測フック（両席とも・計測専用＝`scripts/selfplay/headlessSelfPlay.ts --census-moves`）。 */
   observeMoves?: CpuTurnDeps['observeMoves'];
   observeChoice?: CpuTurnDeps['observeChoice'];
-  /** 🆕2026-10-26＝探索の予想と実際のズレの計器（`scripts/cpuSimDrift.ts`）。 */
+  /** 🆕2026-10-26＝探索の予想と実際のズレの計器（`scripts/selfplay/cpuSimDrift.ts`）。 */
   observeSearch?: CpuTurnDeps['observeSearch'];
-  /** 🆕2026-12-07＝探索の結果をまるごと（`scripts/replayCpuReport.ts`）。 */
+  /** 🆕2026-12-07＝探索の結果をまるごと（`scripts/reports/replayCpuReport.ts`）。 */
   observeSearchResult?: CpuTurnDeps['observeSearchResult'];
-  /** 🆕2026-12-25＝守りのアーツを選ぶ直前の盤面（`scripts/selfPlayInvariants.ts --use-out`）。 */
+  /** 🆕2026-12-25＝守りのアーツを選ぶ直前の盤面（`scripts/selfplay/selfPlayInvariants.ts --use-out`）。 */
   observeDefense?: CpuTurnDeps['observeDefense'];
-  /** 🆕2026-12-26＝打つ手の指定（`scripts/selfPlayInvariants.ts --target`）。 */
+  /** 🆕2026-12-26＝打つ手の指定（`scripts/selfplay/selfPlayInvariants.ts --target`）。 */
   pickMove?: CpuTurnDeps['pickMove'];
   /**
-   * 🆕2026-10-21＝**対話の答えの差し替え**（検査専用＝`scripts/selfPlayInvariants.ts --answer-fuzz`）。
+   * 🆕2026-10-21＝**対話の答えの差し替え**（検査専用＝`scripts/selfplay/selfPlayInvariants.ts --answer-fuzz`）。
    * 🔑CPU はいつも「得な答え」を選ぶので、断る・変わった対象を選ぶ・少なく選ぶ分岐を踏まない。ここで乱数の答えに差し替えると、その分岐も通る。
    * ⚠**合法な答えだけを返す**のは差し替える側の責任（不正な答えで壊れても、それはバグではない）。
    */

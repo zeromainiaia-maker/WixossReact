@@ -5,7 +5,7 @@ import { chromium } from '@playwright/test';
 import { readFileSync, mkdirSync } from 'node:fs';
 
 const acc = JSON.parse(readFileSync('verify-accounts.json', 'utf-8')).accounts[0];
-const SHOT = 'scratchpad-verify';
+const SHOT = 'scratch/verify';
 mkdirSync(SHOT, { recursive: true });
 
 let killed = false;

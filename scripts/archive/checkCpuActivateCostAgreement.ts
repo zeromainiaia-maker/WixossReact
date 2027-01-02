@@ -5,12 +5,12 @@ import Papa from 'papaparse';
 import type { CardData, PlayerState } from '../../src/types';
 import type { CardEffect } from '../../src/types/effects';
 import { mergeManualEffects } from '../../src/data/manualEffects';
-import { listActivatableSigniEffects } from '../../src/screens/battle/signiActivateGate';
-import { listActivatableLrigEffects } from '../../src/screens/battle/lrigActivateGate';
-import { cpuCanAutoPayActivatedCost, pickCpuDiscardCostIndices, pickCpuUnderSelfTrashKeys, pickCpuFieldTrashZones, pickCpuTrashArtsNums, pickCpuTrashExileIndices } from '../../src/screens/battle/cpuActivate';
-import { cpuCanAutoPayLrigCost } from '../../src/screens/battle/cpuLrigActivate';
-import { payUnderSelfTrash } from '../../src/screens/battle/underAnySigniCost';
-import { payDeckTrashCost } from '../../src/screens/battle/deckTrashCost';
+import { listActivatableSigniEffects } from '../../src/screens/battle/gate/signiActivateGate';
+import { listActivatableLrigEffects } from '../../src/screens/battle/gate/lrigActivateGate';
+import { cpuCanAutoPayActivatedCost, pickCpuDiscardCostIndices, pickCpuUnderSelfTrashKeys, pickCpuFieldTrashZones, pickCpuTrashArtsNums, pickCpuTrashExileIndices } from '../../src/screens/battle/cpu/cpuActivate';
+import { cpuCanAutoPayLrigCost } from '../../src/screens/battle/cpu/cpuLrigActivate';
+import { payUnderSelfTrash } from '../../src/screens/battle/cost/underAnySigniCost';
+import { payDeckTrashCost } from '../../src/screens/battle/cost/deckTrashCost';
 
 const root = join(import.meta.dirname, '../..');
 const cardMap = new Map<string, CardData>();

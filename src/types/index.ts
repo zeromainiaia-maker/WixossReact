@@ -180,7 +180,7 @@ export interface Deck {
   /** 作成者（CPU デッキが他人の公開デッキかを見分ける）。 */
   userId?: string;
   /** 🆕§5.7 `S-2`＝CPU デッキの作戦データ（キーカード・優先して出す札・コンボ）。`cpu` のデッキだけで使う。 */
-  cpuPlan?: import('../screens/battle/cpuDeckPlan').CpuDeckPlan;
+  cpuPlan?: import('../screens/battle/cpu/cpuDeckPlan').CpuDeckPlan;
 }
 
 export interface Room {
@@ -388,11 +388,11 @@ export interface AttackNegationWindow { remaining: number | 'ALL'; signi: boolea
 
 export interface PlayerState {
   /**
-   * 🆕2026-10-23＝**発動中の効果欄**の記録（`screens/battle/lingeringEffects.ts`）。
+   * 🆕2026-10-23＝**発動中の効果欄**の記録（`screens/battle/effects/lingeringEffects.ts`）。
    * 盤面に出ない効果（付与・アタックできない…）を「どのカードの・どの効果が・何に」残しているか。
    * ⚠engine はこれを読まない（表示だけ）。消えたかどうかは記録した値がまだ状態に残っているかで決める。
    */
-  lingering_notes?: import('../screens/battle/lingeringEffects').LingeringNote[];
+  lingering_notes?: import('../screens/battle/effects/lingeringEffects').LingeringNote[];
   deck: string[];
   lrig_deck: string[];
   hand: string[];
@@ -746,13 +746,13 @@ export interface PlayerState {
    * このターン、レベルがこの値以上の**アシストルリグ**でアタックできる（`ASSIST_LRIG_ATTACK_THIS_TURN`。
    * `WX25-P1-048`「このターン、あなたはレベル１以上のアシストルリグでアタックできる」）。
    * ⚠通常ルールではアシストルリグはアタックできない＝この値が入っているターンだけ例外的に許可される。
-   * 判定は必ず `screens/battle/assistLrigAttack.ts` の1本を通す（人間UI／CPU／フェイズ進行の3経路共通）。
+   * 判定は必ず `screens/battle/attack/assistLrigAttack.ts` の1本を通す（人間UI／CPU／フェイズ進行の3経路共通）。
    */
   assist_lrig_attack_min_level?: number;
   /**
    * このターンに「エナゾーン**以外**」からエナコストを支払った枚数（`UNDER_CARD_AS_ENERGY_COST`＝
    * `WXDi-P10-041`「この方法でエナコストは１ターンに３つまでしか支払えない」の計数）。
-   * 集計も控除も `screens/battle/energyPaySource.ts` の funnel 1本を通す。
+   * 集計も控除も `screens/battle/cost/energyPaySource.ts` の funnel 1本を通す。
    */
   turn_off_zone_energy_paid_count?: number;
   /**
@@ -899,14 +899,14 @@ export interface PlayerState {
   // 各要素=ミル枚数。デッキが枚数未満のエントリは置き換え不可＝原文注記どおりダメージ通過。ターン境界でリセット）
   /**
    * @deprecated 続き431 で `life_crash_replacements` へ統合。**読むときは
-   * `screens/battle/lifeCrashReplace.ts` の `lifeCrashReplacements()` を通すこと**
+   * `screens/battle/attack/lifeCrashReplace.ts` の `lifeCrashReplacements()` を通すこと**
    * （続行中の対戦の state にはこの形式が残っている）。新規の書き込みはしない。
    */
   damage_replace_mill?: number[];
   /**
    * 「あなたのライフクロスがクラッシュされる場合、代わりに〜する」＝**ライフクラッシュの置換**（§6.4）。
    * 宣言（アーツ／【出】／ルリグ付与の【常】）はここへ積み、消費は
-   * `screens/battle/lifeCrashReplace.ts` の funnel 1本を通す（消費地点は
+   * `screens/battle/attack/lifeCrashReplace.ts` の funnel 1本を通す（消費地点は
    * シグニアタックの `crashOneLife` とルリグアタックの2つ）。ターン境界でクリアする。
    */
   life_crash_replacements?: LifeCrashReplacement[];
@@ -921,14 +921,14 @@ export interface PlayerState {
   /**
    * 「ターン終了時、（その）レゾナを場からルリグデッキに戻す」（`WX07-050`／`WX16-Re18`）の対象。
    * ⚠**戻し先はトラッシュではなくルリグデッキ**＝`turn_end_field_trash_targets` を流用しない。
-   * 解決は `screens/battle/turnEndLrigDeckReturn.ts` の funnel 1本（ターン終了処理は2経路ある）。
+   * 解決は `screens/battle/phase/turnEndLrigDeckReturn.ts` の funnel 1本（ターン終了処理は2経路ある）。
    */
   turn_end_return_to_lrig_deck?: string[];
   /**
    * 「ターン終了時、それを場から**手札に**戻す」（§6.4 O-10・続き509・`WXK08-002-E1` 選択肢①）の対象。
    * ⚠**行き先が3本とも違う**＝`turn_end_field_trash_targets`（トラッシュ）／
    *   `turn_end_return_to_lrig_deck`（ルリグデッキ）と流用し合わないこと。
-   * 解決は `screens/battle/turnEndHandReturn.ts` の funnel 1本（ターン終了処理は2経路ある）。
+   * 解決は `screens/battle/phase/turnEndHandReturn.ts` の funnel 1本（ターン終了処理は2経路ある）。
    */
   turn_end_return_to_hand?: string[];
   /**
@@ -1091,7 +1091,7 @@ export interface PlayerState {
   extra_turn?: boolean;
   /**
    * `SKIP_NEXT_TURN`: **このプレイヤーの次のターンを丸ごと飛ばす**予約（`WD20-006-E1`・§6.4 O-3）。
-   * 消費は `resolveTurnHandover`（`src/screens/battle/turnHandover.ts`）1点＝ターン終了時に
+   * 消費は `resolveTurnHandover`（`src/screens/battle/phase/turnHandover.ts`）1点＝ターン終了時に
    * 「次のターンプレイヤーがこのフラグを持っていたら交代しない」で表す（`extra_turn` の裏返し）。
    * ⚠**ターン境界を跨ぐ予約なので `turnScopedState` のリセット対象に入れない**
    *   （入れると立てた次の瞬間に消える）。消費は上記1点だけ。
@@ -1610,8 +1610,8 @@ export interface PlayerState {
   using_cards?: UsingCard[];
   /** 最後に使ったスペル・アーツ・ピースと通し番号。画面がチェックゾーンに少しの間見せるためだけの印（`useLingeringCheck`）。 */
   last_used_in_check?: { id: string; n: number };
-  /** 最後に発動した【出】【自】【起】のカードと通し番号（両者で共通）。画面が金色に光らせるための印（`battle/activationGlow.ts`）。 */
-  last_activation?: { id: string; effectId: string; n: number; at?: import('../screens/battle/activationGlow').GlowPlace };
+  /** 最後に発動した【出】【自】【起】のカードと通し番号（両者で共通）。画面が金色に光らせるための印（`battle/ui/activationGlow.ts`）。 */
+  last_activation?: { id: string; effectId: string; n: number; at?: import('../screens/battle/ui/activationGlow').GlowPlace };
   /**
    * 🆕**このプレイヤーが直前に（アタックによる）ダメージを受けた**（§5.3 `O-160`・2026-09-02）。
    * `TriggerTiming.ON_PLAYER_DAMAGED` の唯一の発生地点。
@@ -1650,7 +1650,7 @@ export interface PlayerState {
    *   「あなたのセンタールリグと**完全に同一のルリグタイプ**を持つルリグ」に限る**（`WX03-024-BURST`）。
    * 🔴`true` は**無制限**（グロウ候補すべてが無料）。原文が範囲を書いているのに `true` を立てると
    *   **グロウできる札が全部タダ**になる（この軸を足すまで実際にそうなっていた）。
-   * ⚠読み手は `freeGrowAppliesTo`（`screens/battle/growLogic.ts`）1本に寄せる＝
+   * ⚠読み手は `freeGrowAppliesTo`（`screens/battle/play/growLogic.ts`）1本に寄せる＝
    *   `=== true` で比較すると範囲つきの権利が**丸ごと落ちる**。
    */
   free_grow_this_turn?: boolean | { sameLrigTypeExact: true };
@@ -2269,7 +2269,7 @@ export interface PlayerState {
   // 'pay_colorless3': 《無》3枚支払わないかぎりアップしない
   // 'discard_or_colorless1': 手札1枚捨てるか《無》1枚支払わないかぎりアップしない
   lrig_upkeep_condition?: 'pay_colorless1' | 'pay_colorless3' | 'discard_or_colorless1';
-  /** 2つ目以降のアップ条件（公式FAQ `WXDi-P13-075`＝受けた回数だけ支払わないとアップしない）。読み手は `battle/upkeepCost.ts`。 */
+  /** 2つ目以降のアップ条件（公式FAQ `WXDi-P13-075`＝受けた回数だけ支払わないとアップしない）。読み手は `battle/cost/upkeepCost.ts`。 */
   lrig_upkeep_more?: NonNullable<PlayerState['lrig_upkeep_condition']>[];
   // DISCARD_BY_POWER_MATCH: 起動コスト支払い後に捨てたシグニのパワーを記録（次のexecStub呼び出しで参照）
   last_discarded_signi_power?: number;
@@ -2501,7 +2501,7 @@ export interface GameLog {
   move_no?: number;
   /**
    * 🆕2026-12-16＝**この行の行為者**（ユーザー ID・CPU は `CPU_PLAYER_ID`）。無ければ書いた人（`user_id`）。
-   * 表示の [自分]／[相手] はこれで決める（`battle/logPerspective.ts` の `tagLogText`）。⚠この機能より前の行には無い。
+   * 表示の [自分]／[相手] はこれで決める（`battle/log/logPerspective.ts` の `tagLogText`）。⚠この機能より前の行には無い。
    */
   actor?: string;
 }
@@ -3041,7 +3041,7 @@ export interface RewindRequest {
   /** 申請/返事の時刻（ISO）。 */
   at: string;
   /** 🆕2026-12-30＝**救済操作の申請**なら予約した操作（申請者の視点）。無ければ「手を戻す」。`ACCEPTED`＝同意済み・申請者の画面が実行する。 */
-  rescue?: import('../screens/battle/rescueActions').RescueOp[];
+  rescue?: import('../screens/battle/ui/rescueActions').RescueOp[];
   /** 救済操作を1件以上実行した（`rescue` は残り）。 */
   started?: boolean;
   /** 始めた時点で効果が解決の途中だった＝解決を待たずに進める（止まった効果を待ち続けないため）。 */

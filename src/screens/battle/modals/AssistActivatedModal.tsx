@@ -1,18 +1,18 @@
 // アシストルリグ 起動効果モーダル（【起】コスト＝エナ＋手札捨て＋ウィルス除去）。BattleScreen.tsx から Stage 1 で抽出。
-import { restCostLabels } from '../costLabels';
-import { payerAffordFields } from '../artsUseGate';
+import { restCostLabels } from '../cost/costLabels';
+import { payerAffordFields } from '../gate/artsUseGate';
 import { createPortal } from 'react-dom';
 import { useState, type Dispatch, type SetStateAction } from 'react';
 import type { CardEffect } from '../../../types/effects';
 import { C } from '../../../components/BoardComponents';
-import { isEnergyPaymentSelectionValid, isMultiEna, oppVirusChoiceNeeded } from '../costs';
+import { isEnergyPaymentSelectionValid, isMultiEna, oppVirusChoiceNeeded } from '../cost/costs';
 import { OppVirusPicker } from './OppVirusPicker';
-import { energyPayEntryLabel } from '../energyPaySource';
+import { energyPayEntryLabel } from '../cost/energyPaySource';
 import type { BattleModalCtx } from './types';
 import { CardThumb } from './CardThumb';
-import { confirmColor, pickCardStyle } from '../pickStyle';
+import { confirmColor, pickCardStyle } from '../ui/pickStyle';
 import { PickMark } from './PickMark';
-import { backdropCancel } from '../modalBackdrop';
+import { backdropCancel } from '../ui/modalBackdrop';
 import { CancelButton, MODAL_BUTTONS, MODAL_CONFIRM, ModalCardHead, ModalTitle } from './ModalParts';
 
 interface AssistActivatedModalProps {

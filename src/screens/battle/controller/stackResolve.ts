@@ -1,8 +1,8 @@
 import { usageIdOf } from '../../../engine/usageKey';
-import { markActivation } from '../activationGlow';
-import { noEffectLogOf } from '../noEffectLog';
-import { abilitySourcePatch, lingeringSourceOf } from '../abilitySourceOf';
-import { consumeDelayedOnceByKey } from '../delayedTrigger';
+import { markActivation } from '../ui/activationGlow';
+import { noEffectLogOf } from '../log/noEffectLog';
+import { abilitySourcePatch, lingeringSourceOf } from '../effects/abilitySourceOf';
+import { consumeDelayedOnceByKey } from '../effects/delayedTrigger';
 import { findSigniAutoPayGate, isSigniAutoAbility, wrapSigniAutoPayGate } from '../../../engine/blockAction';
 import { isNegatableSigniAbility, signiAbilityNegaters, wrapSigniAbilityNegate } from '../../../engine/signiAbilityNegate';
 import { collectForcedTargets } from '../../../engine/effectEngine';
@@ -12,8 +12,8 @@ import { pendingRespondsOpponent, resolvePendingExiles } from '../../../engine/e
 import { type TrigCtx, usageLeft, collectAbilityActivatedTriggers as pureCollectAbilityActivatedTriggers, collectTargetedTriggers as pureCollectTargetedTriggers, collectTrapActivateTriggers as pureCollectTrapActivateTriggers, collectTrapSetTriggers as pureCollectTrapSetTriggers } from '../../../engine/triggerCollect';
 import { type BattleStateRow, type CardData, type EffectStack, type PendingEffect, type PlayerState } from '../../../types';
 import { type CardEffect } from '../../../types/effects';
-import { refreshForcesTurnEnd, refreshTurnEndDiscardCount } from '../refreshTurnEnd';
-import { applyForcedTurnEnd } from '../turnScopedState';
+import { refreshForcesTurnEnd, refreshTurnEndDiscardCount } from '../phase/refreshTurnEnd';
+import { applyForcedTurnEnd } from '../phase/turnScopedState';
 import { type BattleAction, reduceBattle } from './battleController';
 import { withBurstPlacedTriggers } from './energyAddedCommit';
 import { artsUseCollectedPatch, collectArtsUseForResolution, collectOppArtsUseForResolution, oppArtsAffectedSoFar } from './artsUseTriggers';

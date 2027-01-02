@@ -1,5 +1,5 @@
 // ダメージ置換の選択（被害側＝「あなたがダメージを受ける場合、代わりに〜してもよい」・§5.3 `O-414`）。
-// ⚠**ライフを1枚も割る前に**問う（funnel＝`screens/battle/lifeCrashReplace.ts`）。決定は
+// ⚠**ライフを1枚も割る前に**問う（funnel＝`screens/battle/attack/lifeCrashReplace.ts`）。決定は
 //   `PlayerState.life_crash_replace_choice` に刻まれ、消費地点2つ（シグニアタック／ルリグアタック）が読む。
 // 🆕§5.3 `O-559`（2026-12-02）＝手札を捨てる／エナを置く／色コストを払う支払い方は、**どのカードで払うか**も選ばせる
 //   （旧＝末尾から自動）。候補が枚数ちょうどしか無ければ選ばせない（`lifeCrashPayPicker` が null）。
@@ -7,13 +7,13 @@ import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { C } from '../../../components/BoardComponents';
 import type { BattleModalCtx } from './types';
-import { sourceCardCaption } from '../effectSourceInfo';
-import { lifeCrashPayPicker, lifeCrashOptionPaidCardsValid } from '../lifeCrashReplace';
+import { sourceCardCaption } from '../ui/effectSourceInfo';
+import { lifeCrashPayPicker, lifeCrashOptionPaidCardsValid } from '../attack/lifeCrashReplace';
 import { getCardNum, cardOf } from '../../../engine/effectExecutor';
 import { CardThumb } from './CardThumb';
-import { confirmColor, pickCardStyle } from '../pickStyle';
+import { confirmColor, pickCardStyle } from '../ui/pickStyle';
 import { PickMark } from './PickMark';
-import { backdropCancel } from '../modalBackdrop';
+import { backdropCancel } from '../ui/modalBackdrop';
 import { CancelButton, MODAL_BUTTONS, MODAL_CONFIRM } from './ModalParts';
 
 interface LifeCrashReplaceModalProps {

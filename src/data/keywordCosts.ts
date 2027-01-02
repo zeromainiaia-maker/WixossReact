@@ -1,6 +1,6 @@
 // カードに**印刷されたキーワードコスト**（【アンコール】ほか）を原文から読む。
 //
-// 🆕**2026-09-02（§5.3 `O-86` 第2バッチ）で `src/screens/battle/costs.ts` からここへ移した。**
+// 🆕**2026-09-02（§5.3 `O-86` 第2バッチ）で `src/screens/battle/cost/costs.ts` からここへ移した。**
 // 🔴**なぜ移したか**＝印字は「効果本文」ではなく**カード単位の事実**なのに、UI 層が
 //   支払いのたびに `card.EffectText` を読み直していた（`census:costtext` の A群）。
 //   parser が build 時に1度だけ読んで `EffectCost.encoreCost` へ刻み、UI は JSON だけを見る。
@@ -65,7 +65,7 @@ export function parseEncoreCostText(effectText: string): EncoreCostSpec | null {
  *  - 段階（「ベット―《コイン》or《コイン》《コイン》」）→ `{ options:[1,2], variable:false }`
  *  - 可変（「ベット―好きな枚数の《コイン》」）→ `{ options:[], variable:true }`（UIで1..所持枚数を提示）
  *
- * 🆕**2026-09-02（§5.3 `O-86` 第3バッチ）で `src/screens/battle/costs.ts` からここへ移した。**
+ * 🆕**2026-09-02（§5.3 `O-86` 第3バッチ）で `src/screens/battle/cost/costs.ts` からここへ移した。**
  * ⚠**ベットではないカードは `null`**（従来の `{options:[],variable:false}` と同義）＝payload を刻まない。
  */
 export function parseBetOptionsText(effectText: string): BetCostSpec | null {
@@ -83,7 +83,7 @@ export function parseBetOptionsText(effectText: string): BetCostSpec | null {
 /**
  * 【ブースト】の任意追加エナコスト（先頭の「ブースト―《色》…」）。
  *
- * 🆕**2026-09-02（§5.3 `O-86` 第4バッチ）で `src/screens/battle/costs.ts` からここへ移した**（5枚）。
+ * 🆕**2026-09-02（§5.3 `O-86` 第4バッチ）で `src/screens/battle/cost/costs.ts` からここへ移した**（5枚）。
  * ⚠アーツ本体 `cost.energy` とは分離する＝宣言時だけ `ArtsModal` の支払い検証へ加える
  *   （本体へ足すと**ブーストしなくても払わされる**＝過剰の側）。
  */
@@ -99,7 +99,7 @@ export function parseBoostCostText(effectText: string): EnergyCost[] | null {
   return out.length > 0 ? out : null;
 }
 
-// ── 使用時の任意支払いによるコスト軽減（§5.3 `O-86` 第5バッチ・旧 `screens/battle/useTimeCost.ts`）──
+// ── 使用時の任意支払いによるコスト軽減（§5.3 `O-86` 第5バッチ・旧 `screens/battle/cost/useTimeCost.ts`）──
 //
 // ⚠タスク12(lxxxi) の「使用コストは《X》に**なる**」＝**置換**（`computeCostReplacement`）とは別物。
 //   あちらは色構成ごと差し替わるが、こちらは**印刷コストから差し引く**（`removeNColorFromCost` の反復）。

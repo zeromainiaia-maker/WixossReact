@@ -7,7 +7,7 @@ import { ChangedBadge } from '../../../components/ChangedBadge';
 import { useIconSize } from '../../../components/iconLabels';
 import { scaleIcon } from '../../../utils/battleSettings';
 import type { CardData } from '../../../types';
-import { setPickZoom, usePickZoom } from '../pickZoom';
+import { setPickZoom, usePickZoom } from '../ui/pickZoom';
 import { OffFieldMarksContext } from '../../../components/changedCards';
 
 const STOPPED_EVENTS = ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'touchstart', 'touchend'] as const;

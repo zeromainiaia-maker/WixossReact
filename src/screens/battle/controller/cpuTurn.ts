@@ -1,18 +1,18 @@
-import { cpuTrapToHandPicks } from '../cpuTrapValue';
+import { cpuTrapToHandPicks } from '../cpu/cpuTrapValue';
 import { arrivedIdentityMaps } from '../../../engine/nameRuleImmunity';
 import { energyAddedIo } from './energyAddedCommit';
 import { quotedNames } from '../../../engine/movedNamesLog';
-import { autoUpkeepPays, clearUpkeep, payAllUpkeep } from '../upkeepCost';
-import { collectDrawPhaseRefreshTriggers } from '../drawPhaseRefresh';
-import { additionalUseCostOf, cpuAdditionalUseCostPicks } from '../additionalUseCost';
-import { canSigniAttack } from '../signiAttackGate';
+import { autoUpkeepPays, clearUpkeep, payAllUpkeep } from '../cost/upkeepCost';
+import { collectDrawPhaseRefreshTriggers } from '../phase/drawPhaseRefresh';
+import { additionalUseCostOf, cpuAdditionalUseCostPicks } from '../cost/additionalUseCost';
+import { canSigniAttack } from '../gate/signiAttackGate';
 import { CHEER_ZONE, cheerCardOf } from '../../../engine/cheerZone';
-import { pickCheerAttackTarget } from '../cheerAttack';
-import { pickCpuAttackGeometry } from '../nonFrontAttack';
+import { pickCheerAttackTarget } from '../attack/cheerAttack';
+import { pickCpuAttackGeometry } from '../attack/nonFrontAttack';
 import type {PlayerState, CardData, StackEntry, EffectStack, TurnPhase, BattleStateRow, PendingEffect} from '../../../types';
-import {declareModeChoice, declaredModesValid, spellResolveEffect} from '../declaredModes';
-import { spellPaidPreview } from '../spellPaidPreview';
-import {decideCpuInteractionResponse} from '../cpuInteractionRespond';
+import {declareModeChoice, declaredModesValid, spellResolveEffect} from '../ui/declaredModes';
+import { spellPaidPreview } from '../cost/spellPaidPreview';
+import {decideCpuInteractionResponse} from '../cpu/cpuInteractionRespond';
 import { fieldSigniStacks } from '../../../engine/cheerZoneView';
 import type {CardEffect, TriggerOriginZone} from '../../../types/effects';
 import {calcFieldPowers, collectContinuousGrantedKeywords, calcContinuousBlockedActions, checkActiveCondition, collectInfectedNoUpZones, collectEnergyTrashSubstituteInfo, collectHandLimits, collectHandGuardIconClasses, filterIconGated} from '../../../engine/effectEngine';
@@ -21,31 +21,31 @@ import {resolvePendingExiles} from '../../../engine/execUtils';
 import {initStack, pushToStack} from '../../../engine/effectStack';
 import {performRemove} from './performRemove';
 import {collectRuleHandDiscardTriggers as pureCollectRuleHandDiscardTriggers, collectDrawTriggers as pureCollectDrawTriggers, collectFieldTriggers as pureCollectFieldTriggers, collectTurnTriggers as pureCollectTurnTriggers, isOptionalOwnOnPlayForNormalSummon, isSigniOwnOnPlaySuppressed, liveEffectsOf, onPlayOriginMatches, wrapOptionalOnPlay} from '../../../engine/triggerCollect';
-import {type HandActivateSelections} from '../handActivateCost';
-import {cpuOffFieldLedgerKey, listCpuOffFieldActivated, pickCpuOffFieldActivated, type CpuOffFieldChoice} from '../cpuOffFieldActivate';
-import {cutinCardName, pickCpuCutin} from '../cpuCutin';
+import {type HandActivateSelections} from '../cost/handActivateCost';
+import {cpuOffFieldLedgerKey, listCpuOffFieldActivated, pickCpuOffFieldActivated, type CpuOffFieldChoice} from '../cpu/cpuOffFieldActivate';
+import {cutinCardName, pickCpuCutin} from '../cpu/cpuCutin';
 import {performCutinUse} from './performCutinUse';
 import {queueCardEffects as queueCardEffectsImpl} from './queueCardEffects';
-import {isEnaMultiStripped} from '../costs';
+import {isEnaMultiStripped} from '../cost/costs';
 import {hasPrintedMultiEna} from '../../../engine/enaMulti';
-import {collectEnaAllMulti} from '../artsUseGate';
-import {upPhasePatch, upPhaseRecipient} from '../upPhase';
+import {collectEnaAllMulti} from '../gate/artsUseGate';
+import {upPhasePatch, upPhaseRecipient} from '../phase/upPhase';
 import {CPU_PLAYER_ID, CPU_ACTION_DELAY, generateUUID, drawCards} from '../battleUtils';
-import {canGrowNow} from '../growLogic';
-import {resolveLrigAttackContinuation} from '../attackNegation';
-import {clearEndOfTurnDelayedTriggers} from '../delayedTrigger';
+import {canGrowNow} from '../play/growLogic';
+import {resolveLrigAttackContinuation} from '../attack/attackNegation';
+import {clearEndOfTurnDelayedTriggers} from '../effects/delayedTrigger';
 import {resolveTurnEndFacedownReturns} from '../../../engine/facedownSigni';
-import {resolveNextPhaseWithSkips, resolveNextPhaseAfterAttack, resolveNextPhaseAfterMain, isPhaseSkipped} from '../attackStepPhase';
-import {resolveTurnHandover} from '../turnHandover';
-import {allZoneBurstGrantMatches, hasNativeLifeBurst} from '../allZoneBurst';
-import {isLifeBurstSuppressed} from '../lifeBurstSuppress';
-import { crashedCardThatGoesFirst } from '../crashOrder';
-import {burstDeclareWaiting} from '../burstDeclare';
+import {resolveNextPhaseWithSkips, resolveNextPhaseAfterAttack, resolveNextPhaseAfterMain, isPhaseSkipped} from '../attack/attackStepPhase';
+import {resolveTurnHandover} from '../phase/turnHandover';
+import {allZoneBurstGrantMatches, hasNativeLifeBurst} from '../attack/allZoneBurst';
+import {isLifeBurstSuppressed} from '../attack/lifeBurstSuppress';
+import { crashedCardThatGoesFirst } from '../attack/crashOrder';
+import {burstDeclareWaiting} from '../attack/burstDeclare';
 import {performAssistGrow as performAssistGrowImpl} from './performAssistGrow';
 import {performLrigAttack as performLrigAttackImpl} from './performLrigAttack';
 import {performLrigActivated as performLrigActivatedImpl} from './performLrigActivated';
 import {performKeyActivated as performKeyActivatedImpl} from './performKeyActivated';
-import {listCpuKeyActivated, pickCpuKeyActivated, type CpuKeyActivatedChoice} from '../cpuKeyActivate';
+import {listCpuKeyActivated, pickCpuKeyActivated, type CpuKeyActivatedChoice} from '../cpu/cpuKeyActivate';
 import {performSigniActivated as performSigniActivatedImpl} from './performSigniActivated';
 import {performSummonSigni as performSummonSigniImpl} from './performSummonSigni';
 import {performGuardResponse as performGuardResponseImpl} from './performGuardResponse';
@@ -60,45 +60,45 @@ import {performGrow as performGrowImpl} from './performGrow';
 import {performSpell as performSpellImpl} from './performSpell';
 import type {PerformCtx} from './performCtx';
 import {reduceBattle, type PlayerStateKey} from './battleController';
-import {guardableHandIndices} from '../guard';
-import {getLrigAttackCrashState} from '../lrigCrash';
-import {pickCpuGuardHandIndex} from '../cpuGuard';
-import {cpuLrigLevelOf, pickCpuHandLimitDiscards} from '../cpuHandLimit';
-import {conditionStanding} from '../cpuCondition';
-import {cpuKeepsForField, cpuShouldChargeEnergy, mainPhaseLrigLevel, pickCpuEnergyCharge} from '../cpuEnergyCharge';
+import {guardableHandIndices} from '../attack/guard';
+import {getLrigAttackCrashState} from '../attack/lrigCrash';
+import {pickCpuGuardHandIndex} from '../cpu/cpuGuard';
+import {cpuLrigLevelOf, pickCpuHandLimitDiscards} from '../cpu/cpuHandLimit';
+import {conditionStanding} from '../cpu/cpuCondition';
+import {cpuKeepsForField, cpuShouldChargeEnergy, mainPhaseLrigLevel, pickCpuEnergyCharge} from '../cpu/cpuEnergyCharge';
 import {performEnergyCharge} from './performEnergyCharge';
 import { attackWaitsForTriggers } from './justFlags';
-import {attackOpensLane, cpuFieldDownPicks, heavenForecast, scoreDeploy, trashFuelOf, type LookaheadCtx} from '../cpuLookahead';
-import {buildCpuGrowReserve, chargeNeedColors, cpuChargeBlocksGrow, cpuChargeNeedOf, withEnaPayRank} from '../cpuGrowReserve';
-import {listGrowCandidates} from '../growLogic';
-import {cpuPlanBoardCtx, normalizeCpuDeckPlan, planDeployBonus, planUseBonus, withKnowledgeArtsUse} from '../cpuDeckPlan';
-import {clearEndOfAttackPhaseDelayedTriggers} from '../attackDuration';
-import {clearTurnGrantedLrigAbilities} from '../grantedAuto';
-import {activateNextTurnDeployCountLimit} from '../deployCountLimit';
-import {resolveSigniZonePlacement, activateNextTurnSigniZoneBlocks} from '../signiZoneBlock';
-import {clearNextTurnPlayerState} from '../nextTurnPlayer';
-import { findCpuWinMove } from '../cpuLethal';
-import { pendingSigniAttackNegations } from '../attackNegation';
-import {cpuAttackProfiles, deferSpeculativeRemove, heavenKeywordGrant, effectivePowerOf, facingSigniPower, pickCpuAttackZone, pickCpuDeployCard} from '../cpuBoardEval';
-import { crashLanesOf, signiAttacksLeft } from '../crashLanes';
-import {listCpuSigniActivated, pickCpuSigniActivated, type CpuActivatedChoice} from '../cpuActivate';
-import {listCpuLrigActivated, pickCpuLrigActivated, type CpuLrigActivatedChoice} from '../cpuLrigActivate';
-import {type CpuArtsChoice, type CpuArtsPickInput, defensiveKindOf, pickCpuOffensiveArts, pickCpuResponseArts} from '../cpuArts';
-import {pickCpuKeyPiece, type CpuKeyPieceChoice} from '../cpuKeyPiece';
-import {pickCpuMainSpell, type CpuSpellChoice} from '../cpuSpell';
-import {plannedRemoveZone, searchCpuMove, type CpuSearchOpts, type CpuSearchResult} from '../cpuSearch';
-import {pickCpuOffensiveAssistGrow, pickCpuResponseAssistGrow} from '../cpuAssistGrow';
-import { pickCpuResponseResona } from '../cpuResonaResponse';
+import {attackOpensLane, cpuFieldDownPicks, heavenForecast, scoreDeploy, trashFuelOf, type LookaheadCtx} from '../cpu/cpuLookahead';
+import {buildCpuGrowReserve, chargeNeedColors, cpuChargeBlocksGrow, cpuChargeNeedOf, withEnaPayRank} from '../cpu/cpuGrowReserve';
+import {listGrowCandidates} from '../play/growLogic';
+import {cpuPlanBoardCtx, normalizeCpuDeckPlan, planDeployBonus, planUseBonus, withKnowledgeArtsUse} from '../cpu/cpuDeckPlan';
+import {clearEndOfAttackPhaseDelayedTriggers} from '../attack/attackDuration';
+import {clearTurnGrantedLrigAbilities} from '../effects/grantedAuto';
+import {activateNextTurnDeployCountLimit} from '../gate/deployCountLimit';
+import {resolveSigniZonePlacement, activateNextTurnSigniZoneBlocks} from '../gate/signiZoneBlock';
+import {clearNextTurnPlayerState} from '../phase/nextTurnPlayer';
+import { findCpuWinMove } from '../cpu/cpuLethal';
+import { pendingSigniAttackNegations } from '../attack/attackNegation';
+import {cpuAttackProfiles, deferSpeculativeRemove, heavenKeywordGrant, effectivePowerOf, facingSigniPower, pickCpuAttackZone, pickCpuDeployCard} from '../cpu/cpuBoardEval';
+import { crashLanesOf, signiAttacksLeft } from '../attack/crashLanes';
+import {listCpuSigniActivated, pickCpuSigniActivated, type CpuActivatedChoice} from '../cpu/cpuActivate';
+import {listCpuLrigActivated, pickCpuLrigActivated, type CpuLrigActivatedChoice} from '../cpu/cpuLrigActivate';
+import {type CpuArtsChoice, type CpuArtsPickInput, defensiveKindOf, pickCpuOffensiveArts, pickCpuResponseArts} from '../cpu/cpuArts';
+import {pickCpuKeyPiece, type CpuKeyPieceChoice} from '../cpu/cpuKeyPiece';
+import {pickCpuMainSpell, type CpuSpellChoice} from '../cpu/cpuSpell';
+import {plannedRemoveZone, searchCpuMove, type CpuSearchOpts, type CpuSearchResult} from '../cpu/cpuSearch';
+import {pickCpuOffensiveAssistGrow, pickCpuResponseAssistGrow} from '../cpu/cpuAssistGrow';
+import { pickCpuResponseResona } from '../cpu/cpuResonaResponse';
 import {cardLimitCost} from '../../../engine/signiLimitCost';
-import {type CpuMove, type CpuMoveCtx, cpuChargeDeployInfo, cpuMoveUnsearchable, cpuArtsInput, cpuDeployBudget, cpuHandSigniLevel, cpuDeployPlaceable, cpuDeployZoneOpen, cpuFieldSigniCap, cpuHandSignis, cpuKeyPieceInput, cpuLrigActivatedInput, cpuCutinInput, cpuOffFieldInput, cpuPlanDeployRoom, cpuPlanMoveStep, cpuPaySigniCostEnergy, cpuSigniActivatedInput, cpuSpellInput, cpuSummonBudget, listCpuGrows, listCpuMoves, listCpuResonas, listCpuRises} from '../cpuMoves';
-import {assistLrigAttackableSlots} from '../assistLrigAttack';
-import {drawPhaseDraw} from '../drawPhase';
+import {type CpuMove, type CpuMoveCtx, cpuChargeDeployInfo, cpuMoveUnsearchable, cpuArtsInput, cpuDeployBudget, cpuHandSigniLevel, cpuDeployPlaceable, cpuDeployZoneOpen, cpuFieldSigniCap, cpuHandSignis, cpuKeyPieceInput, cpuLrigActivatedInput, cpuCutinInput, cpuOffFieldInput, cpuPlanDeployRoom, cpuPlanMoveStep, cpuPaySigniCostEnergy, cpuSigniActivatedInput, cpuSpellInput, cpuSummonBudget, listCpuGrows, listCpuMoves, listCpuResonas, listCpuRises} from '../cpu/cpuMoves';
+import {assistLrigAttackableSlots} from '../attack/assistLrigAttack';
+import {drawPhaseDraw} from '../phase/drawPhase';
 import {collectOnAcceTriggers} from './acceTriggers';
-import {applyPhaseEntryState, resolveMainEntryFacedown} from '../phaseEntry';
-import {resolveTurnEndForOtherPlayer, resolveTurnEndStepOne, turnEndLeaveTriggers} from '../turnEndStepOne';
-import {withLeaveTriggers} from '../costBoardTriggers';
-import {activateTurnStartScopedState, clearAttackPhaseScopedState, clearEndingPlayerTurnState, clearMainPhaseScopedState, clearTurnEndScopedState} from '../turnScopedState';
-import {DEFAULT_CPU_POLICY, type CpuPolicy} from '../cpuPolicy';
+import {applyPhaseEntryState, resolveMainEntryFacedown} from '../phase/phaseEntry';
+import {resolveTurnEndForOtherPlayer, resolveTurnEndStepOne, turnEndLeaveTriggers} from '../phase/turnEndStepOne';
+import {withLeaveTriggers} from '../cost/costBoardTriggers';
+import {activateTurnStartScopedState, clearAttackPhaseScopedState, clearEndingPlayerTurnState, clearMainPhaseScopedState, clearTurnEndScopedState} from '../phase/turnScopedState';
+import {DEFAULT_CPU_POLICY, type CpuPolicy} from '../cpu/cpuPolicy';
 
 import type { SummonActorCtx } from './performSummonSigni';
 import { acAll, condAll } from '../../../engine/effectConditions';
@@ -169,21 +169,21 @@ export interface CpuTurnDeps {
    */
   observeChoice?: (m: CpuMove) => void;
   /**
-   * 🆕2026-10-26＝**探索が選んだ手と、そのときの盤面**（計測専用＝`scripts/cpuSimDrift.ts`）。探索の予想（`applyCpuMoveSim`）と、
+   * 🆕2026-10-26＝**探索が選んだ手と、そのときの盤面**（計測専用＝`scripts/selfplay/cpuSimDrift.ts`）。探索の予想（`applyCpuMoveSim`）と、
    * 実際に打って解決し終わった盤面を突き合わせる。⚠**画面は渡さない**。
    */
   observeSearch?: (e: { phase: TurnPhase; move: CpuMove; ctx: CpuMoveCtx }) => void;
   /**
-   * 🆕2026-12-07＝**探索の結果をまるごと**（打たないと決めた回も・計測専用＝`scripts/replayCpuReport.ts`）。
+   * 🆕2026-12-07＝**探索の結果をまるごと**（打たないと決めた回も・計測専用＝`scripts/reports/replayCpuReport.ts`）。
    * 🔑バグ報告の盤面で「なぜその手を打たなかったか」を候補ごとの点数（`result.roots`）で読むための口。⚠**画面は渡さない**。
    */
   /** 1手ごとの演出の待ち（ms・省略＝`CPU_ACTION_DELAY`）。🔴自己対戦は 0＝渡し忘れると1試合の7割以上が待ち時間になる（2026-12-25 実測）。 */
   actionDelayMs?: number;
   observeSearchResult?: (e: { phase: TurnPhase; result: CpuSearchResult; ctx: CpuMoveCtx }) => void;
-  /** 🆕2026-12-25＝**相手のアーツステップで守りの札を選ぶ直前の盤面**（計測専用＝`scripts/selfPlayInvariants.ts --use-out`）。⚠**画面は渡さない**。 */
+  /** 🆕2026-12-25＝**相手のアーツステップで守りの札を選ぶ直前の盤面**（計測専用＝`scripts/selfplay/selfPlayInvariants.ts --use-out`）。⚠**画面は渡さない**。 */
   observeDefense?: (e: { ctx: CpuMoveCtx }) => void;
   /**
-   * 🆕2026-12-26＝**打つ手を外から指定する**（検査専用＝`scripts/selfPlayInvariants.ts --target`）。打てる手の一覧から1つ返すと、探索より先にその手を打つ
+   * 🆕2026-12-26＝**打つ手を外から指定する**（検査専用＝`scripts/selfplay/selfPlayInvariants.ts --target`）。打てる手の一覧から1つ返すと、探索より先にその手を打つ
    * （実行は人間と同じ `perform*`）。`null` なら普段どおり。⚠**画面は渡さない**。
    */
   pickMove?: (e: { phase: TurnPhase; moves: CpuMove[]; ctx: CpuMoveCtx }) => CpuMove | null;

@@ -11,7 +11,7 @@ import type { PlayerState, TargetScope, SigniZoneBlock, CardData } from '../type
 import { fieldSigniStacks, isZoneFrozen, placeUnderFieldSigni } from './cheerZoneView';
 import { cardLimitCost, zoneLimitCost } from './signiLimitCost';
 import { deployLimitBlockReason, deployLimitLogMessage, effectPlacementSource } from './deployLimit';
-import { addSigniZoneBlock, canPlaceInSigniZone, isSigniZoneErased, openSigniZones } from '../screens/battle/signiZoneBlock';
+import { addSigniZoneBlock, canPlaceInSigniZone, isSigniZoneErased, openSigniZones } from '../screens/battle/gate/signiZoneBlock';
 import { parseCardEffects } from '../data/effectParser';
 import type {
   EffectAction, StubAction, TrashAction, AddToFieldAction, SequenceAction, PlaceUnderSourceSigniAction, TransferToHandAction, EnergyChargeAction, Owner, } from '../types/effects';
@@ -37,11 +37,11 @@ import {
 import { allAcceCards, charmsOnField } from '../utils/acce';
 import { lrigDeckCardsOf } from './resonaZone';
 import { applyCoinGain, COIN_CAP_LOG } from './coinGain';
-import { consumeDeclaredGuardRestrictLevel } from '../screens/battle/turnScopedState';
-import { effectiveLrigClass, growForbidden, meetsRestriction } from '../screens/battle/growLogic';
-import { energyCostToString, parseGrowCost, remainingNextArtsReductions } from '../screens/battle/costs';
+import { consumeDeclaredGuardRestrictLevel } from '../screens/battle/phase/turnScopedState';
+import { effectiveLrigClass, growForbidden, meetsRestriction } from '../screens/battle/play/growLogic';
+import { energyCostToString, parseGrowCost, remainingNextArtsReductions } from '../screens/battle/cost/costs';
 // 🆕§5.3 `O-350`＝`USE_OWN_LRIG_ABILITY_FREE` の候補に**付与されたエクシード能力**を含めるための funnel。
-import { collectGrantedLrigEffects, isPlayerGrantedEffect } from '../screens/battle/lrigActivateGate';
+import { collectGrantedLrigEffects, isPlayerGrantedEffect } from '../screens/battle/gate/lrigActivateGate';
 import { withNonAbilityKeywords } from './abilityStamps';
 import { withGrantedEffect } from './grantedStore';
 import { calcActiveCostMods, collectIncreaseActCost, gainedStub, lrigActCostIncreaseOf } from './effectEngine';

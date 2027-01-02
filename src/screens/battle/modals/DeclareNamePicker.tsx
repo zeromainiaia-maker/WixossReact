@@ -5,7 +5,7 @@ import { useState, type ReactNode } from 'react';
 import { C } from '../../../components/BoardComponents';
 import type { CardData } from '../../../types';
 import { CardThumb } from './CardThumb';
-import { pickCardStyle } from '../pickStyle';
+import { pickCardStyle } from '../ui/pickStyle';
 import { PickMark } from './PickMark';
 
 export interface DeclareNameItem {

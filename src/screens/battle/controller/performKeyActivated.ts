@@ -1,19 +1,19 @@
 import { usageIdOf } from '../../../engine/usageKey';
-import { withCostBoardTriggers } from '../costBoardTriggers';
-import { withCostDiscardTriggers } from '../costDiscardTriggers';
+import { withCostBoardTriggers } from '../cost/costBoardTriggers';
+import { withCostDiscardTriggers } from '../cost/costDiscardTriggers';
 import { coinLedger } from '../../../engine/coinAbilityNegation';
 import { initStack, pushToStack } from '../../../engine/effectStack';
 import { collectCoinPaidTriggers as pureCollectCoinPaidTriggers } from '../../../engine/triggerCollect';
 import { type PlayerState, type StackEntry } from '../../../types';
 import type { CardEffect } from '../../../types/effects';
-import { attachedOrUnderCostCandidates, payAttachedOrUnderTrash } from '../attachedOrUnderCost';
+import { attachedOrUnderCostCandidates, payAttachedOrUnderTrash } from '../cost/attachedOrUnderCost';
 import { generateUUID } from '../battleUtils';
-import { reduceBattle } from '../controller/battleController';
-import { handDiscardHistoryRecord } from '../costs';
-import { type EnergyPayEntry, planEnergyPayment } from '../energyPaySource';
-import { payLifeOnPlayCost } from '../lifeCost';
-import { removeKeyToLrigTrash } from '../keyZone';
-import { effectiveCoinCost } from '../lrigActivateGate';
+import { reduceBattle } from './battleController';
+import { handDiscardHistoryRecord } from '../cost/costs';
+import { type EnergyPayEntry, planEnergyPayment } from '../cost/energyPaySource';
+import { payLifeOnPlayCost } from '../cost/lifeCost';
+import { removeKeyToLrigTrash } from '../rules/keyZone';
+import { effectiveCoinCost } from '../gate/lrigActivateGate';
 import type { PerformCtx } from './performCtx';
 
 /**

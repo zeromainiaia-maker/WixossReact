@@ -3,12 +3,12 @@
 // 実行: node scripts/archive/splitCardDataByPack.mjs [--write]   （既定は下見＝検証だけ）
 // 🔑並び＝旧シートを 1→10 の順に連結した順で**パックの初出順**。パック内は元の並びのまま。
 //   ⚠パックが複数シートに散っていたもの（PR / WD12 / WX22 / WXDi-P11 / SPK）だけ全体の並びが変わる（パックごとにまとまる）。
-//   🔑パック規則は `scripts/cardDataFiles.mjs` の `packOf`（SP・SPDi・SPK はそれぞれ1ファイル＝ユーザー指定）＝124 パック。
+//   🔑パック規則は `scripts/cards/cardDataFiles.mjs` の `packOf`（SP・SPDi・SPK はそれぞれ1ファイル＝ユーザー指定）＝124 パック。
 // 🔑書き出し後に**旧ファイルの全行と値で突き合わせる**（件数・カード番号の集合・20列の値・パック内の並び）。
 import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import Papa from 'papaparse';
-import { packOf } from '../cardDataFiles.mjs';
+import { packOf } from '../cards/cardDataFiles.mjs';
 
 const root = process.cwd();
 const SRC = join(root, 'public', 'data');

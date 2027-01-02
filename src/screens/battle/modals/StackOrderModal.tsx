@@ -2,10 +2,10 @@
 import type { Dispatch, SetStateAction } from 'react';
 import { createPortal } from 'react-dom';
 import { C } from '../../../components/BoardComponents';
-import { abilityTextOfSource } from '../effectSourceInfo';
+import { abilityTextOfSource } from '../ui/effectSourceInfo';
 import type { BattleModalCtx } from './types';
 import { CardThumb } from './CardThumb';
-import { CARD_SIZE } from '../cardSizes';
+import { CARD_SIZE } from '../ui/cardSizes';
 
 interface StackOrderModalProps {
   ctx: BattleModalCtx;

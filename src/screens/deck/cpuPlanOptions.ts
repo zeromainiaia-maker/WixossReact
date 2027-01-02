@@ -1,5 +1,5 @@
 import type { CardData } from '../../types';
-import { CPU_CARD_USES, CPU_COMBO_USES, type CpuCardUse, type CpuComboUse } from '../battle/cpuDeckPlan';
+import { CPU_CARD_USES, CPU_COMBO_USES, type CpuCardUse, type CpuComboUse } from '../battle/cpu/cpuDeckPlan';
 
 /**
  * 🆕**CPU の作戦モーダルが「どの操作を出すか」を決める純関数**（2026-09-22・ユーザー指摘で新設）。

@@ -1,20 +1,20 @@
 // v0.277: 手札から発動する【起】コスト選択モーダル。BattleScreen.tsx から Stage 1 で抽出。
-import { signiNoun } from '../filterText';
-import { payerAffordFields } from '../artsUseGate';
+import { signiNoun } from '../ui/filterText';
+import { payerAffordFields } from '../gate/artsUseGate';
 import { useState, type Dispatch, type SetStateAction } from 'react';
 import { createPortal } from 'react-dom';
 import type { CardEffect } from '../../../types/effects';
 import { C } from '../../../components/BoardComponents';
-import { energyCostToString, isEnergyPaymentSelectionValid, isMultiEna, oppVirusChoiceNeeded } from '../costs';
+import { energyCostToString, isEnergyPaymentSelectionValid, isMultiEna, oppVirusChoiceNeeded } from '../cost/costs';
 import { OppVirusPicker } from './OppVirusPicker';
-import { energyPayEntryLabel } from '../energyPaySource';
+import { energyPayEntryLabel } from '../cost/energyPaySource';
 import { cardOf } from '../../../engine/effectExecutor';
-import { handActivateFieldTrashOk, handActivateFieldTrashZones, type HandActivateSelections } from '../handActivateCost';
+import { handActivateFieldTrashOk, handActivateFieldTrashZones, type HandActivateSelections } from '../cost/handActivateCost';
 import type { BattleModalCtx } from './types';
 import { CardThumb } from './CardThumb';
-import { confirmColor, pickCardStyle } from '../pickStyle';
+import { confirmColor, pickCardStyle } from '../ui/pickStyle';
 import { PickMark } from './PickMark';
-import { backdropCancel } from '../modalBackdrop';
+import { backdropCancel } from '../ui/modalBackdrop';
 import { CancelButton, MODAL_BUTTONS, MODAL_CONFIRM, ModalCardHead, ModalTitle } from './ModalParts';
 
 interface HandActivatedModalProps {

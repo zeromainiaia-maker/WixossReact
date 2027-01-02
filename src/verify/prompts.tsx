@@ -1,5 +1,5 @@
 // 選択画面の検査（`npm run census:promptui` が verify.html?prompts で開く）。
-// 台本（`scripts/behaviorAudit.ts --ui-json`）の選択データを**本物の `EffectInteractionModal`** に1件ずつ表示し、
+// 台本（`scripts/audit/behaviorAudit.ts --ui-json`）の選択データを**本物の `EffectInteractionModal`** に1件ずつ表示し、
 // 実際に押して「答えを最後まで返せるか」「見えている文が盤面と合っているか」「ボタンが画面の中にあるか」を調べる。
 // ⚠対戦画面（BattleScreen）は通らない＝エナ・アーツの支払い画面、盤面側の表示は対象外。
 import '../index.css';

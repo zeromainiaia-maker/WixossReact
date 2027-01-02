@@ -7,7 +7,7 @@ export interface PhaseConfirmsState {
   showSetupLeaveConfirm: boolean;
   showEnergySkipConfirm: boolean;
   showGrowSkipConfirm: boolean;
-  /** メインフェイズに行動をしていない（`battle/mainPhaseAct.ts`） */
+  /** メインフェイズに行動をしていない（`battle/phase/mainPhaseAct.ts`） */
   showMainSkipConfirm: boolean;
   showSigniAttackSkipConfirm: boolean;
   showMustAttackWarning: boolean;

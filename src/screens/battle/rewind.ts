@@ -15,7 +15,7 @@
  *   ⚠**ログは戻さない**＝戻すと「何が起きたか」の記録ごと消える。代わりに戻した旨の1行を足す。
  */
 import type { GameLog, RewindRequest } from '../../types';
-import { logDisplayGroups } from './logFold';
+import { logDisplayGroups } from './log/logFold';
 
 /** 1部屋あたり DB に残すスナップショットの数（SQL 側のトリガーと合わせる）。 */
 export const REWIND_SNAPSHOT_KEEP = 400;

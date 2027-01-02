@@ -4,7 +4,7 @@ import { getCardNum } from '../../engine/effectExecutor';
 import { C } from '../../components/BoardComponents';
 import { MisprintBadge } from '../../components/Misprint';
 import { CardThumb } from './modals/CardThumb';
-import { CARD_SIZE } from './cardSizes';
+import { CARD_SIZE } from './ui/cardSizes';
 
 export function MulliganCard({ cardNum, cards, selected, onToggle }: {
   cardNum: string;

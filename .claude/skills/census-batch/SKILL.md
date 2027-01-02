@@ -71,7 +71,7 @@ npm run build:effects
 
 ### ⑤ spot-check → 採用
 ```
-node scripts/heldReview.mjs
+node scripts/effects/heldReview.mjs
 ```
 diff 署名グループごとに spot-check し、`--adopt <ID群>` / `--adopt-sig <署名>` で一括採用。
 **上のガードレールの「採用しない型」を必ず先に除外する**（全数機械分類で偽陽性を切ってから採用）。
@@ -80,10 +80,10 @@ diff 署名グループごとに spot-check し、`--adopt <ID群>` / `--adopt-s
 ```
 npm run gates      # typecheck→golden/smoke/fuzz/census/lint 一括
 npm run regen      # decompile 全10シート＋下流を再生成（UTF-8 直書き）
-node scripts/groupSimilar.mjs --all   # 同型★0 を確認
+node scripts/effects/groupSimilar.mjs --all   # 同型★0 を確認
 ```
 - **テンプレ追加につき golden を1件足す**（回帰防止）。
-- census が減っていたら `BASELINE_HIGH`（`scripts/vocabCensus.ts`）と PLAN §6 恒久指標の実数を更新する。
+- census が減っていたら `BASELINE_HIGH`（`scripts/census/vocabCensus.ts`）と PLAN §6 恒久指標の実数を更新する。
 
 ### ⑦ 簿記
 - `docs/BUGFIXES.md` に追記（**新しいものを上**）。

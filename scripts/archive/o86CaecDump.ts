@@ -16,7 +16,7 @@
 import fs from 'fs';
 import { join } from 'path';
 import Papa from 'papaparse';
-import { computeArtsEffectiveCost, costScalingOf, costReplacementOf } from '../../src/screens/battle/costs';
+import { computeArtsEffectiveCost, costScalingOf, costReplacementOf } from '../../src/screens/battle/cost/costs';
 import type { CardData, PlayerState } from '../../src/types';
 import type { CardEffect } from '../../src/types/effects';
 

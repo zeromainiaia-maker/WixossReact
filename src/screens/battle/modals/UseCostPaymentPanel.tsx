@@ -1,14 +1,14 @@
 // 使用時の任意支払いによるコスト軽減の支払いUI（タスク12(lxxxv)）。
 // スペル（`SpellCastModal`）とアーツ（`ArtsModal`）で同じ部品を使う＝支払い元が5種あるので、
 // どちらか片方に書くと必ず片方だけ直る／片方だけ壊れる。
-import { onlyNote } from '../filterText';
+import { onlyNote } from '../ui/filterText';
 import { C } from '../../../components/BoardComponents';
 import type { CardData } from '../../../types';
 import type { TargetFilter } from '../../../types/effects';
 import { cardOf } from '../../../engine/effectExecutor';
-import type { UseCostCandidate, UseTimeCostSpec } from '../useTimeCost';
+import type { UseCostCandidate, UseTimeCostSpec } from '../cost/useTimeCost';
 import { CardThumb } from './CardThumb';
-import { PICK_TINT, pickBorder, pickCardStyle } from '../pickStyle';
+import { PICK_TINT, pickBorder, pickCardStyle } from '../ui/pickStyle';
 import { PickMark } from './PickMark';
 
 const SOURCE_LABEL: Record<UseTimeCostSpec['source'], string> = {

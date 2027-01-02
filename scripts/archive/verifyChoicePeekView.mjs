@@ -1,7 +1,7 @@
 // 実機確認（2026-12-02・適用済み）：「盤面を見る」の間もカードの拡大・ゾーンの一覧（ルリグデッキ・トラッシュ・エナ）が開ける（第3版）。
 // 第1・2版＝scripts/archive/verifyChoicePeek.mjs
 import { chromium } from 'playwright';
-import { buildFirst, startPreview, killTree, login, cleanupRooms, makeSeat, makeQuery, driveSetup, playOneStep, clickDeckInFolders, sleep, SHOT, accounts, DECK_NAME } from '../verifyFullMatch.mjs';
+import { buildFirst, startPreview, killTree, login, cleanupRooms, makeSeat, makeQuery, driveSetup, playOneStep, clickDeckInFolders, sleep, SHOT, accounts, DECK_NAME } from '../browser/verifyFullMatch.mjs';
 
 const fails = [];
 const check = (cond, msg) => { console.log(`   ${cond ? '✓' : '✗'} ${msg}`); if (!cond) fails.push(msg); };

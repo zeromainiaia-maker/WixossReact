@@ -1,16 +1,16 @@
-import { abilitySourcePatch, lingeringSourceOf } from '../abilitySourceOf';
+import { abilitySourcePatch, lingeringSourceOf } from '../effects/abilitySourceOf';
 import type {PlayerState, PendingEffect, StackEntry} from '../../../types';
 import {executeEffect, applyRefreshOnDone, withDeclaredSpellTargets} from '../../../engine/effectExecutor';
 import {initStack, pushToStack} from '../../../engine/effectStack';
 import {pendingRespondsOpponent} from '../../../engine/execUtils';
 import {buildSpellExecCtx, ensureSpellUseTriggers} from './spellUse';
-import {parseGrowCost} from '../costs';
+import {parseGrowCost} from '../cost/costs';
 import type {PerformCtx} from './performCtx';
 import {fieldPlacementOnPlayOpts} from './stackResolve';
 import {reduceBattle} from './battleController';
 import { holdUsingCard, releaseUsingCard } from '../../../engine/usingCards';
-import {finalizeUsedCardPlacement, type UsedCardPlacement} from '../spellPlacement';
-import {closeSpellCheckZone, consumeSpellNegationThisTurn, consumeCounterableSpellThisTurn} from '../turnScopedState';
+import {finalizeUsedCardPlacement, type UsedCardPlacement} from '../play/spellPlacement';
+import {closeSpellCheckZone, consumeSpellNegationThisTurn, consumeCounterableSpellThisTurn} from '../phase/turnScopedState';
 
 
 /** 画面だけが持つもの（カットインの UI・グロウのモーダル・ピースの解決）。 */

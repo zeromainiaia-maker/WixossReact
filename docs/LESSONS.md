@@ -138,7 +138,7 @@
 >   「盤面差分が入口だから発火しない」と答えた。**結論は正しかったが測っていなかった**ので、ユーザーは納得できず1往復増えた。
 > ②本命のバグ（《黒×0》が**トラッシュ【起】に一切効いていない**）は**ログにも盤面にも見えない**形で、
 >   **ユーザーの「ルリグの効果1がおかしいのでは」という指摘で初めて**見つかった。
-> ⇒ **`node scripts/replayReport.mjs <file> --replay`**（`replayReportEngine.ts`）＝ログに出てくる効果を報告の盤面で
+> ⇒ **`node scripts/reports/replayReport.mjs <file> --replay`**（`replayReportEngine.ts`）＝ログに出てくる効果を報告の盤面で
 >   1つずつ撃ち直し、**原文 × 提示ゲート × 請求コスト × 盤面差分 × engine ログ**を並べる。**①も②もこの1画面に出る**
 >   （②は「【出】が《黒×0》を宣言した直後に、同じ盤面で**エナ3枚請求**」として並ぶ）。**engine だけ・決定論・数秒・無料。**
 > 🔑**「原文が言っていること」と「engine が実際にやること」を横に並べれば、推論の往復は要らない。**
@@ -273,7 +273,7 @@
 > 🆕🔴🔑**engine を直したら、その挙動を根拠にしている「監査の読み方ルール」を同じ巡で書き換える**（2026-09-15・第354バッチ）。
 > **実測**＝`O-391(a)` を第349バッチで直したのに `semanticAuditExtract.mjs` の**規則45（「任意行動を辞退しても後続は止まらない」）を直さなかった**ため、
 > **その後の200バッチで同じ偽陽性を13件読まされた**（triage 105件のうち FP は13件＝全部これ）。
-> ⇒ **engine の修正 PR の完了条件に「根拠にしている規則の洗い出し」を入れる**＝`grep -n "実測\|engine" scripts/semanticAuditExtract.mjs` で
+> ⇒ **engine の修正 PR の完了条件に「根拠にしている規則の洗い出し」を入れる**＝`grep -n "実測\|engine" scripts/audit/semanticAuditExtract.mjs` で
 > 「engine の事実」を根拠にしている規則が並ぶので、直した関数名・`file:line` を含む規則を必ず読み直す。
 > 🔑**同じ向きの罠**＝監査ラウンドは**engine が動いている最中に回る**ので、**規則は engine のスナップショットであって恒久の真理ではない**。
 
@@ -383,7 +383,7 @@
   内訳の型は3つだけ＝①**既に実装済み**（`O-315`＝第252／`O-314`①＝第262。**1バイトも書かずにクローズ**）
   ②**「新機構が要る」が誤りで、既存キーの兄弟で足りた**（`O-312` は6効果とも）
   ③**母集団・カード番号・意味の取り違え**（`O-290` の 3→6／`WDK10-015` の番号違い／`O-292` の「コラボ」誤読）。
-  🔑**着手の1手目は実装ではなく `grep`**＝原文の言い回しで `src/` と `scripts/goldenTest.ts` を引く
+  🔑**着手の1手目は実装ではなく `grep`**＝原文の言い回しで `src/` と `scripts/test/goldenTest.ts` を引く
   （実装済みなら golden が張ってあることが多い）。
 
 - 🔴**worklist の「見立て」は実測と食い違う。着手前に必ず数え直す。**（続き629〜636 で**9回連続**で当たった。実例＝「少なくとも3枚」が実測75効果／「caller 0件」が実は既に2箇所配線済みで正常／「新しい仕組みが要る」が実は既存フィールドに消費実績あり／「hasCharm 68効果」が実測17効果／「998効果」が実測29効果／miss「541」が実測242）
@@ -435,7 +435,7 @@
   測り直すと **9件中8件は HEAD で既に動いていた**（本当に壊れていたのは別原因の1件だけ）。
   ⇒ **派生クラスで挙動が変わる引数（`cardMap` / `effectsMap`）を素の型で渡さない。**
   ⇒ **「直した」と思ったら、直す前のコードで同じハーネスを回して FAIL することを確かめる**（反転確認）。
-- 🆕🔴**②「母集団を実測する」は、母数だけでなく「受け皿が既にあるか」も測る**（2026-08-28 続き709・`O-123`）。登録票は「`costScaling` に `countSource:'thisPayment'` 相当が要る／🔴**UI が先**＝支払いパネルの再計算が成立するか確かめる」と**新機構の設計まで書いていた**が、**そのパネルは既に在って動いていた**（`useTimeCost.ts`＝タスク12(lxxxv)/(lxxxix)。golden も33枚ぶん張ってあった）。⇒ **既存関数に母集団を流すだけ**（`parseUseTimeCostReduction` に15枚）で **15/15 が読めた**ことが分かり、作業が「新機構の実装（M）」から「提示ゲート1行の修正（S）」に変わった。⚠**受け皿の探し方**＝①型名ではなく**原文の言い回し**で `src/` を grep する ②`scripts/goldenTest.ts` を同じ言い回しで grep する（**実装済みなら golden が張ってあることが多い**＝今回はここで一発で出た）。
+- 🆕🔴**②「母集団を実測する」は、母数だけでなく「受け皿が既にあるか」も測る**（2026-08-28 続き709・`O-123`）。登録票は「`costScaling` に `countSource:'thisPayment'` 相当が要る／🔴**UI が先**＝支払いパネルの再計算が成立するか確かめる」と**新機構の設計まで書いていた**が、**そのパネルは既に在って動いていた**（`useTimeCost.ts`＝タスク12(lxxxv)/(lxxxix)。golden も33枚ぶん張ってあった）。⇒ **既存関数に母集団を流すだけ**（`parseUseTimeCostReduction` に15枚）で **15/15 が読めた**ことが分かり、作業が「新機構の実装（M）」から「提示ゲート1行の修正（S）」に変わった。⚠**受け皿の探し方**＝①型名ではなく**原文の言い回し**で `src/` を grep する ②`scripts/test/goldenTest.ts` を同じ言い回しで grep する（**実装済みなら golden が張ってあることが多い**＝今回はここで一発で出た）。
 - 🆕🔴**新しい export を足した回は「ファイル単位の `git stash`」で反転確認できない**（2026-08-29・`O-140`）。
   `src/engine/effectExecutor.ts` だけ戻すと `BattleScreen` の import が解決できず**ビルドが落ちて実機が動かない**
   （`verifyBattleDrive` は静かに終わるので、**FAIL ではなく「何も出ない」**という紛らわしい形になる）。
@@ -564,7 +564,7 @@
   ③**別のテストが依存している副作用**を壊した（`WXEX1-69-E1` に対象事前確定を足したら「公開writer」の記録が 3→1 に）
   ④**型のフィールドが移送されない包み方**をした（`GRANT_EFFECT` で包むと `bySourceType`/`bySourceLevel` が消える）
   ⑤**すでに正しい実装が別 id で在った**（`WXDi-P05-060-E2`＝私が足したのは `triggerScope` を欠いた劣化コピー）。
-  🔑**着手前に `grep -n "<effectId>" scripts/goldenTest.ts` を打つ**＝1コマンドで済み、外すと gates 1回（約5分）を捨てる。
+  🔑**着手前に `grep -n "<effectId>" scripts/test/goldenTest.ts` を打つ**＝1コマンドで済み、外すと gates 1回（約5分）を捨てる。
   🔑**「直す」より「壊さない」が難しい**＝golden 3680本のうち何が自分の変更に依存しているかは事前に分からないので、
   **1バッチ直したら必ずフィルタなしで全件を回す**（`--only` は権威ではない）。
 - 🆕🔑**原文 × 逆翻訳を並べて読むと仕分けが約5分の1になる**（同・第231）＝`docs/generated/_effect_srctext.json` と
@@ -1074,9 +1074,9 @@
   ⇒ 🔑**triage で BUG と決めたら、直さないかぎり必ず「実装キュー」へ行を書く**（PLAN §5.0 の表）。
   **書かないと、直っていないバグが「片付いた」ように見える**（このリポジトリで最も高くつく形の簿記漏れ）。
 - 🆕🔴**プロンプト本文を持つ `.mjs` にバッククォートを書くとテンプレートリテラルが閉じる**（2026-09-07 第206バッチ）＝
-  `scripts/semanticAuditExtract.mjs` の「追加の読み方ルール」は**テンプレートリテラルの中**にあるので、
+  `scripts/audit/semanticAuditExtract.mjs` の「追加の読み方ルール」は**テンプレートリテラルの中**にあるので、
   md の癖で `` `POWER_MODIFY` `` と書いた瞬間に文字列が途中で終わり、**ファイルが Parsing error になる**。
-  🔴**壊れるのは監査プロンプトではなく S-1 レーンごと**（`node scripts/semanticAuditExtract.mjs` が起動しない）。
+  🔴**壊れるのは監査プロンプトではなく S-1 レーンごと**（`node scripts/audit/semanticAuditExtract.mjs` が起動しない）。
   ⚠**`npm run typecheck` は `scripts/` を見ない**ので緑のまま通る＝**捕まえたのは `npm run gates` の lint 1本だけ**
   （`eslint .` は `scripts/` も走査する）。既存の規則13〜17 が識別子を `「…」` で囲っていたのは**この理由**だった。
   ⇒ 🔑**識別子は `「…」` で囲う**。⇒ 🔑**`scripts/` の `.mjs`/`.ts` を直したら、実際に `node` で起動して初めて「直った」と言う**
@@ -1161,9 +1161,9 @@
 
 - 🔴🆕**「型があっても消費が無い」＝コスト系は `screens/battle/` に支払い経路があるかを見る**（2026-09-01 実測・旧 PLAN §5.2 から移設）：
   - 🔴**`cost.selfPowerDown` は parser が書いて decompiler が表示するだけ**＝engine にも支払いUIにも消費が無い（**課金されない**）。
-  - 🔴**`cost.energyTrashGroups` の消費は `screens/battle/resonaSummon.ts` の1箇所だけ**＝レゾナ召喚経路にしか無い。
+  - 🔴**`cost.energyTrashGroups` の消費は `screens/battle/play/resonaSummon.ts` の1箇所だけ**＝レゾナ召喚経路にしか無い。
   - 🔴**`cost.fieldTrash` に `upToCount` が無い**＝「N体**まで**」が「N体固定」に化ける。
-  - ⇒ **「型の有無」ではなく `screens/battle/costs.ts` ＋各コスト専用ファイルに支払い経路があるか**を先に見る。
+  - ⇒ **「型の有無」ではなく `screens/battle/cost/costs.ts` ＋各コスト専用ファイルに支払い経路があるか**を先に見る。
 - 🔑🆕**旧 PLAN §5.2（意味照合の段2）が残した教訓**（2026-09-06 にここへ移設）：
   - 🔑**「受け皿が無い」という過去の判断こそ最初に疑う。** 続き766 の1件は登録コメントが「`ChoiceOption` にコストの受け皿が無い」と書いていたが、**受け皿は枝の action の中にあった**（`STUB{OPTIONAL_COST}` → `CONDITIONAL{PAID_ADDITIONAL_COST}`）。
   - 🔑**実装を書く前に、その STUB ハンドラを開く。** 「STUB があるのに JSON が指していない」型は、中身を読むと**較正だけで終わる**ことがある（`WXEX2-84-E1` は既に全ルリグを下へ置いていた）。
@@ -1234,7 +1234,7 @@
   🔑**catch-all を疑ったら「その STUB の全利用者の原文」を並べて、噛み合っていない分だけを数える。**
   ⇒ 「engine 側の欠陥」に見えたものが**生成側の誤配線1件**に落ち、遅いレーンが速いレーンになった。
 - 🔴🆕**逆翻訳に描かないフィルタは「無い」のと区別できない。**（同上）＝新しい `TargetFilter` キーを足したら
-  **`scripts/decompileEffects.ts` の `filterJa` にも足す**。このリポの意味照合は逆翻訳を読むので、
+  **`scripts/effects/decompileEffects.ts` の `filterJa` にも足す**。このリポの意味照合は逆翻訳を読むので、
   描かない限定は**監査面から丸ごと消える**（`levelLtOwnLrig` を足した直後、逆翻訳には
   「対戦相手のシグニ1体をトラッシュに置く」としか出ずレベル制限が見えなかった）。
 - 🔴🆕**`TRASH` は did-it ゲートの対象型ではない。**（同上・`effectExecutor.ts:5226` の `DID_IT_GATED_TYPES`）＝
@@ -1428,7 +1428,7 @@
 
 #### 同期（Realtime）の不具合を調べるとき（2026-10-24・BUGFIXES 第571バッチ）
 
-- 🔑**推測せず流れを記録する**＝`SYNC_TRACE=1 node scripts/verifyFullMatch.mjs cpu` → `scratchpad-verify/synctrace-cpu.log`（書き込みの応答・届いた通知・読み直し・捨てた古い行）。「取りこぼし」と思っていたものは**0件**で、正体は**順番が入れ替わった古い通知での上書き**と**見張りの早撃ち**だった。
+- 🔑**推測せず流れを記録する**＝`SYNC_TRACE=1 node scripts/browser/verifyFullMatch.mjs cpu` → `scratch/verify/synctrace-cpu.log`（書き込みの応答・届いた通知・読み直し・捨てた古い行）。「取りこぼし」と思っていたものは**0件**で、正体は**順番が入れ替わった古い通知での上書き**と**見張りの早撃ち**だった。
 - 🔴**Realtime は通知を確定の順に届けるとは限らない**＝届いた行をそのまま盤面にしない（`incomingRowIsStale`）。
 - 🔴**`now()` はトランザクションの開始時刻**＝同じ行への書き込みが重なると `updated_at` が逆転する＝順番の判定に使うなら `clock_timestamp()`（BEFORE UPDATE はロックを取った後に走る）。
 - ⚠**見張りの待ち時間は「何から測るか」を確かめる**＝盤面が止まっていた時間から測ると、長考の後の書き込みで毎回早撃ちする。
@@ -1504,7 +1504,7 @@
 - 🔴**`abilityBlockTextOf` を全効果で呼ばない**＝原文を毎回分割し直すので、10,700 効果分呼ぶと build が2割以上伸びる。
   **カード全文に該当句が無ければ呼ばない前置ガード**を置く（該当55効果なら呼び出しは55回で済む）。
 
-- 🔴🆕**`scripts/goldenTest.ts` の `findCard` は `CardData` ではなく `CardNum`（string）を返す**（2026-09-11・第280）。
+- 🔴🆕**`scripts/test/goldenTest.ts` の `findCard` は `CardData` ではなく `CardNum`（string）を返す**（2026-09-11・第280）。
   `findCard(...).CardNum` と書くと `undefined` が黙って盤面に入り、**テストは「期待と違う」だけで落ちる**（原因は出ない）。
   🔴**`npm run typecheck` は `scripts/` を見ない**（`tsconfig.app.json` の `include:["src"]`＝`O-147`）＝
   **golden を実際に走らせるまで気づけない**。⇒ **盤面ビルダーに渡した値は、疑わしければ1回 `console.log` で出す**
@@ -1734,7 +1734,7 @@
 
 ### 4.3 計器の読み方
 
-- 🔴**自己対戦の計器がどのデータで戦っているかを最初に確かめる**（2026-12-25）＝4本が `effects_*.json` を載せず、原文から作り直した効果で戦っていた（671効果が本番と違った）。カードは必ず `scripts/battleCards.ts` の `loadBattleCards()` で読む。
+- 🔴**自己対戦の計器がどのデータで戦っているかを最初に確かめる**（2026-12-25）＝4本が `effects_*.json` を載せず、原文から作り直した効果で戦っていた（671効果が本番と違った）。カードは必ず `scripts/selfplay/battleCards.ts` の `loadBattleCards()` で読む。
 - 🔑**`collect*` の関数を足したら、呼び出し元があるかを見る**（2026-12-25）＝`WX21-021`・`WX20-052` は集める関数だけあって誰も呼んでいなかった。
 
 #### 🆕🔴🔑 不変条件が0件に張り付いたら「同じことをする2つの経路」の差を機械で列挙する（2026-10-21・BUGFIXES 第524〜534バッチ）
@@ -2104,7 +2104,7 @@ JSON に `BANISH_SUBSTITUTE` としか書いていないので「バニッシュ
 #### 🆕🔴 「受け皿が無い」の grep は `src/engine/` だけでは足りない（2026-09-14・`O-364`）
 
 `WX22-002-E1` を「**恒久 no-op**」として `O-364` に登録したが、**誤りだった**＝
-`src/screens/battle/lrigLimit.ts` に `collectOppDeclaredLrigLimitDelta` という**2本目の funnel** が在り、そこで拾えていた。
+`src/screens/battle/rules/lrigLimit.ts` に `collectOppDeclaredLrigLimitDelta` という**2本目の funnel** が在り、そこで拾えていた。
 🔑**原因は `src/engine/` しか grep しなかったこと。**
 
 ⇒ **消費地点は engine と screens の両方を見る**（このプロジェクトは判定の半分が `src/screens/` の純関数に在る）。
@@ -2310,11 +2310,11 @@ payload キー22種を `decompileEffects.ts` に配線した回で、**4件が�
 ⇒ **1ノードの項目を「parser の書き損じだろう」と安く見積もらず、engine の消費地点まで読む。**
 
 🆕🔴🔑**2026-09-13（`O-348` の続き）＝第4の形を実測した＝「逆翻訳が原文を regex でコピーしている」。**
-`scripts/decompileEffects.ts` に **`currentCardText.match(/…/)` が101箇所 / 101 STUB id**あり、
+`scripts/effects/decompileEffects.ts` に **`currentCardText.match(/…/)` が101箇所 / 101 STUB id**あり、
 **live に出るのは 88 id＝452ノード / 420カード**（→ **§5.3 `O-356`** に登録）。
 🔴**原文をコピーしているので、payload も engine も何であろうと逆翻訳は必ず原文と一致する**＝
 **主軸の検査（原文 × 逆翻訳の目視照合）が、そのカードでだけ構造的に無効。**
-- **見分け方**＝`grep -n "<STUB_ID>" scripts/decompileEffects.ts` して `currentCardText` が出たらこれ。
+- **見分け方**＝`grep -n "<STUB_ID>" scripts/effects/decompileEffects.ts` して `currentCardText` が出たらこれ。
 - 🔑**「逆翻訳が原文どおりに読める」は、payload から描けている証拠ではない。**
   実例＝`negateNthAttack`（`WX10-018-E1`）の「そのアタックがこのターン**一度目か二度目**の場合」は
   一見正しいが `NEGATE_NTH_ATTACK` は原文エコー＝**`count` が 2 でも 9 でも同じ文が出る**。
@@ -2381,7 +2381,7 @@ payload キー22種を `decompileEffects.ts` に配線した回で、**4件が�
 **JSON の期限が欠落していても逆翻訳は原文どおりに見えていた**＝**計器がバグの共犯**になっていた
 （そしてその効果の真バグは、まさにその隠れていた期限欠落だった）。
 🔑**「原文を regex で抜いて逆翻訳に出す」実装は計器を殺す**＝必ず**payload から描く**。
-⚠**`census:enginetext` は `src/engine/` しか測っていない**＝`scripts/decompileEffects.ts` 側の原文 regex は**計測外**。
+⚠**`census:enginetext` は `src/engine/` しか測っていない**＝`scripts/effects/decompileEffects.ts` 側の原文 regex は**計測外**。
 **同型が他にもあるはず＝逆翻訳版の計器を作るのが次の一手**（PLAN §1 の「次の一手」③）。
 
 🔑**規約＝payload を足したら必ず `npm run regen` して逆翻訳を読む。出ないなら同じ巡で `decompileEffects.ts` も直す。**
@@ -2450,7 +2450,7 @@ payload キー22種を `decompileEffects.ts` に配線した回で、**4件が�
   ②**N体強制の中間動作**は `EffectInteractionModal.canConfirm` の「選択数 ≧ count」で**実機がソフトロック**（`O-104`）
   ③「**次に**〜される場合」の**1回消費**耐性の語彙が無い（`WX15-010-E1`）。
   🔑**歯止めは golden の見送り契約1つだけ**（census にも `census:wiring` にも「見送り済み」の印は無い）。
-  ⇒ **census の1件に着手する前に、その effectId で `scripts/goldenTest.ts` を grep する。**
+  ⇒ **census の1件に着手する前に、その effectId で `scripts/test/goldenTest.ts` を grep する。**
   ⇒ ⚠**ただし契約は「永久に触るな」ではない**＝同じ回に `WXK09-029-BURST` は**解除できた**（契約自身が
   「表せるようになったら採用する」と書いており、`colorMatchesLastProcessed` が後から入って前提が変わっていた）。
   **契約は毎回「理由がまだ生きているか」を読み直す。**
@@ -2512,7 +2512,7 @@ payload キー22種を `decompileEffects.ts` に配線した回で、**4件が�
 
 - 🔴**golden と実機で「再開のときに渡す情報」が違うと、緑のまま実機だけ壊れる**（2026-12-26・10効果）＝選択のあとに読む値を足したら、`abilitySourceOf.ts` の保存列にも足し、golden は `driveLikeScreen()`（実機の保存列だけを渡す）で通す。
 - **「記録を出すだけ」の処理はどの計器にも映らない**（`WDK15-001-E1`）＝ハンドラがあるので `census:stubs` は緑。盤面の差分が無い効果を並べて原文と読む。
-- **「発動した」と「中身が動いた」を分けて数える**＝条件不成立で終わった効果は確認したことにならない（`scripts/drillBoards.ts` で条件をそろえる）。
+- **「発動した」と「中身が動いた」を分けて数える**＝条件不成立で終わった効果は確認したことにならない（`scripts/selfplay/drillBoards.ts` で条件をそろえる）。
 
 ### 4.5 修正を live へ届ける経路（届かないと恒久 no-op になる）
 
@@ -2528,7 +2528,7 @@ payload キー22種を `decompileEffects.ts` に配線した回で、**4件が�
   「live と fresh の差が**ネストした `parseStatus` だけ**」だったカードは `equalIgnoringParseStatus` で
   無視されていたのに、新フィールドが乗ると差分が復活して要レビュー行きになる（実測 `WX24-P2-044`）。
   ⇒ **live へ新フィールドだけを外科パッチして** `build:effects` を回し直す（ネストした `MANUAL` 刻印を失わない）。
-- 🔴**`build:effects` の収穫マージは `parseStatus:MANUAL`／`PARTIAL` の効果を不可侵にする**＝`manualEffects.ts` を後から直しても **live には永久に届かない**（新しい id の追加だけは通る）。届けるには **`npx tsx scripts/syncManualLive.ts <CardNum>`**。⚠実行後は必ず `npm run gates`（live を直接書くので、ゲートだけが安全網）。
+- 🔴**`build:effects` の収穫マージは `parseStatus:MANUAL`／`PARTIAL` の効果を不可侵にする**＝`manualEffects.ts` を後から直しても **live には永久に届かない**（新しい id の追加だけは通る）。届けるには **`npx tsx scripts/effects/syncManualLive.ts <CardNum>`**。⚠実行後は必ず `npm run gates`（live を直接書くので、ゲートだけが安全網）。
 - 🔴**parser を直したのに live が変わらないときは、まず3ファイルを見る**＝`docs/generated/_held_fresh.json`／`_partial_fresh.json`／`_idset_fresh.json`。**id 集合が live と fresh でズレたカードは `_idset_fresh` に出る**（実測46カード）。
 - 🆕🔴**`parseStatus:MANUAL` なのに `manualEffects.ts` に実体が無いカードがある**（2026-08-24・`O-54`＝`WXDi-P08-038`）＝過去の外科パッチが刻印だけ残した **live 限りの遺物**。この状態だと **`syncManualLive` は「同期元が無い」ので効かず**、`build:effects` はカード単位 PRESERVE で永久に凍る。**直し方＝`grep <CardNum> src/data/manualEffects.ts` が空なら、live の `parseStatus` を `AUTO` へ戻してから `build:effects`→`heldReview --adopt`**（以後 parser 改善が届くようになる）。⚠戻す前に **fresh が live の全情報を保っているか**を effectId のリーフパス単位で必ず確認する（本件は fresh が上位＝BURST の `isUp` 脱落まで同時に直った）。
 - ⚠**`manualEffects.ts` のトップレベル効果は `MANUAL` か `PARTIAL` のみ**（`AUTO` と書くと `manual-fields` ゲートが exit 1）＝`mergeManualEffects` は `parseStatus` を見ず effectId 一致で常に manual 側を勝たせるので、`AUTO` の手書きコピーは **parser の最新出力を永久に上書きし続ける**。
@@ -2543,7 +2543,7 @@ payload キー22種を `decompileEffects.ts` に配線した回で、**4件が�
   ⇒ 🔑**「採用は凍結と引き換え」なら、採用ではなく刻印の原因を消す道を先に探す**
   （`heldReview --adopt` で採ると live が PARTIAL/MANUAL になり、以後 parser 改善が永久に届かない）。
 - 🆕**live が全 AUTO のカードは「配列まるごと」`isPureSuperset` に掛かる**＝`manualEffects.ts` へ手書きしても
-  **1リーフでも既存値を変えると held に落ちて live に届かない**。⇒ **`npx tsx scripts/syncManualLive.ts --effect <CardNum>:<EffectId>`**
+  **1リーフでも既存値を変えると held に落ちて live に届かない**。⇒ **`npx tsx scripts/effects/syncManualLive.ts --effect <CardNum>:<EffectId>`**
   で**その効果だけ**を届ける（カード単位で書くと、同じカードの他の効果で live のほうが新しい分を巻き戻す）。
 
 
@@ -2571,7 +2571,7 @@ payload キー22種を `decompileEffects.ts` に配線した回で、**4件が�
   ⇒ **概念名1語で0件だったから無い、は成り立たない**（`Immune` / `Locked` / `Blocked` / `Protected` /
   `CandidatesForOwner` のように**受け皿の命名パターン**で引く）。§5.3 の登録票は**着手の1手目で必ず反証する**。
 - 🆕🔴**`parseStatus` が MANUAL のカードは `build:effects` では live へ届かない**（2026-09-12・第286）＝
-  `manualEffects.ts` を直したら **`npx tsx scripts/syncManualLive.ts <CardNum>`** を必ず回す
+  `manualEffects.ts` を直したら **`npx tsx scripts/effects/syncManualLive.ts <CardNum>`** を必ず回す
   （第286では `WXDi-D09-H15` / `WXDi-D0[3-6]-011` / `WXDi-P08-030` の6枚がこれで初めて live に入った）。
   ⚠**`docs/generated/_partial_fresh.json` に出ているのが目印**（`_held_fresh` は `heldReview.mjs --adopt` 側）。
 
@@ -2600,7 +2600,7 @@ payload キー22種を `decompileEffects.ts` に配線した回で、**4件が�
 
 - 🔴**1バッチ30効果が「ほぼ1アカウントの利用上限ぶん」**＝5巡すべてで上限に当たった（実測 25〜64万トークン／バッチ）。
   ⇒ **完走を前提に設計しない。「途中で止まる」を既定にする。**
-- 🔑🔴**指示書に「1効果直すごとに `npm run build:effects` ＋ `node scripts/heldReview.mjs --adopt-effect <effectId>` まで通す」と書く。**
+- 🔑🔴**指示書に「1効果直すごとに `npm run build:effects` ＋ `node scripts/effects/heldReview.mjs --adopt-effect <effectId>` まで通す」と書く。**
   第240 は**まとめて最後に**やろうとして上限に当たり、**parser は直っているのに live 未反映**で止まった（引き継ぎが高い）。
   同じ文を足した第242 は **24効果が live 反映済みの状態**で止まり、引き継ぎが桁で安かった。
 - 🔑**止まったら Claude が引き継いで閉じる**＝`git diff <baseline>` の effectId 単位差分を数え、`gates` を回し、
@@ -2712,7 +2712,7 @@ finding を1件ずつ受け皿まで追う**（grep と実機のほうが実装�
   ⇒ **バッチの最後に `semanticAuditBugList.mjs` と §5.3 の残数を必ず突き合わせる。**
 - 🔴**読み方ルールは engine を直した瞬間に stale になる**（2026-09-15 第354・旧 PLAN §5.2 から移設）＝
   `O-391(a)` を直したのに規則45 を直さず、**その後の200バッチで同じ偽陽性を13件読まされた**。
-  ⇒ **engine を直したら、その挙動を根拠にしている読み方ルールを同じ巡で書き換える**（`grep -n "実測" scripts/semanticAuditExtract.mjs`）。
+  ⇒ **engine を直したら、その挙動を根拠にしている読み方ルールを同じ巡で書き換える**（`grep -n "実測" scripts/audit/semanticAuditExtract.mjs`）。
 - ⚠**FP の基準は緩みやすい**（2026-09-15・旧 PLAN §2.6 から移設）＝78件の triage で「実害が小さい」「実質等価」という判断だけで
   FP にしたものが5件、うち1件は原文を読まずに決めていた（`WXK03-011-E1b`→`O-408`）。
   ⇒ **FP の1行には `file:line` か原文の実測値を書く。書けないなら FP にしない。**「索引 H が増えない」を健全さの証拠にしない。

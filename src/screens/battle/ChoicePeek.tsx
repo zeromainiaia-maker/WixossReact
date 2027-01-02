@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { PEEK_VIEW_ATTR, setPeekViewOnly } from './peekViewOnly';
+import { PEEK_VIEW_ATTR, setPeekViewOnly } from './ui/peekViewOnly';
 
 /**
  * 🆕2026-12-01（ユーザー要望）＝**選択画面を一時的に閉じて盤面を見る**。

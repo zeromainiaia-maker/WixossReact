@@ -1,6 +1,6 @@
 // コストと使用条件の検査（`npm run census:usecost -- --play` が verify.html?use で開く）。
 // **本物の `BattleScreen`** に1効果ずつ盤面を置き、札を押す → ボタンが出るか → 支払いの窓で押せるものを押す → 盤面から何が減ったか、を記録する。
-// 盤面の作り方は `costBoards.ts`。判定（減ったものが原文・データどおりか）は `scripts/censusUsePlay.mjs`。
+// 盤面の作り方は `costBoards.ts`。判定（減ったものが原文・データどおりか）は `scripts/census/censusUsePlay.mjs`。
 import '../index.css';
 import { createRoot, type Root } from 'react-dom/client';
 import type { User } from '@supabase/supabase-js';

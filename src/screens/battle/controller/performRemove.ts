@@ -1,9 +1,9 @@
 import type { TrigCtx } from '../../../engine/triggerCollect';
 import { cardOf } from '../../../engine/execUtils';
 import type { CardData, PlayerState, StackEntry } from '../../../types';
-import { clearEndOfAttackEffects } from '../attackDuration';
-import { withLeaveTriggers } from '../costBoardTriggers';
-import { clearZoneOnSigniLeave } from '../leaveFieldZone';
+import { clearEndOfAttackEffects } from '../attack/attackDuration';
+import { withLeaveTriggers } from '../cost/costBoardTriggers';
+import { clearZoneOnSigniLeave } from '../rules/leaveFieldZone';
 
 /**
  * 🆕**リムーブの実行**（2026-10-25・CPU がリムーブを使うために `BattleScreen.handleRemove` から逐語で移設）＝

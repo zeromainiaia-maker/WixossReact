@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, type MutableRefObject } from '
 import type { BattleStateRow } from '../../../types';
 import type { BattlePersist } from '../controller/persist';
 import { CPU_ACTION_DELAY } from '../battleUtils';
-import { cpuBattleKey, lastCommitArrived, cpuSetupOwed, cpuSetupRetryDue, cpuShouldAct, cpuWaitingForHuman, cpuWatchdogShouldCheck, sameBattleForCpu } from '../cpuDriver';
+import { cpuBattleKey, lastCommitArrived, cpuSetupOwed, cpuSetupRetryDue, cpuShouldAct, cpuWaitingForHuman, cpuWatchdogShouldCheck, sameBattleForCpu } from '../cpu/cpuDriver';
 import { normalizeBattleRow } from './useBattleSync';
 
 export function useCpuDriver({ bs, bsRef, setBs, persist, isCpuBattle, cpuDeckData, pendingCommitsRef, lastCommitUpdatedAtRef }: {

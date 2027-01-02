@@ -1,5 +1,5 @@
 import type { Deck } from '../types';
-import { normalizeCpuDeckPlan } from '../screens/battle/cpuDeckPlan';
+import { normalizeCpuDeckPlan } from '../screens/battle/cpu/cpuDeckPlan';
 import { DECK_FORMATS, type DeckFormat } from './deckFormat';
 import { normalizePackLimit } from './packLimit';
 import { migrateMergedCardNums } from './mergedCardNums';

@@ -4,7 +4,7 @@
 > **入力先**＝デッキ設定の「🤖 CPU の作戦」（`CpuDeckPlanModal`）。⚠**DB への書き込みは規約で禁止**（`harnessAccounts()` 以外へ書かない）＝**ここは下書きで、入力はユーザーが行う**。
 > **対象**＝`deck_kind = 'cpu'` の **21デッキ**（実測＝27デッキ中）。**いま作戦データが入っているのは2つだけ**（`天使軸1` の keyCards 1枚／`ケトッシー軸` の combos 1つ）。
 
-## 何を書くものか（`src/screens/battle/cpuDeckPlan.ts`）
+## 何を書くものか（`src/screens/battle/cpu/cpuDeckPlan.ts`）
 
 | 欄 | 効き方 | 点数（既定） |
 |---|---|---|

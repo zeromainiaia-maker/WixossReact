@@ -1,8 +1,8 @@
 // シグニ起動効果【起】コスト支払いモーダル（エナ/手札捨て/チャーム/エナトラッシュ/場トラッシュ/ビート等の複合コスト）。BattleScreen.tsx から Stage 1 で抽出。
 import { canAddToSelection } from '../../../engine/execUtils';
-import { constraintNote, filterNoun, signiNoun } from '../filterText';
-import { restCostLabels } from '../costLabels';
-import { payerAffordFields } from '../artsUseGate';
+import { constraintNote, filterNoun, signiNoun } from '../ui/filterText';
+import { restCostLabels } from '../cost/costLabels';
+import { payerAffordFields } from '../gate/artsUseGate';
 import { createPortal } from 'react-dom';
 import { useState, type Dispatch, type SetStateAction } from 'react';
 import type { CardEffect } from '../../../types/effects';
@@ -10,23 +10,23 @@ import { getCardNum, cardOf, matchesFilter, analyzeBeatSigniCost, beatSigniCostC
 import { canSatisfyDiscardGroups } from '../../../engine/execUtils';
 import { collectIncreaseActCost } from '../../../engine/effectEngine';
 import { C } from '../../../components/BoardComponents';
-import { fmtDiscardFilterLabel, fmtHandDiscardSigniLabel, matchesHandDiscardSigni, handDiscardSigniCostSatisfied, canAddHandDiscardSigniIndex, energyCostToString, isEnergyPaymentSelectionValid, isMultiEna, energyTrashCostSatisfied, canAddEnergyTrashIndex, trashExileCostSatisfied, canAddTrashExileIndex } from '../costs';
-import { fieldTrashGroupsSatisfied, fieldTrashGroupsSelectableZones, fieldTrashSelectableZones } from '../fieldLimit';
-import { activateCostZeroApplies } from '../activateCostZero';
-import { payUnderAnySigniTrash, payUnderSelfTrash, underAnySigniCostCandidates, underSelfCostCandidates } from '../underAnySigniCost';
-import { attachedOrUnderCostCandidates, payAttachedOrUnderTrash } from '../attachedOrUnderCost';
-import { lrigDownCandidates, payLrigDownCost, fmtLrigDownCostLabel } from '../lrigDownCost';
-import { fieldDownCandidates } from '../fieldDownCost';
-import { energyPayEntryLabel } from '../energyPaySource';
+import { fmtDiscardFilterLabel, fmtHandDiscardSigniLabel, matchesHandDiscardSigni, handDiscardSigniCostSatisfied, canAddHandDiscardSigniIndex, energyCostToString, isEnergyPaymentSelectionValid, isMultiEna, energyTrashCostSatisfied, canAddEnergyTrashIndex, trashExileCostSatisfied, canAddTrashExileIndex } from '../cost/costs';
+import { fieldTrashGroupsSatisfied, fieldTrashGroupsSelectableZones, fieldTrashSelectableZones } from '../gate/fieldLimit';
+import { activateCostZeroApplies } from '../cost/activateCostZero';
+import { payUnderAnySigniTrash, payUnderSelfTrash, underAnySigniCostCandidates, underSelfCostCandidates } from '../cost/underAnySigniCost';
+import { attachedOrUnderCostCandidates, payAttachedOrUnderTrash } from '../cost/attachedOrUnderCost';
+import { lrigDownCandidates, payLrigDownCost, fmtLrigDownCostLabel } from '../cost/lrigDownCost';
+import { fieldDownCandidates } from '../cost/fieldDownCost';
+import { energyPayEntryLabel } from '../cost/energyPaySource';
 import type { BattleModalCtx } from './types';
 import { OppVirusPicker } from './OppVirusPicker';
-import { deckTrashAffordable } from '../deckTrashCost';
-import { oppVirusChoiceNeeded, ownCharmCandidates, ownAcceCandidates, ownCostChoiceNeeded, exceedPoolOf, exceedColorsSatisfied } from '../costs';
+import { deckTrashAffordable } from '../cost/deckTrashCost';
+import { oppVirusChoiceNeeded, ownCharmCandidates, ownAcceCandidates, ownCostChoiceNeeded, exceedPoolOf, exceedColorsSatisfied } from '../cost/costs';
 import { CostCardPicker } from './CostCardPicker';
 import { CardThumb } from './CardThumb';
-import { PICK_TINT, confirmColor, pickBorder, pickCardStyle } from '../pickStyle';
+import { PICK_TINT, confirmColor, pickBorder, pickCardStyle } from '../ui/pickStyle';
 import { PickMark } from './PickMark';
-import { backdropCancel } from '../modalBackdrop';
+import { backdropCancel } from '../ui/modalBackdrop';
 import { CancelButton, MODAL_BUTTONS, MODAL_CONFIRM, ModalCardHead, ModalTitle } from './ModalParts';
 
 interface SigniActivatedModalProps {

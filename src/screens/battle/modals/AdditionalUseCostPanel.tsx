@@ -4,9 +4,9 @@ import type { CardData } from '../../../types';
 import type { AdditionalUseCostSpec } from '../../../types/effects';
 import { cardOf } from '../../../engine/effectExecutor';
 import { C } from '../../../components/BoardComponents';
-import { additionalUseCostRange } from '../additionalUseCost';
+import { additionalUseCostRange } from '../cost/additionalUseCost';
 import { CardThumb } from './CardThumb';
-import { pickBorder, pickCardStyle } from '../pickStyle';
+import { pickBorder, pickCardStyle } from '../ui/pickStyle';
 import { PickMark } from './PickMark';
 
 const KIND_LABEL: Record<AdditionalUseCostSpec['kind'], string> = {

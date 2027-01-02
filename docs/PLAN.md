@@ -42,7 +42,7 @@
 | ②' | **レーンを決める** | §2.0 |
 | ③ | **実装** | 型を足すなら**型＋両評価器＋golden**（条件型は6箇所＝§5.3「1〜3枚の項目の取り方」） |
 | ④ | **ゲート** | 速いレーン＝1件ごとに `golden -- --only` ＋ `smoke`、`gates` は10件ごとに1回。遅いレーン＝`npm run gates`。parser を触ったら `npm run regen` ＋ live の A/B 差分 |
-| ⑤ | **実機** | §2.2 で要る回だけ `node scripts/verifyBattleDrive.mjs <シナリオID>`（着手前に [DRIVE_TRAPS.md](./guides/DRIVE_TRAPS.md)） |
+| ⑤ | **実機** | §2.2 で要る回だけ `node scripts/browser/verifyBattleDrive.mjs <シナリオID>`（着手前に [DRIVE_TRAPS.md](./guides/DRIVE_TRAPS.md)） |
 | ⑥ | **簿記** | 速いレーンは10件まとめて1回（BUGFIXES＝真因1行／影響枚数／検証コマンド／反転確認の有無）。遅いレーン・機構変更は `/baton` |
 | ⑦ | **通知** | 手が止まったら停止通知メール（§2.5）。push が要る作業は push してから |
 
@@ -126,15 +126,15 @@ node C:/Users/zerom/.claude-shared/notify-mail.mjs --check                      
 
 ### 機構実装の「型」
 
-1. `src/types/effects.ts`（アクション/条件/timing の型）→ 2. `src/types/index.ts`（`PlayerState`）→ 3. `src/engine/effectExecutor.ts`／`execUtils.ts`（`evalCondition`/`matchesFilter`）／`effectEngine.ts`（CONTINUOUS収集）→ 4. ターン限定のキーは `src/screens/battle/turnScopedState.ts` に登録（ターン境界のリセットはここが唯一の入口＝golden が型との一致を検査）。画面側の読み取りは `src/screens/battle/`→ 5. `scripts/decompileEffects.ts`（表示）→ 6. JSON 配線 → 検証。
+1. `src/types/effects.ts`（アクション/条件/timing の型）→ 2. `src/types/index.ts`（`PlayerState`）→ 3. `src/engine/effectExecutor.ts`／`execUtils.ts`（`evalCondition`/`matchesFilter`）／`effectEngine.ts`（CONTINUOUS収集）→ 4. ターン限定のキーは `src/screens/battle/phase/turnScopedState.ts` に登録（ターン境界のリセットはここが唯一の入口＝golden が型との一致を検査）。画面側の読み取りは `src/screens/battle/`→ 5. `scripts/effects/decompileEffects.ts`（表示）→ 6. JSON 配線 → 検証。
 
 ### 主要ファイル
 
 - 語彙: `src/types/effects.ts` / `src/types/index.ts`
 - エンジン: `src/engine/effectExecutor.ts`・`execUtils.ts`・`effectEngine.ts`
 - UI/ルール: `src/screens/BattleScreen.tsx` ＋ `src/screens/battle/`
-- 逆翻訳器: `scripts/decompileEffects.ts`、グルーピング: `scripts/group{Similar,BySentence}.mjs`
-- 監査: `scripts/behaviorAudit.ts`（`npm run audit`／`--json-out`）、`scripts/semanticAuditExtract.mjs`（JSON 軸）、`scripts/semanticAuditTraceExtract.mjs`（実行結果軸）
+- 逆翻訳器: `scripts/effects/decompileEffects.ts`、グルーピング: `scripts/group{Similar,BySentence}.mjs`
+- 監査: `scripts/audit/behaviorAudit.ts`（`npm run audit`／`--json-out`）、`scripts/audit/semanticAuditExtract.mjs`（JSON 軸）、`scripts/audit/semanticAuditTraceExtract.mjs`（実行結果軸）
 
 ---
 
@@ -214,18 +214,18 @@ CODEX_HOME=/c/Users/zerom/.codex-work codex exec -C "C:/Users/zerom/WixossReact"
 > 着手前に [DRIVE_TRAPS.md](./guides/DRIVE_TRAPS.md) を読む。`verifyBattleDrive.mjs` は**必ず明示シナリオIDで**実行する（引数なしのフルバッチはフリーズ報告あり）。
 > **FAIL の切り分け**＝(a) シナリオの腐り → その場で直す (b) engine/parser のバグ → その場で直す (c) 未実装 → §5.3 へ登録。
 
-直近の返済＝**`V-337`**（2026-12-15・カットインの支払い画面の【アンコール】切替・両方向 PASS）／**`V-336`**（2026-12-07・レガシーのレベル2シグニ確認・実機 PASS＝《芽生》で2枚同時にエナに置かれるとカーノ（`WX03-032`）の【自】が2回（+3000×2）・その間に選択画面が出ない（「このシグニ」は対象を取らない）＝`v336KarnoTwoCards`）。その前＝**`V-335`**（2026-12-05・レガシーのレベル4・5のシグニ確認・実機 PASS＝《WX19-077》がいると相手の感染状態のシグニはアップフェイズにアップせず、感染していないシグニはアップする（`v335InfectedNoUp`）・反転＝いなければ両方アップ（`v335bNoInfectedHolder`））。その前＝**`V-332`〜`V-334`**（2026-12-05・レガシーのレゾナ確認・実機 PASS＝「次のメインフェイズの間」のリミット－1はメインフェイズに入ると効きアタックフェイズで切れる（`v334MainPhaseLimit`・`O-588`）／《ユグドラ》がいると場の無色のシグニは選択なしでトラッシュ（`v332ColorlessForbidden`）／《アラクネ・パイダ》がいるとチャーム付きシグニの【起】が出ず、能力を失わせると出る（`v333CharmActBlocked`・`v333CharmActLost`））。その前＝**`V-328`〜`V-331`**（2026-12-05・実機 PASS＝`WX12-008` の上限超過は相手（CPU）が選んで3体→2体（`v328DeployCapAsk`）／体数の上限を超えたら「場に出せるシグニの数を超過」の窓で持ち主が選ぶ（`v329CountCapRule`）／キー PR-K022 を出すと PR-466 の【自】が誘発（`v330KeyPlacedTrigger`）／WX21-003 の下の WX15-002「メインフェイズ開始時」が誘発（`v331UnderLrigAuto`））。その前＝**`V-324`〜`V-327`**（2026-12-05・実機 PASS＝効果でのバニッシュでも「シグニが対戦相手のシグニをバニッシュしたとき」が誘発（`v327BanishByEffectTrigger`）／スペル解決に保護が効く／「見る」の札名を共有ログに出さない／「次のターンの間」がターン境界で有効になる。`v324SpellVsProtected`〜`v326FollowingTurnBlock`）。その前＝**`V-320`〜`V-323`**（2026-12-05・実機 PASS＝スペルカットインのアーツの【自】／スペルのモードの使用時宣言／効果で出す複合ライズ／コインの【起】の表示とコインの増減ログ。`scripts/verifyBattleDrive.mjs` の `v320CutinArtsTrigger`〜`v323CoinActLabel`）。
-**返済済み `V-nn` の一覧は [PLAN_DETAIL.md](./history/PLAN_DETAIL.md)「§5.1 返済済み `V-nn`（退避）」**（シナリオ名の正は `scripts/verifyBattleDrive.mjs`）。
+直近の返済＝**`V-337`**（2026-12-15・カットインの支払い画面の【アンコール】切替・両方向 PASS）／**`V-336`**（2026-12-07・レガシーのレベル2シグニ確認・実機 PASS＝《芽生》で2枚同時にエナに置かれるとカーノ（`WX03-032`）の【自】が2回（+3000×2）・その間に選択画面が出ない（「このシグニ」は対象を取らない）＝`v336KarnoTwoCards`）。その前＝**`V-335`**（2026-12-05・レガシーのレベル4・5のシグニ確認・実機 PASS＝《WX19-077》がいると相手の感染状態のシグニはアップフェイズにアップせず、感染していないシグニはアップする（`v335InfectedNoUp`）・反転＝いなければ両方アップ（`v335bNoInfectedHolder`））。その前＝**`V-332`〜`V-334`**（2026-12-05・レガシーのレゾナ確認・実機 PASS＝「次のメインフェイズの間」のリミット－1はメインフェイズに入ると効きアタックフェイズで切れる（`v334MainPhaseLimit`・`O-588`）／《ユグドラ》がいると場の無色のシグニは選択なしでトラッシュ（`v332ColorlessForbidden`）／《アラクネ・パイダ》がいるとチャーム付きシグニの【起】が出ず、能力を失わせると出る（`v333CharmActBlocked`・`v333CharmActLost`））。その前＝**`V-328`〜`V-331`**（2026-12-05・実機 PASS＝`WX12-008` の上限超過は相手（CPU）が選んで3体→2体（`v328DeployCapAsk`）／体数の上限を超えたら「場に出せるシグニの数を超過」の窓で持ち主が選ぶ（`v329CountCapRule`）／キー PR-K022 を出すと PR-466 の【自】が誘発（`v330KeyPlacedTrigger`）／WX21-003 の下の WX15-002「メインフェイズ開始時」が誘発（`v331UnderLrigAuto`））。その前＝**`V-324`〜`V-327`**（2026-12-05・実機 PASS＝効果でのバニッシュでも「シグニが対戦相手のシグニをバニッシュしたとき」が誘発（`v327BanishByEffectTrigger`）／スペル解決に保護が効く／「見る」の札名を共有ログに出さない／「次のターンの間」がターン境界で有効になる。`v324SpellVsProtected`〜`v326FollowingTurnBlock`）。その前＝**`V-320`〜`V-323`**（2026-12-05・実機 PASS＝スペルカットインのアーツの【自】／スペルのモードの使用時宣言／効果で出す複合ライズ／コインの【起】の表示とコインの増減ログ。`scripts/browser/verifyBattleDrive.mjs` の `v320CutinArtsTrigger`〜`v323CoinActLabel`）。
+**返済済み `V-nn` の一覧は [PLAN_DETAIL.md](./history/PLAN_DETAIL.md)「§5.1 返済済み `V-nn`（退避）」**（シナリオ名の正は `scripts/browser/verifyBattleDrive.mjs`）。
 
-- `src/screens/` を触った回・新しい型や機構を足した回は `V-<次番号>` で登録する。**採番は `grep -o "scenarios\.v[0-9]\+" scripts/verifyBattleDrive.mjs | sort -n | tail` で実測する。**
+- `src/screens/` を触った回・新しい型や機構を足した回は `V-<次番号>` で登録する。**採番は `grep -o "scenarios\.v[0-9]\+" scripts/browser/verifyBattleDrive.mjs | sort -n | tail` で実測する。**
 - 観測点は**反転側まで**書く（効かないはずの側・帰結の数値＝DRIVE_TRAPS 109〜110）。
-- **リリース前の通し対戦**＝`node scripts/verifyFullMatch.mjs`（`cpu`／`pvp` 片方も可。CPU 約4分／PvP 約33分）。`src/screens/` や engine の再入経路を触ってリリースする前に1回。
+- **リリース前の通し対戦**＝`node scripts/browser/verifyFullMatch.mjs`（`cpu`／`pvp` 片方も可。CPU 約4分／PvP 約33分）。`src/screens/` や engine の再入経路を触ってリリースする前に1回。
 - `order` に入れたシナリオは返済後も外さない（壊れたら気づく番人）。
 
 | ID | 何を見るか | 観測点（反転まで） |
 |---|---|---|
-- 🆕**対戦モード選択・オープンマッチを触ったら `node scripts/verifyOpenMatch.mjs`**（2ブラウザ・約1分。プライベートマッチの入口は下の `verifyRewind.mjs` が通る）。
-- 🆕**2人の同意が要る機構は `node scripts/verifyRewind.mjs`**（`V-287`＝PvP 2ブラウザ・約3分）。
+- 🆕**対戦モード選択・オープンマッチを触ったら `node scripts/browser/verifyOpenMatch.mjs`**（2ブラウザ・約1分。プライベートマッチの入口は下の `verifyRewind.mjs` が通る）。
+- 🆕**2人の同意が要る機構は `node scripts/browser/verifyRewind.mjs`**（`V-287`＝PvP 2ブラウザ・約3分）。
   🔑**通し対戦と分ける**＝確かめたいのは勝敗ではなく「申請 → 同意 → 盤面が戻る」なので決着まで回さない。
   プラミング（build/preview/login/セットアップ進行）は `verifyFullMatch.mjs` から **import して共有**する
   （🔴あちらの main は「直接実行したときだけ」走る＝import で対戦が始まらない）。
@@ -247,8 +247,8 @@ CODEX_HOME=/c/Users/zerom/.codex-work codex exec -C "C:/Users/zerom/WixossReact"
 #### JSON 軸（round5 まで）を回すとき
 
 ```
-node scripts/semanticAuditExtract.mjs --out <dir> --cards-file <dir>/card_order.txt --batch-size 10
-CODEX_HOME="C:/Users/zerom/.codex-work" node scripts/semanticAuditRunCodex.mjs --out <dir> --batches 1,2,...
+node scripts/audit/semanticAuditExtract.mjs --out <dir> --cards-file <dir>/card_order.txt --batch-size 10
+CODEX_HOME="C:/Users/zerom/.codex-work" node scripts/audit/semanticAuditRunCodex.mjs --out <dir> --batches 1,2,...
 ```
 - 読み方ルールを足したらプロンプトを作り直す（`raw/` のあるバッチは再実行されない）。消化したら `audited_cards_cumulative.txt` にカード番号、`TYPE_LEDGER.md` に1行。
 - 🔴**findings をそのまま直さない**＝引き当てたら engine の受け皿を読んでから triage する。
@@ -281,7 +281,7 @@ CODEX_HOME="C:/Users/zerom/.codex-work" node scripts/semanticAuditRunCodex.mjs -
 
 #### 1〜3枚の項目の取り方（型を足す前に読む）
 
-1. 🔑**まず受け皿を疑う**＝原文の言い回しで `src/` と `scripts/goldenTest.ts` を grep する。
+1. 🔑**まず受け皿を疑う**＝原文の言い回しで `src/` と `scripts/test/goldenTest.ts` を grep する。
 2. **アクション側は `STUB` ハンドラ1本で書く**（`execStubPart*.ts`）。
 3. 🔴**条件側には STUB の道が無い**＝`COND_STUB` は `return true`（無条件成立）。条件は**型＋`CONDITION_TYPES`＋`evalCondition`＋`checkActiveCondition`＋golden＋parser の6箇所**を揃える。
 4. 1枚のために機構を作らないと決めてよい＝そのときは無言 no-op にせず id を `DEFERRED_*` へ改名し、理由をこの節に書く。
@@ -354,10 +354,10 @@ CODEX_HOME="C:/Users/zerom/.codex-work" node scripts/semanticAuditRunCodex.mjs -
 
 **■ 根拠つき defer（着手前に理由が今も有効か再判定する）**
 
-- **CPU 盤面評価 v2＝着手不要**（カードの正しさの穴ではない。v1＝`src/screens/battle/cpuBoardEval.ts`）。
+- **CPU 盤面評価 v2＝着手不要**（カードの正しさの穴ではない。v1＝`src/screens/battle/cpu/cpuBoardEval.ts`）。
 - **`doPhaseAdvance` の pure 抽出＝やらない**（必要になった部分だけ切り出す）。
 - **BEHAVIOR_AUDIT キューの消化＝休眠**＝高シグナルはシナリオの空振りがほとんど（[LESSONS.md](./LESSONS.md) §4.3）。盤面の変種は §5.2 round6 の R6-0 で作る。
-  測り直す＝`npx tsx scripts/behaviorAudit.ts --queue > docs/generated/_behavior_queue.txt` → `node scripts/_bqTriage.mjs`。
+  測り直す＝`npx tsx scripts/audit/behaviorAudit.ts --queue > docs/generated/_behavior_queue.txt` → `node scripts/effects/_bqTriage.mjs`。
 
 **■ 監視だけしている項目（着手不要・壊れたら気付く）**
 
@@ -365,7 +365,7 @@ CODEX_HOME="C:/Users/zerom/.codex-work" node scripts/semanticAuditRunCodex.mjs -
 
 **■ 測り直す計器（異常が出たら索引へ出す）**
 
-- **同型★**＝`node scripts/groupSimilar.mjs --all`（いま **0**）。
+- **同型★**＝`node scripts/effects/groupSimilar.mjs --all`（いま **0**）。
 - **BURST丸ごと欠落**＝**0**（CSV の BurstText あり × live に `LIFE_BURST` 無し）。
 - **保護系キーワードの owner 誤り**＝測るコマンドが無い（測るなら計器を先に作る）。
 
@@ -427,18 +427,18 @@ CODEX_HOME="C:/Users/zerom/.codex-work" node scripts/semanticAuditRunCodex.mjs -
 1. **アプリ**＝右上「終了」（`SystemOverlays`・`zIndex 9998`・「エラーで画面が固まっても操作できる」）→ 確認ダイアログ（`zIndex 9999`）
    → **「バグを報告（対戦は続きます）」** → タグ5択（進まない／出ない／起きるはずがない／順番／その他）＋任意コメント → 送信 → **対戦に戻る**。
    🔑**報告しても終了しない**＝終了に同居させると「変だったけど続けられる」型が報告されなくなる。
-2. **取り込み**＝`npm run reports`（`--list` は下見・`--keep-open` は消化印を書かない）→ `scratchpad-reports/` に落として `OPEN → TRIAGED`。
+2. **取り込み**＝`npm run reports`（`--list` は下見・`--keep-open` は消化印を書かない）→ `scratch/reports/` に落として `OPEN → TRIAGED`。
    🔴🔑**RLS は既定が「本人の行だけ」**＝**遊ぶ人と取り込む人が別アカウントなら、DB に届いていても1件も出ない**
    （2026-09-16 に実際に踏んだ）。⇒ 取り込み用アカウント（`claude1`＝`a523368e-…`）に「全件読める」ポリシーを足してある。
    ⚠**0件を「報告が無い」と即断しない**（スクリプトがその切り分けを促す警告を出す）。
-3. 🔥**撃ち直す**＝`node scripts/replayReport.mjs <file> --replay`（実体＝`scripts/replayReportEngine.ts`・**engine だけ・数秒・無料**）＝
+3. 🔥**撃ち直す**＝`node scripts/reports/replayReport.mjs <file> --replay`（実体＝`scripts/reports/replayReportEngine.ts`・**engine だけ・数秒・無料**）＝
    ログに出てくる効果を報告の盤面で1つずつ撃ち直し、**原文 × 提示 × 請求 × 盤面差分 × engine ログ**を並べる。
    🔴🔑**コードを読んで推論する前に必ずこれを回す**（2026-09-20 ユーザー提案）＝報告 `c32a37ce` は**推論で2往復ムダにした**。
    出る型＝「原文は"場に出す"なのに盤面差分なし」「原文は《黒×0》なのに請求が満額」「撃てないはずなのに撃てる」。
    ⚠**盤面は報告を送った時点の1枚**＝ログ各行の時点ではない＝「数ターン前の状態に依存する」型は出ない。
-4. **triage**＝**複数件なら先に `node scripts/replayReport.mjs`（引数なし）**＝溜まった報告を1画面で一覧し、
+4. **triage**＝**複数件なら先に `node scripts/reports/replayReport.mjs`（引数なし）**＝溜まった報告を1画面で一覧し、
    **同じ症状らしい束**（タグ×フェイズ×開いている対話×最後のログ）をまとめる。⚠束は「同じバグ」の保証ではない＝代表1件を読んで確かめる。
-   1件を詳しく＝`node scripts/replayReport.mjs <file>`＝局面・開いている対話・ログ末尾を出す。
+   1件を詳しく＝`node scripts/reports/replayReport.mjs <file>`＝局面・開いている対話・ログ末尾を出す。
    ⚠**1件 ≒ 20KB**（実測）＝生の JSON を何件も開かない。取り込みは何件でも通る（実測6件・消化印は50件ずつに分割）。
    **実機で見たい**＝`--inject`＝claude1 の PLAYING ルームへ**全行復元**（ID は再帰的に張り替える）。
    🔴**`injectScenario` は使わない**＝あちらはシナリオ汚染対策で**一時状態を全部消す**が、報告の再現で欲しいのは真逆。
@@ -449,15 +449,15 @@ CODEX_HOME="C:/Users/zerom/.codex-work" node scripts/semanticAuditRunCodex.mjs -
 - 🔑**選定基準はカードではなく「機構」**＝カードの網羅は生成器（将来）に任せ、手作りデッキは**踏む機構が重ならないこと**を狙う（上の踏破表の軸）。
 - 🆕🔑**実戦的な CPU デッキはユーザーが作っている**（2026-09-20 共有）＝**アカウント `カルカドール`**。実測 **27件（CPU 21 / プレイヤー 6・うち26件がメイン40枚・作戦データ `cpu_plan` つき5件）**。
   🔴**認証情報は `verify-accounts.json`（`.gitignore` 圏内）にだけ置く＝docs にもスクリプトにも書かない。** クローンし直した環境では付いてこないので、ユーザーに再共有してもらう。
-  **見る**＝`node scripts/listDecks.mjs`（一覧）／`--cpu`（CPU 用だけ）／`--name <名前の一部>`（中身をカード名つき）／`--user <別アカウント>`／`--export <dir>`（JSON 書き出し・gitignore 圏内）。
+  **見る**＝`node scripts/decks/listDecks.mjs`（一覧）／`--cpu`（CPU 用だけ）／`--name <名前の一部>`（中身をカード名つき）／`--user <別アカウント>`／`--export <dir>`（JSON 書き出し・gitignore 圏内）。
   ⚠**RLS は既定が「本人の行だけ」**＝ログインしたアカウントのデッキしか返らない（0件を「無い」と即断しない）。
   ⚠**`deck_format` は全件 `null`**（v0.512 で新設した列＝既存デッキには未設定）。
-- 🏁**ハーネスとの往復は通った**（2026-09-20）＝**`node scripts/importDecks.mjs --apply`** で `カルカドール` のデッキを `claude1` へ取り込み、
-  **`DECK="<名前>" node scripts/verifyFullMatch.mjs cpu`** で通し対戦が回る（実測＝`ケトッシー軸` で **PASS・6ターン/125手**）。
+- 🏁**ハーネスとの往復は通った**（2026-09-20）＝**`node scripts/decks/importDecks.mjs --apply`** で `カルカドール` のデッキを `claude1` へ取り込み、
+  **`DECK="<名前>" node scripts/browser/verifyFullMatch.mjs cpu`** で通し対戦が回る（実測＝`ケトッシー軸` で **PASS・6ターン/125手**）。
   取り込みは**冪等**（同一なら何もしない）で、**`player` と `cpu` の両方**を作る（通し対戦は種別の違う2つの山から選ぶ）。
   🔴**書き込み先は `harnessAccounts()` に限る**＝`harness:false`（ユーザー本人）へは書かない。
   ⚠`verify-deck.json` は **`.gitignore` 圏内**＝クローンし直すと `VERIFY_DECK` は再現できない（`verify-accounts.json` があれば `importDecks.mjs` で作り直せる）。
-  🆕**機構踏破も測れる**＝`npm run census:play -- --file scratchpad-verify/playlogs-cpu-<デッキ名>.json`
+  🆕**機構踏破も測れる**＝`npm run census:play -- --file scratch/verify/playlogs-cpu-<デッキ名>.json`
   （`ケトッシー軸` の初回実測＝**踏破 7 / 23 機構**＝スペル・アーツ・【起】・アシスト系が未踏＝**山にその札が無い**）。
 
 #### 5.6.6 いまはやらないと決めたこと
@@ -529,7 +529,7 @@ CODEX_HOME="C:/Users/zerom/.codex-work" node scripts/semanticAuditRunCodex.mjs -
 🔴**なぜやり直すか**＝シグニ（Lv1〜3 の1,020枚・Lv4〜5 の大半）は `behaviorAudit.ts` の実行と異常の抜き出しだけで「OK」にしていた。その結果、**コントラ**（engine の収集は正しいが、使う側＝支払い画面の一部と CPU が見ていない）と**ティンベー**（耐性は正しいが、他の札の効果が対話を挟んだあとの続きが耐性を見ていない）を見逃した（報告 `3ff05c4f`・`731eaa1a`・BUGFIXES 2026-12-06）。
 
 **1枚の手順**（台帳は [CARD_REVIEW.md](./cards/CARD_REVIEW.md)。1枚1行・**メモ欄を空にしない**＝読んだハンドラ・収集関数・経路の名前を書く）
-1. **並べる**＝`node scripts/showCard.mjs <カード番号…>`（原文・CSV 列・live JSON）。
+1. **並べる**＝`node scripts/effects/showCard.mjs <カード番号…>`（原文・CSV 列・live JSON）。
 2. **原文を1文ずつ JSON に対応づける**＝どの文がどのノードか。原文にあって JSON に無い語（条件・任意・「そうした場合」・対象の絞り込み・回数制限）を探す。
 3. **engine のハンドラを読む**＝`executeAction` の分岐・STUB の `execStubPart*`・条件の `evalCondition`。**既定値・フォールバック**（外れたときに何になるか）を必ず見る。
 4. **使用経路を全部辿る**（ここが旧方式に無かった）
@@ -548,7 +548,7 @@ CODEX_HOME="C:/Users/zerom/.codex-work" node scripts/semanticAuditRunCodex.mjs -
 |---|---|---|---|
 | — | なし（🏁**残0**＝レガシー・キー・ディーバの全カードとトークンが完了・2026-12-24。終わった行＝[PLAN_DETAIL.md](./history/PLAN_DETAIL.md)「§5.8 対象の順の消化済みの行（退避）」） | — | — |
 
-🏁**公式FAQの照合（2026-12-26・全番号）**＝取得 `node scripts/fetchCardFaq.mjs`（続きから・公開ページの GET だけ・出力 `scratchpad-faq/` は git 管理外）→ 一覧 `node scripts/listCardFaq.mjs <番号の頭> --unseen`（読んだ記録のある問いを省く）・1枚は `--card <番号>`。**新しいパックを取り込んだら、その番号の FAQ を読んで食い違いを直す**。「読んだ」の記録は1問ごとに `--mark` で `docs/cards/_faq_read.txt` へ付ける。2026-12-30 に全 7,833問を読み終えた（同じ日に全番号を取り直して増減0）。カードに付かない「[よくあるQ&A](https://www.takaratomy.co.jp/products/wixoss/faq/faq.php)」（67問）と「ルールの変更・追加」のお知らせも読んだ＝こちらは一覧の道具に出ない。
+🏁**公式FAQの照合（2026-12-26・全番号）**＝取得 `node scripts/cards/fetchCardFaq.mjs`（続きから・公開ページの GET だけ・出力 `scratch/faq/` は git 管理外）→ 一覧 `node scripts/cards/listCardFaq.mjs <番号の頭> --unseen`（読んだ記録のある問いを省く）・1枚は `--card <番号>`。**新しいパックを取り込んだら、その番号の FAQ を読んで食い違いを直す**。「読んだ」の記録は1問ごとに `--mark` で `docs/cards/_faq_read.txt` へ付ける。2026-12-30 に全 7,833問を読み終えた（同じ日に全番号を取り直して増減0）。カードに付かない「[よくあるQ&A](https://www.takaratomy.co.jp/products/wixoss/faq/faq.php)」（67問）と「ルールの変更・追加」のお知らせも読んだ＝こちらは一覧の道具に出ない。
 
 ⚠「レガシー」の範囲＝WD・WDA・WX01〜WX22・WXEX・PR・SP（`WXDi`・`WXK`・`WX24` 以降を除く）。枚数は CSV から数え直す。
 
@@ -561,7 +561,7 @@ CODEX_HOME="C:/Users/zerom/.codex-work" node scripts/semanticAuditRunCodex.mjs -
 - **2026-12-26 時点**（めったに出ない画面・v1.032）
   - 📊**進捗3計器**＝Sheet1 要対応 **0 / 862**｜意味照合 段2 台帳 残 OPEN **0**｜census 高シグナル **2 / BASELINE 2**
   - 📦**在庫**＝機構 worklist **0**｜実機 `V-nn` **0**｜実装キュー **0**｜意味照合の未監査 **4 / 6,221**（4枚とも CARD_REVIEW では照合済み）｜CPU の強さ **1**（`S-36` 指示待ち）｜リリース作業 **1**（[RELEASE.md](./guides/RELEASE.md)）
-  - 🔧**ゲート**＝`npm run gates` 全緑（golden **5434**）｜`npm run play:ui` 対人6戦・CPU 6戦とも決着まで止まりなし・`node scripts/verifyFullMatch.mjs cpu` PASS
+  - 🔧**ゲート**＝`npm run gates` 全緑（golden **5434**）｜`npm run play:ui` 対人6戦・CPU 6戦とも決着まで止まりなし・`node scripts/browser/verifyFullMatch.mjs cpu` PASS
   - 🧱**`BattleScreen.tsx`**＝**4,606行**
 
 ---

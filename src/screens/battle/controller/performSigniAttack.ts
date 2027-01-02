@@ -1,7 +1,7 @@
-import { attackEnergyPayment } from '../attackEnergyPayment';
-import { withCostBoardTriggers } from '../costBoardTriggers';
+import { attackEnergyPayment } from '../cost/attackEnergyPayment';
+import { withCostBoardTriggers } from '../cost/costBoardTriggers';
 import { quotedNames } from '../../../engine/movedNamesLog';
-import {collectOppSigniAttackResponses} from '../attackResponse';
+import {collectOppSigniAttackResponses} from '../attack/attackResponse';
 import { liveEffectsOf, liveAutoEffectsOf } from '../../../engine/triggerCollect';
 import { CHEER_ZONE, signiStackAt } from '../../../engine/cheerZone';
 import {collectNaturalTrapTrigger} from '../../../engine/naturalTrap';
@@ -10,14 +10,14 @@ import {getCardNum, cardOf} from '../../../engine/effectExecutor';
 import {initStack, pushToStack} from '../../../engine/effectStack';
 import {type TrigCtx, collectAttackerSelfTriggers as pureCollectAttackerSelfTriggers, collectFieldTriggers as pureCollectFieldTriggers, collectSigniAttackDelayedTriggers as pureCollectSigniAttackDelayedTriggers, collectSigniDownUpTriggers as pureCollectSigniDownUpTriggers, recordSigniDownedThisTurn, collectAttackerSelfDelayedTriggers as pureCollectAttackerSelfDelayedTriggers, attackerSelfUsedIds} from '../../../engine/triggerCollect';
 import {type PlayerState, type StackEntry} from '../../../types';
-import {attackFieldTrashCost, deterministicAttackFieldTrashZones, payAttackFieldTrashCost} from '../attackFieldTrashCost';
-import { type NegateEscapeChoice, discardHandForAttack, resolveDeclaredAttackNegation } from '../attackNegation';
+import {attackFieldTrashCost, deterministicAttackFieldTrashZones, payAttackFieldTrashCost} from '../cost/attackFieldTrashCost';
+import { type NegateEscapeChoice, discardHandForAttack, resolveDeclaredAttackNegation } from '../attack/attackNegation';
 import {CPU_PLAYER_ID, InstanceMap, generateUUID} from '../battleUtils';
-import {reduceBattle} from '../controller/battleController';
-import {signiAttackBanHandDiscardCost} from '../signiAttackBan';
-import {canSigniAttack, signiAttackColorlessCost} from '../signiAttackGate';
-import {additionalAttackZones} from '../nonFrontAttack';
-import {collectHeaven} from '../heavenTriggers';
+import {reduceBattle} from './battleController';
+import {signiAttackBanHandDiscardCost} from '../gate/signiAttackBan';
+import {canSigniAttack, signiAttackColorlessCost} from '../gate/signiAttackGate';
+import {additionalAttackZones} from '../attack/nonFrontAttack';
+import {collectHeaven} from '../effects/heavenTriggers';
 import type {PerformCtx} from './performCtx';
 
 /**

@@ -1,5 +1,5 @@
 ===== STUB 仕分け計器（§6.4「生ID残存＝表示or実装の穴」） =====
-生成: npx tsx scripts/censusStubs.ts   1件の内訳: --id <STUB_ID>
+生成: npx tsx scripts/census/censusStubs.ts   1件の内訳: --id <STUB_ID>
 
 live JSON の STUB id 種類 : 602（総ノード 4083 件）
 逆翻訳シートの [STUB:…] 総数: 250  うち生ID露出 0 箇所（0 種）
@@ -31,7 +31,7 @@ live JSON の STUB id 種類 : 602（総ノード 4083 件）
         消費: src\engine\effectExecutor.ts:9362 / src\engine\effectExecutor.ts:9379 / src\engine\naturalTrap.ts:41 …他2箇所
     19件  19枚  OPTIONAL_TRASH_SELF
         カード: PR-319, WX06-CB01, WX06-CB03, WX13-056, WX14-042, WX19-031 …他13枚
-        消費: src\engine\effectExecutor.ts:315 / src\engine\effectExecutor.ts:8940 / src\screens\battle\cpuLookahead.ts:182
+        消費: src\engine\effectExecutor.ts:315 / src\engine\effectExecutor.ts:8940 / src\screens\battle\cpu\cpuLookahead.ts:182
      7件   7枚  OPTIONAL_LRIG_UNDER_COST
         カード: WXDi-P04-009, WXDi-P05-009, WXDi-P06-009, WXDi-CP02-001, WXDi-CP02-002, WXDi-CP02-003 …他1枚
         消費: src\engine\effectExecutor.ts:315 / src\engine\effectExecutor.ts:8682
@@ -40,13 +40,13 @@ live JSON の STUB id 種類 : 602（総ノード 4083 件）
         消費(ペイロードキー): src\engine\effectEngine.ts:2627
      5件   5枚  GRANT_ALL_ZONE_LIFEBURST
         カード: WD14-001, WX02-002, WX17-036, WXEX1-11, WXDi-P08-008
-        消費: src\screens\battle\allZoneBurst.ts:24 / src\screens\battle\allZoneBurst.ts:42 / src\screens\battle\controller\colorChange.ts:218 …他1箇所
+        消費: src\screens\battle\attack\allZoneBurst.ts:24 / src\screens\battle\attack\allZoneBurst.ts:42 / src\screens\battle\controller\colorChange.ts:218 …他1箇所
      4件   4枚  BATTLE_BANISH_PREVENT_LOSE_ABILITY
         カード: WX13-031, WX15-010, WX16-001, WXK04-068
         消費: src\engine\effectEngine.ts:6804
      4件   4枚  DAMAGE_REPLACE_BY_COST
         カード: SPDi44-12, WX24-P3-005, WX24-P4-021, WX25-P1-014
-        消費: src\screens\battle\lifeCrashReplace.ts:62
+        消費: src\screens\battle\attack\lifeCrashReplace.ts:62
      4件   4枚  EFFECT_LEAVE_PAY_TO_LOSE_SELF_ABILITY
         カード: WX25-P2-059, WX25-CP1-039, WX26-CP1-047, WXDi-CP02-056
         消費: src\engine\effectExecutor.ts:1187
@@ -61,7 +61,7 @@ live JSON の STUB id 種類 : 602（総ノード 4083 件）
         消費: src\engine\effectExecutor.ts:1130
      3件   3枚  GUARD_LOSS_UNLESS_LRIG
         カード: WX12-025, WX12-034, WX12-036
-        消費: src\screens\battle\guard.ts:22
+        消費: src\screens\battle\attack\guard.ts:22
      3件   3枚  STRIP_OPP_ENA_MULTI_ENA
         カード: WX19-002, WXK03-002, WXK11-020
         消費: src\engine\enaMulti.ts:42 / src\engine\execUtils.ts:3105
@@ -70,7 +70,7 @@ live JSON の STUB id 種類 : 602（総ノード 4083 件）
         消費: src\engine\effectExecutor.ts:1081
      2件   2枚  EXTRA_USE_TIMING
         カード: SP38-005, WX16-Re20
-        消費: src\screens\battle\artsUseGate.ts:49
+        消費: src\screens\battle\gate\artsUseGate.ts:49
      2件   2枚  OPTIONAL_DISCARD_HAND_CLASS
         カード: WX24-P3-068, WXDi-P14-083
         消費: src\engine\effectExecutor.ts:315 / src\engine\effectExecutor.ts:8969
@@ -79,10 +79,10 @@ live JSON の STUB id 種類 : 602（総ノード 4083 件）
         消費: src\data\sourceTextPayloads.ts:30 / src\data\sourceTextPayloads.ts:61 / src\engine\effectEngine.ts:9613
      1件   1枚  ATTACK_WHILE_DOWN
         カード: WX22-022
-        消費: src\screens\battle\signiAttackGate.ts:116
+        消費: src\screens\battle\gate\signiAttackGate.ts:116
      1件   1枚  CANNOT_DEAL_DAMAGE_TO_OPPONENT
         カード: WX25-CP1-074
-        消費: src\screens\battle\signiDamageGate.ts:21
+        消費: src\screens\battle\gate\signiDamageGate.ts:21
      1件   1枚  CLASS_EFFECT_LEVEL_AS
         カード: WX26-P2-019
         消費: src\engine\deckLevels.ts:66
@@ -91,7 +91,7 @@ live JSON の STUB id 種類 : 602（総ノード 4083 件）
         消費: src\engine\effectEngine.ts:8242
      1件   1枚  DAMAGE_REPLACE_TRASH_SELF_KEY
         カード: PR-K085
-        消費: src\screens\battle\lifeCrashReplace.ts:90
+        消費: src\screens\battle\attack\lifeCrashReplace.ts:90
      1件   1枚  DECK_SEARCH_REVEAL_TO_HAND
         カード: WXK06-029
         消費: src\engine\effectExecutor.ts:8017 / src\engine\effectExecutor.ts:8029
@@ -121,10 +121,10 @@ live JSON の STUB id 種類 : 602（総ノード 4083 件）
         消費: src\engine\effectEngine.ts:7195
      1件   1枚  KEY_GAINS_ATTACK_PHASE_ICON
         カード: WXK08-005
-        消費: src\screens\battle\keyPieceUseGate.ts:142
+        消費: src\screens\battle\gate\keyPieceUseGate.ts:142
      1件   1枚  LIMIT_ALL_FIELD_1
         カード: WX04-005
-        消費(id正規表現): src\screens\battle\fieldLimit.ts:76
+        消費(id正規表現): src\screens\battle\gate\fieldLimit.ts:76
      1件   1枚  LRIG_DECK_ARTS_LIMIT
         カード: WXK03-003A
         消費: src\utils\deckBuildLimits.ts:78 / src\utils\deckBuildLimits.ts:147
@@ -142,7 +142,7 @@ live JSON の STUB id 種類 : 602（総ノード 4083 件）
         消費: src\engine\effectEngine.ts:6418
      1件   1枚  POWER_CAP
         カード: WX22-022
-        消費: src\engine\effectEngine.ts:3675 / src\screens\battle\signiAttackGate.ts:25 / src\screens\battle\signiAttackGate.ts:172
+        消費: src\engine\effectEngine.ts:3675 / src\screens\battle\gate\signiAttackGate.ts:25 / src\screens\battle\gate\signiAttackGate.ts:172
      1件   1枚  PREVENT_ATTACK_NEGATION_BY_OPP
         カード: WX25-P3-057
         消費: src\engine\effectEngine.ts:5596
@@ -166,11 +166,11 @@ live JSON の STUB id 種類 : 602（総ノード 4083 件）
         消費: src\engine\execUtils.ts:2993
      1件   1枚  UNDER_CARD_AS_ENERGY_COST
         カード: WXDi-P10-041
-        消費: src\screens\battle\energyPaySource.ts:55
+        消費: src\screens\battle\cost\energyPaySource.ts:55
 
 ==============================================================================
 【C】表示だけの穴＝engine は動くが逆翻訳に英語 ID が出る（decompileEffects.ts に語彙を足す案件）
-  ※ 直し方＝`scripts/decompileEffects.ts` の `miscStubMap` に日本語文を足す（単発）か、
-     ハンドラ直前コメントを日本語説明にして `node scripts/genStubsMd.mjs` を回す（STUBS.md 経由で自動反映）。
+  ※ 直し方＝`scripts/effects/decompileEffects.ts` の `miscStubMap` に日本語文を足す（単発）か、
+     ハンドラ直前コメントを日本語説明にして `node scripts/effects/genStubsMd.mjs` を回す（STUBS.md 経由で自動反映）。
 ==============================================================================
 

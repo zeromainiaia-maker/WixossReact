@@ -1,28 +1,28 @@
 // トラッシュ自己起動【起】（「このシグニをトラッシュから場に出す」等）のコスト支払いモーダル。
 // エナに加えて手札捨て／コイン／【ウィルス】除去／【チャーム】／ルリグダウン／エクシードを払える（PLAN §6.4）。
 // ⚠ 支払い可否の判定は `trashActivateCost.ts` の共有関数だけを使う（自前で条件を写経しない）。
-import { constraintNote, filterNoun } from '../filterText';
+import { constraintNote, filterNoun } from '../ui/filterText';
 import { useState, type Dispatch, type SetStateAction } from 'react';
 import { createPortal } from 'react-dom';
 import type { CardEffect } from '../../../types/effects';
 import { C } from '../../../components/BoardComponents';
 import { getCardNum, cardOf } from '../../../engine/effectExecutor';
-import { energyCostToString, canAffordGrowCost, isEnergyPaymentSelectionValid, isMultiEna, canAddTrashExileIndex, oppVirusChoiceNeeded } from '../costs';
+import { energyCostToString, canAffordGrowCost, isEnergyPaymentSelectionValid, isMultiEna, canAddTrashExileIndex, oppVirusChoiceNeeded } from '../cost/costs';
 import { OppVirusPicker } from './OppVirusPicker';
 import { CostCardPicker } from './CostCardPicker';
-import { lrigDownCandidates } from '../lrigDownCost';
-import { payerAffordFields } from '../artsUseGate';
-import { applyActivateCostZero } from '../activateCostZero';
+import { lrigDownCandidates } from '../cost/lrigDownCost';
+import { payerAffordFields } from '../gate/artsUseGate';
+import { applyActivateCostZero } from '../cost/activateCostZero';
 import {
   trashActivateAutoCostShortfall, trashActivateCostLabels, trashActivateEnergyTotal, trashActivateOutcomeLabel,
   trashActivateExceedPool, trashActivateHandDiscard, trashActivateSelectionsSatisfied, trashActivateTrashExile,
-} from '../trashActivateCost';
-import { energyPayEntryLabel } from '../energyPaySource';
+} from '../cost/trashActivateCost';
+import { energyPayEntryLabel } from '../cost/energyPaySource';
 import type { BattleModalCtx } from './types';
 import { CardThumb } from './CardThumb';
-import { confirmColor, pickCardStyle } from '../pickStyle';
+import { confirmColor, pickCardStyle } from '../ui/pickStyle';
 import { PickMark } from './PickMark';
-import { backdropCancel } from '../modalBackdrop';
+import { backdropCancel } from '../ui/modalBackdrop';
 import { CancelButton, MODAL_BUTTONS, MODAL_CONFIRM, ModalCardHead, ModalTitle } from './ModalParts';
 
 interface TrashActivatedModalProps {

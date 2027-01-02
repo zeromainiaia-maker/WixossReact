@@ -1,10 +1,10 @@
 import { arrivedIdentityMaps } from '../../../engine/nameRuleImmunity';
 import { clearSigniMarks } from '../../../engine/signiZoneMove';
-import { summonZoneBlock } from '../summonZoneGate';
+import { summonZoneBlock } from '../gate/summonZoneGate';
 import { checkActiveCondition, collectContinuousAbilitiesRemovedSigni, filterIconGated } from '../../../engine/effectEngine';
 import { evalUseCondition, getCardNum, cardOf } from '../../../engine/effectExecutor';
 import { signiLimitCost } from '../../../engine/signiLimitCost';
-import { paidFieldLevels } from '../cpuSummon';
+import { paidFieldLevels } from '../cpu/cpuSummon';
 import { initStack, pushToStack } from '../../../engine/effectStack';
 import { getRiseRequirement, matchesRiseFilter, riseFieldTotal } from '../../../engine/execUtils';
 import { applyAbilityCostReduction, collectRuleHandDiscardTriggers, collectRiseTriggers as pureCollectRiseTriggers, isMandatoryOwnOnPlayForNormalSummon, isOptionalOwnOnPlayForNormalSummon, isSigniOwnOnPlaySuppressed, onPlayOriginMatches, wrapOptionalOnPlay, collectFieldTriggers as pureCollectFieldTriggers } from '../../../engine/triggerCollect';
@@ -12,10 +12,10 @@ import { type PlayerState, type StackEntry } from '../../../types';
 import { type CardEffect, type TriggerOriginZone } from '../../../types/effects';
 import { cloneAcceSlots } from '../../../utils/acce';
 import { generateUUID } from '../battleUtils';
-import { reduceBattle } from '../controller/battleController';
-import { type ResonaPaymentSelection, type ResonaSummonCandidate, type ResonaPaymentResult, formatResonaPaymentLog, getResonaSummonCandidate, payResonaAppearanceAndPlace } from '../resonaSummon';
-import { EMPTY_RISE_SELECTION, type RiseSelection, payRiseMaterials, riseConsumedZones, validateRiseField, validateRiseMaterials } from '../riseSummon';
-import { resolveSigniZonePlacement } from '../signiZoneBlock';
+import { reduceBattle } from './battleController';
+import { type ResonaPaymentSelection, type ResonaSummonCandidate, type ResonaPaymentResult, formatResonaPaymentLog, getResonaSummonCandidate, payResonaAppearanceAndPlace } from '../play/resonaSummon';
+import { EMPTY_RISE_SELECTION, type RiseSelection, payRiseMaterials, riseConsumedZones, validateRiseField, validateRiseMaterials } from '../play/riseSummon';
+import { resolveSigniZonePlacement } from '../gate/signiZoneBlock';
 import { settleSigniZones } from '../../../engine/resonaZone';
 import type { PerformCtx } from './performCtx';
 

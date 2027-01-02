@@ -4,7 +4,7 @@ import type { CardData, Deck } from '../../../types';
 import { deckFromRow } from '../../../utils/deckRow';
 import { isDeckUsable } from '../../../utils/deckUsable';
 import { CPU_PLAYER_ID } from '../battleUtils';
-import { normalizeCpuDeckPlan, pruneCpuDeckPlan } from '../cpuDeckPlan';
+import { normalizeCpuDeckPlan, pruneCpuDeckPlan } from '../cpu/cpuDeckPlan';
 import { cardsForMatch } from '../matchCards';
 import { createHeadlessMatch } from './headlessMatch';
 import { buildHeadlessRow, type HeadlessDeck } from './headlessSetup';

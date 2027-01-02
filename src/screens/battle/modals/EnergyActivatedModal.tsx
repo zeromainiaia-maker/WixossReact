@@ -1,16 +1,16 @@
 // エナゾーンACTIVATED（アクセカード）モーダル（付け先ごとの軽減は `energyAcceVariants` が効果に焼き込み済み）。BattleScreen.tsx から Stage 1 で抽出。
-import { payerAffordFields } from '../artsUseGate';
+import { payerAffordFields } from '../gate/artsUseGate';
 import { createPortal } from 'react-dom';
 import type { Dispatch, SetStateAction } from 'react';
 import type { AttachAcceAction, CardEffect } from '../../../types/effects';
 import { C } from '../../../components/BoardComponents';
-import { isEnergyPaymentSelectionValid, energyCostToString, isMultiEna } from '../costs';
-import { energyPayEntryLabel } from '../energyPaySource';
+import { isEnergyPaymentSelectionValid, energyCostToString, isMultiEna } from '../cost/costs';
+import { energyPayEntryLabel } from '../cost/energyPaySource';
 import type { BattleModalCtx } from './types';
 import { CardThumb } from './CardThumb';
-import { confirmColor, pickCardStyle } from '../pickStyle';
+import { confirmColor, pickCardStyle } from '../ui/pickStyle';
 import { PickMark } from './PickMark';
-import { backdropCancel } from '../modalBackdrop';
+import { backdropCancel } from '../ui/modalBackdrop';
 import { CancelButton, MODAL_BUTTONS, MODAL_CONFIRM, ModalCardHead, ModalTitle } from './ModalParts';
 
 interface EnergyActivatedModalProps {

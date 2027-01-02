@@ -1,13 +1,13 @@
 // 🆕2026-12-15（ユーザー要望）＝デバッグ対戦の「デバッグ用」ボタンで開く操作パネル。
 //   操作の一覧 → （要るなら）カードを選ぶ → （名前の宣言なら）宣言するカードを検索して選ぶ、の3段。
-//   盤面の書き換え本体は `battle/debugActions.ts`（純関数）。
+//   盤面の書き換え本体は `battle/ui/debugActions.ts`（純関数）。
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { C } from '../../../components/BoardComponents';
 import type { CardData, PlayerState } from '../../../types';
 import { PEEK_UI_ATTR } from '../ChoicePeek';
 import { cardNameMatchesQuery } from '../../../utils/cardTexts';
-import { DEBUG_ACTIONS, debugCandidates, debugDeclarePool, type DebugActionId } from '../debugActions';
+import { DEBUG_ACTIONS, debugCandidates, debugDeclarePool, type DebugActionId } from '../ui/debugActions';
 
 interface Props {
   open: boolean;

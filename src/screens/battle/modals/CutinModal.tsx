@@ -1,25 +1,25 @@
 // スペルカットインポップアップ（相手のスペル発動中：候補提示→コスト/エクシード選択→使用）。BattleScreen.tsx から Stage 1 で抽出。
-import { useCostOf } from '../useCost';
-import { isSpellTargetDeclaration } from '../declaredModes';
-import { spellCutinInfo } from '../spellCutinInfo';
-import { payerAffordFields, artsSetCostOf } from '../artsUseGate';
+import { useCostOf } from '../cost/useCost';
+import { isSpellTargetDeclaration } from '../ui/declaredModes';
+import { spellCutinInfo } from '../ui/spellCutinInfo';
+import { payerAffordFields, artsSetCostOf } from '../gate/artsUseGate';
 import { createPortal } from 'react-dom';
 import { useState, type Dispatch, type SetStateAction } from 'react';
 import { cardOf } from '../../../engine/effectExecutor';
 import { C } from '../../../components/BoardComponents';
-import { ignoreArtsCostColors, canAffordEnergyCostWithSubstitutes, isEnergyPaymentSelectionValid, colorlessPayableColorsOf, parseGrowCost, isMultiEna, effectEnergyCostStr, betOptionsOf, computeCostReplacement, costReplacementOf, coinPayableFor, encoreCostOf, energyCostToString } from '../costs';
-import { encorePayable } from '../encoreCost';
+import { ignoreArtsCostColors, canAffordEnergyCostWithSubstitutes, isEnergyPaymentSelectionValid, colorlessPayableColorsOf, parseGrowCost, isMultiEna, effectEnergyCostStr, betOptionsOf, computeCostReplacement, costReplacementOf, coinPayableFor, encoreCostOf, energyCostToString } from '../cost/costs';
+import { encorePayable } from '../cost/encoreCost';
 import type { BattleModalCtx, CutinCandidate, EffectCutinCandidate } from './types';
-import { payUnderSelfTrash, underSelfCostCandidates } from '../underAnySigniCost';
-import { energyPoolCardNums, energyPayEntryLabel } from '../energyPaySource';
+import { payUnderSelfTrash, underSelfCostCandidates } from '../cost/underAnySigniCost';
+import { energyPoolCardNums, energyPayEntryLabel } from '../cost/energyPaySource';
 import { keySlotCardNums, collectIncreaseActCost, lrigActCostIncreaseOf } from '../../../engine/effectEngine';
 import { CardThumb } from './CardThumb';
 import { EncoreKeyPicker } from './EncoreKeyPicker';
-import { PICK_TINT, confirmColor, pickBorder, pickCardStyle } from '../pickStyle';
+import { PICK_TINT, confirmColor, pickBorder, pickCardStyle } from '../ui/pickStyle';
 import { PickMark } from './PickMark';
-import { backdropCancel } from '../modalBackdrop';
+import { backdropCancel } from '../ui/modalBackdrop';
 import { CancelButton, MODAL_BUTTONS, MODAL_CONFIRM, ModalCardHead, ModalTitle } from './ModalParts';
-import { CARD_SIZE } from '../cardSizes';
+import { CARD_SIZE } from '../ui/cardSizes';
 
 // ベット宣言（タスク12(lxxxiv)）＝カットイン窓でもアーツ経路（ArtsModal）と同じベット枝を出す。
 // 対象は lrig_deck 由来＝アーツ本体のみ（場のルリグ/シグニの【起】は原文にベットを持たない）。

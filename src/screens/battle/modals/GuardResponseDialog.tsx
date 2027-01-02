@@ -6,10 +6,10 @@ import { isSelfTrashBanned } from '../../../engine/zoneColors';
 import { LRIG_BARRIER_CARD, countBarrierTokens } from '../../../engine/execUtils';
 import { collectOppGuardExtraColorlessCost, collectOppExtraGuardFromHand, collectGuardAlternativeCost, collectGuardTrashSelfSigni, type ContinuousBlockResult } from '../../../engine/effectEngine';
 import { C } from '../../../components/BoardComponents';
-import { canCardGuard, guardAlternativeClassCandidates, guardableHandIndices, oppGuardPrevented } from '../guard';
+import { canCardGuard, guardAlternativeClassCandidates, guardableHandIndices, oppGuardPrevented } from '../attack/guard';
 import type { BattleModalCtx } from './types';
 import { CardThumb } from './CardThumb';
-import { CARD_SIZE } from '../cardSizes';
+import { CARD_SIZE } from '../ui/cardSizes';
 import { btnPx } from '../../../utils/battleSettings';
 
 interface GuardResponseDialogProps {

@@ -1,5 +1,5 @@
 import fs from 'fs';
-const D='scratchpad-cpudecks-vs/';
+const D='scratch/cpudecks-vs/';
 const rd=f=>JSON.parse(fs.readFileSync(D+f,'utf-8'));
 const L=rd('decks_all.json').map(r=>[r,'legacy']);
 const K=['key','keylegacy'].flatMap(f=>rd(`t_${f}/decks_all.json`).filter(r=>r.name!=='テスト用タマ').map(r=>[r,f]));

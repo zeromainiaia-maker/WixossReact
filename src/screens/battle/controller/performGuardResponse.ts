@@ -1,5 +1,5 @@
 import { payableEnergy } from '../../../engine/energyPayLimit';
-import { damageDefenseAskOptions, resolveDamageDefense } from '../effectDamage';
+import { damageDefenseAskOptions, resolveDamageDefense } from '../attack/effectDamage';
 import { isDefeatPrevented } from '../../../engine/defeatPrevention';
 import { collectOppExtraGuardFromHand, collectOppGuardExtraColorlessCost } from '../../../engine/effectEngine';
 import { initStack, pushToStack } from '../../../engine/effectStack';
@@ -7,14 +7,14 @@ import { allowedLifeCrashCount, collectLifeCrashPreventions } from '../../../eng
 import { quotedNames } from '../../../engine/movedNamesLog';
 import { collectPlayerDamagedTriggers, collectAttackEndTriggers as pureCollectAttackEndTriggers, collectDefenderLrigAttackEndTriggers, collectRuleHandDiscardTriggers, collectLrigAttackGuardedTriggers as pureCollectLrigAttackGuardedTriggers, collectSelfEventTriggers as pureCollectSelfEventTriggers } from '../../../engine/triggerCollect';
 import { type PlayerState, type StackEntry } from '../../../types';
-import { clearEndOfAttackEffects } from '../attackDuration';
+import { clearEndOfAttackEffects } from '../attack/attackDuration';
 import { CPU_PLAYER_ID } from '../battleUtils';
-import { reduceBattle } from '../controller/battleController';
-import { canCardGuard } from '../guard';
-import { withLeaveTriggers } from '../costBoardTriggers';
-import { consumeLifeCrashReplaceDecision, expireMissedNextReplacements, replacedByOwnFieldTrash } from '../lifeCrashReplace';
-import { getLrigAttackCrashState } from '../lrigCrash';
-import { isLrigDamagePrevented, resolveLrigDamageShield } from '../lrigDamageShield';
+import { reduceBattle } from './battleController';
+import { canCardGuard } from '../attack/guard';
+import { withLeaveTriggers } from '../cost/costBoardTriggers';
+import { consumeLifeCrashReplaceDecision, expireMissedNextReplacements, replacedByOwnFieldTrash } from '../attack/lifeCrashReplace';
+import { getLrigAttackCrashState } from '../attack/lrigCrash';
+import { isLrigDamagePrevented, resolveLrigDamageShield } from '../attack/lrigDamageShield';
 import type { PerformCtx } from './performCtx';
 
 /**

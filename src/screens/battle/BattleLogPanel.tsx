@@ -1,9 +1,9 @@
 import type { RefObject } from 'react';
 import type { CardData } from '../../types';
-import { splitLogByCardNames, type LogCardMatcher } from './logCardLinks';
-import { foldCountLogs, logDisplayGroups } from './logFold';
-import { splitLogTag } from './logPerspective';
-import { logFlavors } from './logFlavor';
+import { splitLogByCardNames, type LogCardMatcher } from './log/logCardLinks';
+import { foldCountLogs, logDisplayGroups } from './log/logFold';
+import { splitLogTag } from './log/logPerspective';
+import { logFlavors } from './log/logFlavor';
 
 /** 行頭の [自分]／[相手] の色（2026-12-16 ユーザー要望＝自分は暗い緑・相手は暗い赤）。 */
 export const LOG_SELF_TAG_COLOR = '#3f9a5c';

@@ -1079,7 +1079,7 @@ export type BeatSigniCost = number | {
  * そうした場合、使用コストは《X》**減る**」）の JSON 表現。
  *
  * 🆕**2026-09-02（§5.3 `O-86` 第5バッチ）＝UI 層の原文 regex から payload へ移した**（81カード）。
- * 従来は `src/screens/battle/useTimeCost.ts` の `parseUseTimeCostReduction(card.EffectText)` を
+ * 従来は `src/screens/battle/cost/useTimeCost.ts` の `parseUseTimeCostReduction(card.EffectText)` を
  * **4入口**（`artsUseGate` / `ArtsModal` / `SpellCastModal` / `BattleScreen`＋逆翻訳）が呼び直していた。
  * ⚠**「使用コストは《X》に*なる*」＝置換（`computeCostReplacement`）とは別物**（あちらは色構成ごと差し替わる）。
  * 🔴**`max` は `'ANY'` を取りうる**（原文「好きな数／好きな枚数」）＝**JSON に `Infinity` は書けない**ので
@@ -1217,7 +1217,7 @@ export interface EncoreCostSpec {
 /**
  * 🆕2026-12-13＝「このスペルを使用する際、使用コストとして追加で〜（してもよい）」＝**使用時（カットインの前）に払う**追加コスト。
  * 🔴旧＝効果の解決中に `STUB{OPTIONAL_COST}` で払っていた＝相手のカットインを見てから払えた・打ち消されても払わずに済んだ。
- * 支払いは `screens/battle/additionalUseCost.ts`（人間・CPU 共通）。解決は `PRE_USE_COST_PAID` で「払っていた場合」を読む。
+ * 支払いは `screens/battle/cost/additionalUseCost.ts`（人間・CPU 共通）。解決は `PRE_USE_COST_PAID` で「払っていた場合」を読む。
  */
 export interface AdditionalUseCostSpec {
   /** exceed＝ルリグの下（エクシード）／handDiscard＝手札を捨てる／underSigniTrash＝シグニの下をトラッシュ／
@@ -1309,7 +1309,7 @@ export interface EffectCost {
    *   （`ON_TRASH` の原因弁別が「コストでトラッシュに置いた」と誤観測する）。
    * ⚠**`fieldTrash` との併用は無い**（parser は片方しか立てない）＝支払いUIのゾーン選択 state は共用する。
    *   併用が現れたら golden `costFieldBanishNotMixedWithFieldTrash` が落ちる。
-   * 支払いは `screens/battle/fieldBanishCost.ts` の `payFieldBanishCost` 1本（シグニ【起】／ルリグ【起】共通）。
+   * 支払いは `screens/battle/cost/fieldBanishCost.ts` の `payFieldBanishCost` 1本（シグニ【起】／ルリグ【起】共通）。
    */
   fieldBanish?: { count: number; filter?: TargetFilter; excludeSelf?: boolean };
   /**
@@ -1321,7 +1321,7 @@ export interface EffectCost {
    * ⚠**`selfToDeckBottom` とも別**（あちらは効果元自身・行き先はデッキの一番**下**）。
    * ⚠**`fieldTrash` / `fieldBanish` との併用は無い**（parser は1つしか立てない）＝
    *   支払いUIのゾーン選択 state（`fieldTrashZones`）は共用する。
-   * 支払いは `screens/battle/fieldToDeckTopCost.ts` の `payFieldToDeckTopCost` 1本。
+   * 支払いは `screens/battle/cost/fieldToDeckTopCost.ts` の `payFieldToDeckTopCost` 1本。
    */
   fieldToDeckTop?: { count: number; filter?: TargetFilter; excludeSelf?: boolean };
   handToEnergy?: { count: number; filter?: TargetFilter };    // 手札からN枚をエナゾーンに置く
@@ -1412,7 +1412,7 @@ export interface EffectCost {
   discardUpTo?: number;        // 手札をN枚まで捨てる（任意上限）
   handBottomDeck?: number;     // 手札をN枚デッキの一番下に置く
   // 「この能力の使用コストに含まれる《X》を支払う際、代わりに<substitute>してもよい」＝この能力スコープの
-  // 任意コスト代替（§3タスク6 C・WX07-027-E2）。🆕2026-12-06＝**実装済み**＝`screens/battle/costSubstituteVariants.ts` が代えた数ごとの【起】に展開する（以下は旧記述）。支払いフローは
+  // 任意コスト代替（§3タスク6 C・WX07-027-E2）。🆕2026-12-06＝**実装済み**＝`screens/battle/cost/costSubstituteVariants.ts` が代えた数ごとの【起】に展開する（以下は旧記述）。支払いフローは
   // 常に印刷どおりのコスト（代替しない側）で成立するので安全側に倒れる。従来はこの文が action の
   // 強制 TRASH ステップへ平坦化し、**能力を使うたび必ず＜原子＞のシグニを1枚捨てる**過剰効果だった。
   // 忠実実装には起動時に「1つ分を手札捨てに振り替えるか」を問う支払いUIが要る（CONTINUOUS COST_SUBSTITUTE
@@ -1425,7 +1425,7 @@ export interface EffectCost {
    *   手札とエナゾーンのぶんを**踏み倒して撃てた**（このカードは自身の同名カードを3領域から失うのが重さ）。
    * ⚠**「1枚ずつ」＝各領域から `count` 枚**（合計 `count` 枚ではない）。
    * ⚠支払いは**自動**（`filter` が `cardName` で一意なのでどれを選んでも等価）＝選択UIを作らない。
-   *   判定と支払いは `screens/battle/multiZoneExileCost.ts` の2関数だけを通す。
+   *   判定と支払いは `screens/battle/cost/multiZoneExileCost.ts` の2関数だけを通す。
    */
   multiZoneExile?: { zones: ('hand' | 'energy' | 'trash')[]; count: number; filter?: TargetFilter };
   /**
@@ -1759,7 +1759,7 @@ export interface TargetFilter {
    * 「**表記されているパワーと異なるパワーの**シグニ」（2026-08-30 §5.2 再照合後バッチ）。
    * `powerLtPrinted` / `powerGtPrinted` の OR にあたる第3の兄弟で、`fieldCandidates` が per-candidate で判定する。
    * ⚠**`SigniAttackBan.powerDiffersFromPrinted` とは別物**（あちらはアタック禁止の適用条件で、
-   *   `screens/battle/signiAttackBan.ts` が読む）。**同名だが受け皿が違うので流用しない。**
+   *   `screens/battle/gate/signiAttackBan.ts` が読む）。**同名だが受け皿が違うので流用しない。**
    * 🔴これが無い間、`WX22-047-E1` / `WX24-P3-040-E1`②/`WX25-P1-009-sub-E2` は
    *   **パワーが変動していない相手シグニまで対象にできる**過剰効果だった。
    */
@@ -3354,7 +3354,7 @@ export interface GrantKeywordAction {
    *   【ダブルクラッシュ】が2回目のアタックでも乗り、ライフを余計に1枚割る）。
    * ⚠**実体は `keyword_grants` に置いたまま**＝**読み手を1つも増やさない**。
    *   代わりに `keyword_grants_this_attack`（台帳）へ「このアタックで付けた分」を控え、
-   *   `clearEndOfAttackEffects`（`src/screens/battle/attackDuration.ts`）が**その分だけ引く**。
+   *   `clearEndOfAttackEffects`（`src/screens/battle/attack/attackDuration.ts`）が**その分だけ引く**。
    *   🔑キーワードの読み手は engine と UI に多数あるので、**新しいストアを作ると読み漏れが必ず出る**。
    */
   duration: EffectDuration | 'END_OF_ATTACK';
@@ -6576,7 +6576,7 @@ export interface StubAction {
   clampToDeck?: boolean;
   /**
    * 🆕§5.3 `O-356`（2026-09-13）＝**engine が実行時に原文 regex で決めていた値を payload へ移した**。
-   * 刻むのは `scripts/fillSourceTextPayloads.ts`（build:effects の後段）＝**engine が読んでいた原文と同じ文へ同じ regex**を当てる
+   * 刻むのは `scripts/effects/fillSourceTextPayloads.ts`（build:effects の後段）＝**engine が読んでいた原文と同じ文へ同じ regex**を当てる
    * （挙動は変えない）。旧は逆翻訳も原文を貼っていたので、原文照合がこれらの STUB で効いていなかった。
    * - `optionalEnergyTrash`＝`OPTIONAL_TRASH_ENERGY_CLASS` のクラス・枚数・行き先（アビリティ原文由来）
    * - `gainColor` / `gainColorDissonaOnly` / `gainColorUnsupportedFilter`＝`FIELD_ENERGY_SIGNI_GAIN_COLOR`
@@ -6638,7 +6638,7 @@ export interface StubAction {
    *   ②`ライフクロスの上からカードを２枚見る` の「カードを」を regex が挟めず**既定の1枚**に落ちていた
    *   ③そもそも `EffectText` はカード全文なので、**同じカードの別の能力**の言い回しまで拾う。
    *   実測＝この STUB を持つ live 28効果のうち **27効果で regex が1本も当たっていなかった**
-   *   （`npx tsx scripts/censusEngineText.ts --id LOOK_OPP_LIFE_TOP`）。
+   *   （`npx tsx scripts/census/censusEngineText.ts --id LOOK_OPP_LIFE_TOP`）。
    *
    * ⚠**ペイロードが無い宣言では engine は何も見ない**（fail-closed）。従来の「既定で相手のライフ上1枚を
    *   覗く」は、**この id が 20 の無関係な文型の catch-all になっている**ため（§5.3 `O-76`）
@@ -6792,7 +6792,7 @@ export interface StubAction {
    *     addLog していた（＝id が嘘をつく）。
    *   ②regex がカード全文を見るので、**同じカードの別の能力**のコスト文まで拾いうる。
    *
-   * ⚠**実コストの適用はここではない**＝`screens/battle/costs.ts` の `computeArtsEffectiveCost` /
+   * ⚠**実コストの適用はここではない**＝`screens/battle/cost/costs.ts` の `computeArtsEffectiveCost` /
    *   `computeCostReplacement` が支払い時に行う（このハンドラは**条件の成否をログに出すだけ**）。
    *   したがって payload が無くても盤面は壊れない＝**未指定なら条件を判定せずログだけ出す**。
    */
@@ -7159,7 +7159,7 @@ export interface StubAction {
    *   だから parser 側は専用規則でこの構造だけを組む（`quotedDamageReplaceAbility`）。
    *
    * 宣言＝ルリグ付与ストア（`GRANT_LRIG_ABILITY` が積む CONTINUOUS）。
-   * 消費＝`screens/battle/lifeCrashReplace.ts` の funnel 1本（消費地点は crashOneLife と
+   * 消費＝`screens/battle/attack/lifeCrashReplace.ts` の funnel 1本（消費地点は crashOneLife と
    *   ルリグアタック応答の2つ）。**funnel を通さないと片方だけ効く不整合になる。**
    */
   /** 🆕2026-12-21（実行時だけ）＝INTERNAL_EFFECT_DAMAGE_PAY が再入する `LIFE_CRASH`。 */
@@ -7223,7 +7223,7 @@ export interface StubAction {
   /**
    * UNDER_CARD_AS_ENERGY_COST: 「このシグニの下にあるカードをエナゾーンにあるかのように
    * トラッシュに置いて（エナコストを）支払える」（`WXDi-P10-041`）。CONTINUOUS の宣言型で、
-   * 消費は `screens/battle/energyPaySource.ts`（エナ支払い元 funnel）。
+   * 消費は `screens/battle/cost/energyPaySource.ts`（エナ支払い元 funnel）。
    * ⚠engine で原文を再パースしない＝限定は必ずこの構造に載せる（`sideAttackEmptyZoneAsFront` と同じ規約）。
    */
   underCardAsEnergyCost?: { perTurnLimit?: number; duringMyAttackPhase?: boolean };
@@ -7940,7 +7940,7 @@ export interface StubAction {
    * ⚠**向きに注意**＝これは「**追加で**持つ」＝**足す**側。条件を使用可否そのものへ載せると
    *   「ライフ2枚以下でしか使えないアーツ」に化ける（`effectParser.ts` の `STATE_HOIST_BATCH1_CARDS`
    *   ガードはまさにこの誤変換を封じるためのもの＝**外さない**）。
-   * 消費＝`screens/battle/artsUseGate.ts` の `extraUseTimings`（人間UIと CPU が同じ funnel を通る）。
+   * 消費＝`screens/battle/gate/artsUseGate.ts` の `extraUseTimings`（人間UIと CPU が同じ funnel を通る）。
    */
   extraUseTiming?: { timing: 'MAIN' | 'ATTACK_ARTS' };
   // BATTLE_BANISH_PREVENT_LOSE_ABILITY（§3タスク6 D・置換ルール）: 「（このシグニ/あなたの＜C＞のシグニ1体）が
@@ -8033,7 +8033,7 @@ export interface PreventNextDamageAction {
  * 「あなたのライフクロス（1枚）が〈対戦相手のシグニのアタック〉によってクラッシュされる場合、
  * 代わりに〜する」＝**ライフクラッシュの置換宣言**（`WX24-P4-009`／`WX25-P3-004`／`WXDi-CP01-023`）。
  * ⚠**宣言であって即時実行ではない**＝`PlayerState.life_crash_replacements` に積み、
- * 消費は `screens/battle/lifeCrashReplace.ts` の funnel（消費地点2つ）が行う。
+ * 消費は `screens/battle/attack/lifeCrashReplace.ts` の funnel（消費地点2つ）が行う。
  */
 export interface LifeCrashReplaceAction {
   type: 'LIFE_CRASH_REPLACE';
@@ -8047,7 +8047,7 @@ export interface LifeCrashReplaceAction {
   /** 🆕2026-12-24＝「**次とその次に**」の2件のうちの1件（`LifeCrashReplacement.nextPair`）。 */
   nextPair?: boolean;
   /** 🆕`replaceKind:'pay_cost'` の支払い方（**原文の並び順**）。 */
-  payOptions?: import('../types').LifeCrashReplacement['payOptions'];
+  payOptions?: import('./index').LifeCrashReplacement['payOptions'];
   /** 「対戦相手の**シグニ**によって」等の限定。 */
   damageSource?: 'lrig' | 'signi';
   /** 🆕2026-12-04＝原文が「ライフクロスが**クラッシュされる場合**」＝【ランサー】のクラッシュ（ダメージではない）にも効く。無印＝「ダメージを受ける場合」（`O-585`・RULES `R-71`）。 */
@@ -8342,7 +8342,7 @@ export interface CardEffect {
     movedSelf?: boolean; // ON_HAND_ADDED の変種弁別：true＝「このシグニが（あなたのエナゾーンから）手札に移動したとき」＝移動したカード自身が手札から発火（WD12-009-E2/WD12-010-E1）。省略＝場の watcher（自身が手札に移動しても発火しない）
     leftToZone?: 'hand' | Array<'hand' | 'trash'>; // ON_LEAVE_FIELD の行き先限定（「場から手札に戻ったとき」WXK02-041）。離れたカードが所有者の当該領域に在中する場合のみ発火。省略=行き先不問。配列は OR（「手札に戻る**か**トラッシュに置かれたとき」WXDi-CP02-068-E1＝['hand','trash']）。素の 'hand' は既存6効果の互換表記＝['hand'] と同義
     leftStateFilter?: TargetFilter; // ON_LEAVE_FIELD の離脱シグニ状態限定（「対戦相手の凍結状態のシグニが場を離れたとき」WXEX1-30/WXDi-P03-040 等）。離脱**直前**の盤面状態（matchesStateFilter＝isFrozen/infected/hasCharm 等）で判定。banishedFilter の ON_LEAVE_FIELD 版。バトル離脱（除去前 state 未渡し）では判定材料が無いため保守的に非発火
-    exceedCostPaidByPlayer?: boolean; // ON_EXCEED_COST の「あなたがエクシードのコストを支払ったとき」変種（場のシグニが反応。WXDi-P06-078）。省略時は既存の「このカードがエクシードのコストとして置かれたとき」（コストカード自身）。エクシードを払う全入口で集める（`src/screens/battle/exceedCostTriggers.ts`・2026-12-12）
+    exceedCostPaidByPlayer?: boolean; // ON_EXCEED_COST の「あなたがエクシードのコストを支払ったとき」変種（場のシグニが反応。WXDi-P06-078）。省略時は既存の「このカードがエクシードのコストとして置かれたとき」（コストカード自身）。エクシードを払う全入口で集める（`src/screens/battle/cost/exceedCostTriggers.ts`・2026-12-12）
     // ON_CARD_MILLED_FROM_DECK の発生源限定「あなたの＜X＞のシグニの効果１つによって」（powerDecreaseSourceStory と同型）。
     // engine は last_effect_mill_source の CardClass で判定し、発生源不明のときは非発火（原因限定を保守側へ倒す）。
     milledSourceStory?: string;

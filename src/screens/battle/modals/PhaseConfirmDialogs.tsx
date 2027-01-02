@@ -1,18 +1,18 @@
 // フェイズ進行の小型確認ダイアログ群（エナチャージ/グロウ/UPKEEP/シグニアタック/強制攻撃警告/リムーブ封じ/ルリグアタック）。BattleScreen.tsx から Stage 1 で抽出。
-import { payerAffordFields } from '../artsUseGate';
+import { payerAffordFields } from '../gate/artsUseGate';
 import type { Dispatch, SetStateAction } from 'react';
 import { createPortal } from 'react-dom';
 import type { CardData } from '../../../types';
 import { collectGrowCostReductions, resolveForcedSigniAttack } from '../../../engine/effectEngine';
 import { C } from '../../../components/BoardComponents';
-import { applyGrowCostReduction, canAffordEnergyCostWithSubstitutes } from '../costs';
-import { energyPoolCardNums } from '../energyPaySource';
-import { skipsAttackPhaseOnFirstTurn } from '../attackStepPhase';
+import { applyGrowCostReduction, canAffordEnergyCostWithSubstitutes } from '../cost/costs';
+import { energyPoolCardNums } from '../cost/energyPaySource';
+import { skipsAttackPhaseOnFirstTurn } from '../attack/attackStepPhase';
 import type { BattleModalCtx } from './types';
-import type { UpkeepPay } from '../upkeepCost';
+import type { UpkeepPay } from '../cost/upkeepCost';
 import { UpkeepPayDialog } from './UpkeepPayDialog';
-import { confirmColor } from '../pickStyle';
-import { backdropCancel } from '../modalBackdrop';
+import { confirmColor } from '../ui/pickStyle';
+import { backdropCancel } from '../ui/modalBackdrop';
 import { CancelButton, MODAL_BUTTONS, MODAL_CONFIRM, ModalTitle } from './ModalParts';
 
 interface PhaseConfirmDialogsProps {

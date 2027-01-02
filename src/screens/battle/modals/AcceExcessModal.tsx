@@ -1,7 +1,7 @@
 // 🆕2026-12-26（公式FAQ `WX16-031`）＝付けられる枚数を超えた【アクセ】から、トラッシュに置く1枚を持ち主が選ぶ（ルール処理＝キャンセルは無い）。
 import { createPortal } from 'react-dom';
 import { C } from '../../../components/BoardComponents';
-import type { AcceExcess } from '../acceExcess';
+import type { AcceExcess } from '../rules/acceExcess';
 import { CardThumb } from './CardThumb';
 import { ModalTitle } from './ModalParts';
 import type { BattleModalCtx } from './types';

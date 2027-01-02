@@ -1,8 +1,8 @@
 // ルリグ付与能力（GRANT_LRIG_ABILITY）発動モーダル（エナ/エクシード/手札捨て/チャーム等のコスト支払い）。BattleScreen.tsx から Stage 1 で抽出。
-import { constraintNote, filterNoun, signiNoun } from '../filterText';
-import { lrigActivateCostOf } from '../useCost';
-import { restCostLabels } from '../costLabels';
-import { payerAffordFields } from '../artsUseGate';
+import { constraintNote, filterNoun, signiNoun } from '../ui/filterText';
+import { lrigActivateCostOf } from '../cost/useCost';
+import { restCostLabels } from '../cost/costLabels';
+import { payerAffordFields } from '../gate/artsUseGate';
 import { createPortal } from 'react-dom';
 import { useState } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
@@ -10,24 +10,24 @@ import type { CardEffect } from '../../../types/effects';
 import { canSatisfyDiscardGroups } from '../../../engine/execUtils';
 import { matchesFilter } from '../../../engine/effectExecutor';
 import { C } from '../../../components/BoardComponents';
-import { deckTrashAffordable } from '../deckTrashCost';
-import { lrigDiscardGroups, fmtDiscardFilterLabel, fmtHandDiscardSigniLabel, handDiscardSigniCostSatisfied, canAddHandDiscardSigniIndex, isEnergyPaymentSelectionValid, energyTrashCostSatisfied, canAddEnergyTrashIndex, trashExileCostSatisfied, canAddTrashExileIndex, exceedColorsSatisfied, exceedPoolOf, parseGrowCost } from '../costs';
-import { lrigDownCandidates, payLrigDownCost, fmtLrigDownCostLabel } from '../lrigDownCost';
-import { fieldDownCandidates } from '../fieldDownCost';
-import { oppVirusChoiceNeeded, ownCharmCandidates, ownCostChoiceNeeded } from '../costs';
+import { deckTrashAffordable } from '../cost/deckTrashCost';
+import { lrigDiscardGroups, fmtDiscardFilterLabel, fmtHandDiscardSigniLabel, handDiscardSigniCostSatisfied, canAddHandDiscardSigniIndex, isEnergyPaymentSelectionValid, energyTrashCostSatisfied, canAddEnergyTrashIndex, trashExileCostSatisfied, canAddTrashExileIndex, exceedColorsSatisfied, exceedPoolOf, parseGrowCost } from '../cost/costs';
+import { lrigDownCandidates, payLrigDownCost, fmtLrigDownCostLabel } from '../cost/lrigDownCost';
+import { fieldDownCandidates } from '../cost/fieldDownCost';
+import { oppVirusChoiceNeeded, ownCharmCandidates, ownCostChoiceNeeded } from '../cost/costs';
 import { CostCardPicker } from './CostCardPicker';
 import { analyzeBeatSigniCost, beatSigniCostCount } from '../../../engine/execUtils';
 import { OppVirusPicker } from './OppVirusPicker';
-import { fieldTrashSelectableZones } from '../fieldLimit';
-import { exileLrigFromLrigDeckCandidates, trashArtsFromLrigDeckCandidates } from '../artsTrashCost';
+import { fieldTrashSelectableZones } from '../gate/fieldLimit';
+import { exileLrigFromLrigDeckCandidates, trashArtsFromLrigDeckCandidates } from '../cost/artsTrashCost';
 import { isImmovableArtsFromLrigDeck } from '../../../engine/execUtils';
 import { getCardNum, cardOf } from '../../../engine/effectExecutor';
-import { energyPayEntryLabel, energyPickOverlaps } from '../energyPaySource';
+import { energyPayEntryLabel, energyPickOverlaps } from '../cost/energyPaySource';
 import type { BattleModalCtx } from './types';
 import { CardThumb } from './CardThumb';
-import { confirmColor, pickCardStyle } from '../pickStyle';
+import { confirmColor, pickCardStyle } from '../ui/pickStyle';
 import { PickMark } from './PickMark';
-import { backdropCancel } from '../modalBackdrop';
+import { backdropCancel } from '../ui/modalBackdrop';
 import { CancelButton, MODAL_BUTTONS, MODAL_CONFIRM, ModalCardHead, ModalTitle } from './ModalParts';
 
 interface LrigGrantedModalProps {

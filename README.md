@@ -1,73 +1,55 @@
-# React + TypeScript + Vite
+# WixossReact
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+カードゲーム「WIXOSS」をブラウザで遊ぶための React アプリ（対人戦・CPU 戦・デッキ作成・観戦）。
 
-Currently, two official plugins are available:
+- 起動：`npm install` → `npm run dev`
+- 検査を全部回す：`npm run gates`
+- 作業のルール：[CLAUDE.md](./CLAUDE.md)／計画：[docs/PLAN.md](./docs/PLAN.md)／文書の案内：[docs/README.md](./docs/README.md)
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## フォルダ
 
-## React Compiler
+| 場所 | 中身 |
+|---|---|
+| `src/screens/` | 画面。`deck/`＝デッキ作成の部品・`battle/`＝対戦（下の表） |
+| `src/engine/` | カード効果を実行する本体 |
+| `src/data/` | カードの文を効果データに変える処理・手書きの効果・設定用のデータ |
+| `src/components/`・`hooks/`・`utils/`・`types/`・`config/` | 共通の部品・関数・型・設定 |
+| `src/verify/` | 検査用の画面（`verify.html` から開く） |
+| `public/data/` | カード CSV（`CardDatas/`）と効果データ（`effects_*.json`） |
+| `scripts/` | 開発用の道具（下の表） |
+| `docs/` | 文書 |
+| `incoming-cards/` | 追加カードの CSV を置く場所 |
+| `scratch/` | 作業用ファイル（git に入らない）。`decks/`＝書き出したデッキ・`reports/`＝バグ報告・`verify/`＝画面の画像・`faq/`＝公式FAQ・`synth*/` `swap/` `cpudecks*/`＝試作デッキ・`old/`＝古い一時ファイル |
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+### `src/screens/battle/`
 
-## Expanding the ESLint configuration
+| フォルダ | 中身 |
+|---|---|
+| `controller/` | 対戦の進行 |
+| `cpu/` | CPU の判断 |
+| `cost/` | コストの計算と支払い |
+| `gate/` | 「使えるか・出せるか・アタックできるか」の判定 |
+| `attack/` | アタック・ダメージ・ガード・ライフクラッシュ・ライフバースト |
+| `phase/` | フェイズとターンの進み方 |
+| `play/` | グロウ・レゾナ・ライズ・カットインなどカードを出す／使う処理 |
+| `effects/` | 効果の待ち行列・遅れて発動する効果・続いている効果 |
+| `rules/` | リミット超過・パワー0など、ルールによる処理 |
+| `log/` | 対戦ログ |
+| `ui/`・`modals/`・`hooks/` | 表示用の計算・窓・React の hook |
 
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
+直下には、対戦全体にまたがるものと画面の部品（`.tsx`）だけを置く。
 
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
+### `scripts/`
 
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-```
-
-You can also install [eslint-plugin-react-x](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-dom) for React-specific lint rules:
-
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
-
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-```
+| フォルダ | 中身 |
+|---|---|
+| `test/` | `gates`・`golden`・`smoke`・`fuzz` |
+| `census/` | `census:*` の計器 |
+| `effects/` | 効果データの作成・逆翻訳・手修正の反映 |
+| `cards/` | カード CSV・画像・FAQ の取り込み、並び順の生成 |
+| `decks/` | デッキの書き出し・取り込み・自動作成 |
+| `selfplay/` | CPU 同士の自己対戦と強さの計測 |
+| `reports/` | バグ報告の取得と再現 |
+| `browser/` | 実際の画面を動かす検証 |
+| `audit/` | 効果の監査 |
+| `archive/` | 使い終わったスクリプトの保管庫 |

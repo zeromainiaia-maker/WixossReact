@@ -7,13 +7,13 @@ engine（`executeEffect`/`resume*`）＋トリガー収集配線（`triggerColle
 ```bash
 npm run verify:browser   # dev起動→/verify.html を Chromium で開く→結果取得＋スクショ。exit 0=全PASS
 ```
-- スクショ＝`scratchpad-verify/verify-harness.png`（gitignore 済み）。
+- スクショ＝`scratch/verify/verify-harness.png`（gitignore 済み）。
 - 手動で見る場合は `npm run dev` 後にブラウザで `http://localhost:5173/verify.html`。
 
 ## 構成
 - `verify.html`（ルート・vite の追加エントリ）＋`src/verify/main.ts`（データfetch→盤面構築→engine駆動→DOM描画）。
-- `scripts/verifyBrowser.mjs`（Playwright ドライバ：dev起動・遷移・`window.__verifyResults` 取得・スクショ・終了コード）。
-- 盤面ビルダー/オートパイロットは `scripts/goldenTest.ts` を踏襲（同じ run ループ）。
+- `scripts/browser/verifyBrowser.mjs`（Playwright ドライバ：dev起動・遷移・`window.__verifyResults` 取得・スクショ・終了コード）。
+- 盤面ビルダー/オートパイロットは `scripts/test/goldenTest.ts` を踏襲（同じ run ループ）。
 
 ## カバー範囲と限界
 - ✅ **カバー**＝engine 実行＋pure なトリガー収集（`collectFieldTriggers` 等）を**ブラウザ runtime** で。BANISH シナリオは収集配線（アタック→any_opp 拾い上げ）も実行。
@@ -38,9 +38,9 @@ npm run verify:browser   # dev起動→/verify.html を Chromium で開く→結
 **盤面を一切注入せず**、実デッキで最初から**勝敗が付くまで**回す別ドライバ（2026-09-13新設・§5.1 `V-213`）。
 
 ```bash
-node scripts/verifyFullMatch.mjs            # CPU 1本 → PvP 1本
-node scripts/verifyFullMatch.mjs cpu        # CPU 通し対戦だけ（約4分）
-node scripts/verifyFullMatch.mjs pvp        # PvP 通し対戦だけ（claude1 host / claude2 guest・約33分）
+node scripts/browser/verifyFullMatch.mjs            # CPU 1本 → PvP 1本
+node scripts/browser/verifyFullMatch.mjs cpu        # CPU 通し対戦だけ（約4分）
+node scripts/browser/verifyFullMatch.mjs pvp        # PvP 通し対戦だけ（claude1 host / claude2 guest・約33分）
 ```
 
 🔴**`verifyBattleDrive.mjs` では代替できない**＝あちらは**盤面を注入して1つの効果を観測する**道具で、
@@ -75,16 +75,16 @@ node scripts/verifyFullMatch.mjs pvp        # PvP 通し対戦だけ（claude1 h
 
 # フル BattleScreen 実機 driver（verifyBattleDrive.mjs）
 
-上記ハーネスの「非カバー」だった React state 密結合部（実ログイン→CPU戦→盤面注入→効果を**実 UI クリックで発火**→観測）を駆動する別ドライバ。`scripts/verifyBattleDrive.mjs`。**前掲の限界 1・2・3 はすべて達成済み。**
+上記ハーネスの「非カバー」だった React state 密結合部（実ログイン→CPU戦→盤面注入→効果を**実 UI クリックで発火**→観測）を駆動する別ドライバ。`scripts/browser/verifyBattleDrive.mjs`。**前掲の限界 1・2・3 はすべて達成済み。**
 
 ## 実行
 ```bash
-node scripts/verifyBattleDrive.mjs           # build要否を自動判定→preview起動→ログイン→（ルーム再利用 or CPU戦セットアップ）→盤面注入→クリック列
-node scripts/verifyBattleDrive.mjs <id...>   # 指定シナリオのみ（デバッグ時はこちら＝スクショ全保存）
+node scripts/browser/verifyBattleDrive.mjs           # build要否を自動判定→preview起動→ログイン→（ルーム再利用 or CPU戦セットアップ）→盤面注入→クリック列
+node scripts/browser/verifyBattleDrive.mjs <id...>   # 指定シナリオのみ（デバッグ時はこちら＝スクショ全保存）
 ```
-- 前提：`verify-accounts.json`（claude1/claude2・gitignore済）、`.env.local`（VITE_SUPABASE_URL / ANON_KEY）、デッキ「VERIFY_DECK」（無ければ `scripts/verifySetupDeck.mjs`）。
+- 前提：`verify-accounts.json`（claude1/claude2・gitignore済）、`.env.local`（VITE_SUPABASE_URL / ANON_KEY）、デッキ「VERIFY_DECK」（無ければ `scripts/browser/verifySetupDeck.mjs`）。
 - ライブ Supabase に rooms/battle_states を作成・削除する。
-- スクショ＝`scratchpad-verify/<id>-*.png`、ログ各runは `scratchpad-verify/run*.log`。
+- スクショ＝`scratch/verify/<id>-*.png`、ログ各runは `scratch/verify/run*.log`。
 - env スイッチ：`FRESH=1`（ルーム再利用せず新規作成）・`SKIP_BUILD=0/1`（build 強制/強制スキップ）・`SHOTS=1/0`（スクショ強制ON/OFF）。
 
 ## ⚡ 高速化＋シナリオ作成の型（2026-07-14・Fable 5）
@@ -149,8 +149,8 @@ Sonnet の実機検証 methodology メモ（続き112-113・「1試行15〜40秒
 
 ### driver の使い方（一般化後）
 ```bash
-node scripts/verifyBattleDrive.mjs         # 既定シナリオを順に実行（build 要否は自動判定）
-node scripts/verifyBattleDrive.mjs wd07012 # 指定シナリオのみ
+node scripts/browser/verifyBattleDrive.mjs         # 既定シナリオを順に実行（build 要否は自動判定）
+node scripts/browser/verifyBattleDrive.mjs wd07012 # 指定シナリオのみ
 ```
 ログイン→PLAYING 到達は**一度だけ**行い、同一 PLAYING ルームへ「盤面注入＋クリック列」をシナリオ単位で適用する。各シナリオは `scenarios` テーブルの `{ title, spec, drive }`：
 - `spec.hostSet`/`guestSet`＝ドットパス→値で host_state/guest_state にマージ（例 `'field.signi':[['WD07-012#1'],...]`）。
@@ -174,7 +174,7 @@ node scripts/verifyBattleDrive.mjs wd07012 # 指定シナリオのみ
 **投入した修正**＝`collectDeckShuffleInline`（共有ヘルパー）を新設し、`handleCutinPass` と `handleEffectInteraction` の done 分岐に ON_DECK_SHUFFLED 検出を追加（既存の ON_PLAY/ON_BANISH 検出と同型・`bs.host_state` vs after の deck_shuffled_count 比較）。
 - **engine 層は検証済**＝診断スクリプト（`_diagShuffle.ts`・実行後削除）で SEARCHER の afterSearch が deck_shuffled_count を 0→1 にし、`detectDeckShuffled`=true、`collectDeckShuffledTriggers` が PR-470A を返すことを確認。
 - **回帰緑**＝修正投入後に typecheck・golden 95・smoke 全0・fuzz 全0（診断ログ追加前の状態で確認済。診断ログは撤去済＝同一状態）。
-- **✅スペル経路の実 UI 確認も完了（2026-07-07・Sonnet follow-up 実行）**＝`node scripts/verifyBattleDrive.mjs deckshufflespell` 再実行で **PASS**（ログ「スペル経路 ON_DECK_SHUFFLED 発火→PR-470A#1 に +5000 反映確認（temp_power_mods・shuffled=1）」）。SEARCHER 発動→ピッカー選択→対象決定の経路で `handleEffectInteraction` 側の検出が機能することを確認。前回の非決定性（診断ログ非表示）は再発せず、`order` 配列（既定実行対象）に含まれる現状のままで安定 PASS。follow-up クローズ。
+- **✅スペル経路の実 UI 確認も完了（2026-07-07・Sonnet follow-up 実行）**＝`node scripts/browser/verifyBattleDrive.mjs deckshufflespell` 再実行で **PASS**（ログ「スペル経路 ON_DECK_SHUFFLED 発火→PR-470A#1 に +5000 反映確認（temp_power_mods・shuffled=1）」）。SEARCHER 発動→ピッカー選択→対象決定の経路で `handleEffectInteraction` 側の検出が機能することを確認。前回の非決定性（診断ログ非表示）は再発せず、`order` 配列（既定実行対象）に含まれる現状のままで安定 PASS。follow-up クローズ。
 
 ### このセッションで足した安定セレクタ（通常表示に影響なし）
 | testid | 場所 | 用途 |
@@ -194,10 +194,10 @@ node scripts/verifyBattleDrive.mjs wd07012 # 指定シナリオのみ
 
 **⚠試行錯誤の教訓（カード選定）**＝(1) 最初に候補にした WD22-037-UG（死之遊魔 †ルーレット†・-12000）は「シグニの効果によってこのシグニが場に出た場合」限定の裏面UG型カードで、**通常召喚ボタン自体がUIに出ない**（手動召喚不可の特殊カード種別）。(2) 次点候補 WD11-013 も「ミュウ限定」（Team制限）で、センタールリグがミュウでないと同様に召喚ボタンが出ないと判明＝**Team制限は実際に summon UI をゲートする**（従来「デッキ構築時の制約のみで実戦には影響しない」という想定は誤りだった＝センタールリグをミュウの WX08-004 に変更して解決）。今後 verifyBattleDrive 用にカードを選ぶ際は、Team欄が「-」の無制限カードを優先するか、制限に合わせたLrigを注入すること。
 
-**⚠バッチ実行時のみのFAILを観測**＝13シナリオ一括実行では `lrigundermoved`・`keywordgained`・`powerzero` の3件がFAIL（banishbyeffect以降の「自分ターン系」末尾に連鎖）。個別再実行（`node scripts/verifyBattleDrive.mjs lrigundermoved keywordgained` および `powerzero` 単体）では**全てPASS**＝3件とも実装は正しく、**既存コードに既に注釈されていた「バッチ実行時のみの状態汚染」**（`game_logs` クリアだけでは防げないclient側の残留モーダル/state）が今回さらに後続シナリオへ連鎖することを確認。根本修正は別途follow-up（driver側のテスト分離強化が必要・カード/engineのバグではない）。
+**⚠バッチ実行時のみのFAILを観測**＝13シナリオ一括実行では `lrigundermoved`・`keywordgained`・`powerzero` の3件がFAIL（banishbyeffect以降の「自分ターン系」末尾に連鎖）。個別再実行（`node scripts/browser/verifyBattleDrive.mjs lrigundermoved keywordgained` および `powerzero` 単体）では**全てPASS**＝3件とも実装は正しく、**既存コードに既に注釈されていた「バッチ実行時のみの状態汚染」**（`game_logs` クリアだけでは防げないclient側の残留モーダル/state）が今回さらに後続シナリオへ連鎖することを確認。根本修正は別途follow-up（driver側のテスト分離強化が必要・カード/engineのバグではない）。
 
 ### ✅ ON_SIGNI_FROZEN（R38・§7）resume経路取りこぼしを修正・実機PASS（2026-07-07・続き41・Opus 4.8）
-続き40（下記）で発見した R38 実バグを修正。`handleEffectInteraction` の pendingEntries ブロックに、既存の resume-経路取りこぼし対策 inline collector（`collectDeckShuffleInline`／`collectBanishOppByEffectInline`／`collectLrigUnderMovedInline`／`collectKeywordGainedInline`）と同型の **`collectFreezeInline`** を追加配線（`detectNewlyFrozen`→`collectFreezeTriggers`→once_per_turn の `actions_done` 反映）。`node scripts/verifyBattleDrive.mjs freezetrigger` が **PASS**（`freeze=true watcher=true`・`guest.signiFrozen=[true,false,false]`・「羅菌 プランクトンの【自】効果（凍結時）」→「小剣 ククリのパワー-1000」を実UIで確認）。golden 151/0・smoke 全0・fuzz 全0・typecheck 緑。driver 側の pass 条件も凍結の ground-truth（`guest.signiFrozen`）+watcher ログへ変更し `order` に復帰。以下は発見時の記録（続き40）。
+続き40（下記）で発見した R38 実バグを修正。`handleEffectInteraction` の pendingEntries ブロックに、既存の resume-経路取りこぼし対策 inline collector（`collectDeckShuffleInline`／`collectBanishOppByEffectInline`／`collectLrigUnderMovedInline`／`collectKeywordGainedInline`）と同型の **`collectFreezeInline`** を追加配線（`detectNewlyFrozen`→`collectFreezeTriggers`→once_per_turn の `actions_done` 反映）。`node scripts/browser/verifyBattleDrive.mjs freezetrigger` が **PASS**（`freeze=true watcher=true`・`guest.signiFrozen=[true,false,false]`・「羅菌 プランクトンの【自】効果（凍結時）」→「小剣 ククリのパワー-1000」を実UIで確認）。golden 151/0・smoke 全0・fuzz 全0・typecheck 緑。driver 側の pass 条件も凍結の ground-truth（`guest.signiFrozen`）+watcher ログへ変更し `order` に復帰。以下は発見時の記録（続き40）。
 
 ### ⚠ ON_SIGNI_FROZEN（R38・§7）の実機検証で resume 経路の取りこぼしを発見（2026-07-07・続き40・Sonnet 5）
 `freezetrigger`（WX01-081→WXDi-P04-065）を新設し実機検証した結果、**❌FAIL＝実バグを確認**（→続き41で修正済み・上記）。
@@ -207,7 +207,7 @@ node scripts/verifyBattleDrive.mjs wd07012 # 指定シナリオのみ
 - **しかしwatcherが一度も発火しない**＝盤面ログに「羅菌 プランクトンの【自】効果（凍結時）」が一切出ない。`effect_stack` は終始0のまま＝この解決は`resolveStackNext`（中央diffの置き場所）を一切通らず、`handleEffectInteraction`（SELECT_TARGET resume）だけで完結していた。
 - **原因**＝`collectFreezeTriggers`/`detectNewlyFrozen`の呼び出しは`BattleScreen.tsx:3798`（`resolveStackNext`内の中央diffブロック）の1箇所のみ。同ブロックにある他の収集（mill/refresh/energy-to-trash等）と同じ場所にしかない。一方`handleEffectInteraction`（4386-4408行）には`collectDeckShuffleInline`／`collectBanishOppByEffectInline`／`collectLrigUnderMovedInline`／`collectKeywordGainedInline`という「resume 経路の取りこぼし対策」inline collectorが既に4つ実装されているが、**ON_SIGNI_FROZEN用だけこのリストに入っていない**＝機構修正の抜け。
 - **影響範囲**＝FREEZE を付与するカードの大半はSELECT_TARGETで単体対象を選ぶ形（ALL対象などの例外を除く）＝resume経路を通るのが通常ケース。つまりWX08-039/WXEX2-02/WXDi-P04-065のwatcherは実戦でもほぼ発火しないと推定される。
-- **再現**：`node scripts/verifyBattleDrive.mjs freezetrigger`（既定 `order` からは除外済み＝既存スイートの全緑を壊さないため。修正後に単体実行で再検証してから戻す）。
+- **再現**：`node scripts/browser/verifyBattleDrive.mjs freezetrigger`（既定 `order` からは除外済み＝既存スイートの全緑を壊さないため。修正後に単体実行で再検証してから戻す）。
 - **修正方針**（未着手・Opus担当＝PLAN.md §6.3参照）：`collectKeywordGainedInline`等と同型の`collectFreezeInline`を`handleEffectInteraction`に追加するだけの横展開で直る見込み（新規機構ではなく既存パターンの適用漏れ）。
 
 ### ⚠ ON_OPP_POWER_DECREASED（R46・§7）の実機検証で resume 経路の取りこぼしを発見（2026-07-09・続き58・Sonnet 5）
@@ -218,7 +218,7 @@ node scripts/verifyBattleDrive.mjs wd07012 # 指定シナリオのみ
 - **しかしwatcherが一度も発火しない**＝`host.temp_power_mods` は終始 `[]`。`effect_stack` は終始0のまま＝この解決は`resolveStackNext`（中央diffの置き場所）を一切通らず、`handleEffectInteraction`（SELECT_TARGET resume）だけで完結していた。
 - **原因**＝`collectPowerDecreaseTriggers`（`src/engine/triggerCollect.ts:900`）の呼び出しは`BattleScreen.tsx:3765-3789`（`resolveStackNext`内の中央diffブロック）の1箇所のみ。一方`handleEffectInteraction`（4384-4436行）には`collectDeckShuffleInline`／`collectBanishOppByEffectInline`／`collectLrigUnderMovedInline`／`collectKeywordGainedInline`／`collectFreezeInline`という「resume 経路の取りこぼし対策」inline collectorが既に5つ実装されているが、**ON_OPP_POWER_DECREASED用だけこのリストに入っていない**＝R38と同じ機構修正の抜け。
 - **影響範囲**＝WD11-013のように単体対象へのPOWER_MODIFYはSELECT_TARGETで完結しresume経路を通るのが通常ケース＝WX13-036/WXEX2-52のwatcherは実戦でもほぼ発火しないと推定される。
-- **再現**：`node scripts/verifyBattleDrive.mjs oppPowerDecreased`（既定 `order` からは除外済み＝既存スイートの全緑を壊さないため。修正後に単体実行で再検証してから戻す）。
+- **再現**：`node scripts/browser/verifyBattleDrive.mjs oppPowerDecreased`（既定 `order` からは除外済み＝既存スイートの全緑を壊さないため。修正後に単体実行で再検証してから戻す）。
 - **修正方針**（未着手・Opus担当＝PLAN.md §6.3参照）：`collectFreezeInline`等と同型の`collectPowerDecreaseInline`を`handleEffectInteraction`に追加するだけの横展開で直る見込み（新規機構ではなく既存パターンの適用漏れ）。
 
 ### ⚠ ON_ENERGY_TO_TRASH（R43・§7）で同型を確認＝2件連続で系統的懸念に格上げ（2026-07-09・続き58・Sonnet 5・同日第2件）
@@ -229,7 +229,7 @@ node scripts/verifyBattleDrive.mjs wd07012 # 指定シナリオのみ
 - **しかしwatcherが一度も発火しない**＝`host.keywordGrants` は終始 `[]`。`effect_stack` は終始0のまま＝この解決も`resolveStackNext`を一切通らず`handleEffectInteraction`（SELECT_TARGET resume）だけで完結していた。
 - **原因**＝`collectEnergyToTrashTriggers`（`src/engine/triggerCollect.ts:808`）も`collectPowerDecreaseTriggers`と同じく`BattleScreen.tsx:3717-3739`（中央diffブロック）にしか配線されておらず、resumeの5種inline collectorには入っていない。
 - **🆕 系統的懸念**＝2件連続で同根と判明したため、`BattleScreen.tsx`中央diffブロック（3559-4150行付近）にある他のcollector（`collectMillTriggers`/`collectCharmToTrashTriggers`＝**R42と同一対象**/`collectRefreshTriggers`/`collectMoveToDeckTriggers`/`collectDrawTriggers`系/`collectAllyPlayOrOppDiscardTriggers`/`collectMaterialUsedOnSigniTriggers`/`collectOppArtsUseTriggers`系）も同型の抜けが無いか横断監査すべき（未実機検証・静的解析のみでの示唆）。
-- **再現**：`node scripts/verifyBattleDrive.mjs energyToTrash`（既定 `order` からは除外済み）。
+- **再現**：`node scripts/browser/verifyBattleDrive.mjs energyToTrash`（既定 `order` からは除外済み）。
 - **修正方針**（未着手・Opus担当＝PLAN.md §6.3参照）：`collectPowerDecreaseInline`と合わせて`collectEnergyToTrashInline`を追加。その後、系統的懸念リストの横断監査→影響ありなら一括是正。
 
 ### ✅ placedFront（R41）＋drawBySourceStory（R31）をPASSで確認＝resume経路取りこぼしの機構原因をコード読解で確定（2026-07-09・続き58・Sonnet 5・同日第3-4件）
@@ -353,7 +353,7 @@ PLAN §7「ON_TARGETED」残③「usageLimit《ターン1回》が複数対象�
 - **コード読解で根本原因を確定**＝`collectTargetedTriggers`（`src/engine/triggerCollect.ts:41-89`）は75行目で `eff.usageLimit === 'once_per_turn' && watcherState.actions_done?.includes(eff.effectId)` を判定してはいるが、**発火した効果IDを`actions_done`へ書き戻す`usedOncePerTurnIds`を返り値に含んでいない**（`StackEntry[]`のみを返す）。他の同種コレクター（`collectKeywordGrantedTriggers`/`collectDeckShuffledTriggers`/`collectBanishTriggers`/`collectLrigUnderMovedTriggers`等）は全て`usedOncePerTurnIds`を返し、呼び出し元（`BattleScreen.tsx:2356-2430`付近）が `actions_done: [...(h.actions_done ?? []), ...xx.usedOncePerTurnIds]` の形で書き戻している。**ON_TARGETEDの呼び出し元（`BattleScreen.tsx:4093`）はこのパターンに倣っておらず、`targetedEntries`をスタックに積むだけで`actions_done`を更新していない**＝1回目の発火が記録として残らず、2回目の対象化で毎回ガードが素通りする。
 - **影響**＝usageLimit《ターン1回》が明記されたON_TARGETED系カード全般（相手に何度対象を取られても毎ターン1回しか反応しないはずが、実際は毎回反応してしまう）。
 - **修正はせず、根本原因まで特定した状態で観測結果を記録しOpusタスク12へ登録**（PLAN §3・§7参照）。**修正方針**＝`collectTargetedTriggers`の戻り値を`{entries, usedOncePerTurnIds}`形式へ拡張し、呼び出し元で他コレクターと同型の`actions_done`書き戻しを追加する。
-- **再現**：`node scripts/verifyBattleDrive.mjs ontargetedUsageLimit`（`order`配列には追加せず＝FAIL）。詳細 BUGFIXES 最上部。
+- **再現**：`node scripts/browser/verifyBattleDrive.mjs ontargetedUsageLimit`（`order`配列には追加せず＝FAIL）。詳細 BUGFIXES 最上部。
 
 ### ⚠ ON_CHARM_TO_TRASH（R42②・§7・WX16-Re05）＝バトルバニッシュ経路で未発火の実バグを発見（2026-07-12・続き74・Sonnet 5・未修正・Opus引き継ぎ）
 
@@ -364,7 +364,7 @@ PLAN §7「ON_CHARM_TO_TRASH」残②「バトルバニッシュでhostが離脱
 - **結果＝ground truthは正しいが watcher が一度も発火しない（2回連続再現）**＝アタック後 `guest.fieldSigni[2]` からWD01-013が消滅（力比べでhost 12000≥guest 3000により敗北・バトルバニッシュ）、`guest.trash` が0→1（チャームがトラッシュへ＝`BattleScreen.tsx:6749`/`6825-6827`のバトル専用チャーム処理で正しく移動）。**しかし `guest.powerMods` は最後まで空のまま**＝watcher（WX16-Re05）のON_CHARM_TO_TRASHが一度も発火せず。
 - **確定した原因**＝仮説どおり、`collectCharmToTrashTriggers` がバトルバニッシュ解決経路（`resolvePendingSigniBattleFor`）から一度も呼ばれていないため。効果によるバニッシュ（`charmToTrash`シナリオ）では発火するが、**通常の戦闘でチャームが手放されるケース（実戦で最も頻繁に起こりうる経路）ではON_CHARM_TO_TRASH系のカードが機能しない**という実害の大きいバグ。
 - **修正方針（未着手・Opus担当）**＝`resolvePendingSigniBattleFor` のトリガー収集箇所（`BattleScreen.tsx:7176`付近の`allTriggers`組み立て）に `collectCharmToTrashTriggers` 呼び出しを追加する横展開で直る見込み（新規機構ではなく既存パターンの適用漏れ＝`collectFreezeInline`等と同系統の抜け）。
-- **再現**：`node scripts/verifyBattleDrive.mjs charmToTrashBattle`（`order`配列には追加せず＝FAIL）。詳細 BUGFIXES 最上部。
+- **再現**：`node scripts/browser/verifyBattleDrive.mjs charmToTrashBattle`（`order`配列には追加せず＝FAIL）。詳細 BUGFIXES 最上部。
 
 ### ⚠ R30（ON_PLAY any_opp・WXK10-022-E1）＝自然発火経路がparserバグでブロック中と判明（2026-07-11・続き64・Sonnet 5・未修正・Opus引き継ぎ）
 
@@ -386,7 +386,7 @@ R30（「あなたのターンの間、対戦相手のシグニ１体が場に�
 - **背景**＝`manualEffects.ts`の既存コメントが「【デコレ】はparserが除去するためどのカードにも登録されておらずfromHandパスが死にコードだった」と明記していた箇所＝過去セッションでATTACH_ACCE(fromHand:true)を＜調理＞のエルドラ9枚に配線した。**今回が`fromHand`経路の初の実UI駆動**であり、その場で根本バグが露呈した。
 - **副次的な発見（低優先）**＝WXK04-003は【起】能力を2つ持つ（コイン×1のE2＝ゲーム1回「サプライズ」／青×0のDECORE）が、`getMyLrigFieldActions`（`BattleScreen.tsx:9872`）のコストラベル組み立てが`eff.cost?.coin`を考慮しないため**E2のボタンラベルも「【起】コストなし」になり2つの【起】ボタンが同文言で区別不能**（driverは`nth(count-1)`で後方＝DECOREを選ぶ回避策で対応）。
 - 修正方針（未着手・Opus担当）＝`fromHand`分岐を「1段目解決後に選択済みACCEカードを`ctx.lastProcessedCards`等へ積み、改めて`execAttachAcce`の非`fromHand`経路（2段目needsInteraction）を明示的に呼ぶ」形へ作り替える。
-- **再現**：`node scripts/verifyBattleDrive.mjs acceAttach`（`order`配列には追加せず）。
+- **再現**：`node scripts/browser/verifyBattleDrive.mjs acceAttach`（`order`配列には追加せず）。
 - 詳細 BUGFIXES 最上部。
 
 ### ✅ R30（onPlayAnyOpp）＝多段SEQUENCE 途中ラウンドの盤面差分トリガー見逃しを修正・FAIL→PASS（2026-07-12・続き75・Opus 4.8・同日第2件）
@@ -409,6 +409,6 @@ R30（「あなたのターンの間、対戦相手のシグニ１体が場に�
 - **⚠ driver の落とし穴②＝SELECT_TARGET ピッカーの並びは zone 順と一致しない**：`ontargeted3` で guest に2体（zone0=watcher／zone1=他の味方）置いたところ、スペル（ホール・ダーク）の対象選択で **`pick-0` が zone1 の「他の味方」を選んだ**。ON_TARGETED は `triggerScope:self`＝**watcher 自身が対象に取られないと発火しない**ため、pick-0 のままだとトリガーが積まれず「未発火」に見えて誤診する。`powerMods`（-4000 が誰に乗ったか）で対象を確認しながら **watcher 側の pick（実測 `pick-1`）を選ぶ**よう driver を修正した。**複数候補があるシナリオでは「意図した対象が実際に取れたか」を必ず盤面で確認すること**。
 
 ### 運用メモ
-- 触ったら `npm run typecheck` ＋（engine/BattleScreen を変えたら）`npm run smoke/golden/fuzz`。実機 driver は `node scripts/verifyBattleDrive.mjs`（build 要否は mtime で自動判定＝2026-07-14 以降、先に手動 build する必要はない）。
-- スクショは `scratchpad-verify/{シナリオid}-inj.png` / `-final.png` と各手 `{id}-{n}.png`。
-- ⚠一括実行（引数なし）は末尾の一部シナリオでバッチ限定の状態汚染が起き得る＝FAILが出たら該当シナリオを単体（`node scripts/verifyBattleDrive.mjs <id>`）で再実行して切り分けること。
+- 触ったら `npm run typecheck` ＋（engine/BattleScreen を変えたら）`npm run smoke/golden/fuzz`。実機 driver は `node scripts/browser/verifyBattleDrive.mjs`（build 要否は mtime で自動判定＝2026-07-14 以降、先に手動 build する必要はない）。
+- スクショは `scratch/verify/{シナリオid}-inj.png` / `-final.png` と各手 `{id}-{n}.png`。
+- ⚠一括実行（引数なし）は末尾の一部シナリオでバッチ限定の状態汚染が起き得る＝FAILが出たら該当シナリオを単体（`node scripts/browser/verifyBattleDrive.mjs <id>`）で再実行して切り分けること。

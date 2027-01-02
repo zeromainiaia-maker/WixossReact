@@ -1,11 +1,11 @@
 import type { Dispatch, SetStateAction } from 'react';
 import { createPortal } from 'react-dom';
 import { C } from '../../../components/BoardComponents';
-import { attackFieldTrashSelectableZones, lrigAttackFieldTrashSelectableZones } from '../attackFieldTrashCost';
+import { attackFieldTrashSelectableZones, lrigAttackFieldTrashSelectableZones } from '../cost/attackFieldTrashCost';
 import type { BattleModalCtx } from './types';
 import { CardThumb } from './CardThumb';
-import { PICK_SIZE, PICK_TINT, confirmColor, pickBorder } from '../pickStyle';
-import { backdropCancel } from '../modalBackdrop';
+import { PICK_SIZE, PICK_TINT, confirmColor, pickBorder } from '../ui/pickStyle';
+import { backdropCancel } from '../ui/modalBackdrop';
 import { CancelButton, MODAL_BUTTONS, MODAL_CONFIRM, ModalTitle } from './ModalParts';
 
 interface AttackFieldTrashCostModalProps {

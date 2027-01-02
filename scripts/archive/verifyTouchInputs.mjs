@@ -3,9 +3,9 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { chromium, devices } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
-import { harnessAccounts } from '../verifyAccounts.mjs';
+import { harnessAccounts } from '../browser/verifyAccounts.mjs';
 const acc = harnessAccounts()[0], PORT = 4199, url = `http://localhost:${PORT}`;
-mkdirSync('scratchpad-verify', { recursive: true });
+mkdirSync('scratch/verify', { recursive: true });
 const proc = spawn('npx', ['vite', 'preview', '--port', String(PORT), '--strictPort'], { shell: true, stdio: 'ignore' });
 const stop = () => { if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(proc.pid), '/T', '/F'], { stdio: 'ignore' }); else proc.kill(); };
 let ng = 0;
@@ -23,7 +23,7 @@ try {
     check(r.length > 0 && small.length === 0, `${label}：入力枠${r.length}個が全部16px以上${small.length ? '＝小さい ' + JSON.stringify(small) : ''}`);
     const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
     check(over <= 0, `${label}：横にはみ出さない（${over}px）`);
-    await page.screenshot({ path: `scratchpad-verify/touch-${label}.png` });
+    await page.screenshot({ path: `scratch/verify/touch-${label}.png` });
   };
   await page.goto(url, { waitUntil: 'networkidle' });
   check(await page.evaluate(() => matchMedia('(pointer: coarse)').matches), 'タッチ端末として動いている');
@@ -38,7 +38,7 @@ try {
   await page.getByRole('button', { name: /戻る/ }).first().click();
   await page.locator('button:has-text("デッキ編成")').first().click();
   await page.waitForTimeout(2500);
-  await page.screenshot({ path: 'scratchpad-verify/touch-デッキ一覧.png' });
+  await page.screenshot({ path: 'scratch/verify/touch-デッキ一覧.png' });
   console.log((await page.locator('button').allTextContents()).slice(0, 30).join(' | '));
   const cpuTab = page.locator('[data-testid="deck-kind-cpu"]');
   if (await cpuTab.count()) { await cpuTab.click(); await page.waitForTimeout(800); }
@@ -48,7 +48,7 @@ try {
     if (await page.locator('[data-testid="new-deck-modal"]').count()) { await fields('新規デッキ'); await page.getByRole('button', { name: /キャンセル|閉じる/ }).first().click(); await page.waitForTimeout(300); }
   }
   await page.locator('button,[data-testid^="deck-folder-"]').filter({ hasText: /📁.*[1-9]\d* デッキ/s }).first().click(); await page.waitForTimeout(1000);
-  await page.screenshot({ path: 'scratchpad-verify/touch-フォルダ.png' });
+  await page.screenshot({ path: 'scratch/verify/touch-フォルダ.png' });
   console.log(await page.evaluate(() => [...document.querySelectorAll('[data-testid]')].map(e => e.dataset.testid).slice(0, 40).join(' ')));
   const deck = page.locator('[data-testid^="deck-card-"]').first();
   if (await deck.count()) {

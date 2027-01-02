@@ -1,23 +1,23 @@
 // アーツ使用モーダル（Phase1: アーツ選択 → Phase2: コスト支払い＋ベット/アンコール/キー代替）。BattleScreen.tsx から Stage 1 で抽出。
-import { fmtHandDiscardSigniLabel } from '../costs';
-import { useCostOf } from '../useCost';
+import { fmtHandDiscardSigniLabel } from '../cost/costs';
+import { useCostOf } from '../cost/useCost';
 import { keySlotCardNums } from '../../../engine/effectEngine';
-import { payerAffordFields, artsSetCostOf } from '../artsUseGate';
+import { payerAffordFields, artsSetCostOf } from '../gate/artsUseGate';
 import { createPortal } from 'react-dom';
 import { useState, type Dispatch, type SetStateAction } from 'react';
 import type { CardData } from '../../../types';
 import { matchesFilter, cardOf } from '../../../engine/execUtils';
 import { C } from '../../../components/BoardComponents';
-import { declaredExtraEnergyCosts, centerLrigUnderPoolOf, ignoreArtsCostColors, colorlessPayableColorsOf, computeCostReplacement, costReplacementOf, isEnergyPaymentSelectionValid, parseGrowCost, betOptionsOf, boostCostOf, encoreCostOf, isMultiEna, coinPayableFor, declaredChooseScalingOf, declaredChooseMaxOf } from '../costs';
-import { resolveUseTimeCost, useTimeCostCandidates, applyUseTimeCostReduction, useTimeCostSelectionValid } from '../useTimeCost';
+import { declaredExtraEnergyCosts, centerLrigUnderPoolOf, ignoreArtsCostColors, colorlessPayableColorsOf, computeCostReplacement, costReplacementOf, isEnergyPaymentSelectionValid, parseGrowCost, betOptionsOf, boostCostOf, encoreCostOf, isMultiEna, coinPayableFor, declaredChooseScalingOf, declaredChooseMaxOf } from '../cost/costs';
+import { resolveUseTimeCost, useTimeCostCandidates, applyUseTimeCostReduction, useTimeCostSelectionValid } from '../cost/useTimeCost';
 import { UseCostPaymentPanel } from './UseCostPaymentPanel';
-import { energyPayEntryLabel } from '../energyPaySource';
+import { energyPayEntryLabel } from '../cost/energyPaySource';
 import type { BattleModalCtx } from './types';
 import { CardThumb } from './CardThumb';
 import { EncoreKeyPicker } from './EncoreKeyPicker';
-import { PICK_TINT, confirmColor, pickBorder, pickCardStyle } from '../pickStyle';
+import { PICK_TINT, confirmColor, pickBorder, pickCardStyle } from '../ui/pickStyle';
 import { PickMark } from './PickMark';
-import { backdropCancel } from '../modalBackdrop';
+import { backdropCancel } from '../ui/modalBackdrop';
 import { CancelButton, MODAL_BUTTONS, MODAL_CONFIRM, ModalCardHead, ModalTitle } from './ModalParts';
 
 interface ArtsModalProps {

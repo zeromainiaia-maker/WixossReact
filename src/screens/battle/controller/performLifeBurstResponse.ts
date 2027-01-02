@@ -5,17 +5,17 @@ import { evalUseCondition, cardOf, matchesFilter } from '../../../engine/effectE
 import { initStack, pushToStack } from '../../../engine/effectStack';
 import { collectLifeBurstActivatedTriggers, collectLifeClothMovedTriggers, collectOppLifeCrashedTriggers, collectOppLifeBurstActivatedTriggers, collectPlayerDamagedTriggers, collectSelfEventTriggers as pureCollectSelfEventTriggers, crashCauseMatches } from '../../../engine/triggerCollect';
 import { type PlayerState, type StackEntry } from '../../../types';
-import { grantedAllZoneBurstAction, resolveAllZoneBurstGrant, shouldAddGrantedAllZoneBurst } from '../allZoneBurst';
+import { grantedAllZoneBurstAction, resolveAllZoneBurstGrant, shouldAddGrantedAllZoneBurst } from '../attack/allZoneBurst';
 import { generateUUID } from '../battleUtils';
-import { type PlayerStateKey, reduceBattle } from '../controller/battleController';
-import { queueCardEffects as queueCardEffectsImpl } from '../controller/queueCardEffects';
-import { consumeDamagedJust, consumeLifeBeforeBattleCrash, consumeLifeBurstDouble } from '../turnScopedState';
-import { effectCheckDestination, promoteWaitingCheck } from '../checkByEffect';
+import { type PlayerStateKey, reduceBattle } from './battleController';
+import { queueCardEffects as queueCardEffectsImpl } from './queueCardEffects';
+import { consumeDamagedJust, consumeLifeBeforeBattleCrash, consumeLifeBurstDouble } from '../phase/turnScopedState';
+import { effectCheckDestination, promoteWaitingCheck } from '../effects/checkByEffect';
 import type { PerformCtx } from './performCtx';
 import { condAll } from '../../../engine/effectConditions';
-import { lifeBurstSuppressedByTurnFlag, nextCrashMarkApplies } from '../lifeBurstSuppress';
-import { crasherTypeOf } from '../lrigCrash';
-import { burstStopOfferEntries, stopsDeclaredBurst } from '../burstDeclare';
+import { lifeBurstSuppressedByTurnFlag, nextCrashMarkApplies } from '../attack/lifeBurstSuppress';
+import { crasherTypeOf } from '../attack/lrigCrash';
+import { burstStopOfferEntries, stopsDeclaredBurst } from '../attack/burstDeclare';
 
 /**
  * 🆕§5.7 `S-5c` 第2段（2026-09-18）＝`BattleScreen` から**逐語で移設**し、I/O と材料（`PerformCtx`）を注入にした。

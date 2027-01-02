@@ -8,7 +8,7 @@ import {
   EMPTY_CPU_DECK_PLAN, EMPTY_CPU_TARGET_PLAN, pruneCpuDeckPlan,
   type CpuCardUse, type CpuComboStep, type CpuEnaUse, type CpuComboUse, type CpuDeckPlan,
   type CpuSideTarget, type CpuTargetMode, type CpuTargetSide, type CpuTargetCond, type CpuCondCombine,
-} from '../battle/cpuDeckPlan';
+} from '../battle/cpu/cpuDeckPlan';
 
 /** 片側の狙い方の入力値（`''`＝いつもどおり＝この側は指定しない）。 */
 interface SideForm { mode: CpuTargetMode | ''; up: boolean }
@@ -28,7 +28,7 @@ import { getAbilityBlockTexts } from '../../data/effectParser';
 import {
   CPU_STATE_DEFS, CPU_STATE_GROUP_LABELS, CPU_STATE_PLACE_LABELS, cpuStateDef, statePlacesFor,
   type CpuStateGroup, type CpuStatePlace,
-} from '../battle/cpuPlanStates';
+} from '../battle/cpu/cpuPlanStates';
 
 /**
  * 置き場を選び直す（今の置き場が使えなければ先頭へ＝表示と保存を食い違わせない）。

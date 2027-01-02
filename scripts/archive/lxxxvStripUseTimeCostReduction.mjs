@@ -1,7 +1,7 @@
 // タスク12(lxxxv)/(lxxxix)：MANUAL（PRESERVE 保護）で build:effects / heldReview が届かない4効果の外科パッチ。
 // 先頭の STUB OPTIONAL_COST（＝使用時の任意支払いを解決中にもう一度聞く形）だけを落とす。
 //
-// 支払いとコスト軽減は使用時（`src/screens/battle/useTimeCost.ts` ＋ SpellCastModal / ArtsModal）が担当する。
+// 支払いとコスト軽減は使用時（`src/screens/battle/cost/useTimeCost.ts` ＋ SpellCastModal / ArtsModal）が担当する。
 // 落とさないと Pattern⑤ の「skip→残りステップをスキップ」に当たり、支払いを断ると**本体が丸ごと不発**になる
 // （WX11-044＝相手の手札3枚捨て／WX12-032＝バニッシュ／WX24-P3-004＝このターン敗北しない が消える）。
 // 冪等：先頭が OPTIONAL_COST でなければ何もしない。

@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { BattleStateRow } from '../../types';
-import { announcesTurnStart, turnMarkOf, type TurnMark } from './turnStartNotice';
+import { announcesTurnStart, turnMarkOf, type TurnMark } from './phase/turnStartNotice';
 
 const MS = 1700;
 const MINE = { main: '#7ab8ff', deep: '0,90,200' }, OPP = { main: '#ff8a7a', deep: '190,30,30' };

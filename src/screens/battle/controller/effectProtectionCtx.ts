@@ -8,7 +8,7 @@ import { fieldSigniStacks } from '../../../engine/cheerZoneView';
 /**
  * 🆕2026-10-26＝**効果を解決するときの保護・常時効果の材料**（「対戦相手の効果を受けない」・バニッシュ耐性・配置先の保護…）。
  * `resolveStackStep`（人間と CPU の実戦のスタック解決）から**逐語で移設**した＝CPU の先読み（`cpuLookahead.simulateEffect`）も同じ関数で組む。
- * 🔴**なぜ要るか**（`scripts/cpuSimDrift.ts`）＝先読みはこれを渡しておらず、《不可解な誇超　コンテンポラ》のような
+ * 🔴**なぜ要るか**（`scripts/selfplay/cpuSimDrift.ts`）＝先読みはこれを渡しておらず、《不可解な誇超　コンテンポラ》のような
  *   「対戦相手の効果を受けない」シグニも対象にできる前提で手を選んでいた（実戦では何も起きない【起】を撃つ）。
  */
 export interface EffectProtectionInput {

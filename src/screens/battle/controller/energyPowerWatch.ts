@@ -5,7 +5,7 @@ import { calcFieldPowers } from '../../../engine/effectEngine';
 import { evalUseCondition } from '../../../engine/effectExecutor';
 import { grantedStoreWatchers } from '../../../engine/grantedStore';
 import { mainPhaseGateOkFor } from '../../../engine/triggerCollect';
-import { reserveGrantedAutoUsage } from '../grantedAuto';
+import { reserveGrantedAutoUsage } from '../effects/grantedAuto';
 import { generateUUID } from '../battleUtils';
 import { condAll } from '../../../engine/effectConditions';
 

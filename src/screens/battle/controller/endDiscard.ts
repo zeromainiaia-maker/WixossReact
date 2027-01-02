@@ -4,22 +4,22 @@ import {cardOf} from '../../../engine/effectExecutor';
 import {removeFromField} from '../../../engine/execUtils';
 import {initStack, pushToStack} from '../../../engine/effectStack';
 import {collectRuleHandDiscardTriggers as pureCollectRuleHandDiscardTriggers} from '../../../engine/triggerCollect';
-import {resolveTurnEndLrigDeckReturn} from '../turnEndLrigDeckReturn';
-import {resolveTurnEndHandReturn} from '../turnEndHandReturn';
-import {resolveTurnEndEnergyTrash} from '../turnEndEnergyTrash';
-import {upPhasePatch, upPhaseRecipient} from '../upPhase';
+import {resolveTurnEndLrigDeckReturn} from '../phase/turnEndLrigDeckReturn';
+import {resolveTurnEndHandReturn} from '../phase/turnEndHandReturn';
+import {resolveTurnEndEnergyTrash} from '../phase/turnEndEnergyTrash';
+import {upPhasePatch, upPhaseRecipient} from '../phase/upPhase';
 import {collectInfectedNoUpZones} from '../../../engine/effectEngine';
-import {clearEndOfTurnDelayedTriggers} from '../delayedTrigger';
-import {resolveTurnEndForOtherPlayer} from '../turnEndStepOne';
+import {clearEndOfTurnDelayedTriggers} from '../effects/delayedTrigger';
+import {resolveTurnEndForOtherPlayer} from '../phase/turnEndStepOne';
 import {resolveTurnEndFacedownReturns} from '../../../engine/facedownSigni';
-import {resolveTurnHandover} from '../turnHandover';
+import {resolveTurnHandover} from '../phase/turnHandover';
 import type {PerformCtx} from './performCtx';
 import {reduceBattle} from './battleController';
-import {clearTurnGrantedLrigAbilities} from '../grantedAuto';
-import {activateNextTurnDeployCountLimit} from '../deployCountLimit';
-import {activateNextTurnSigniZoneBlocks} from '../signiZoneBlock';
-import {clearNextTurnPlayerState} from '../nextTurnPlayer';
-import {clearEndingPlayerTurnState, clearTurnEndScopedState} from '../turnScopedState';
+import {clearTurnGrantedLrigAbilities} from '../effects/grantedAuto';
+import {activateNextTurnDeployCountLimit} from '../gate/deployCountLimit';
+import {activateNextTurnSigniZoneBlocks} from '../gate/signiZoneBlock';
+import {clearNextTurnPlayerState} from '../phase/nextTurnPlayer';
+import {clearEndingPlayerTurnState, clearTurnEndScopedState} from '../phase/turnScopedState';
 
 /** 画面だけが持つ捨て札モーダルの状態。 */
 export interface EndDiscardUi {

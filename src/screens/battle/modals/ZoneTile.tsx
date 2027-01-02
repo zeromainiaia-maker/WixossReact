@@ -4,8 +4,8 @@ import type { ReactNode } from 'react';
 import { C } from '../../../components/BoardComponents';
 import { cardOf } from '../../../engine/effectExecutor';
 import type { CardData, PlayerState } from '../../../types';
-import { zoneMarks, zoneName, zoneOrder } from '../zoneChoiceLayout';
-import { PICK_COLOR, PICK_SIZE, type PickKind } from '../pickStyle';
+import { zoneMarks, zoneName, zoneOrder } from '../ui/zoneChoiceLayout';
+import { PICK_COLOR, PICK_SIZE, type PickKind } from '../ui/pickStyle';
 import { CardThumb } from './CardThumb';
 
 export interface ZoneTileView {

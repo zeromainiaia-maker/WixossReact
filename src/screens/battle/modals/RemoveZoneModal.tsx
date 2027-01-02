@@ -6,8 +6,8 @@ import { C } from '../../../components/BoardComponents';
 import type { BattleModalCtx } from './types';
 import { isResonaType } from '../../../utils/cardType';
 import { ZoneTileRow } from './ZoneTile';
-import { confirmColor } from '../pickStyle';
-import { backdropCancel } from '../modalBackdrop';
+import { confirmColor } from '../ui/pickStyle';
+import { backdropCancel } from '../ui/modalBackdrop';
 import { CancelButton, MODAL_BUTTONS, MODAL_CONFIRM, ModalTitle } from './ModalParts';
 
 interface RemoveZoneModalProps {

@@ -1,6 +1,6 @@
 import type { CardData, PlayerState } from '../types';
 import type { CardEffect } from '../types/effects';
-import { planLimitExcess } from '../screens/battle/limitExcess';
+import { planLimitExcess } from '../screens/battle/rules/limitExcess';
 import { cardLimitCost, fieldLimitCost, zoneLimitCost } from './signiLimitCost';
 import { hasRiseIcon } from '../utils/riseIcon';
 import { getRiseRequirement, matchesRiseFilter, riseFieldTotal } from './execUtils';

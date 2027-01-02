@@ -1,20 +1,20 @@
 // キーピース 使用モーダル（キーにセット・コイン＋エナコスト支払い）。BattleScreen.tsx から Stage 1 で抽出。
-import { payerAffordFields } from '../artsUseGate';
+import { payerAffordFields } from '../gate/artsUseGate';
 import { createPortal } from 'react-dom';
 import { useEffect, useState, type Dispatch, type SetStateAction } from 'react';
 import type { CardData } from '../../../types';
 import { C } from '../../../components/BoardComponents';
-import { parseGrowCost, isEnergyPaymentSelectionValid, isMultiEna, colorlessPayableColorsOf, coinPayableFor } from '../costs';
-import { keyPieceCostOf } from '../keyPieceUseGate';
-import { energyPayEntryLabel } from '../energyPaySource';
+import { parseGrowCost, isEnergyPaymentSelectionValid, isMultiEna, colorlessPayableColorsOf, coinPayableFor } from '../cost/costs';
+import { keyPieceCostOf } from '../gate/keyPieceUseGate';
+import { energyPayEntryLabel } from '../cost/energyPaySource';
 import { isPieceCardType } from '../battleUtils';
 import type { BattleModalCtx } from './types';
 import { AdditionalUseCostPanel } from './AdditionalUseCostPanel';
-import { additionalUseCostOf, additionalUseCostCandidates, additionalUseCostSelectionValid } from '../additionalUseCost';
+import { additionalUseCostOf, additionalUseCostCandidates, additionalUseCostSelectionValid } from '../cost/additionalUseCost';
 import { CardThumb } from './CardThumb';
-import { confirmColor, pickCardStyle } from '../pickStyle';
+import { confirmColor, pickCardStyle } from '../ui/pickStyle';
 import { PickMark } from './PickMark';
-import { backdropCancel } from '../modalBackdrop';
+import { backdropCancel } from '../ui/modalBackdrop';
 import { CancelButton, MODAL_BUTTONS, MODAL_CONFIRM, ModalCardHead, ModalTitle } from './ModalParts';
 
 interface KeyUseModalProps {

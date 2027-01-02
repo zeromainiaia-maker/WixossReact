@@ -14,7 +14,7 @@ description: セッション終了時のバトン簿記。PLAN.md §4 の進捗�
 ```
 npm run gates
 ```
-赤いまま簿記しない。engine/parser/decompiler を触ったなら `npm run regen` と同型★0（`node scripts/groupSimilar.mjs --all`）も。
+赤いまま簿記しない。engine/parser/decompiler を触ったなら `npm run regen` と同型★0（`node scripts/effects/groupSimilar.mjs --all`）も。
 
 ## ② BUGFIXES.md に追記
 
@@ -36,7 +36,7 @@ npm run gates
 ## ④ 恒久指標を更新（§4「📊 恒久指標」）
 
 数字が動いたものだけ実数を書き換える：
-- census 高シグナル欠落（**効果単位**・2026-07-13〜）。減ったら `scripts/vocabCensus.ts` の `BASELINE_HIGH` も更新。
+- census 高シグナル欠落（**効果単位**・2026-07-13〜）。減ったら `scripts/census/vocabCensus.ts` の `BASELINE_HIGH` も更新。
 - golden 件数・smoke SKIP 件数・同型★0・parserWorklist（held / LOSS / VALUE）。
 - 母数（効果カード数・効果数・MANUAL 効果数・STUB 含むカード数）。
 

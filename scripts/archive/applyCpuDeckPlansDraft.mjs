@@ -1,6 +1,6 @@
 /** tmp: 下書きの作戦データを「書き出したデッキ JSON」へ当てる（DB は触らない）。 */
 import fs from 'fs';
-const P = 'scratchpad-decks/decks_カルカドール.json';
+const P = 'scratch/decks/decks_カルカドール.json';
 const draft = {
   'WD01': { keyCards: ['WD01-009'], priorityCards: ['WD01-011'], combos: [{ first: 'WD01-011', then: 'WD01-009' }] },
   'WD02': { keyCards: ['WD02-009'], priorityCards: ['WD02-011', 'WD02-014'], combos: [] },

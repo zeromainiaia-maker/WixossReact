@@ -14,7 +14,7 @@
  *
  * 🔴**`parseCardEffects` の中から呼んではいけない**＝`abilityBlockTextOf` は未キャッシュのカードで
  *   `parseCardEffects` を呼ぶので、parser の末尾から呼ぶと再入して終わらない。
- *   ⇒ 呼ぶのは **parse が返った後**＝`scripts/buildEffectsJson.ts`（fresh へ）と `scripts/fillSourceTextPayloads.ts`（live へ）。
+ *   ⇒ 呼ぶのは **parse が返った後**＝`scripts/effects/buildEffectsJson.ts`（fresh へ）と `scripts/effects/fillSourceTextPayloads.ts`（live へ）。
  */
 import { withoutPrintedLineBreaks } from './printedLineBreaks';
 import { abilityBlockTextOf } from './effectParser';

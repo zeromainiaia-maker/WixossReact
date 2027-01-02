@@ -1,4 +1,4 @@
-import { withCostDiscardTriggers } from '../costDiscardTriggers';
+import { withCostDiscardTriggers } from '../cost/costDiscardTriggers';
 import { withEnergyAddedTriggers } from './energyAddedCommit';
 import type { BattleStateRow } from '../../../types';
 import { coinLedger } from '../../../engine/coinAbilityNegation';
@@ -11,12 +11,12 @@ import { applyAbilityCostReduction, collectCoinGainedTriggers as pureCollectCoin
 import { type CardData, type PlayerState, type StackEntry } from '../../../types';
 import { type CardEffect } from '../../../types/effects';
 import { generateUUID } from '../battleUtils';
-import { type PlayerStateKey, reduceBattle } from '../controller/battleController';
-import { handDiscardHistoryRecord, parseCoinCost } from '../costs';
-import { type EnergyPayEntry, buildEnergyPayPool, planEnergyPayment } from '../energyPaySource';
-import { computeFieldSigniLimit } from '../fieldLimit';
-import { applyGrowEffect, extractGrowCondition } from '../growLogic';
-import { consumeFreeGrowThisTurn } from '../turnScopedState';
+import { type PlayerStateKey, reduceBattle } from './battleController';
+import { handDiscardHistoryRecord, parseCoinCost } from '../cost/costs';
+import { type EnergyPayEntry, buildEnergyPayPool, planEnergyPayment } from '../cost/energyPaySource';
+import { computeFieldSigniLimit } from '../gate/fieldLimit';
+import { applyGrowEffect, extractGrowCondition } from '../play/growLogic';
+import { consumeFreeGrowThisTurn } from '../phase/turnScopedState';
 import type { PerformCtx } from './performCtx';
 import { acAll } from '../../../engine/effectConditions';
 import { dropUnboundLrigGrants, resetUsageForNewLrig } from '../../../engine/grantedStore';

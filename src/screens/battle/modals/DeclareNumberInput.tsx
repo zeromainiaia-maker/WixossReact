@@ -2,7 +2,7 @@
 import { createPortal } from 'react-dom';
 import { useState, type ReactNode } from 'react';
 import { C } from '../../../components/BoardComponents';
-import { numberInputChoiceId, parseDeclaredNumberInput } from '../declareNumberInput';
+import { numberInputChoiceId, parseDeclaredNumberInput } from '../ui/declareNumberInput';
 
 interface Props {
   header: ReactNode;

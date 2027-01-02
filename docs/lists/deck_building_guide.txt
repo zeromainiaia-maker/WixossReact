@@ -191,9 +191,9 @@ LoV：ツクヨミ（紅蓮＋古代兵器）・アカズキン（紅蓮＋古�
 == 8. Claude がデッキを組む手順（書き換え不要） ==
 1. 6 の軸の説明を読む。無ければ、7 と重ならない軸を決める
 2. lrig_classes.txt から、そのフォーマット・そのルリグの種族を読む
-3. 7 にある同じルリグのデッキの中身を見て、形をまねる（node scripts/listDecks.mjs --name <軸の名前>）
-4. 候補の札は効果の原文を読んで選ぶ（node scripts/showCard.mjs <カード番号>）。フォーマットで使える札だけにする
+3. 7 にある同じルリグのデッキの中身を見て、形をまねる（node scripts/decks/listDecks.mjs --name <軸の名前>）
+4. 候補の札は効果の原文を読んで選ぶ（node scripts/effects/showCard.mjs <カード番号>）。フォーマットで使える札だけにする
 5. 2 の枚数（→ が空なら実測）と 1 のルールに合わせて40枚＋ルリグデッキを組む
 6. 自己対戦を数戦だけ回し、止まらないか・軸の札を使えているかを見る（npm run selfplay:inv -- --deck-dir <フォルダ>）
 7. 作戦データ（CPU_DECK_PLANS.md の形）が要る軸なら書く
-8. 中身をユーザーに見せ、了承を得てから登録する（node scripts/importDecks.mjs）
+8. 中身をユーザーに見せ、了承を得てから登録する（node scripts/decks/importDecks.mjs）

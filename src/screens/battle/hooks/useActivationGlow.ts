@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { BattleStateRow } from '../../../types';
-import { activationGlowPlace, latestActivation, type GlowPlace } from '../activationGlow';
+import { activationGlowPlace, latestActivation, type GlowPlace } from '../ui/activationGlow';
 
 /** 一瞬で終わる効果でも、最低これだけ光らせる（ミリ秒）。 */
 export const GLOW_MS = 1500;

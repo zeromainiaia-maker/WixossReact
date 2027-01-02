@@ -24,7 +24,7 @@ import path from 'path';
 import Papa from 'papaparse';
 import { fileURLToPath } from 'url';
 import { open } from './semanticAuditLedger.mjs';
-import { cardCsvRelPaths, cardDataIndex } from '../cardDataFiles.mjs';
+import { cardCsvRelPaths, cardDataIndex } from '../cards/cardDataFiles.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const argv = process.argv.slice(2);

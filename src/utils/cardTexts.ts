@@ -3,7 +3,7 @@
  *
  * カード番号ごとに1行＝本体・トークン・再録／別絵柄のすべて（フレーバーは絵柄ごとに違う）。
  * ルールや効果には使わない＝カードのデータ（20列の CSV・`CardData`）には混ぜず、番号で引く。
- * 取り込みは `node scripts/importCardTexts.mjs`。
+ * 取り込みは `node scripts/cards/importCardTexts.mjs`。
  */
 import { cardImageFileName } from './cardImageUrl';
 

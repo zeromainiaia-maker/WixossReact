@@ -1171,7 +1171,7 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
   //   （原文の「次の対戦相手のターンの」という遅延も、そのターンで切れる寿命も、両方落ちていた）。
   // ✅**受け皿は既存**＝`GrantKeywordAction.duration:'NEXT_TURN'` ＋ `nextTurnOwner:'opponent'`
   //   → `reserveFieldGrant`（`effectExecutor.ts:65`）が `field_grants_next_opp_turn` へ予約し、
-  //   `clearTurnEndScopedState`（`screens/battle/turnScopedState.ts:375,414`）が
+  //   `clearTurnEndScopedState`（`screens/battle/phase/turnScopedState.ts:375,414`）が
   //   **自分のターン終了時に `field_grants_active` へ昇格 → 相手のターン終了時に空へ戻す**2スロット式。
   //   ⚠`reserveFieldGrant` は `target` が `SIGNI`／`count:'ALL'`／`owner!=='any'` のときだけ予約する
   //     （この効果はその形なので条件を満たす）。形を崩すと**予約されず即時付与に戻る**。
@@ -2893,7 +2893,7 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
     //   旧 live は後半（`SIGNI_ATTACK_BAN{exceptTargetsStored}`）だけ＝**選ばせるが強制しない**
     //   （PLAN_DETAIL の「⚠残した近似＝強制アタック（`WXDi-P08-030-E1`）」がこれ）。
     // 🔑🔴**新機構は要らなかった**＝`must_attack_signi` は「**可能ならば**アタックしなければならない」で、
-    //   `collectForcedAttackZones`（`src/screens/battle/signiAttackGate.ts`）が
+    //   `collectForcedAttackZones`（`src/screens/battle/gate/signiAttackGate.ts`）が
     //   **`signiAttackBlockReason` が非 null のゾーンを外す**。他のシグニを禁止してある盤面では
     //   **全体強制 ≡ 選んだシグニだけへの強制**に自動で縮む ⇒ `FORCE_SIGNI_ATTACK` を1ステップ足すだけ。
     //   （§5.3 `O-317` の登録票が書いていた「保存対象だけの攻撃強制が無い」という見立ては誤りだった。）
@@ -4738,7 +4738,7 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
   // **parser の欠陥のうち「凍っていない他カードにも効く systemic なもの」は本セッションで15本以上直した**（BUGFIXES.md 参照）。
   // 残りは**そのカード固有の表現**なので、parser 規則を211種類足すのではなく出所を与える側に倒した。
   // ⚠**実体は1バイトも変えていない**（live からのコピー）＝A/B で実体変化0を確認。
-  // ⚠parser が追いついたら `npx tsx scripts/censusManualDrift.ts` の「削除候補（実体同一）」に載る＝**そこが次の畳みどころ**。
+  // ⚠parser が追いついたら `npx tsx scripts/census/censusManualDrift.ts` の「削除候補（実体同一）」に載る＝**そこが次の畳みどころ**。
   "WX03-046": [
     {"effectId":"WX03-046-E1","effectType":"ACTIVATED","timing":["MAIN"],"cost":{"energy":[{"color":"緑","count":1}]},"action":{"type":"SEQUENCE","steps":[{"type":"POWER_MODIFY","target":{"type":"SIGNI","owner":"any","count":1},"delta":5000},{"type":"CONDITIONAL","condition":{"type":"LAST_PROCESSED_POWER_GTE","value":15000},"then":{"type":"GRANT_KEYWORD","targetsLastProcessed":true,"target":{"type":"SIGNI","owner":"any","count":1},"keyword":"ランサー","duration":"UNTIL_END_OF_TURN"}}]},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL"},
   ],
@@ -5352,7 +5352,7 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
   //   支払って**もよい**。**そうした場合、それを**手札に戻す。
   // 🔴旧 live（`manualEffects.ts` に定義が無い**live 限定 MANUAL**＝§5.3 `O-133` の第4の死角）は
   //   ②枝が `SEQUENCE[OPTIONAL_COST, BOUNCE]` ＝**did-it ゲートが無く、支払わなくても手札に戻せた**。
-  // ⚠`mandatory:true` は `scripts/fixLrigColorFilters.mjs` が build 後に毎回立てる（`mandatoryOnPlay`）＝
+  // ⚠`mandatory:true` は `scripts/effects/fixLrigColorFilters.mjs` が build 後に毎回立てる（`mandatoryOnPlay`）＝
   //   ここにも同じ値を書いて冪等にする。
   "WXDi-P15-034": [
     {"effectId":"WXDi-P15-034-E1","onPlayIcon":true,"effectType":"AUTO","timing":["ON_PLAY"],"action":{"type":"CHOOSE","choose_count":1,"from_count":2,"choices":[{"choiceId":"WXDi-P15-034-E1-c1","label":"選択肢1","action":{"type":"GRANT_KEYWORD","target":{"type":"SIGNI","owner":"opponent","count":1,"filter":{"cardType":"シグニ"},"upToCount":false},"keyword":"アタックできない","duration":"UNTIL_END_OF_TURN"}},{"choiceId":"WXDi-P15-034-E1-c2","label":"選択肢2","action":{"type":"SEQUENCE","steps":[{"type":"STUB","id":"SELECT_TARGET_ONLY","selectTarget":{"type":"SIGNI","owner":"opponent","count":1,"filter":{"cardType":"シグニ"},"upToCount":false},"abortIfNoCandidate":true},{"type":"STUB","id":"STORE_LAST_PROCESSED_TARGETS"},{"type":"STUB","id":"OPTIONAL_COST","costColors":["白","無"]},{"type":"CONDITIONAL","condition":{"type":"PAID_ADDITIONAL_COST"},"then":{"type":"BOUNCE","target":{"type":"SIGNI","owner":"opponent","count":1,"filter":{"cardType":"シグニ"},"upToCount":false},"optional":false,"targetsStored":true}}]}}]},"duration":"INSTANT","mandatory":true,"parseStatus":"MANUAL"},
@@ -5819,7 +5819,7 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
   // 2026-08-22 段2 第17バッチ: PRESERVE 対象の【チーム自】へ印刷済みチーム成立条件を届ける。
   // ⚠`WXDi-P02-030` は**ここに置かない**＝parser が同一の実体（condition 込み）を出せるようになったので、
   //   manual へ写すと §6.4 O-40／O-42 の「parser 出力と実体同一な影武者コピー」を新規に作ることになる
-  //   （`npx tsx scripts/censusManualDrift.ts` の「削除候補」に即座に載る＝以後その効果だけ parser 改善が届かない）。
+  //   （`npx tsx scripts/census/censusManualDrift.ts` の「削除候補」に即座に載る＝以後その効果だけ parser 改善が届かない）。
   //   live 側は `syncManualLive.ts --condition-only` で既に条件を受け取っており、`PARTIAL` の温存で維持される。
   // ── WXDi-P16-048 ／ 原文②「対戦相手のパワー8000以下のシグニ１枚を対象とし、手札を１枚捨ててもよい。
   //   そうした場合、それをバニッシュする。」（§5.3 `O-298` 第260バッチ・2026-09-11）
@@ -12030,7 +12030,7 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
   // 🔑受け皿は `FIELD_LEVEL_SUM{target:'lrig'}`（`WXDi-P13-076` と同形）＋**`-E1b` へ切り出す**規約
   //   （`WX26-CP1-059` / `WXDi-P01-049` / `WXDi-P08-048` / `WX21-015` と同じ＝2文目は別効果にする）。
   // ⚠外側の【チーム常】＝`LRIG_TEAM_COUNT` は**両方に掛かる**ので `AND` で並べる。
-  // ⚠既存 id `-E1` の書き直しなので `npx tsx scripts/syncManualLive.ts WXDi-P16-090` まで回さないと live に届かない。
+  // ⚠既存 id `-E1` の書き直しなので `npx tsx scripts/effects/syncManualLive.ts WXDi-P16-090` まで回さないと live に届かない。
   "WXDi-P16-090": [
     {"effectId":"WXDi-P16-090-E1","effectType":"CONTINUOUS","activeCondition":{"type":"LRIG_TEAM_COUNT","owner":"self","team":"うちゅうのはじまり","operator":"gte","value":3},"action":{"type":"POWER_MODIFY_PER_LRIG_LEVEL","target":{"type":"SIGNI","owner":"self","count":1,"filter":{"cardType":"シグニ","thisCardOnly":true}},"deltaPerLevel":1000,"lrigOwner":"self","sumFieldLrigLevels":true},"duration":"PERMANENT","mandatory":true,"parseStatus":"MANUAL"},
     {"effectId":"WXDi-P16-090-E1b","effectType":"CONTINUOUS","activeCondition":{"type":"AND","conditions":[{"type":"LRIG_TEAM_COUNT","owner":"self","team":"うちゅうのはじまり","operator":"gte","value":3},{"type":"FIELD_LEVEL_SUM","owner":"self","target":"lrig","operator":"eq","value":7}]},"action":{"type":"GRANT_KEYWORD","target":{"type":"SIGNI","owner":"self","count":1,"filter":{"thisCardOnly":true}},"keyword":"シャドウ:{\"levelLte\":2,\"cardType\":\"シグニ\"}","duration":"PERMANENT"},"duration":"PERMANENT","mandatory":true,"parseStatus":"MANUAL"},
@@ -12058,7 +12058,7 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
   // §5.3 `O-202`（索引 C・2026-09-02）＝コスト付きの置換＝置換の発生時に支払いを問う窓
   // ══════════════════════════════════════════════════════════════════════════════
   // 🔑**登録票の「窓が無い」は失効していた**＝窓は2本とも既にある。
-  //   ①ダメージ置換＝`screens/battle/lifeCrashReplace.ts` の funnel（`kind:'pay_cost'`・続き543）
+  //   ①ダメージ置換＝`screens/battle/attack/lifeCrashReplace.ts` の funnel（`kind:'pay_cost'`・続き543）
   //   ②離場置換＝`collectLeaveSubstituteOptions` の軸列（`selfAbilityPay` が既にコストを払っている）
   //   足りなかったのは**支払い種別**（アシストルリグのダウン／宣言者自身のダウン）だけだった。
   //
@@ -12365,7 +12365,7 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
   // 🔑**受け皿は既にあり、同型3件のうち2件は既にそれを指していた**
   //   （`WX13-005A-E2`＝`LIMIT_OPP_SIGNI_ATTACKS_ONCE`／`WXDi-P04-023-E1`＝`OPP_SIGNI_ONE_ATTACK_TOTAL`）。
   //   消費は `execStubPart3.ts:759`（`otherState.signi_attack_once_limit=true`）→
-  //   `screens/battle/signiAttackGate.ts:163`（**既に1体アタック済みなら禁止**＝合計1回）。
+  //   `screens/battle/gate/signiAttackGate.ts:163`（**既に1体アタック済みなら禁止**＝合計1回）。
   // ⚠**期間は state のリセット地点で決まる**＝`signi_attack_once_limit` は
   //   `BattleScreen` の「ターン終了プレイヤーのターン内一時状態クリア」で消える（4283/4755行）。
   //   自分のメインで立てる→**自分のターン終了では相手側は消えない**→相手のターンに効く→相手のターン終了で消える

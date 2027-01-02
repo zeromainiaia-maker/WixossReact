@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { CardData, PlayerState } from '../../types';
 import type { CardEffect } from '../../types/effects';
 import { cardOf } from '../../engine/execUtils';
-import { lingeringEffectRows } from './lingeringEffectRows';
+import { lingeringEffectRows } from './ui/lingeringEffectRows';
 
 /**
  * 🆕2026-10-23＝**発動中の効果欄**（ログと相手の盤面の間）。中身は `lingeringEffectRows.ts`、記録は `lingeringEffects.ts`。

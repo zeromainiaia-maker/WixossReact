@@ -1,7 +1,7 @@
 import { createContext } from 'react';
-import type { GlowSpot } from '../screens/battle/activationGlow';
+import type { GlowSpot } from '../screens/battle/ui/activationGlow';
 
-/** いま効果が発動しているカードと、それが「自分側（下）」の盤面にあるか・どこを光らせるか（`battle/activationGlow.ts`）。 */
+/** いま効果が発動しているカードと、それが「自分側（下）」の盤面にあるか・どこを光らせるか（`battle/ui/activationGlow.ts`）。 */
 export const ActivationGlowContext = createContext<{ id: string; isMe: boolean; spot: GlowSpot } | null>(null);
 
 export const GLOW_BORDER = '2px solid #ffd700';

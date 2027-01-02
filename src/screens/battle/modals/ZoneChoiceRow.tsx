@@ -2,7 +2,7 @@
 // 見た目は `ZoneTile.tsx`、並びと文は `../zoneChoiceLayout.ts`。
 import { C } from '../../../components/BoardComponents';
 import type { CardData, ChoiceZone, PlayerState } from '../../../types';
-import type { zoneChoiceView } from '../zoneChoiceLayout';
+import type { zoneChoiceView } from '../ui/zoneChoiceLayout';
 import { ZoneTileRow } from './ZoneTile';
 
 type Option = { id: string; label: string; available: boolean; zone?: ChoiceZone };

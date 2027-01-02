@@ -1,27 +1,27 @@
 // スペル発動コスト選択モーダル。BattleScreen.tsx から Stage 1 で抽出。
-import { payerAffordFields } from '../artsUseGate';
+import { payerAffordFields } from '../gate/artsUseGate';
 import { useEffect, useState, type Dispatch, type SetStateAction } from 'react';
 import { createPortal } from 'react-dom';
 import type { CardData } from '../../../types';
 import { calcFieldPowers, collectFirstSpellCostUp } from '../../../engine/effectEngine';
-import { declareModeChoice, declaredModesValid } from '../declaredModes';
-import { spellPaidPreview } from '../spellPaidPreview';
+import { declareModeChoice, declaredModesValid } from '../ui/declaredModes';
+import { spellPaidPreview } from '../cost/spellPaidPreview';
 import { C } from '../../../components/BoardComponents';
-import { parseGrowCost, canAffordWithOneWildCostSlot, isEnergyPaymentSelectionValid, isMultiEna, betOptionsOf, optionalDiscardCostOf, matchesOptionalDiscardGroup, optionalDiscardSatisfied } from '../costs';
-import { resolveUseTimeCost, useTimeCostCandidates as getTimeCostCandidates, applyUseTimeCostReduction, useTimeCostSelectionValid as isTimeCostSelectionValid } from '../useTimeCost';
-import { computeSpellEffectiveCost } from '../spellUseGate';
+import { parseGrowCost, canAffordWithOneWildCostSlot, isEnergyPaymentSelectionValid, isMultiEna, betOptionsOf, optionalDiscardCostOf, matchesOptionalDiscardGroup, optionalDiscardSatisfied } from '../cost/costs';
+import { resolveUseTimeCost, useTimeCostCandidates as getTimeCostCandidates, applyUseTimeCostReduction, useTimeCostSelectionValid as isTimeCostSelectionValid } from '../cost/useTimeCost';
+import { computeSpellEffectiveCost } from '../gate/spellUseGate';
 import { UseCostPaymentPanel } from './UseCostPaymentPanel';
 import { AdditionalUseCostPanel } from './AdditionalUseCostPanel';
-import { additionalUseCostOf, additionalUseCostCandidates, additionalUseCostSelectionValid } from '../additionalUseCost';
-import { energyPayEntryLabel } from '../energyPaySource';
-import { zoneName, zoneOrder } from '../zoneChoiceLayout';
+import { additionalUseCostOf, additionalUseCostCandidates, additionalUseCostSelectionValid } from '../cost/additionalUseCost';
+import { energyPayEntryLabel } from '../cost/energyPaySource';
+import { zoneName, zoneOrder } from '../ui/zoneChoiceLayout';
 import type { BattleModalCtx } from './types';
 import type { PendingSpellCast } from '../hooks/useSpellCast';
 import { CardThumb } from './CardThumb';
-import { PICK_TINT, confirmColor, pickBorder, pickCardStyle } from '../pickStyle';
+import { PICK_TINT, confirmColor, pickBorder, pickCardStyle } from '../ui/pickStyle';
 import { PickMark } from './PickMark';
-import { choiceTextOf } from '../effectSourceInfo';
-import { backdropCancel } from '../modalBackdrop';
+import { choiceTextOf } from '../ui/effectSourceInfo';
+import { backdropCancel } from '../ui/modalBackdrop';
 import { CancelButton, MODAL_BUTTONS, MODAL_CONFIRM, ModalCardHead, ModalTitle } from './ModalParts';
 
 interface SpellCastModalProps {

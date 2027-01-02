@@ -20,7 +20,7 @@
  *   （このゲームの間・次のターン終了時まで）は `innocence_suspended` に控え、ターンの終わりに戻す（`restoreInnocence`）。旧＝外したきりだった。
  */
 import type { PlayerState } from '../types';
-import { leavesOf, type LingeringNote } from '../screens/battle/lingeringEffects';
+import { leavesOf, type LingeringNote } from '../screens/battle/effects/lingeringEffects';
 import { fieldSigniStacks } from './cheerZoneView';
 import { dropUnboundLrigGrants } from './grantedStore';
 

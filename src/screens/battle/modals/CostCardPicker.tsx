@@ -2,7 +2,7 @@ import type { CardData } from '../../../types';
 import { cardOf } from '../../../engine/effectExecutor';
 import { C } from '../../../components/BoardComponents';
 import { CardThumb } from './CardThumb';
-import { pickCardStyle } from '../pickStyle';
+import { pickCardStyle } from '../ui/pickStyle';
 import { PickMark } from './PickMark';
 
 /**

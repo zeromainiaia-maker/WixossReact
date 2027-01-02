@@ -1,10 +1,10 @@
 // 🆕2026-12-22（§5.3 `O-607`・公式FAQ `WX25-CP1-003`）＝バトルでバニッシュされる自分のシグニの行き先の置換が重なったときに、どれを適用するか選ぶ。
 import { createPortal } from 'react-dom';
 import { C } from '../../../components/BoardComponents';
-import { confirmColor } from '../pickStyle';
+import { confirmColor } from '../ui/pickStyle';
 import type { BanishDestination } from '../../../types';
 import type { BattleModalCtx } from './types';
-import { BANISH_DESTINATION_LABEL } from '../battleBanishDestination';
+import { BANISH_DESTINATION_LABEL } from '../attack/battleBanishDestination';
 
 interface BanishDestinationModalProps {
   ctx: BattleModalCtx;

@@ -8,7 +8,7 @@ import { PasswordSetting } from './PasswordSetting';
 import { DECK_FORMATS, DECK_FORMAT_JA } from '../utils/deckFormat';
 import type { CardData } from '../types';
 import { BattleLogPanel } from './battle/BattleLogPanel';
-import { buildLogCardMatcher } from './battle/logCardLinks';
+import { buildLogCardMatcher } from './battle/log/logCardLinks';
 import { C, CardSlot, StackedSigniSlot, StackSlot } from '../components/BoardComponents';
 import { IconLabelsContext, IconSizeContext } from '../components/iconLabels';
 import { ACTION_BUTTON_SIZE_MAX, ACTION_BUTTON_SIZE_MIN, DEFAULT_ACTION_BUTTON_SIZE, DEFAULT_ICON_SIZE, ICON_LABEL_KEYS, ICON_LABEL_OPTIONS, ICON_SIZE_MAX, ICON_SIZE_MIN, LOG_LINES_MAX, LOG_LINES_MIN, moveFormat, RECENT_DECK_COUNT_MAX, RECENT_DECK_COUNT_MIN, readBattleSettings, writeBattleSettings, type BattleSettings, type IconLabelKey } from '../utils/battleSettings';

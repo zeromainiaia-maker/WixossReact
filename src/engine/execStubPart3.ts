@@ -44,8 +44,8 @@ function resonaEffectDeployBlock(ctx: ExecCtx, cardNum: string): DeployBlockReas
 import { resonatorCopyFlags, resonatorPairCandidates, isResonatorPair } from './resonator';
 import { acceCardsAt, cloneAcceSlots, countAcce, findAcceZone } from '../utils/acce';
 import { applyInnocence } from './innocence';
-import { canPlaceInSigniZone, isSigniZoneErased, openSigniZones, payZonePlacement } from '../screens/battle/signiZoneBlock';
-import { canFlipGrowTo, growForbidden } from '../screens/battle/growLogic';
+import { canPlaceInSigniZone, isSigniZoneErased, openSigniZones, payZonePlacement } from '../screens/battle/gate/signiZoneBlock';
+import { canFlipGrowTo, growForbidden } from '../screens/battle/play/growLogic';
 
 export function execStubPart3(
   stub: StubAction,
@@ -903,7 +903,7 @@ export function execStubPart3(
   // ASSIST_LRIG_ATTACK_THIS_TURN: このターン、レベルが minLevel 以上のアシストルリグでアタックできる
   // （`WX25-P1-048`。§6.4 A群＝engine に消費地点が無く恒久 no-op だった。続き427）。
   // ⚠フラグはアタックする側（＝この効果のコントローラー）に立てる。判定・アタック実行は
-  //   `screens/battle/assistLrigAttack.ts` ＋ `performLrigAttack(slot)` の側。
+  //   `screens/battle/attack/assistLrigAttack.ts` ＋ `performLrigAttack(slot)` の側。
   if (stub.id === 'ASSIST_LRIG_ATTACK_THIS_TURN') {
     const minLv = stub.minLevel ?? 1;
     const newSelfALA: PlayerState = { ...ctx.ownerState, assist_lrig_attack_min_level: minLv };
@@ -3481,7 +3481,7 @@ export function execStubPart3(
   }
   // RETURN_SUMMONED_RESONA_AT_TURN_END: 「ターン終了時、（その）レゾナを場からルリグデッキに戻す」の予約。
   // ⚠**直前の SUMMON が置いたレゾナ**を対象にする（`last_summoned_resonas`＝ゾーン選択の pause を
-  //   跨ぐので ctx ではなく state に置いてある）。解決は `screens/battle/turnEndLrigDeckReturn.ts`。
+  //   跨ぐので ctx ではなく state に置いてある）。解決は `screens/battle/phase/turnEndLrigDeckReturn.ts`。
   if (stub.id === 'RETURN_SUMMONED_RESONA_AT_TURN_END') {
     const summoned = ctx.ownerState.last_summoned_resonas ?? [];
     if (summoned.length === 0) return done(addLog(ctx, '戻す対象のレゾナがない'));
@@ -5557,7 +5557,7 @@ export function execStubPart3(
       `${targetsSSBL.map(cn => cardOf(ctx.cardMap, cn)?.CardName ?? cn).join('・')}の基本レベルを${lvSSBL}に変更（ターン終了時まで）`));
   }
   // RETURN_TO_HAND_AT_TURN_END（§6.4 O-10・続き509）＝「ターン終了時、それを場から手札に戻す」。
-  // 予約だけを積み、解決は `screens/battle/turnEndHandReturn.ts` の funnel（ターン終了2経路で同じ関数）。
+  // 予約だけを積み、解決は `screens/battle/phase/turnEndHandReturn.ts` の funnel（ターン終了2経路で同じ関数）。
   // 表示: ターン終了時、それを場から手札に戻す
   if (stub.id === 'RETURN_TO_HAND_AT_TURN_END') {
     const targetsRTH = (ctx.storedTargetCards?.length ? ctx.storedTargetCards : ctx.lastProcessedCards) ?? [];

@@ -3,9 +3,9 @@ import { retryLoad } from '../utils/retryLoad';
 import { usageIdOf } from '../engine/usageKey';
 import { settleSigniZones, settleSigniZonesPatch } from '../engine/resonaZone';
 import { withEnergyAddedTriggers } from './battle/controller/energyAddedCommit';
-import { collectAbilityMarks, collectFieldMarks } from './battle/fieldMarks';
-import { collectZoneBlockMarks } from './battle/zoneBlockMarks';
-import { collectZoneEffectMarks } from './battle/zoneEffectMarks';
+import { collectAbilityMarks, collectFieldMarks } from './battle/ui/fieldMarks';
+import { collectZoneBlockMarks } from './battle/ui/zoneBlockMarks';
+import { collectZoneEffectMarks } from './battle/ui/zoneEffectMarks';
 import {useCallback, useEffect, useMemo, useState, useRef} from 'react';
 import { CHEER_ZONE, cheerCardOf, signiStackAt } from '../engine/cheerZone';
 import {supabase} from '../supabaseClient';
@@ -26,20 +26,20 @@ import { useActivationGlow } from './battle/hooks/useActivationGlow';
 import { BoardCardMapContext, OffFieldMarksContext, printedCardOf } from '../components/changedCards';
 import { PickZoomHost } from './battle/modals/CardThumb';
 import type {CardAction} from '../components/BoardComponents';
-import {consumeLifeCrashReplaceDecision} from './battle/lifeCrashReplace';
-import {type HandActivateSelections} from './battle/handActivateCost';
-import {isEnergyAcceActivated, listOffFieldActivatableEffects, offFieldActivateTiming} from './battle/offFieldActivateGate';
+import {consumeLifeCrashReplaceDecision} from './battle/attack/lifeCrashReplace';
+import {type HandActivateSelections} from './battle/cost/handActivateCost';
+import {isEnergyAcceActivated, listOffFieldActivatableEffects, offFieldActivateTiming} from './battle/gate/offFieldActivateGate';
 import {removeFromField} from '../engine/execUtils';
-import {consumeGuardAltLoseAbility} from './battle/turnScopedState';
-import {collectCutinCandidates} from './battle/cutinCandidates';
+import {consumeGuardAltLoseAbility} from './battle/phase/turnScopedState';
+import {collectCutinCandidates} from './battle/play/cutinCandidates';
 import {performCutinUse} from './battle/controller/performCutinUse';
-import {buildEnergyPayPool, energyPoolCardNums, isEnergyPayBlocked, planEnergyPayment, type EnergyPayEntry} from './battle/energyPaySource';
-import {logTextFor, splitLogActor, tagLogText, toWriterPerspective} from './battle/logPerspective';
-import {buildLogCardMatcher} from './battle/logCardLinks';
-import {handCountLogLines, lifeCountLogLines, coinCountLogLines} from './battle/handCountLog';
-import {countLogNote, foldCountLogs, logDisplayGroups} from './battle/logFold';
-import {phaseChangeLogLine} from './battle/spectateLog';
-import {displayLogLines} from './battle/logText';
+import {buildEnergyPayPool, energyPoolCardNums, isEnergyPayBlocked, planEnergyPayment, type EnergyPayEntry} from './battle/cost/energyPaySource';
+import {logTextFor, splitLogActor, tagLogText, toWriterPerspective} from './battle/log/logPerspective';
+import {buildLogCardMatcher} from './battle/log/logCardLinks';
+import {handCountLogLines, lifeCountLogLines, coinCountLogLines} from './battle/log/handCountLog';
+import {countLogNote, foldCountLogs, logDisplayGroups} from './battle/log/logFold';
+import {phaseChangeLogLine} from './battle/log/spectateLog';
+import {displayLogLines} from './battle/log/logText';
 import {BattleLogPanel} from './battle/BattleLogPanel';
 import {readBattleSettings} from '../utils/battleSettings';
 import {resolveRewindTarget, rewindLogCount, shouldAskRewindConsent, isMyRewindPending} from './battle/rewind';
@@ -54,24 +54,24 @@ interface Props {
   variantCards: CardData[];
   /** スタート画面へ戻る。`closedByOpponent`＝相手がルームを終了したので戻る（スタート画面で知らせる）。 */
   onBack: (closedByOpponent?: boolean) => void;
-  /** 🆕2026-12-15＝デバッグ対戦（右上に「デバッグ用」ボタン＝`battle/debugActions.ts`）。 */
+  /** 🆕2026-12-15＝デバッグ対戦（右上に「デバッグ用」ボタン＝`battle/ui/debugActions.ts`）。 */
   debugMode?: boolean;
   /** デバッグ対戦の名前の宣言の候補＝パックのカード（トークンを除く）。省略時は `cards`。 */
   debugPoolCards?: CardData[];
 }
 
-import { cpuJankenPick } from './battle/cpuDriver';
+import { cpuJankenPick } from './battle/cpu/cpuDriver';
 import {CPU_PLAYER_ID, CPU_ACTION_DELAY, generateUUID, shuffle, assignInstanceIds, assignGuestInstanceIds, jankenResultMs, jankenWinner} from './battle/battleUtils';
 import {performEnergyCharge, type EnergyChargeSource} from './battle/controller/performEnergyCharge';
-import {isEnaMultiStripped, applyGrowCostReduction, parseCoinCost, canAffordEnergyCostWithSubstitutes} from './battle/costs';
-import {effectiveLrigClass, listGrowCandidates} from './battle/growLogic';
+import {isEnaMultiStripped, applyGrowCostReduction, parseCoinCost, canAffordEnergyCostWithSubstitutes} from './battle/cost/costs';
+import {effectiveLrigClass, listGrowCandidates} from './battle/play/growLogic';
 import {fieldLimitCost} from '../engine/signiLimitCost';
-import {computeFieldSigniLimit} from './battle/fieldLimit';
+import {computeFieldSigniLimit} from './battle/gate/fieldLimit';
 import {MAYU_ENCOUNTER_A} from './battle/mayuEncounter';
-import {computeEffectiveLrigLimit} from './battle/lrigLimit';
-import {discardHandForAttack} from './battle/attackNegation';
+import {computeEffectiveLrigLimit} from './battle/rules/lrigLimit';
+import {discardHandForAttack} from './battle/attack/attackNegation';
 import {moveFieldSigniFacedown, scheduleTurnEndFacedownReturns} from '../engine/facedownSigni';
-import {PHASE_LABEL, NON_TURN_PLAYER_PHASES, WAITING_MSG} from './battle/uiConstants';
+import {PHASE_LABEL, NON_TURN_PLAYER_PHASES, WAITING_MSG} from './battle/ui/uiConstants';
 import {SetupPhaseView} from './battle/SetupPhaseView';
 import type {BattleModalCtx, CutinCandidate} from './battle/modals/types';
 import {GrowModal} from './battle/modals/GrowModal';
@@ -93,13 +93,13 @@ import {SigniSummonZoneModal} from './battle/modals/SigniSummonZoneModal';
 import {ResonaSummonModal} from './battle/modals/ResonaSummonModal';
 import {RemoveZoneModal} from './battle/modals/RemoveZoneModal';
 import {LifeBurstCheckModal} from './battle/modals/LifeBurstCheckModal';
-import {allZoneBurstGrantMatches} from './battle/allZoneBurst';
+import {allZoneBurstGrantMatches} from './battle/attack/allZoneBurst';
 import {EndDiscardModal} from './battle/modals/EndDiscardModal';
 import {LingeringEffectsPanel} from './battle/LingeringEffectsPanel';
 import {BanishSubstituteModal} from './battle/modals/BanishSubstituteModal';
 import {BanishDestinationModal} from './battle/modals/BanishDestinationModal';
 import {RuleLeaveModal} from './battle/modals/RuleLeaveModal';
-import {decideRuleLeave} from './battle/ruleLeaveChoice';
+import {decideRuleLeave} from './battle/rules/ruleLeaveChoice';
 import {PhaseConfirmDialogs} from './battle/modals/PhaseConfirmDialogs';
 import {SpellCastModal} from './battle/modals/SpellCastModal';
 import {HandActivatedModal} from './battle/modals/HandActivatedModal';
@@ -108,7 +108,7 @@ import {GuardBarrierActModal} from './battle/modals/GuardBarrierActModal';
 import {NegateEscapeModal} from './battle/modals/NegateEscapeModal';
 import {AttackFieldTrashCostModal} from './battle/modals/AttackFieldTrashCostModal';
 import { CheerAttackTargetModal } from './battle/modals/CheerAttackTargetModal';
-import { cheerAttackTargets } from './battle/cheerAttack';
+import { cheerAttackTargets } from './battle/attack/cheerAttack';
 import {AttackEnergyCostModal} from './battle/modals/AttackEnergyCostModal';
 import {AttackHandDiscardCostModal} from './battle/modals/AttackHandDiscardCostModal';
 import {SpellCutinOverlays} from './battle/modals/SpellCutinOverlays';
@@ -123,8 +123,8 @@ import {useArtsModal} from './battle/hooks/useArtsModal';
 import {useSpellCast} from './battle/hooks/useSpellCast';
 import {useKeyModals} from './battle/hooks/useKeyModals';
 import {useAssistModals} from './battle/hooks/useAssistModals';
-import {phaseButtonLabel} from './battle/attackStepPhase';
-import {markMainPhaseAct, needsMainPhaseSkipConfirm} from './battle/mainPhaseAct';
+import {phaseButtonLabel} from './battle/attack/attackStepPhase';
+import {markMainPhaseAct, needsMainPhaseSkipConfirm} from './battle/phase/mainPhaseAct';
 import {dropAssistRolesOfRow} from '../utils/deckAssistFormat';
 import {buildVariantNumIndex} from '../utils/cardSearch';
 import {usePhaseConfirms} from './battle/hooks/usePhaseConfirms';
@@ -141,18 +141,18 @@ import {useBattleLog} from './battle/hooks/useBattleLog';
 import {useGameStartSetup, useSigniSummonFlow} from './battle/hooks/useSetupFlow';
 import {normalizeBattleRow, useBattleSync} from './battle/hooks/useBattleSync';
 import {useCpuDriver} from './battle/hooks/useCpuDriver';
-import {payOnPlayCost} from './battle/onPlayCostPayment';
-import {withCostBoardTriggers, withLeaveTriggers} from './battle/costBoardTriggers';
-import { applyExceedCostUsed, collectExceedCostTriggers, exceedPaidCardsOf } from './battle/exceedCostTriggers';
-import {effectResolving, handCardActions, opTrashCardActions, opLrigTrashCardActions, trashCardActions, energyCardActions, lrigDeckCardActions, signiZoneActions, lrigFieldActions, keyPieceActions, assistActions, type CardActionCtx, type CardActionHandlers, type FieldActionCtx, type FieldActionHandlers} from './battle/cardActions';
+import {payOnPlayCost} from './battle/cost/onPlayCostPayment';
+import {withCostBoardTriggers, withLeaveTriggers} from './battle/cost/costBoardTriggers';
+import { applyExceedCostUsed, collectExceedCostTriggers, exceedPaidCardsOf } from './battle/cost/exceedCostTriggers';
+import {effectResolving, handCardActions, opTrashCardActions, opLrigTrashCardActions, trashCardActions, energyCardActions, lrigDeckCardActions, signiZoneActions, lrigFieldActions, keyPieceActions, assistActions, type CardActionCtx, type CardActionHandlers, type FieldActionCtx, type FieldActionHandlers} from './battle/ui/cardActions';
 import {makeBoardDiffCollector, type BoardDiffCollector} from './battle/controller/boardDiffTriggers';
 // 🆕§5.7 `S-5d` 第3段（2026-09-19）＝盤面の材料（カード表・効果表・有効パワー）の本体。
 import { isSelfTrashBanned } from '../engine/zoneColors';
 import {buildBattleCardMap, buildBaseEffectsMap, buildAugmentedEffectsMap, buildEffectivePowers} from './battle/controller/battleMaterials';
 // 🆕§5.7 `S-5d` 第3段（2026-09-19）＝ルール処理8本の本体（画面の `useEffect` から回る受け皿）。
 import {makeRuleChecks, createRuleCheckMemo} from './battle/controller/ruleChecks';
-import {endPhaseAutoAdvances} from './battle/endPhaseAuto';
-import { startPhaseAutoAdvances } from './battle/startPhaseAuto';
+import {endPhaseAutoAdvances} from './battle/phase/endPhaseAuto';
+import { startPhaseAutoAdvances } from './battle/phase/startPhaseAuto';
 import {collectOnAcceTriggers} from './battle/controller/acceTriggers';
 import {collectEnergyPowerTriggers} from './battle/controller/energyPowerWatch';
 import {makeTrigCtx} from './battle/controller/execCtxDeps';
@@ -169,7 +169,7 @@ import {performKeyPiece as performKeyPieceImpl} from './battle/controller/perfor
 import {executeHandActivated as executeHandActivatedImpl, executeTrashActivated as executeTrashActivatedImpl, type OffFieldActor} from './battle/controller/offFieldActivateExec';
 import {performSigniAttack as performSigniAttackImpl} from './battle/controller/performSigniAttack';
 import {doPhaseAdvance as doPhaseAdvanceImpl} from './battle/controller/phaseAdvance';
-import type { UpkeepPay } from './battle/upkeepCost';
+import type { UpkeepPay } from './battle/cost/upkeepCost';
 import {confirmEndDiscard as confirmEndDiscardImpl} from './battle/controller/endDiscard';
 import {handleCutinPass as handleCutinPassImpl} from './battle/controller/cutinPass';
 import {cpuTurnAction as cpuTurnActionImpl} from './battle/controller/cpuTurn';
@@ -185,47 +185,47 @@ import { resolveStackStep, stackStepPatch, type StackResolveDeps} from './battle
 // 🆕§5.7 `S-5d` 第1段（2026-09-19）＝対話の解決7本（566行）の本体。
 import {makeEffectInteractionHandlers} from './battle/controller/effectInteraction';
 import {reduceBattle, type PlayerStateKey} from './battle/controller/battleController';
-import {canCardGuard, guardAlternativeClassCandidates} from './battle/guard';
+import {canCardGuard, guardAlternativeClassCandidates} from './battle/attack/guard';
 import {performRemove} from './battle/controller/performRemove';
-import {planLimitExcess, limitExcessNeedsChoice, limitExcessReason, limitRuleBeforeStack} from './battle/limitExcess';
-import { powerZeroBeforeStack } from './battle/powerZeroRule';
+import {planLimitExcess, limitExcessNeedsChoice, limitExcessReason, limitRuleBeforeStack} from './battle/rules/limitExcess';
+import { powerZeroBeforeStack } from './battle/rules/powerZeroRule';
 import {LimitExcessModal} from './battle/modals/LimitExcessModal';
 import {AcceExcessModal} from './battle/modals/AcceExcessModal';
-import {acceExcessOf} from './battle/acceExcess';
+import {acceExcessOf} from './battle/rules/acceExcess';
 import {LrigTypeClashModal} from './battle/modals/LrigTypeClashModal';
-import {lrigTypeClashOf, type AssistSide} from './battle/lrigTypeClash';
-import {normalizeCpuDeckPlan} from './battle/cpuDeckPlan';
+import {lrigTypeClashOf, type AssistSide} from './battle/attack/lrigTypeClash';
+import {normalizeCpuDeckPlan} from './battle/cpu/cpuDeckPlan';
 // 🆕§5.7 `S-5d` 第2段（2026-09-19）＝CPU の対話応答の振り分け（純関数）。
-import {decideCpuInteractionResponse} from './battle/cpuInteractionRespond';
+import {decideCpuInteractionResponse} from './battle/cpu/cpuInteractionRespond';
 import {performCpuMulligan} from './battle/controller/performMulligan';
-import {buildLrigSetupState} from './battle/lrigSetup';
+import {buildLrigSetupState} from './battle/phase/lrigSetup';
 import {resolveDeckLrigSetup, lrigRolesOfRow} from '../utils/deckLrigSetup';
-import {listAssistGrowCandidates} from './battle/assistGrow';
-import {clearEndOfAttackEffects} from './battle/attackDuration';
-import {type ResonaPaymentItem, type ResonaPaymentSelection, type ResonaSummonCandidate} from './battle/resonaSummon';
-import {pendingEffectCardNums} from './battle/pendingEffectCards';
-import {type RiseSelection} from './battle/riseSummon';
-import {attackFieldTrashCost, canPayAttackFieldTrashCost, canPayLrigAttackFieldTrashCost} from './battle/attackFieldTrashCost';
-import {collectForcedAttackZones} from './battle/signiAttackGate';
-import {collectGrantedLrigEffects} from './battle/lrigActivateGate';
-import {type ArtsPayerCtx, buildArtsPayerCtx, collectEnaAllMulti, collectEnergyExtraColors} from './battle/artsUseGate';
-import {keyPieceCostOf} from './battle/keyPieceUseGate';
-import {signiAttackBanHandDiscardCost, lrigAttackBanCost} from './battle/signiAttackBan';
-import {assistLrigAttackableSlots, lrigSlotTop, type LrigAttackSlot} from './battle/assistLrigAttack';
+import {listAssistGrowCandidates} from './battle/play/assistGrow';
+import {clearEndOfAttackEffects} from './battle/attack/attackDuration';
+import {type ResonaPaymentItem, type ResonaPaymentSelection, type ResonaSummonCandidate} from './battle/play/resonaSummon';
+import {pendingEffectCardNums} from './battle/effects/pendingEffectCards';
+import {type RiseSelection} from './battle/play/riseSummon';
+import {attackFieldTrashCost, canPayAttackFieldTrashCost, canPayLrigAttackFieldTrashCost} from './battle/cost/attackFieldTrashCost';
+import {collectForcedAttackZones} from './battle/gate/signiAttackGate';
+import {collectGrantedLrigEffects} from './battle/gate/lrigActivateGate';
+import {type ArtsPayerCtx, buildArtsPayerCtx, collectEnaAllMulti, collectEnergyExtraColors} from './battle/gate/artsUseGate';
+import {keyPieceCostOf} from './battle/gate/keyPieceUseGate';
+import {signiAttackBanHandDiscardCost, lrigAttackBanCost} from './battle/gate/signiAttackBan';
+import {assistLrigAttackableSlots, lrigSlotTop, type LrigAttackSlot} from './battle/attack/assistLrigAttack';
 // 「このターン手札から捨てた」台帳の唯一の入口（`V-101`②）。支払い地点ごとに書くと必ずどれかが落ちる。
-import {handDiscardHistoryRecord} from './battle/costs';
+import {handDiscardHistoryRecord} from './battle/cost/costs';
 import {splitLogsByVisibility} from '../engine/hiddenInfo';
-import {canShowPrivateLog} from './battle/privateLogVisibility';
-import {stackResolverId} from './battle/stackResolver';
-import {refreshNoticeOf, type RefreshNoticeKind} from './battle/refreshNotice';
+import {canShowPrivateLog} from './battle/log/privateLogVisibility';
+import {stackResolverId} from './battle/effects/stackResolver';
+import {refreshNoticeOf, type RefreshNoticeKind} from './battle/ui/refreshNotice';
 import {RefreshNoticeModal} from './battle/modals/RefreshNoticeModal';
-import {isMyResponseArtsStep} from './battle/artsStepNotice';
+import {isMyResponseArtsStep} from './battle/phase/artsStepNotice';
 import {ArtsStepNoticeModal} from './battle/modals/ArtsStepNoticeModal';
 import {migrateMergedCardNums} from '../utils/mergedCardNums';
-import {freeZoneTokenNums, withLiverArtVariants} from './battle/freeZoneTokens';
-import {applyDebugAction, debugInstanceId, type DebugActionId} from './battle/debugActions';
+import {freeZoneTokenNums, withLiverArtVariants} from './battle/ui/freeZoneTokens';
+import {applyDebugAction, debugInstanceId, type DebugActionId} from './battle/ui/debugActions';
 import {DebugActionsModal} from './battle/modals/DebugActionsModal';
-import {applyRescuePlan, rescueConsentLines, rescueBoardBusy, rescueMustWait, rescueOpText, shouldRunRescue, type RescueOp} from './battle/rescueActions';
+import {applyRescuePlan, rescueConsentLines, rescueBoardBusy, rescueMustWait, rescueOpText, shouldRunRescue, type RescueOp} from './battle/ui/rescueActions';
 import {RescueModal} from './battle/modals/RescueModal';
 
 // ─── メインコンポーネント ────────────────────────────────────────────
@@ -551,7 +551,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
     prevTurnRef.current  = turn;
   }, [bs?.turn_phase, bs?.turn_count, bs?.active_user_id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // 🆕**手札の枚数が変わったらログに出す**（2026-09-23 ユーザー要望）。判定は `battle/handCountLog.ts`。
+  // 🆕**手札の枚数が変わったらログに出す**（2026-09-23 ユーザー要望）。判定は `battle/log/handCountLog.ts`。
   // 🔴**書くのはホスト側だけ**＝`game_logs` は部屋で1本なので両者が書くと同じ行が2回出る
   //   （先行例＝下の ON_ENERGY_CHARGE ウォッチャー「二重 push を避けるため push はホスト側のみ」）。
   // ⚠**セットアップ中（マリガン）は数えない**＝配り直しの往復がそのままログに出て読めなくなる。
@@ -856,7 +856,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
     if (bs?.pending_spell?.card_num) nums.add(getCardNum(bs.pending_spell.card_num));
     if (bs?.pending_effect?.sourceCardNum) nums.add(getCardNum(bs.pending_effect.sourceCardNum));
     for (const n of pendingEffectCardNums(bs?.pending_effect)) nums.add(n);
-    // 🆕2026-12-15＝絆・コラボライバーのトークン（フリーゾーンに見せるだけ＝`battle/freeZoneTokens.ts`）の絵も載せる。
+    // 🆕2026-12-15＝絆・コラボライバーのトークン（フリーゾーンに見せるだけ＝`battle/ui/freeZoneTokens.ts`）の絵も載せる。
     if (bs) for (const s of [bs.host_state, bs.guest_state]) for (const n of freeZoneTokenNums(s, cards)) nums.add(n);
     return nums;
   }, [myDeckData, cpuDeckData, bs, cards]);
@@ -915,7 +915,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
   const battleCards = useMemo(() => withLiverArtVariants([...battleCardMap.entries()]
     .filter(([key]) => battleCardNums.has(getCardNum(key)))
     .map(([, card]) => card)), [battleCardMap, battleCardNums]);
-  // ログのカード名（色付き・タップで拡大）の照合器＝対戦のカードの名前だけから当てる（`battle/logCardLinks.ts`）。
+  // ログのカード名（色付き・タップで拡大）の照合器＝対戦のカードの名前だけから当てる（`battle/log/logCardLinks.ts`）。
   const logCardMatcher = useMemo(() => buildLogCardMatcher(battleCards), [battleCards]);
 
   // CONTINUOUS 効果マップ（ベース: カードデータのみ、静的）
@@ -1230,7 +1230,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
       bs.active_user_id === user.id, effectsMap, battleCardMap);
   }, [bs, battleCardMap, effectsMap, user.id]);
 
-  // エナコストの支払い元プール（§6.4「エナ支払い元の一本化」＝`screens/battle/energyPaySource.ts`）。
+  // エナコストの支払い元プール（§6.4「エナ支払い元の一本化」＝`screens/battle/cost/energyPaySource.ts`）。
   // 先頭 my.energy.length 件はエナゾーンそのもの＝既存の costIndices（エナ index）がそのまま通る。
   // 追加元（`UNDER_CARD_AS_ENERGY_COST`＝シグニの下）が無ければ my.energy と完全に等価。
   const energyPayCtx = useMemo(() => ({
@@ -2241,7 +2241,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
     if (rewindReq.by === user.id) void writeRewindRequest(null);
   }, [rewindReq?.status, rewindReq?.by, rewindReq?.at]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // ══════════ 「救済操作」（2026-12-30 ユーザー要望・中身は `battle/rescueActions.ts`） ══════════
+  // ══════════ 「救済操作」（2026-12-30 ユーザー要望・中身は `battle/ui/rescueActions.ts`） ══════════
   // 🔑**相手の同意が要る**（ユーザー決定）＝申請は「手を戻す」と同じ共有スロット（`rewind_request`）に載せる＝同時に2つ走らない。
   //   申請（PENDING）→ 相手が同意（ACCEPTED）→ **申請した本人の画面が**実行して申請を消す（ログの視点が申請者のまま書ける）。CPU 対戦は同意なし。
   //   🔑**上から順番に1件ずつ書き込む**（ユーザー決定）＝残りは申請の `rescue` に持つ＝読み込み直しても続きから進む。
@@ -2486,7 +2486,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
     bs, cardMap: battleCardMap, effectsMap, baseEffectsMap, cards: battleCards, userId: user.id, isHost, effectivePowers,
     trigCtx: mkTrigCtx, collectBoardDiff: collectBoardDiffTriggers, io: screenIo,
   });
-  /** 🆕2026-12-20＝**自分が始める行動**（召喚・アーツ・スペル・【起】…）用＝書く盤面に「メインフェイズに行動した」印を付ける（`battle/mainPhaseAct.ts`）。 */
+  /** 🆕2026-12-20＝**自分が始める行動**（召喚・アーツ・スペル・【起】…）用＝書く盤面に「メインフェイズに行動した」印を付ける（`battle/phase/mainPhaseAct.ts`）。 */
   const actIo: BattleIo = { ...screenIo, commit: patch => persist.commit(markMainPhaseAct(patch, bs, user.id)) };
   const actCtx = (): PerformCtx => ({ ...performCtx(), io: actIo });
 
@@ -3209,7 +3209,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
     }, encore, encoreKeyId);
 
   // フェイズ別・手札カードアクションを返す
-  // カードを押したときの操作一覧（手札・トラッシュ・エナ・ルリグデッキ）＝本体は `battle/cardActions.ts`（純関数）。
+  // カードを押したときの操作一覧（手札・トラッシュ・エナ・ルリグデッキ）＝本体は `battle/ui/cardActions.ts`（純関数）。
   const cardActionCtx: CardActionCtx = {
     loading, isMyTurn, bs, my, op, battleCards, battleCardMap, effectsMap, baseEffectsMap, effectivePowers,
     myArtsPayerCtx, myEnergyPayPool, lrigClass, currentLrigLevel, fieldSigniTotal, lrigLimit,
@@ -4273,7 +4273,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
     setLoading(true);
     closeSigniOnPlayCost();
     try {
-      // 支払いの計算（払った後の盤面・ログ・捨てた札・相手の盤面）＝`battle/onPlayCostPayment.ts`（純関数）。
+      // 支払いの計算（払った後の盤面・ログ・捨てた札・相手の盤面）＝`battle/cost/onPlayCostPayment.ts`（純関数）。
       const pay = payOnPlayCost({
         cardNum, costEffect, placedState, placedZone, my, myEnergyPayPool, energyPayCtx, op, battleCardMap, effectivePowers,
         sel: {
@@ -4375,7 +4375,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
   };
 
   // シグニゾーンのカードアクション（エナチャージ / 起動 / アタック）
-  // 場のシグニ・ルリグ・キー・アシストの操作一覧＝本体は `battle/cardActions.ts`（純関数）。
+  // 場のシグニ・ルリグ・キー・アシストの操作一覧＝本体は `battle/ui/cardActions.ts`（純関数）。
   const fieldActionCtx: FieldActionCtx = { loading, isMyTurn, bs, my, op, battleCardMap, effectsMap, effectivePowers, myEnergyPayPool, contBlocked, dynamicKeywords, grantedMyLrigEffects, isActionBlocked, lrigAttackCostInfo, getAssistGrowCandidates };
   const fieldActionHandlers: FieldActionHandlers = { handleEnergyChargeFromSigni, handleFlipAttack, handleLrigAttack, handleSigniAttack, handleSigniSideAttack, openCheerAttackTarget: () => setCheerAttackPicking(true), openAssistActivated, openAssistGrow, openGuardBarrierAct, openKeyActivated, openLrigGranted, openSigniActivated };
   const getMySigniZoneActions = (rawZoneIdx: number): CardAction[] => signiZoneActions(fieldActionCtx, fieldActionHandlers, rawZoneIdx);

@@ -1,4 +1,4 @@
-import { openSigniZones } from '../screens/battle/signiZoneBlock';
+import { openSigniZones } from '../screens/battle/gate/signiZoneBlock';
 import { clearSigniMarks } from './signiZoneMove';
 import { hasRiseIcon } from '../utils/riseIcon';
 import type { CardData, PlayerState } from '../types';
@@ -7,7 +7,7 @@ import { cloneAcceSlots } from '../utils/acce';
 import { cardOf, getRiseRequirement, matchesRiseFilter, riseFieldTotal, type RiseRequirement } from './execUtils';
 import {
   canPayRiseMaterials, riseFieldOptions, riseMaterialOptions, validateRiseField, type RiseFieldItem,
-} from '../screens/battle/riseSummon';
+} from '../screens/battle/play/riseSummon';
 
 /**
  * 🆕2026-12-05 §5.3 `O-584`＝**効果で【ライズ】のシグニを場に出すときの置き方**（公式FAQ `WX15-005`＝効果で出すときもライズの条件は無視できない）。

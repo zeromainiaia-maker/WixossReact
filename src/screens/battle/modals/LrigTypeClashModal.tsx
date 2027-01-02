@@ -1,7 +1,7 @@
 // 🆕2026-12-26（§5.3 `O-618`・公式FAQ `WX24-P2-043`）＝同じルリグタイプのアシストルリグが2体並んだとき、ルリグトラッシュに置く1体を持ち主が選ぶ（ルール処理＝キャンセルは無い）。
 import { createPortal } from 'react-dom';
 import { C } from '../../../components/BoardComponents';
-import type { AssistSide, LrigTypeClash } from '../lrigTypeClash';
+import type { AssistSide, LrigTypeClash } from '../attack/lrigTypeClash';
 import { CardThumb } from './CardThumb';
 import { ModalTitle } from './ModalParts';
 import type { BattleModalCtx } from './types';

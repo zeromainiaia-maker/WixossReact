@@ -1,8 +1,8 @@
 import type { CardData, PlayerState } from '../../../types';
 import { cardOf } from '../../../engine/effectExecutor';
-import { zoneName, zoneOrder } from '../zoneChoiceLayout';
+import { zoneName, zoneOrder } from '../ui/zoneChoiceLayout';
 import { C } from '../../../components/BoardComponents';
-import { PICK_TINT, pickBorder } from '../pickStyle';
+import { PICK_TINT, pickBorder } from '../ui/pickStyle';
 
 /**
  * 🆕2026-09-29（バグ報告 08499934）＝コスト「対戦相手の場にある【ウィルス】N つを取り除く」で**どのゾーンから取り除くか**を選ぶ欄。

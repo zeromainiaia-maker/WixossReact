@@ -21,7 +21,7 @@ export const getGridImgUrl = (imgUrl: string, displayWidth = 104, landscape = fa
 /**
  * 🆕2026-12-19（ユーザー要望）＝画像が横長（7:5）のカード。画像の並びではこのカードだけ2枠分（`gridColumn: 'span 2'`）の幅で全体を出す。
  * 🔑Type では決められない（キー・ピースのほか、トークン135枚・アーツ47枚も横長）＝**画像を実測した一覧**
- *   （`src/data/landscapeCards.json`＝`node scripts/genLandscapeCards.mjs` が作る・画像ファイル名で引く）。
+ *   （`src/data/landscapeCards.json`＝`node scripts/cards/genLandscapeCards.mjs` が作る・画像ファイル名で引く）。
  *   見ているのは**表示している画像**（`ImgURL` のファイル名）＝デッキで絵柄を変えていればその絵柄。
  */
 const LANDSCAPE_IMAGES: ReadonlySet<string> = new Set(landscapeCards as string[]);

@@ -1,6 +1,6 @@
 import type { BattleStateRow } from '../../../types';
 import type { BattlePersist } from './persist';
-import { splitLogActor, toWriterPerspective } from '../logPerspective';
+import { splitLogActor, toWriterPerspective } from '../log/logPerspective';
 
 /**
  * 🆕**実行関数の I/O 口**（§5.7 `S-5c` 第2段・2026-09-18）。

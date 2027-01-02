@@ -3,10 +3,10 @@ import type { Dispatch, SetStateAction } from 'react';
 import { createPortal } from 'react-dom';
 import { C } from '../../../components/BoardComponents';
 import type { BattleModalCtx } from './types';
-import { effectWaitingLine } from '../effectSourceInfo';
+import { effectWaitingLine } from '../ui/effectSourceInfo';
 import { PEEK_UI_ATTR } from '../ChoicePeek';
 import { CardThumb } from './CardThumb';
-import { CARD_SIZE } from '../cardSizes';
+import { CARD_SIZE } from '../ui/cardSizes';
 
 interface SystemOverlaysProps {
   ctx: BattleModalCtx;

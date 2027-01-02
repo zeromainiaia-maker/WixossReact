@@ -6,7 +6,7 @@
 import { createContext, useContext } from 'react';
 import type { CardData } from '../types';
 import { getCardNum } from '../engine/effectExecutor';
-import type { AbilityMark } from '../screens/battle/fieldMarks';
+import type { AbilityMark } from '../screens/battle/ui/fieldMarks';
 
 /** 場以外のカードに掛かっている効果の印（個体番号 → 印）＝選択画面・支払い画面のカード画像（`CardThumb`）が読む。 */
 export const OffFieldMarksContext = createContext<Record<string, AbilityMark> | null>(null);

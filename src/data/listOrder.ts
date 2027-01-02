@@ -1,7 +1,7 @@
 /**
  * カード一覧の並び順（`public/data/CardDatas/listOrder.txt`・2026-12-03 ユーザー要望＝手で並べ替える）。
  * 🔑読み方＝**行頭のカード番号を上から順に読むだけ**（`== パック ==` と `#` の行は読み飛ばす）。
- *   作り直し・新しいカードの追記は `node scripts/genListOrder.mjs`（同じ読み方）。
+ *   作り直し・新しいカードの追記は `node scripts/cards/genListOrder.mjs`（同じ読み方）。
  * ⚠表示順だけ＝CSV・index.json（データの並びの正本）は変えない。ファイルに無いカードは最後に元の順で出る。
  */
 import type { CardData } from '../types';

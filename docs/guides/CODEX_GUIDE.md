@@ -108,7 +108,7 @@ npm run census:timing          # timing 系なら
 ### 3-2. ベースライン数値を取る（指示書に必ず書く）
 ```bash
 npm run gates                  # golden / census / smoke / fuzz / lint
-node scripts/groupSimilar.mjs --all   # 同型★
+node scripts/effects/groupSimilar.mjs --all   # 同型★
 ```
 
 ### 3-3. **Codex が前回言った「ブロック理由」を機械検証する**
@@ -263,7 +263,7 @@ node scripts/groupSimilar.mjs --all   # 同型★
 |---|---|---|
 | 9 | **JSON 手パッチは parser 同修正か MANUAL 化とセット**。`effects_*.json` はミニファイ1行＝`JSON.stringify(j)` で書き戻す | 片方だけだと held 計器が増える。pretty-print は巨大 diff になる |
 | 10 | **`MANUAL`/`PARTIAL` を含むカードは `build:effects` が curated を温存し heldReview に載らない**（`PRESERVE_STATUSES`）と明記する | 続き209＝`WXEX1-03` が該当し、直接 JSON パッチが必要だった |
-| 10′ | **「PRESERVE 対象だから `manualEffects.ts` へ写す」を機械的にやらない**＝写す前に `npx tsx scripts/censusManualDrift.ts` の「削除候補」を見る。**影武者コピーになるとその効果だけ以後の parser 改善が永久に届かない** | 続き610＝実際に作ってしまい検証で差し戻した（対照＝parser が出せない本体を持つなら manual が正しい） |
+| 10′ | **「PRESERVE 対象だから `manualEffects.ts` へ写す」を機械的にやらない**＝写す前に `npx tsx scripts/census/censusManualDrift.ts` の「削除候補」を見る。**影武者コピーになるとその効果だけ以後の parser 改善が永久に届かない** | 続き610＝実際に作ってしまい検証で差し戻した（対照＝parser が出せない本体を持つなら manual が正しい） |
 | 16 | **`manualEffects.ts` の override は同じ `effectId` を完全置換する**＝元 JSON のトップレベルフィールドをすべて明示し、`npm run check:manual-fields` で脱落0を確認する | 続き293＝真の再発条件は完全置換で `cost`/`condition`/`timing`/`appearanceCondition` を書き落とすこと |
 | 17 | **カード種別ごとにコスト・使用条件の評価経路を実コードで確認してから「実害解消」と書く** | スペル/アーツ/ピースのエナは CSV `Cost` 列、effect の `cost.energy` は【起】能力系が読む＝**経路が別**。`evalUseCondition` ／ `parseGrowCost` の grep で確認する |
 | 18 | **効果データの値の誤りは JSON を `effectId` アンカーで外科パッチする**。共有関数（`mergeManualEffects` 等）にカード固有テーブルを埋めるのは §5-13 と同型の隠しパッチで禁止 | 共有経路への後付けは検査ゲートを迂回し `parseStatus` の分類を歪め、JSON を訂正しても永久に上書きする隠れ状態になる |
@@ -290,7 +290,7 @@ node scripts/groupSimilar.mjs --all   # 同型★
 
 **「やらなかったことの申告」を最重要と明記する。** これを書くと質が上がる。
 
-> ⚠ **held/parserWorklist の申告値は「報告直前に `npm run build:effects` → `node scripts/heldReview.mjs` を再実行した実測値」であることを義務付ける**。続き252 で Codex は stale な held ファイルの読み値（74）を申告し、実測は 86 だった（parser 未修正の JSON 直パッチ21件ぶんのドリフトが不可視化）。
+> ⚠ **held/parserWorklist の申告値は「報告直前に `npm run build:effects` → `node scripts/effects/heldReview.mjs` を再実行した実測値」であることを義務付ける**。続き252 で Codex は stale な held ファイルの読み値（74）を申告し、実測は 86 だった（parser 未修正の JSON 直パッチ21件ぶんのドリフトが不可視化）。
 
 1. 触ったファイルと各1行の理由
 2. **調査結果**（今回の機構が成立する前提を満たすか。効果ごとに）
@@ -313,7 +313,7 @@ git log --oneline -3
 
 # 1. ゲート独立実行
 npm run gates
-node scripts/groupSimilar.mjs --all        # 同型★0
+node scripts/effects/groupSimilar.mjs --all        # 同型★0
 
 # 2. JSON 変更範囲の機械 diff（申告と一致するか）
 #    ※ HEAD ではなくベースラインコミットと比較する
@@ -344,10 +344,10 @@ Codex 製シナリオは**4バッチ連続で初回 FAIL**しているので、�
 ```bash
 # ① 反転：live JSON から今回のフラグだけを外す（tmp_*.mjs でバックアップを取ってから）
 # ② 赤くなることを確認
-node scripts/verifyBattleDrive.mjs <シナリオID>
+node scripts/browser/verifyBattleDrive.mjs <シナリオID>
 # ③ 戻す
 # ④ 🔴必ず SKIP_BUILD=0 を付けて再実行する
-SKIP_BUILD=0 node scripts/verifyBattleDrive.mjs <シナリオID>
+SKIP_BUILD=0 node scripts/browser/verifyBattleDrive.mjs <シナリオID>
 ```
 
 🔴**④を省くと「戻したのに赤いまま」になる**（2026-08-25 続き648 で実測＝2回連続で偽の赤）。

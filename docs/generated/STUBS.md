@@ -1,7 +1,7 @@
 # STUB 一覧
 
 effects JSON 内の `{ type: 'STUB', id: '...' }` ノードの全一覧と実装状況。
-**このファイルは `node scripts/genStubsMd.mjs` で再生成する**（手で編集しても次回再生成で消える）。
+**このファイルは `node scripts/effects/genStubsMd.mjs` で再生成する**（手で編集しても次回再生成で消える）。
 
 > **STUB とは:** カードテキストを DSL に落とし込む際、汎用アクションでは表現しきれない固有ロジックを
 > 名前付きハンドラ（`src/engine/execStub.ts` → `execStubPart1〜3.ts`）に逃がす仕組み。

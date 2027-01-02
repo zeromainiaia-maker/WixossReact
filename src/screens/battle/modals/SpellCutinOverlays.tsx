@@ -1,10 +1,10 @@
 // スペル発動待機中（発動側）オーバーレイ。BattleScreen.tsx から Stage 1 で抽出。
-import { isSpellTargetDeclaration } from '../declaredModes';
+import { isSpellTargetDeclaration } from '../ui/declaredModes';
 import { createPortal } from 'react-dom';
 import { C } from '../../../components/BoardComponents';
 import type { BattleModalCtx } from './types';
 import { CardThumb } from './CardThumb';
-import { CARD_SIZE } from '../cardSizes';
+import { CARD_SIZE } from '../ui/cardSizes';
 
 interface SpellCutinOverlaysProps {
   ctx: BattleModalCtx;

@@ -1,7 +1,7 @@
 ===== 原文エコー・センサス（§5.3 O-356・逆翻訳が原文を切り出してそのまま返す箇所） =====
-生成: npm run census:srcecho   1 id の内訳: node scripts/censusSrcEcho.mjs --id <STUB_ID>
+生成: npm run census:srcecho   1 id の内訳: node scripts/census/censusSrcEcho.mjs --id <STUB_ID>
 
-走査対象: scripts/decompileEffects.ts
+走査対象: scripts/effects/decompileEffects.ts
   🔴A ECHO  （原文が戻り値に乗る＝本命の worklist）: 0行 / 0id / live 0ノード / 0カード
     うち原文を返してよいと登録済み（ALLOWED）     : 10行 / 2id
   B READ/GUARD（原文を読むが戻り値には乗らない）  : 11行
@@ -16,14 +16,14 @@
 ── A群（live 出現の多い順）──
 
 ── B群（原文を読むが戻り値には乗らない＝照合は生きている）──
-  scripts/decompileEffects.ts:128  [(非STUB＝汎用ヘルパー)]  const scope = currentEffectText || currentCardText;
-  scripts/decompileEffects.ts:129  [(非STUB＝汎用ヘルパー)]  for (const sent of scope.split(/[。\n]/)) {
-  scripts/decompileEffects.ts:2469  [SEARCH]  if (a.maxCount?.$ref === 'last_processed_count' && /捨てたカード[１1]枚につき/.test(currentCardText)) {
-  scripts/decompileEffects.ts:4211  [GRANT_QUOTED_AUTO_ABILITY]  if (gm && /【(?:自|常|起|出)/.test(gm[3])) {
-  scripts/decompileEffects.ts:4219  [GRANT_QUOTED_AUTO_ABILITY]  if (gm2 && /【(?:自|常|起|出)/.test(gm2[2])) {
-  scripts/decompileEffects.ts:5817  [GRANT_QUOTED_ACTIVATE_ABILITY]  ?? currentCardText.match(/[^。：]*?は「[\s\S]+?」を得る(?:。（[^）]*）)?/);
-  scripts/decompileEffects.ts:7060  [SELF_PLACE_COIN_COST]  const noun = /このルリグが[^。]{0,100}ライフ(?:クロス)?/.test(currentEffectText) ? 'ルリグ' : 'シグニ';
-  scripts/decompileEffects.ts:7061  [SELF_PLACE_COIN_COST]  s = `この${noun}が対戦相手のライフクロス1枚をクラッシュしたとき`;
-  scripts/decompileEffects.ts:7560  [SELF_PLACE_COIN_COST]  const noun = (typeof milled?.level === 'number' ? `レベル${milled.level}の` : '')
-  scripts/decompileEffects.ts:7563  [SELF_PLACE_COIN_COST]  ? `${source}${who}デッキから${noun}${mc}枚がトラッシュに置かれたとき（1枚ごとに）`
-  scripts/decompileEffects.ts:7564  [SELF_PLACE_COIN_COST]  : `${source}${who}デッキから${noun}が${mc}枚以上トラッシュに置かれたとき`;
+  scripts/effects/decompileEffects.ts:128  [(非STUB＝汎用ヘルパー)]  const scope = currentEffectText || currentCardText;
+  scripts/effects/decompileEffects.ts:129  [(非STUB＝汎用ヘルパー)]  for (const sent of scope.split(/[。\n]/)) {
+  scripts/effects/decompileEffects.ts:2469  [SEARCH]  if (a.maxCount?.$ref === 'last_processed_count' && /捨てたカード[１1]枚につき/.test(currentCardText)) {
+  scripts/effects/decompileEffects.ts:4211  [GRANT_QUOTED_AUTO_ABILITY]  if (gm && /【(?:自|常|起|出)/.test(gm[3])) {
+  scripts/effects/decompileEffects.ts:4219  [GRANT_QUOTED_AUTO_ABILITY]  if (gm2 && /【(?:自|常|起|出)/.test(gm2[2])) {
+  scripts/effects/decompileEffects.ts:5817  [GRANT_QUOTED_ACTIVATE_ABILITY]  ?? currentCardText.match(/[^。：]*?は「[\s\S]+?」を得る(?:。（[^）]*）)?/);
+  scripts/effects/decompileEffects.ts:7060  [SELF_PLACE_COIN_COST]  const noun = /このルリグが[^。]{0,100}ライフ(?:クロス)?/.test(currentEffectText) ? 'ルリグ' : 'シグニ';
+  scripts/effects/decompileEffects.ts:7061  [SELF_PLACE_COIN_COST]  s = `この${noun}が対戦相手のライフクロス1枚をクラッシュしたとき`;
+  scripts/effects/decompileEffects.ts:7560  [SELF_PLACE_COIN_COST]  const noun = (typeof milled?.level === 'number' ? `レベル${milled.level}の` : '')
+  scripts/effects/decompileEffects.ts:7563  [SELF_PLACE_COIN_COST]  ? `${source}${who}デッキから${noun}${mc}枚がトラッシュに置かれたとき（1枚ごとに）`
+  scripts/effects/decompileEffects.ts:7564  [SELF_PLACE_COIN_COST]  : `${source}${who}デッキから${noun}が${mc}枚以上トラッシュに置かれたとき`;

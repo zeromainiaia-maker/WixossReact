@@ -1,16 +1,16 @@
 import { createPortal } from 'react-dom';
 import { C } from '../../../components/BoardComponents';
 import { getCardNum, cardOf } from '../../../engine/effectExecutor';
-import type { ResonaPaymentItem, ResonaSummonCandidate } from '../resonaSummon';
-import { resonaCombinedOptions, resonaFieldCardAt, resonaPaymentOptions, validateResonaSelection } from '../resonaSummon';
+import type { ResonaPaymentItem, ResonaSummonCandidate } from '../play/resonaSummon';
+import { resonaCombinedOptions, resonaFieldCardAt, resonaPaymentOptions, validateResonaSelection } from '../play/resonaSummon';
 import { signiLimitCost } from '../../../engine/signiLimitCost';
-import { paidFieldLevels } from '../cpuSummon';
-import { summonZoneBlock, summonZoneBlockLabel } from '../summonZoneGate';
-import { zoneName } from '../zoneChoiceLayout';
+import { paidFieldLevels } from '../cpu/cpuSummon';
+import { summonZoneBlock, summonZoneBlockLabel } from '../gate/summonZoneGate';
+import { zoneName } from '../ui/zoneChoiceLayout';
 import type { BattleModalCtx } from './types';
 import { ZoneTileRow } from './ZoneTile';
-import { PICK_TINT, pickBorder } from '../pickStyle';
-import { backdropCancel } from '../modalBackdrop';
+import { PICK_TINT, pickBorder } from '../ui/pickStyle';
+import { backdropCancel } from '../ui/modalBackdrop';
 import { CancelButton, MODAL_BUTTONS, ModalTitle } from './ModalParts';
 
 interface Props {

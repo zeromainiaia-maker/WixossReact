@@ -1,6 +1,6 @@
 import { isColorlessPayBanned, isEnergyPayBlocked, payableEnergy } from './energyPayLimit';
 import { probeCondition } from './routeProbe';
-import { isSigniZoneErased, openSigniZones, resolveSigniZonePlacement } from '../screens/battle/signiZoneBlock';
+import { isSigniZoneErased, openSigniZones, resolveSigniZonePlacement } from '../screens/battle/gate/signiZoneBlock';
 import { askQueuedAdditionalCost } from './effectUseGate';
 import { isSelfTrashBanned, movedRefCardMap } from './zoneColors';
 import { clearSigniMarks } from './signiZoneMove';
@@ -11,7 +11,7 @@ import { centerLrigAbilitiesLost, grantSurvives, keywordGrantAt, keywordSurvives
 import { selfRestrictBlocksPlacement } from './deployLimit';
 import { hasPrintedMultiEna } from './enaMulti';
 import { cardHasAbilityIcon, filterIconGated, gainedStubsOf, gainsEnergyToDeckBottom, isCrossZone, isEffectDamagePreventedByOpp, keySlotCardNums } from './effectEngine';
-import { allZoneBurstGrantMatches } from '../screens/battle/allZoneBurst';
+import { allZoneBurstGrantMatches } from '../screens/battle/attack/allZoneBurst';
 import type { AbilitySource, BanishDestination, PlayerState, CardData, PendingInteractionDef, TargetScope, TurnPhase } from '../types';
 import { grantedEffectsOf } from './grantedStore';
 import { cardClassMatches, signiClassesOf } from './cardClasses';
@@ -34,11 +34,11 @@ import type {
   SelectionConstraint,
   BeatSigniCost,
 } from '../types/effects';
-import { lrigDownCandidates, payLrigDownCost } from '../screens/battle/lrigDownCost';
-import { computeEffectiveLrigLimit } from '../screens/battle/lrigLimit';
-import { matchesTrashArtsFromLrigDeckCost } from '../screens/battle/artsTrashCost';
-import { fieldTrashGroupsAffordable } from '../screens/battle/fieldLimit';
-import { underAnySigniCostCandidates } from '../screens/battle/underAnySigniCost';
+import { lrigDownCandidates, payLrigDownCost } from '../screens/battle/cost/lrigDownCost';
+import { computeEffectiveLrigLimit } from '../screens/battle/rules/lrigLimit';
+import { matchesTrashArtsFromLrigDeckCost } from '../screens/battle/cost/artsTrashCost';
+import { fieldTrashGroupsAffordable } from '../screens/battle/gate/fieldLimit';
+import { underAnySigniCostCandidates } from '../screens/battle/cost/underAnySigniCost';
 import { clearLeftFieldMarks } from './leftFieldMarks';
 import { acceCardsAt, charmsOnField, cloneAcceSlots, leavingCharmHits, facedownCardCount, hasAcceAt, signiZoneCards } from '../utils/acce';
 import { countEnergyPlacedThisTurn } from './energyPlacement';
@@ -2940,7 +2940,7 @@ export function isOwnTrashMoveLocked(owner: Owner, ctx: ExecCtx): boolean {
  * ⇒ 宣言の置き場所を問わず、そのカードの効果 JSON を**深さ優先で全走査**して有無だけを見る。
  *
  * 🔑**向きは「あなたの」＝自分のコスト／効果だけ**（`owner==='self'` の経路にだけ掛ける）。
- * ⚠**UI 側のコスト支払い（`screens/battle/artsTrashCost.ts`）はまだこの述語を通していない**＝
+ * ⚠**UI 側のコスト支払い（`screens/battle/cost/artsTrashCost.ts`）はまだこの述語を通していない**＝
  *   engine の経路（任意コスト・除外・アーツ徴収）だけを塞いである。
  */
 export function isImmovableArtsFromLrigDeck(

@@ -2,7 +2,7 @@
 //   「２回目のリフレッシュが起きました。エンドフェイズに移行します」）＋OK。判定は `refreshNotice.ts`。
 import { createPortal } from 'react-dom';
 import { C } from '../../../components/BoardComponents';
-import { REFRESH_NOTICE_TEXT, type RefreshNoticeKind } from '../refreshNotice';
+import { REFRESH_NOTICE_TEXT, type RefreshNoticeKind } from '../ui/refreshNotice';
 
 export function RefreshNoticeModal(p: { kind: RefreshNoticeKind | null; onClose: () => void }) {
   if (!p.kind) return null;

@@ -1,22 +1,22 @@
 // アシストルリグ グロウモーダル（フェーズ1: カード選択 → フェーズ2: エナコスト選択）。BattleScreen.tsx から Stage 1 で抽出。
-import { payerAffordFields } from '../artsUseGate';
+import { payerAffordFields } from '../gate/artsUseGate';
 import { createPortal } from 'react-dom';
 import { useState } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 import type { CardData } from '../../../types';
 import { collectGrowCostReductions } from '../../../engine/effectEngine';
 import { C } from '../../../components/BoardComponents';
-import { applyGrowCostReduction, canAffordEnergyCostWithSubstitutes, isEnergyPaymentSelectionValid, parseGrowCost, isMultiEna, removeNColorFromCost } from '../costs';
+import { applyGrowCostReduction, canAffordEnergyCostWithSubstitutes, isEnergyPaymentSelectionValid, parseGrowCost, isMultiEna, removeNColorFromCost } from '../cost/costs';
 import { CostCardPicker } from './CostCardPicker';
-import { assistGrowUnderLrigSubAvailable, assistGrowUnderLrigSubCandidates } from '../assistGrow';
-import { energyPoolCardNums, energyPayEntryLabel } from '../energyPaySource';
+import { assistGrowUnderLrigSubAvailable, assistGrowUnderLrigSubCandidates } from '../play/assistGrow';
+import { energyPoolCardNums, energyPayEntryLabel } from '../cost/energyPaySource';
 import type { BattleModalCtx } from './types';
 import { CardThumb } from './CardThumb';
-import { PICK_TINT, confirmColor, pickCardStyle } from '../pickStyle';
+import { PICK_TINT, confirmColor, pickCardStyle } from '../ui/pickStyle';
 import { PickMark } from './PickMark';
-import { backdropCancel } from '../modalBackdrop';
+import { backdropCancel } from '../ui/modalBackdrop';
 import { CancelButton, MODAL_BUTTONS, MODAL_CONFIRM, ModalCardHead, ModalTitle } from './ModalParts';
-import { CARD_SIZE } from '../cardSizes';
+import { CARD_SIZE } from '../ui/cardSizes';
 
 interface AssistGrowModalProps {
   ctx: BattleModalCtx;

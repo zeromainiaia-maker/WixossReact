@@ -1,5 +1,5 @@
 ===== STUB ラベル忠実性センサス（`[STUB:…]` のラベルが原文を説明しているか） =====
-生成: npm run census:stublabel   標本: node scripts/censusStubLabel.mjs --show 20 [--group A|B]
+生成: npm run census:stublabel   標本: node scripts/census/censusStubLabel.mjs --show 20 [--group A|B]
 
 逆翻訳シートの [STUB:…] 総数: 249
 🔴A群 ラベルの語彙・数値が原文に無い       : 1 箇所
