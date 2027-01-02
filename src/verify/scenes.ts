@@ -20,6 +20,14 @@ const crash = (o: Record<string, unknown>) => [{ kind: 'mill', count: 5, optiona
 
 const leaveAuto: Scene['set'] = (h, g, k) => { h.hand = []; h.energy = []; h.actions_done = []; h.field.signi = [null, [k.id('WX08-078')], null]; g.field.signi = [null, signi(k), null]; };
 
+const SPELL_TAP = /^my-hand-card-0|^発動|^spellcost-energy|^①|^②|^pick|^決定/;
+const cutinBoard = (h: PlayerState, g: PlayerState, k: SceneKit, spell: string) => {
+  duel(h, g, k); h.hand = [k.id(spell)]; h.actions_done = [];
+  const ena = (color: string, n: number) => signi(k, c => c.Color === color, n);
+  h.energy = ena(spell === 'WX15-067' ? '黒' : '青', 2); g.energy = [...ena('白', 2), ...ena('青', 2), ...ena('赤', 2)];
+  g.lrig_deck = ['WD13-010', 'SP26-002', 'WD21-007'].map(k.id);
+};
+
 export const SCENES: Record<string, Scene> = {
   'アタックの《無》': { window: 'AttackEnergyCostModal', phase: 'ATTACK_SIGNI', set: (h, g, k) => { open(h, g, k); h.signi_attack_bans_this_turn = ban({ unlessPayColorless: 2 }); } },
   'アタックの《無》（ルリグ）': { window: 'AttackEnergyCostModal', phase: 'ATTACK_LRIG', set: (h, g, k) => { open(h, g, k); h.signi_attack_bans_this_turn = ban({ appliesTo: 'LRIG', unlessPayColorless: 2, cardNums: [h.field.lrig.at(-1)] }); } },
@@ -59,4 +67,7 @@ export const SCENES: Record<string, Scene> = {
     r.effect_stack = { turnPlayerId: r.host_id, pendingTurn: [], pendingOpp: [], orderTurnDone: true, orderOppDone: true, queue: [{ id: 'scene', playerId: r.host_id, cardNum: src, effectId: 'SCENE-E1', label: '検査',
       effect: { effectId: 'SCENE-E1', effectType: 'AUTO', duration: 'INSTANT', mandatory: true, action: { type: 'SEQUENCE', steps: [{ type: 'LIFE_CRASH', owner: 'opponent', count: 1, triggerBurst: true },
         { type: 'BANISH', target: { type: 'SIGNI', owner: 'opponent', count: 1, filter: { cardType: 'シグニ' } } }] } } }] } as never; } },
+  // 2027-01-03＝相手のスペルで宣言したモード・対象・効果の文面が、カットインの窓に出る（応じる側は使えるアーツを3枚持つ）
+  'スペルカットイン（モード）': { window: 'CutinModal', phase: 'MAIN', tap: SPELL_TAP, set: (h, g, k) => { cutinBoard(h, g, k, 'WX06-031'); } },
+  'スペルカットイン（モードと対象）': { window: 'CutinModal', phase: 'MAIN', tap: SPELL_TAP, set: (h, g, k) => { cutinBoard(h, g, k, 'WX15-067'); } },
 };

@@ -216,7 +216,8 @@ import { deployCountCap, deployLimitBlockReason } from '../src/engine/deployLimi
 // 🆕第283バッチ（2026-09-12・§5.3 `O-312`/`O-313`/`O-314`/`O-317`）の消費地点を直接叩く。
 import { riseDestZonesForEffect } from '../src/engine/riseEffectPlace';
 import { handleCutinPass as handleCutinPassForSpell } from '../src/screens/battle/controller/cutinPass';
-import { declareModeChoice, declaredModesValid } from '../src/screens/battle/declaredModes';
+import { declareModeChoice, declaredModesValid, modeChooseOf } from '../src/screens/battle/declaredModes';
+import { spellCutinInfo } from '../src/screens/battle/spellCutinInfo';
 import { declareQueuedSpellModes, virusJustCount } from '../src/engine/execUtils';
 import { signiZoneNonSigniCards, stripSigniZoneNonSigniCards, pluckSigniZoneNonSigniCard } from '../src/engine/execUtils';
 import { collectEffectSpellUseTriggers } from '../src/engine/triggerCollect';
@@ -118951,6 +118952,39 @@ asyncTest('2027-01-02 ログ：開発用の語を出さない・付与する相�
   const shown = sen.logs.filter(l => l.endsWith('を公開'));
   eq(new Set(shown).size, shown.length, '🔴同じ札の公開を2回書いた');
 });
+
+// 2027-01-03（ユーザー報告）＝カットインの窓に、宣言したモード・対象・効果の文面が出る。
+test('スペルカットインの窓＝宣言したモード・対象・効果文（WX06-031・全スペル）', () => withSavedCursor(() => {
+  const cm = cardMap as Map<string, CardData>;
+  const viewer = { ...mkState({}), trash: [SIGNI] } as PlayerState;
+  const info = (spell: Partial<PendingSpell>, caster: Partial<PlayerState> = {}) => spellCutinInfo({
+    spell: { caster_id: 'G', card_num: 'WX06-031', ...spell }, caster: { ...mkState({}), ...caster } as PlayerState, viewer, cardMap: cm, effectsMap });
+  const a = info({ declared_modes: ['c1'] });
+  eq(a.modes.length, 1, '🔴宣言したモードが出ない');
+  ok(a.modes[0].text.startsWith('②'), `🔴宣言した②の原文が出ない got=${a.modes[0].text}`);
+  ok(a.effectText.includes('①') && a.effectText.includes('②'), '🔴効果の文面が出ない');
+  // 使用者の state に載ったモード（効果・使用コストで決まる形）も出す
+  eq(info({}, { declared_modes: ['c0'] }).modes.length, 1, '🔴使用者の state のモードを読まない');
+  const t = info({ declared_modes: ['c1'] }, { declared_mode_targets: { 0: [SIGNI] }, declared_spell_targets: [{ sig: '', picks: [SIGNI] }] });
+  ok(t.modes[0].targets[0]?.startsWith('あなたの《'), '🔴モードの対象が出ない');
+  eq(t.targets.length, 1, '🔴宣言した対象が出ない');
+  // ピースの窓は、使用者に残った宣言を読まない
+  eq(info({ kind: 'piece' }, { declared_modes: ['c0'] }).modes.length, 0, 'ピースにモードは無い');
+  // 全カード：モードを選ぶスペルの全部の肢で、中身のある文が出る（「選択肢N」のまま残らない）
+  const bad: string[] = [];
+  let n = 0;
+  for (const [num, effs] of effectsMap) {
+    if (cm.get(num)?.Type !== 'スペル') continue;
+    const ch = modeChooseOf(effs.find(e => e.effectType === 'ACTIVATED'));
+    for (const c of ch?.choices ?? []) {
+      n++;
+      const r = info({ card_num: num, declared_modes: [c.choiceId] });
+      if (!r.effectText || !r.modes[0]?.text || /^選択肢/.test(r.modes[0].text)) bad.push(`${num}:${c.choiceId}`);
+    }
+  }
+  ok(n > 50, `前提：モードを選ぶスペルの肢 got=${n}`);
+  eq(bad.join(','), '', '🔴モードの文が出ないスペル');
+}));
 
 void (async () => {
 for (const t of asyncTestQueue) {

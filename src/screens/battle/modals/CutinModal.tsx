@@ -1,6 +1,7 @@
 // スペルカットインポップアップ（相手のスペル発動中：候補提示→コスト/エクシード選択→使用）。BattleScreen.tsx から Stage 1 で抽出。
 import { useCostOf } from '../useCost';
 import { isSpellTargetDeclaration } from '../declaredModes';
+import { spellCutinInfo } from '../spellCutinInfo';
 import { payerAffordFields, artsSetCostOf } from '../artsUseGate';
 import { createPortal } from 'react-dom';
 import { useState, type Dispatch, type SetStateAction } from 'react';
@@ -136,7 +137,7 @@ export function CutinModal(p: CutinModalProps) {
                   <>
                     <ModalTitle color={C.danger}>スペルカットイン</ModalTitle>
                     <p style={{ color: C.textDim, fontSize: 12, margin: 0, textAlign: 'center' }}>
-                      相手がスペルを発動しました
+                      相手が{bs.pending_spell.kind === 'piece' ? 'ピース' : 'スペル'}を発動しました
                     </p>
                     {spellCard && (
                       <div style={{ display: 'flex', alignItems: 'center', gap: 10,
@@ -145,10 +146,40 @@ export function CutinModal(p: CutinModalProps) {
                         <CardThumb card={spellCard} num={bs.pending_spell.card_num} tapZoom style={{ ...CARD_SIZE.list, borderRadius: 4, flexShrink: 0 }} />
                         <div>
                           <p style={{ color: C.text, fontSize: 13, fontWeight: 'bold', margin: '0 0 2px' }}>{spellCard.CardName}</p>
-                          <p style={{ color: C.textDim, fontSize: 11, margin: 0 }}>{spellCard.Timing}</p>
+                          {spellCard.Timing !== '-' && <p style={{ color: C.textDim, fontSize: 11, margin: 0 }}>{spellCard.Timing}</p>}
                         </div>
                       </div>
                     )}
+                    {/* 🆕2027-01-03＝宣言したモード・対象と効果の文面（打ち消すかどうかの判断材料）。 */}
+                    {(() => {
+                      const info = spellCutinInfo({ spell: bs.pending_spell, caster: op, viewer: my, cardMap: battleCardMap, effectsMap });
+                      return (
+                        <div data-testid="cutin-spell-info" style={{ display: 'flex', flexDirection: 'column', gap: 8, flexShrink: 0, maxHeight: '32vh', overflowY: 'auto' }}>
+                          {info.modes.length > 0 && (
+                            <div data-testid="cutin-spell-modes" style={{ display: 'flex', flexDirection: 'column', gap: 4, padding: '8px 10px',
+                              borderRadius: 6, border: `1px solid ${C.danger}` }}>
+                              <span style={{ color: C.danger, fontSize: 11, fontWeight: 'bold' }}>選んだモード</span>
+                              {info.modes.map((m, i) => (
+                                <div key={i} style={{ color: C.text, fontSize: 12, lineHeight: 1.5 }}>
+                                  {m.text}
+                                  {m.targets.length > 0 && <div style={{ color: C.textSub, fontSize: 11 }}>→ 対象：{m.targets.join('、')}</div>}
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                          {info.targets.length > 0 && (
+                            <span data-testid="cutin-spell-targets" style={{ color: C.text, fontSize: 12, lineHeight: 1.5 }}>対象：{info.targets.join('、')}</span>
+                          )}
+                          {info.betCoins > 0 && <span style={{ color: C.coin, fontSize: 12 }}>ベット：コイン{info.betCoins}枚</span>}
+                          {info.effectText && (
+                            <div data-testid="cutin-spell-text" style={{ color: C.textSub, fontSize: 11, lineHeight: 1.5,
+                              backgroundColor: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: 6, padding: '6px 8px' }}>
+                              {info.effectText}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })()}
                     {cutinCandidates.length > 0 && (
                       <>
                         <p style={{ color: C.textMuted, fontSize: 12, margin: 0 }}>カットインカード:</p>
