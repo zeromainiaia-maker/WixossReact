@@ -95286,14 +95286,17 @@ test('2026-11-29 デッキフォルダのサムネイル：候補はそのルリ
 });
 
 test('2026-11-29 デッキフォルダの並び順（ユーザー指定・全員に同じ順）', () => {
-  const sorted = ['ウムル', UNSET_FOLDER, 'ピルルク', '__新しいタイプ__', 'タマ', 'ヴィオラ'].sort(compareDeckFolders);
-  eq(sorted.join(','), `タマ,ピルルク,ウムル,ヴィオラ,__新しいタイプ__,${UNSET_FOLDER}`, '🔴指定の順 → 載っていないフォルダ → 未設定 の順に並ばない');
+  // 🔑並びはユーザーが docs/deck_folder_order.txt で変える＝名前の順を固定で書かない（2027-01-02）。
+  const [f0, f1, f2] = DECK_FOLDER_ORDER;
+  const fLast = DECK_FOLDER_ORDER.at(-2)!;
+  const sorted = [f2, UNSET_FOLDER, f1, '__新しいタイプ__', f0, fLast].sort(compareDeckFolders);
+  eq(sorted.join(','), `${f0},${f1},${f2},${fLast},__新しいタイプ__,${UNSET_FOLDER}`, '🔴指定の順 → 載っていないフォルダ → 未設定 の順に並ばない');
   eq(new Set(DECK_FOLDER_ORDER).size, DECK_FOLDER_ORDER.length, '並び順に同じ名前が2回ある');
   // 🆕CPU デッキ一覧＝まだデッキの無いルリグのフォルダも空で足す（「未設定」は足さない・並びは指定の順・既存のフォルダの中身は保つ）。
-  const filled = withEmptyLrigFolders([{ name: 'ピルルク', decks: ['p'] }, { name: UNSET_FOLDER, decks: ['u'] }]);
+  const filled = withEmptyLrigFolders([{ name: f2, decks: ['p'] }, { name: UNSET_FOLDER, decks: ['u'] }]);
   eq(filled.length, DECK_FOLDER_ORDER.length, '🔴空のフォルダの数が並び順のルリグタイプの数と合わない');
   eq(`${filled[0].name}:${filled[0].decks.length},${filled[2].name}:${filled[2].decks.join('')},${filled.at(-1)!.name}:${filled.at(-1)!.decks.join('')}`,
-     `タマ:0,ピルルク:p,${UNSET_FOLDER}:u`, '🔴空のフォルダの並び／既存フォルダの中身が違う');
+     `${f0}:0,${f2}:p,${UNSET_FOLDER}:u`, '🔴空のフォルダの並び／既存フォルダの中身が違う');
   // 🔴**センターに置けるルリグのタイプが全部載っている**＝新しいパックで増えたらここで止まる（並び順の位置はユーザーに確認して足す）。
   const types = new Set<string>();
   for (const c of cardMap.values()) {
@@ -95304,7 +95307,7 @@ test('2026-11-29 デッキフォルダの並び順（ユーザー指定・全員
   const missing = [...types].filter(t => !DECK_FOLDER_ORDER.includes(t) && !NON_CENTER_LRIG_TYPES.includes(t));
   // 🆕センターにならないタイプ（アシストの系統のチーム名）はフォルダを作らない＝並び順にも空のフォルダにも出さない。
   ok(NON_CENTER_LRIG_TYPES.every(t => !DECK_FOLDER_ORDER.includes(t)), '🔴センターにならないタイプが並び順に残っている');
-  eq(missing.join(','), '', '🔴並び順（src/utils/deckFolderOrder.ts）に載っていないルリグのタイプがある＝ユーザーに位置を確認して足す');
+  eq(missing.join(','), '', '🔴並び順（docs/deck_folder_order.txt）に載っていないルリグのタイプがある＝node scripts/genDeckFolderOrder.mjs で末尾へ足し、位置はユーザーに確認');
 });
 
 test('デッキのフォルダ（センターのルリグタイプ別）・種類（自分／CPU）・ランダム選択', () => withSavedCursor(() => {
