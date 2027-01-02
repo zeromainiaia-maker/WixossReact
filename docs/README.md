@@ -5,7 +5,7 @@
 | 場所 | 中身 |
 |---|---|
 | [PLAN.md](./PLAN.md) | 開発計画・作業キュー（最初に読む） |
-| [LESSONS.md](./LESSONS.md) | 教訓集（着手前に読む） |
+| [LESSONS.md](./LESSONS.md) | 教訓集（着手前に読む）。経緯つきの全文は `history/LESSONS_FULL_2027-01-03.md` |
 | [DESIGN.md](./DESIGN.md) | 設計方針・開発ルール |
 | [RULES.md](./RULES.md) | ゲームのルール台帳 |
 | [BUGFIXES.md](./BUGFIXES.md) | 修正の記録（新しいものが上・今月分だけ。過去分は `history/bugfixes/<年-月>.md`） |
